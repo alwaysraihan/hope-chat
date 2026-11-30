@@ -21,6 +21,7 @@ import {
   Forward,
   Check,
   CheckCheck,
+  Flag,
 } from 'lucide-react-native';
 
 import ReactorList from './ReactorList';
@@ -118,6 +119,7 @@ export default function Reaction({
     handleReply,
     handleDelete,
     handleForward,
+    handleReport,
     canEditMessage,
     handleEdit,
     reactionEmojiRow,
@@ -339,12 +341,21 @@ export default function Reaction({
       color: colorss.error,
       onPress: () => closeTray(() => handleDelete(currentMessage)),
     },
-    {
-      id: 'more',
-      label: 'More',
-      icon: <MoreHorizontal size={22} color={colorss.primary} />,
-      onPress: () => closeTray(),
-    },
+    // Someone else's message: report it (App Review 1.2). Own messages keep More.
+    isRight
+      ? {
+          id: 'more',
+          label: 'More',
+          icon: <MoreHorizontal size={22} color={colorss.primary} />,
+          onPress: () => closeTray(),
+        }
+      : {
+          id: 'report',
+          label: 'Report',
+          icon: <Flag size={22} color={colorss.error} />,
+          color: colorss.error,
+          onPress: () => closeTray(() => handleReport(currentMessage)),
+        },
   ];
 
   //  Tray positioning
@@ -449,7 +460,7 @@ export default function Reaction({
                 <View
                   style={[
                     styles.actionIconWrap,
-                    action.id === 'delete' && styles.actionIconDelete,
+                    (action.id === 'delete' || action.id === 'report') && styles.actionIconDelete,
                   ]}
                 >
                   {action.icon}

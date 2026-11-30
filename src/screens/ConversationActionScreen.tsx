@@ -61,6 +61,7 @@ import {
 } from '../services/offlineCache';
 import { useAppSelector as useSel } from '../hooks/redux';
 import { selectHopenityProfile } from '../redux/features/auth/authSlice';
+import { reportUserFlow } from '../services/reportAbuse';
 
 type Props = NativeStackScreenProps<RootStackNavigatorParamList, 'ConversationAction'>;
 
@@ -451,6 +452,24 @@ const ConversationActionScreen: React.FC<Props> = ({ navigation, route }) => {
         : <Flag size={22} color={colorss.primary} />,
       onPress: handleReportBooking,
       show: !!bookingId,
+    },
+    {
+      id: 'report-user',
+      title: `Report ${conversationName}`,
+      icon: <Flag size={22} color={colorss.error} />,
+      onPress: () => {
+        const peer = conversations.find(c => String(c.id) === String(conversationId));
+        reportUserFlow({
+          token,
+          userId: route.params.peerUserId ?? peer?.peerUserId ?? null,
+          name: conversationName,
+          chatId: conversationId,
+          useV2: useV2Block,
+          onBlocked: () => setIsBlocked(true),
+        });
+      },
+      destructive: true,
+      show: !isGroup,
     },
     {
       id: 'block',

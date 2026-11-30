@@ -190,6 +190,9 @@ const SearchScreen: React.FC<Props> = ({ navigation }) => {
     () =>
       conversations
         .filter(c => !c.isGroup && !c.needsAcceptance && c.peerUserId)
+        // A person can have two chats (old + new system, or personal + page):
+        // list them once.
+        .filter((c, i, all) => all.findIndex(o => o.peerUserId === c.peerUserId) === i)
         .map(c => ({
           user_id: c.peerUserId!,
           name: c.name,

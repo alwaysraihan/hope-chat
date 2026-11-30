@@ -22,6 +22,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { IMessage } from 'react-native-gifted-chat';
 import { Toast } from '../components/Toast';
+import { reportUserFlow } from '../services/reportAbuse';
 import {
   decryptIncoming,
   encryptOutgoing,
@@ -185,6 +186,8 @@ interface InboxContextValue {
   cancelEdit: () => void;
   editingMessage: ExtendedMessage | null;
   handleForward: (message: IMessage) => void;
+  /** Report someone else's message (and offer to block). App Review 1.2. */
+  handleReport: (message: IMessage) => void;
   forwardingMessage: ExtendedMessage | null;
   clearForwarding: () => void;
   handlePressReplyPreview: (messageId: string | number) => void;
@@ -256,6 +259,7 @@ export type InboxRowActions = Pick<
   | 'handleReply'
   | 'handleDelete'
   | 'handleForward'
+  | 'handleReport'
   | 'canEditMessage'
   | 'handleEdit'
   | 'handlePressReplyPreview'
@@ -2477,20 +2481,56 @@ export function InboxProvider({
       };
 
       const buttons: Array<{ text: string; style?: 'cancel' | 'destructive'; onPress?: () => void }> = [];
+      // Someone else's message: report it (and offer to block). App Review 1.2.
+      const senderId = String(msg.user?._id ?? '');
+      if (!isMine && senderId && !msg.system) {
+        buttons.push({
+          text: 'Report message',
+          style: 'destructive',
+          onPress: () =>
+            reportUserFlow({
+              token,
+              userId: isGroup ? senderId : peerUserId ?? senderId,
+              name: typeof msg.user?.name === 'string' && msg.user.name ? msg.user.name : 'this person',
+              message: { id, text: typeof msg.text === 'string' ? msg.text.slice(0, 500) : null },
+              chatId: isGroup ? null : _conversationId,
+              useV2: useV2Messages,
+            }),
+        });
+      }
       if (canDeleteForEveryone) {
         buttons.push({ text: 'Delete for everyone', style: 'destructive', onPress: deleteForEveryone });
       }
       buttons.push({ text: 'Delete for me', style: 'destructive', onPress: deleteForMe });
       buttons.push({ text: 'Cancel', style: 'cancel' });
       Alert.alert(
-        'Delete message?',
+        isMine ? 'Delete message?' : 'Message',
         canDeleteForEveryone
           ? 'Delete for everyone removes it for all members. Delete for me only removes it from your view.'
-          : 'This removes the message from your view only.',
+          : isMine
+            ? 'This removes the message from your view only.'
+            : 'Report it to our team, or remove it from your view.',
         buttons,
       );
     },
-    [deleteMessage, updateMessage, token, localUserIdStr, useV2Messages, threadIntroPeer],
+    [deleteMessage, updateMessage, token, localUserIdStr, useV2Messages, threadIntroPeer, isGroup, peerUserId, _conversationId],
+  );
+
+  const handleReport = useCallback(
+    (message: IMessage) => {
+      const msg = message as ExtendedMessage;
+      const senderId = String(msg.user?._id ?? '');
+      if (!senderId || senderId === String(localUserIdStr ?? '')) return;
+      reportUserFlow({
+        token,
+        userId: isGroup ? senderId : peerUserId ?? senderId,
+        name: typeof msg.user?.name === 'string' && msg.user.name ? msg.user.name : 'this person',
+        message: { id: String(message._id), text: typeof msg.text === 'string' ? msg.text.slice(0, 500) : null },
+        chatId: isGroup ? null : _conversationId,
+        useV2: useV2Messages,
+      });
+    },
+    [token, isGroup, peerUserId, localUserIdStr, _conversationId, useV2Messages],
   );
 
   // ─── Edit ──────────────────────────────────────────────────────────────────
@@ -2765,6 +2805,7 @@ function isVideoAsset(asset: {
       cancelEdit,
       editingMessage,
       handleForward,
+      handleReport,
       forwardingMessage,
       clearForwarding,
       handlePressReplyPreview,
@@ -2824,6 +2865,7 @@ function isVideoAsset(asset: {
       cancelEdit,
       editingMessage,
       handleForward,
+      handleReport,
       forwardingMessage,
       clearForwarding,
       handlePressReplyPreview,
@@ -2855,6 +2897,7 @@ function isVideoAsset(asset: {
       handleReply: (...a) => latestValueRef.current.handleReply(...a),
       handleDelete: (...a) => latestValueRef.current.handleDelete(...a),
       handleForward: (...a) => latestValueRef.current.handleForward(...a),
+      handleReport: (...a) => latestValueRef.current.handleReport(...a),
       canEditMessage: (...a) => latestValueRef.current.canEditMessage(...a),
       handleEdit: (...a) => latestValueRef.current.handleEdit(...a),
       handlePressReplyPreview: (...a) => latestValueRef.current.handlePressReplyPreview(...a),

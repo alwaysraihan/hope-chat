@@ -22,6 +22,7 @@ import AppErrorBoundary from './src/components/AppErrorBoundary';
 import { ToastContainer } from './src/components/Toast';
 import { refreshExchangeRates } from './src/utils/currency';
 import { startAppConfigSync } from './src/services/appConfig';
+import TermsGate from './src/components/TermsGate';
 import { navigationRef } from './src/navigation/navigationRef';
 import { consumePendingIncomingCall } from './src/services/incomingCall/navigateIncomingCall';
 
@@ -366,6 +367,8 @@ const AppInner = () => {
       {/* Overlays the call screens, so it must render AFTER the navigator. */}
       <CallStatusBanner />
       <CallWaitingBanner />
+      {/* Terms (EULA) must be accepted before chatting — App Review 1.2. */}
+      <TermsGate />
     </ChatsProvider>
   ) : (
     <PublicStackNavigator />

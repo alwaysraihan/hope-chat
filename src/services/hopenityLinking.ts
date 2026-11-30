@@ -4,6 +4,8 @@ import {
   HOPENITY_IOS_SCHEME,
   PLAY_STORE_MARKET_URL,
   PLAY_STORE_WEB_URL,
+  APP_STORE_URL,
+  APP_STORE_WEB_URL,
 } from '../constants/hopenity';
 
 const ANDROID_LAUNCH_INTENT = `intent://hopenity.com/#Intent;scheme=hopenity;package=${HOPENITY_PACKAGE_ID};end`;
@@ -71,11 +73,14 @@ export async function openHopenityForAuthRequest(): Promise<void> {
   await openHopenityBestEffort();
 }
 
+/** Open Hopenity in this platform's store: App Store on iOS, Play Store on Android. */
 export async function openPlayStore(): Promise<void> {
+  const [native, web] =
+    Platform.OS === 'ios' ? [APP_STORE_URL, APP_STORE_WEB_URL] : [PLAY_STORE_MARKET_URL, PLAY_STORE_WEB_URL];
   try {
-    await Linking.openURL(PLAY_STORE_MARKET_URL);
+    await Linking.openURL(native);
   } catch {
-    await Linking.openURL(PLAY_STORE_WEB_URL);
+    await Linking.openURL(web).catch(() => undefined);
   }
 }
 

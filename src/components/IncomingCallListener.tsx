@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { AppState, DeviceEventEmitter, Platform } from 'react-native';
+import { AppState, DeviceEventEmitter, Platform, Settings } from 'react-native';
 import RNCallKeep from 'react-native-callkeep';
 import RNVoipPushNotification from 'react-native-voip-push-notification';
 import { RELOAD_CHAT_LIST_EVENT } from '../context/ChatsContext';
@@ -1036,6 +1036,9 @@ const IncomingCallListener = () => {
   // acceptCallDirectly / processRejectPayload paths the FCM flow uses.
   useEffect(() => {
     if (!loggedIn || Platform.OS !== 'ios') return;
+    // No CallKit in China (decided natively in AppDelegate; see callKitAllowedKey).
+    // Calls there arrive as normal pushes and ring in the app, as on Android.
+    if (Settings.get('hc_callkit_allowed') === false || Settings.get('hc_callkit_allowed') === 0) return;
 
     RNCallKeep.setup({
       ios: {
