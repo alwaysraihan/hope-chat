@@ -4,7 +4,7 @@
  * compose screen and (in HopeChat) when reading or saving one.
  */
 import React from 'react';
-import { Image, StyleSheet, Text, TextInput, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, TextInput, View, type StyleProp, type ViewStyle } from 'react-native';
 
 export type ChirkutThemeKey = 'paper' | 'rose' | 'sky' | 'mint' | 'night' | 'kraft';
 
@@ -39,6 +39,8 @@ export const ChirkutPaper = ({
   onChangeText,
   maxChars,
   to,
+  greeting,
+  onChangeGreeting,
   from,
   fromImage,
   width,
@@ -55,8 +57,15 @@ export const ChirkutPaper = ({
   /** Given: the note can be written in (compose). Not given: read only. */
   onChangeText?: (t: string) => void;
   maxChars?: number;
-  /** "প্রিয় <name>," at the top. */
+  /** Recipient name, for the default greeting "প্রিয় <name>,". */
   to?: string | null;
+  /**
+   * The greeting line as written. undefined/null = default from `to` (older notes),
+   * "" = removed, otherwise shown as is.
+   */
+  greeting?: string | null;
+  /** Given (compose): the greeting is editable, with × to remove it and + to bring it back. */
+  onChangeGreeting?: (g: string) => void;
   /** Signature at the bottom ("— কেউ একজন" when anonymous). */
   from?: string | null;
   /** The sender's photo, stamped next to a named signature (never on anonymous notes). */
@@ -69,6 +78,9 @@ export const ChirkutPaper = ({
   autoFocus?: boolean;
 }) => {
   const t = CHIRKUT_THEMES[theme] ?? CHIRKUT_THEMES.paper;
+  const defaultGreeting = to ? `প্রিয় ${to},` : '';
+  // What the top line says: the sender's own words, nothing if they removed it, or the default for older notes.
+  const greetingLine = greeting == null ? defaultGreeting : greeting;
   const font = chirkutFont(text || to || '', fontStyle);
   const fontSize = chirkutFontSize(font);
   const lineH = Math.round(fontSize * 1.75);
@@ -86,7 +98,43 @@ export const ChirkutPaper = ({
           {t.margin ? <View style={{ position: 'absolute', top: 0, bottom: 0, left: padX - 8, width: 1.5, backgroundColor: t.margin }} /> : null}
         </View>
 
-        {to ? <Text style={[st.to, { color: t.ink, fontFamily: chirkutFont(to, fontStyle) }]} numberOfLines={1}>{`প্রিয় ${to},`}</Text> : <View style={{ height: 18 }} />}
+        {onChangeGreeting ? (
+          greetingLine ? (
+            <View style={st.greetRow}>
+              <TextInput
+                value={greetingLine}
+                onChangeText={(v) => onChangeGreeting(v.replace(/\n/g, ' ').slice(0, 60))}
+                maxLength={60}
+                style={[st.to, st.greetInput, { color: t.ink, fontFamily: chirkutFont(greetingLine, fontStyle) }]}
+                accessibilityLabel="Greeting"
+                testID="chirkut-greeting"
+              />
+              <Pressable
+                onPress={() => onChangeGreeting('')}
+                hitSlop={10}
+                style={[st.greetX, { borderColor: t.ink + '33' }]}
+                accessibilityRole="button"
+                accessibilityLabel="Remove greeting"
+              >
+                <Text style={{ color: t.ink + '99', fontSize: 13, lineHeight: 15 }}>✕</Text>
+              </Pressable>
+            </View>
+          ) : (
+            <Pressable
+              onPress={() => onChangeGreeting(defaultGreeting || 'প্রিয়,')}
+              hitSlop={8}
+              style={st.greetAdd}
+              accessibilityRole="button"
+              accessibilityLabel="Add a greeting"
+            >
+              <Text style={{ color: t.ink + '80', fontSize: 13 }}>+ সম্বোধন যোগ করো</Text>
+            </Pressable>
+          )
+        ) : greetingLine ? (
+          <Text style={[st.to, { color: t.ink, fontFamily: chirkutFont(greetingLine, fontStyle) }]} numberOfLines={2}>{greetingLine}</Text>
+        ) : (
+          <View style={{ height: 18 }} />
+        )}
 
         {onChangeText ? (
           <TextInput
@@ -136,6 +184,10 @@ const st = StyleSheet.create({
   },
   tape: { position: 'absolute', top: -10, alignSelf: 'center', width: 96, height: 24, borderRadius: 3, transform: [{ rotate: '-3deg' }] },
   to: { fontSize: 22, paddingHorizontal: 26, marginBottom: 6 },
+  greetRow: { flexDirection: 'row', alignItems: 'center', paddingRight: 14 },
+  greetInput: { flex: 1, paddingVertical: 0, marginBottom: 6 },
+  greetX: { width: 22, height: 22, borderRadius: 11, borderWidth: 1, alignItems: 'center', justifyContent: 'center', marginLeft: 6, marginBottom: 6 },
+  greetAdd: { alignSelf: 'flex-start', paddingHorizontal: 26, paddingVertical: 4, marginBottom: 8 },
   body: { paddingTop: 4 },
   from: { fontSize: 20, textAlign: 'right', paddingHorizontal: 26, marginTop: 10 },
   fromRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', paddingRight: 22, marginTop: 10 },

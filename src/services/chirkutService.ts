@@ -12,6 +12,8 @@ export type Chirkut = {
   theme: ChirkutTheme;
   /** Writing style the sender picked: hand / round / print. */
   font?: string;
+  /** The greeting line the sender wrote ("প্রিয় …,"); '' = removed; null = older note (none shown here). */
+  greeting?: string | null;
   anonymous: boolean;
   read: boolean;
   createdAt: string;
