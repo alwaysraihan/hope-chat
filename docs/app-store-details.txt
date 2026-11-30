@@ -2,10 +2,10 @@ APP NAME (30 max)
 Hope Chat: Messenger & Calls
 
 SUBTITLE (30 max)
-Chats, calls & চিরকুট letters
+Chats, calls & Chithi letters
 
 PROMOTIONAL TEXT (170 max)
-Send a চিরকুট, an anonymous letter, with a real gift. Book a call with a doctor or creator. Chat, call and share stories with friends and family, all in one app.
+Send a Chithi, an anonymous letter, with a real gift. Book a call with a doctor or creator. Chat, call and share stories with friends and family, all in one app.
 
 KEYWORDS (100 max)
 messenger,chat,video call,group call,anonymous letter,chirkut,bangla,booking,family,friends,stories
@@ -13,11 +13,11 @@ messenger,chat,video call,group call,anonymous letter,chirkut,bangla,booking,fam
 DESCRIPTION (4000 max)
 Hope Chat is the messenger for friends, family and the people you look up to. Chat, call, send anonymous letters, and book time with experts, all in one place.
 
-চিরকুট: LETTERS THAT FEEL PERSONAL
-• Receive anonymous চিরকুট (letters) from friends, family and fans, written on paper-style notes in Bangla or English.
-• Share your own চিরকুট link so people can write to you.
-• A চিরকুট can arrive with a real gift. Accept it with your delivery address, or decline it.
-• Save a চিরকুট as an image, report it or block the sender in one tap.
+CHITHI (চিঠি): LETTERS THAT FEEL PERSONAL
+• Receive anonymous Chithi (চিঠি) letters from friends, family and fans, written on paper-style notes in Bangla or English.
+• Share your own Chithi link so people can write to you.
+• A Chithi can arrive with a real gift. Accept it with your delivery address, or decline it.
+• Save a Chithi as an image, report it or block the sender in one tap.
 
 BOOKING: TALK TO THE PEOPLE YOU ADMIRE
 • Browse doctors, creators, influencers and other experts by category.

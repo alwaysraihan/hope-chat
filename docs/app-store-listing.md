@@ -10,11 +10,11 @@ Hope Chat: Messenger & Calls
 
 ## Subtitle [30]
 
-Chats, calls & চিরকুট letters
+Chats, calls & Chithi letters
 
 ## Promotional text [170]
 
-Send a চিরকুট, an anonymous letter, with a real gift. Book a call with a doctor or creator. Chat, call and share stories with friends and family, all in one app.
+Send a Chithi, an anonymous letter, with a real gift. Book a call with a doctor or creator. Chat, call and share stories with friends and family, all in one app.
 
 ## Keywords [100]
 
@@ -24,11 +24,11 @@ messenger,chat,video call,group call,anonymous letter,chirkut,bangla,booking,fam
 
 Hope Chat is the messenger for friends, family and the people you look up to. Chat, call, send anonymous letters, and book time with experts, all in one place.
 
-চিরকুট: LETTERS THAT FEEL PERSONAL
-• Receive anonymous চিরকুট (letters) from friends, family and fans, written on paper-style notes in Bangla or English.
-• Share your own চিরকুট link so people can write to you.
-• A চিরকুট can arrive with a real gift. Accept it with your delivery address, or decline it.
-• Save a চিরকুট as an image, report it or block the sender in one tap.
+CHITHI (চিঠি): LETTERS THAT FEEL PERSONAL
+• Receive anonymous Chithi (চিঠি) letters from friends, family and fans, written on paper-style notes in Bangla or English.
+• Share your own Chithi link so people can write to you.
+• A Chithi can arrive with a real gift. Accept it with your delivery address, or decline it.
+• Save a Chithi as an image, report it or block the sender in one tap.
 
 BOOKING: TALK TO THE PEOPLE YOU ADMIRE
 • Browse doctors, creators, influencers and other experts by category.
@@ -68,7 +68,7 @@ Hope Chat is made by the Hopenity team in Bangladesh.
 
 Hope Chat is a standalone messenger. It is not a copy of our other app, Hopenity, which is a social network with a feed, posts, short videos, a shop and blood-donor search. Hope Chat has its own features that Hopenity does not:
 
-1. **চিরকুট (anonymous letters):** an inbox of anonymous notes, with optional real gifts that the user accepts (with a delivery address) or declines. Open it from the "চিরকুট" button at the top of the Chats screen.
+1. **Chithi (চিঠি, anonymous letters):** an inbox of anonymous notes, with optional real gifts that the user accepts (with a delivery address) or declines. Open it from the "Chithi" button at the top of the Chats screen.
 2. **Booking (2nd tab):** browse experts by category, book paid audio/video calls or Hope Wish video messages, and manage them in My Bookings.
 3. **Messaging and calls:** one-to-one and group chats, message requests, voice messages, media, disappearing messages, end-to-end encryption, voice/video calls and group calls (up to 10 people).
 4. **Stories and active people** (3rd tab).
@@ -92,4 +92,4 @@ Please do not use "Open Hopenity" or "Refresh session": those sign in through ou
 
 **CallKit (Guideline 5):** CallKit and VoIP push are turned off when the device region is mainland China or the App Store storefront is China. Calls there arrive as regular notifications.
 
-The demo account already has sample chats, a চিরকুট and a booking, so every feature can be tried without a second device.
+The demo account already has sample chats, a Chithi and a booking, so every feature can be tried without a second device.

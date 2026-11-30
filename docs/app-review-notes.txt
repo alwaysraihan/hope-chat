@@ -1,6 +1,6 @@
 Hope Chat is a standalone messenger. It is not a copy of our other app, Hopenity, which is a social network with a feed, posts, short videos, a shop and blood-donor search. Hope Chat has its own features that Hopenity does not:
 
-1. চিরকুট (anonymous letters): an inbox of anonymous notes, with optional real gifts that the user accepts (with a delivery address) or declines. Open it from the "চিরকুট" button at the top of the Chats screen.
+1. Chithi (চিঠি, anonymous letters): an inbox of anonymous notes, with optional real gifts that the user accepts (with a delivery address) or declines. Open it from the "Chithi" button at the top of the Chats screen.
 2. Booking (2nd tab): browse experts by category, book paid audio/video calls or Hope Wish video messages, and manage them in My Bookings.
 3. Messaging and calls: one-to-one and group chats, message requests, voice messages, media, disappearing messages, end-to-end encryption, voice/video calls and group calls (up to 10 people).
 4. Stories and active people (3rd tab).
@@ -24,4 +24,4 @@ Where to find the safety features (Guideline 1.2):
 
 CallKit (Guideline 5): CallKit and VoIP push are turned off when the device region is mainland China or the App Store storefront is China. Calls there arrive as regular notifications.
 
-The demo account already has sample chats, a চিরকুট and a booking, so every feature can be tried without a second device.
+The demo account already has sample chats, a Chithi and a booking, so every feature can be tried without a second device.
