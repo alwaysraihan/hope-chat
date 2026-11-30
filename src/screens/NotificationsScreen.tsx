@@ -24,6 +24,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import FastImage from '@d11/react-native-fast-image';
 
 import { IC_PROFILE } from '../assets';
+import { openInHopenity } from '../utils/openInHopenity';
 import type {
   BottomTabNavigatorParamList,
   RootStackNavigatorParamList,
@@ -46,7 +47,9 @@ type Props = CompositeScreenProps<
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 type NotifActor = {
+  id?: number;
   user_id?: string;
+  username?: string | null;
   name?: string;
   image?: string | null;
 };
@@ -57,7 +60,9 @@ type NotifItem = {
   is_read: boolean;
   created_at: string;
   actor?: NotifActor;
-  post?: { content?: string };
+  post_id?: number | null;
+  actor_page_id?: number | null;
+  post?: { id?: number; content?: string };
   comment?: { content?: string };
   friendship_status?: string;
 };
@@ -301,9 +306,32 @@ const NotificationsScreen: React.FC<Props> = () => {
     }, [hasUnread, token]),
   );
 
-  const handlePress = useCallback((_item: NotifItem) => {
-    // Messaging and call types are filtered out; add tap routing here for other types as needed.
-  }, []);
+  // A notification is about something in Hopenity (a post, a person, a page):
+  // open it there. Message/call types never reach this list.
+  const handlePress = useCallback(
+    (item: NotifItem) => {
+      if (!item.is_read) {
+        setItems(prev => prev.map(n => (n.id === item.id ? { ...n, is_read: true } : n)));
+        void markRead(item.id, token).catch(() => undefined);
+      }
+      const postId = item.post_id ?? item.post?.id;
+      if (postId) {
+        openInHopenity(`/post/${postId}`);
+        return;
+      }
+      if (item.actor_page_id) {
+        openInHopenity(`/page/${item.actor_page_id}`);
+        return;
+      }
+      const handle = item.actor?.username?.trim();
+      if (handle) {
+        openInHopenity(`/${handle}`);
+        return;
+      }
+      if (item.actor?.user_id) openInHopenity(`/user/${item.actor.user_id}`);
+    },
+    [token],
+  );
 
   // ── Group by section label
   const grouped = useMemo(() => {
