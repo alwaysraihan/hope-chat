@@ -396,7 +396,7 @@ const MenuScreen: React.FC<Props> = ({ navigation }) => {
             <Moon size={20} color={colors.textPrimary} />
           </View>
           <Text style={styles.rowLabel}>
-            {isDark ? 'Dark mode' : 'Light mode'}
+            Dark mode
           </Text>
           <Switch
             value={isDark}

@@ -8,8 +8,8 @@ import React, {
 
 import {
   Animated,
-  FlatList,
   RefreshControl,
+  SectionList,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -309,7 +309,12 @@ const NotificationsScreen: React.FC<Props> = () => {
   const grouped = useMemo(() => {
     const map = new Map<string, NotifItem[]>();
     const order: string[] = [];
+    // Pages can overlap (a new notification shifts the next page), so the same
+    // id can arrive twice; one row per id keeps keys unique.
+    const seen = new Set<number>();
     for (const n of items) {
+      if (seen.has(n.id)) continue;
+      seen.add(n.id);
       const sec = sectionLabel(n.created_at);
       if (!map.has(sec)) {
         map.set(sec, []);
@@ -317,7 +322,7 @@ const NotificationsScreen: React.FC<Props> = () => {
       }
       map.get(sec)!.push(n);
     }
-    return order.map(sec => ({ section: sec, data: map.get(sec)! }));
+    return order.map(sec => ({ title: sec, data: map.get(sec)! }));
   }, [items]);
 
   const renderItem = useCallback(
@@ -379,9 +384,18 @@ const NotificationsScreen: React.FC<Props> = () => {
           <Text style={styles.emptyText}>{t.no_notifications}</Text>
         </View>
       ) : (
-        <FlatList
-          data={grouped}
-          keyExtractor={g => g.section}
+        // SectionList renders only the rows on screen. The old FlatList had one
+        // item per DAY, so "Today" drew every notification at once.
+        <SectionList
+          sections={grouped}
+          keyExtractor={n => String(n.id)}
+          renderItem={renderItem}
+          renderSectionHeader={({ section }) => (
+            <Text style={styles.sectionLabel}>{section.title}</Text>
+          )}
+          stickySectionHeadersEnabled={false}
+          initialNumToRender={12}
+          windowSize={7}
           showsVerticalScrollIndicator={false}
           contentContainerStyle={{ paddingBottom: 30 }}
           refreshControl={
@@ -391,12 +405,6 @@ const NotificationsScreen: React.FC<Props> = () => {
               tintColor={colors.primary}
             />
           }
-          renderItem={({ item: group }) => (
-            <View>
-              <Text style={styles.sectionLabel}>{group.section}</Text>
-              {group.data.map(n => renderItem({ item: n }))}
-            </View>
-          )}
         />
       )}
     </SafeAreaView>

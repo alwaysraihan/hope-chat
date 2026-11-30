@@ -43,7 +43,7 @@ import {
 import { isDmEligibleForStoryStrips } from '../services/story/storyStripEligibility';
 
 import { useAppSelector, useAppDispatch } from '../hooks/redux';
-import { fetchChirkutInbox } from '../services/chirkutService';
+import { refreshChirkutUnread } from '../services/chirkutBadge';
 import {
   selectHopenityProfile,
   setActivePage,
@@ -72,15 +72,13 @@ type ChatFilter = 'all' | 'unread' | 'friends';
  */
 type ChatTab =
   | { key: ChatFilter; label: string; kind: 'filter' }
-  | { key: 'booking' | 'requests' | 'chirkut'; label: string; kind: 'route' };
+  | { key: 'booking' | 'requests'; label: string; kind: 'route' };
 
 const TABS: ChatTab[] = [
   { key: 'all', label: 'All', kind: 'filter' },
   { key: 'unread', label: 'Unread', kind: 'filter' },
   { key: 'booking', label: 'Booking', kind: 'route' },
   { key: 'requests', label: 'Requests', kind: 'route' },
-  // চিরকুট: anonymous notes (written in Hopenity, read here).
-  { key: 'chirkut', label: 'চিরকুট', kind: 'route' },
   { key: 'friends', label: 'Friends', kind: 'filter' },
 ];
 
@@ -108,14 +106,10 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
     pendingRequestCount,
   } = useChats();
   const activePage = useAppSelector(state => state.auth.activePage);
-  // Unread চিরকুট for the chip badge (refreshed whenever the chat list shows).
-  const [chirkutUnread, setChirkutUnread] = React.useState(0);
+  // চিরকুট is its own tab now; keep its badge fresh whenever the chat list shows.
   useFocusEffect(
     React.useCallback(() => {
-      if (!token) return;
-      fetchChirkutInbox(token, { pageId: activePage ? activePage.id : null, limit: 1 })
-        .then(r => setChirkutUnread(r.unread))
-        .catch(() => undefined);
+      refreshChirkutUnread(token, activePage ? activePage.id : null);
     }, [token, activePage]),
   );
 
@@ -914,9 +908,7 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
             const badge =
               tab.key === 'requests'
                 ? pendingRequestCount
-                : tab.key === 'chirkut'
-                  ? chirkutUnread
-                  : tab.key === 'unread'
+                : tab.key === 'unread'
                   ? unreadChatCount
                   : 0;
             return (
@@ -924,10 +916,6 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
                 key={tab.key}
                 onPress={() => {
                   if (tab.kind === 'route') {
-                    if (tab.key === 'chirkut') {
-                      navigation.navigate('Chirkut', activePage ? { pageId: activePage.id } : undefined);
-                      return;
-                    }
                     navigation.navigate(
                       tab.key === 'booking' ? 'MyBookings' : 'MessageRequests',
                     );

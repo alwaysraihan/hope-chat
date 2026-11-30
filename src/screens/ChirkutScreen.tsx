@@ -27,6 +27,8 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useFocusEffect } from '@react-navigation/native';
+import { markChirkutTabSeen, setChirkutUnread } from '../services/chirkutBadge';
 import { captureRef } from 'react-native-view-shot';
 import { ChirkutPaper, CHIRKUT_THEMES, chirkutFont, chirkutFontSize, type ChirkutThemeKey } from '../components/chirkut/ChirkutPaper';
 import { Toast } from '../components/Toast';
@@ -82,7 +84,7 @@ const giftState = (g: ChirkutGift): { text: string; tone: 'action' | 'good' | 'm
 const EMPTY_ADDRESS: ChirkutAddress = { name: '', phone: '', address: '', area: '', city: '', postcode: '', note: '' };
 let lastAddress: ChirkutAddress | null = null;
 
-const ChirkutScreen: React.FC<{ navigation: any; route: any }> = ({ navigation, route }) => {
+const ChirkutScreen: React.FC<{ navigation: any; route: any; asTab?: boolean }> = ({ navigation, route, asTab }) => {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const token = useAppSelector((s: any) => s.auth.token) as string | null;
@@ -208,6 +210,27 @@ const ChirkutScreen: React.FC<{ navigation: any; route: any }> = ({ navigation, 
       .catch(() => undefined);
   }, [token, openId]);
 
+  // The tab badge mirrors this inbox's unread count.
+  useEffect(() => {
+    if (!loading) setChirkutUnread(unread);
+  }, [unread, loading]);
+
+  // As a tab the screen stays mounted, so refresh quietly each time it is shown
+  // (new notes arrive while you are in Chats). The first visit retires the NEW tag.
+  const firstFocus = useRef(true);
+  useFocusEffect(
+    useCallback(() => {
+      if (!asTab) return;
+      markChirkutTabSeen();
+      if (firstFocus.current) {
+        firstFocus.current = false;
+        return;
+      }
+      void load(true);
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [asTab, token, pageId]),
+  );
+
   const show = async (n: Chirkut) => {
     setOpen(n);
     if (!n.read && token) {
@@ -319,10 +342,12 @@ const ChirkutScreen: React.FC<{ navigation: any; route: any }> = ({ navigation, 
   return (
     <View style={[st.root, { paddingTop: insets.top }]}>
       <View style={st.header}>
-        <Pressable onPress={() => navigation.goBack()} hitSlop={12} accessibilityRole="button" accessibilityLabel="Back">
-          <ArrowLeft size={24} color="#1F2937" />
-        </Pressable>
-        <View style={{ flex: 1, marginLeft: 12 }}>
+        {asTab ? null : (
+          <Pressable onPress={() => navigation.goBack()} hitSlop={12} accessibilityRole="button" accessibilityLabel="Back">
+            <ArrowLeft size={24} color="#1F2937" />
+          </Pressable>
+        )}
+        <View style={{ flex: 1, marginLeft: asTab ? 4 : 12 }}>
           <Text style={st.title}>চিরকুট</Text>
           <Text style={st.subtitle}>{activePage?.name ? `${activePage.name} · ` : ''}{unread > 0 ? `${unread} নতুন` : 'Anonymous notes for you'}</Text>
         </View>
