@@ -250,25 +250,6 @@ const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
         </Pressable>
       </View>
 
-      {menu ? (
-        <>
-          <Pressable style={StyleSheet.absoluteFill} onPress={() => setMenu(false)} />
-          <View style={[s.menu, { top: insets.top + 52, backgroundColor: isDark ? '#1F1B17' : '#FFFFFF' }]}>
-            <Pressable onPress={() => act('delete')} style={s.menuRow}>
-              <Trash2 size={18} color={ink} />
-              <Text style={[s.menuText, { color: ink }]}>Delete</Text>
-            </Pressable>
-            <Pressable onPress={() => act('report')} style={s.menuRow}>
-              <Flag size={18} color="#DC2626" />
-              <Text style={[s.menuText, { color: '#DC2626' }]}>Report</Text>
-            </Pressable>
-            <Pressable onPress={() => act('block')} style={s.menuRow}>
-              <UserX size={18} color="#DC2626" />
-              <Text style={[s.menuText, { color: '#DC2626' }]}>Block sender</Text>
-            </Pressable>
-          </View>
-        </>
-      ) : null}
 
       {!note ? (
         <View style={s.center}>
@@ -378,6 +359,27 @@ const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
             <Text style={s.barPrimaryText}>{lang === 'bn' ? 'শেয়ার করো' : 'Share'}</Text>
           </Pressable>
         </View>
+      ) : null}
+
+      {menu ? (
+        <>
+          {/* Drawn last so it sits above the note and the bar: a tap anywhere outside closes the menu. */}
+          <Pressable style={[StyleSheet.absoluteFill, { zIndex: 9 }]} onPress={() => setMenu(false)} accessibilityLabel="Close menu" />
+          <View style={[s.menu, { top: insets.top + 52, backgroundColor: isDark ? '#1F1B17' : '#FFFFFF' }]}>
+            <Pressable onPress={() => act('delete')} style={s.menuRow}>
+              <Trash2 size={18} color={ink} />
+              <Text style={[s.menuText, { color: ink }]}>Delete</Text>
+            </Pressable>
+            <Pressable onPress={() => act('report')} style={s.menuRow}>
+              <Flag size={18} color="#DC2626" />
+              <Text style={[s.menuText, { color: '#DC2626' }]}>Report</Text>
+            </Pressable>
+            <Pressable onPress={() => act('block')} style={s.menuRow}>
+              <UserX size={18} color="#DC2626" />
+              <Text style={[s.menuText, { color: '#DC2626' }]}>Block sender</Text>
+            </Pressable>
+          </View>
+        </>
       ) : null}
 
       <Modal visible={addressing && !!note?.gift} transparent animationType="slide" onRequestClose={() => setAddressing(false)}>
