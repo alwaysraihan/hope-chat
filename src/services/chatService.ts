@@ -921,7 +921,15 @@ export async function acceptHopenityChatRequest(
   return { ok: false, message: first.message ?? second.message };
 }
 
-export async function sendHopenityChatMessage(
+/**
+ * A send the server refused on purpose (403 message request not accepted yet,
+ * 429 too fast, blocked...). Kept apart from network failures so the chat can
+ * say WHY instead of a bare "Not sent" that looks like an outage.
+ */
+export type SendRefusal = { status: number; message: string };
+export type SendResult = { message: HopenityChatMessage | null; refusal?: SendRefusal };
+
+export async function sendHopenityChatMessageResult(
   chatId: string | number,
   content: string,
   token?: string | null,
@@ -932,8 +940,8 @@ export async function sendHopenityChatMessage(
   storyId?: string | number | null,
   /** Stable per-message id so a retry can never create a duplicate server-side. */
   clientMessageId?: string | number | null,
-): Promise<HopenityChatMessage | null> {
-  if (!content || !token) return null;
+): Promise<SendResult> {
+  if (!content || !token) return { message: null };
 
   // Group chats are v2 entities — v1 returns 403 for them.
   const apiVersion = isGroup ? 'v2' : 'v1';
@@ -963,9 +971,9 @@ export async function sendHopenityChatMessage(
     if (ack) {
       if (ack.success) {
         const raw = (ack.responseObject ?? ack.data) as unknown;
-        if (raw && typeof raw === 'object' && !Array.isArray(raw)) return raw as HopenityChatMessage;
+        if (raw && typeof raw === 'object' && !Array.isArray(raw)) return { message: raw as HopenityChatMessage };
       } else if (Number(ack.statusCode) >= 400 && Number(ack.statusCode) < 500) {
-        return null;
+        return { message: null, refusal: { status: Number(ack.statusCode), message: String(ack.message ?? '') } };
       }
     }
   }
@@ -982,13 +990,24 @@ export async function sendHopenityChatMessage(
       signal: controller.signal,
     });
 
-    if (!response.ok) return null;
     const json = await response.json().catch(() => null);
+    if (!response.ok) {
+      return response.status >= 400 && response.status < 500
+        ? { message: null, refusal: { status: response.status, message: String(json?.message ?? '') } }
+        : { message: null };
+    }
     const raw = json?.responseObject ?? json?.data ?? json;
-    return typeof raw === 'object' && !Array.isArray(raw) ? raw : null;
+    return { message: raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as HopenityChatMessage) : null };
   } finally {
     clearTimeout(timer);
   }
+}
+
+/** Same as sendHopenityChatMessageResult, for callers that only need the message (null on any failure). */
+export async function sendHopenityChatMessage(
+  ...args: Parameters<typeof sendHopenityChatMessageResult>
+): Promise<HopenityChatMessage | null> {
+  return (await sendHopenityChatMessageResult(...args)).message;
 }
 
 /**

@@ -57,6 +57,8 @@ import {
   reactToMessage,
   fetchMessageReactions,
   sendHopenityChatMessage,
+  sendHopenityChatMessageResult,
+  type SendRefusal,
   type DeleteScope,
   uploadChatMedia,
 } from '../services/chatService';
@@ -299,6 +301,17 @@ interface InboxProviderProps {
   isV1Chat?: boolean;
   /** Optional server-provided reaction set for this thread. */
   remoteReactionPalette?: string[] | null;
+}
+
+/** Human text for a refused send; the server's own wording when it gives one. */
+function sendRefusalText(refusal: SendRefusal): string {
+  const m = refusal.message.trim();
+  if (/accept/i.test(m) && /wait/i.test(m)) {
+    return 'Message request sent. You can send more once they accept.';
+  }
+  if (refusal.status === 429) return 'You are sending too fast. Wait a moment and try again.';
+  if (/blocked/i.test(m)) return 'You can\'t send messages in this chat.';
+  return m || 'This message could not be sent.';
 }
 
 export function InboxProvider({
@@ -1914,10 +1927,14 @@ export function InboxProvider({
               wire = encryptMessagePayload(plain, dmCryptoKey);
             }
           }
-          sendHopenityChatMessage(_conversationId, wire, token, activePage?.id ?? null, useV2Messages, replyToId, null, stamped._id)
-            .then(res => {
+          sendHopenityChatMessageResult(_conversationId, wire, token, activePage?.id ?? null, useV2Messages, replyToId, null, stamped._id)
+            .then(({ message: res, refusal }) => {
               if (!res) {
                 updateMessage(stamped._id, { pending: false, failed: true });
+                // The server refused on purpose (message request not accepted
+                // yet, blocked, too fast). Say so, or it looks like an outage and
+                // the person keeps tapping retry on something that cannot go.
+                if (refusal) Toast.error(sendRefusalText(refusal));
                 return;
               }
 
