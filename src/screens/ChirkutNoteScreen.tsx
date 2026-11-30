@@ -258,7 +258,7 @@ const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
       ) : (
         <ScrollView contentContainerStyle={[s.body, { paddingBottom: insets.bottom + 110 }]} showsVerticalScrollIndicator={false}>
           {/* What Save / Share produce: a branded card, not just the paper. */}
-          {/* In the app: just the paper, full width and straight, with the "send me one" strip under it. */}
+          {/* In the app: just the paper, full width and straight. The "send me one" strip is only on the saved / shared picture. */}
           <ChirkutPaper
             theme={note.theme as ChirkutThemeKey}
             font={note.font}
@@ -270,7 +270,6 @@ const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
             minHeight={260}
             tilt={0}
           />
-          <CtaStrip width={cardW} link={shortLink} radius={4} />
 
           {note.sender ? (
             <View style={s.senderRow}>
