@@ -10,11 +10,11 @@ export type ChirkutThemeKey = 'paper' | 'rose' | 'sky' | 'mint' | 'night' | 'kra
 
 export const CHIRKUT_THEMES: Record<ChirkutThemeKey, { label: string; paper: string; ink: string; line: string; margin: string | null; tape: string }> = {
   paper: { label: 'স্কুলের খাতা', paper: '#FFF9EC', ink: '#22306E', line: 'rgba(70,110,200,0.22)', margin: 'rgba(225,80,90,0.45)', tape: 'rgba(255,214,120,0.75)' },
-  rose: { label: 'গোলাপজল', paper: '#FFE6EE', ink: '#8A1F4C', line: 'rgba(200,70,120,0.18)', margin: null, tape: 'rgba(255,255,255,0.7)' },
+  rose: { label: 'চিঠির প্যাড', paper: '#FFE6EE', ink: '#8A1F4C', line: 'rgba(200,70,120,0.18)', margin: null, tape: 'rgba(255,255,255,0.7)' },
   sky: { label: 'নীল খাম', paper: '#E5F2FF', ink: '#1C3F72', line: 'rgba(60,110,190,0.2)', margin: null, tape: 'rgba(255,240,170,0.8)' },
-  mint: { label: 'কলাপাতা', paper: '#E5F7EE', ink: '#1E5A40', line: 'rgba(40,140,100,0.2)', margin: null, tape: 'rgba(255,200,220,0.8)' },
-  night: { label: 'জোছনা', paper: '#22203A', ink: '#F6E7C8', line: 'rgba(246,231,200,0.12)', margin: null, tape: 'rgba(255,78,140,0.55)' },
-  kraft: { label: 'ঠোঙা', paper: '#DCC093', ink: '#3E2A16', line: 'rgba(80,50,20,0.16)', margin: null, tape: 'rgba(255,255,255,0.55)' },
+  mint: { label: 'ডায়েরির পাতা', paper: '#E5F7EE', ink: '#1E5A40', line: 'rgba(40,140,100,0.2)', margin: null, tape: 'rgba(255,200,220,0.8)' },
+  night: { label: 'ব্ল্যাকবোর্ড', paper: '#22203A', ink: '#F6E7C8', line: 'rgba(246,231,200,0.12)', margin: null, tape: 'rgba(255,78,140,0.55)' },
+  kraft: { label: 'পোস্টকার্ড', paper: '#DCC093', ink: '#3E2A16', line: 'rgba(80,50,20,0.16)', margin: null, tape: 'rgba(255,255,255,0.55)' },
 };
 export const CHIRKUT_THEME_KEYS = Object.keys(CHIRKUT_THEMES) as ChirkutThemeKey[];
 
