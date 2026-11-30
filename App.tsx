@@ -21,6 +21,7 @@ import CallStatusBanner from './src/components/CallStatusBanner';
 import AppErrorBoundary from './src/components/AppErrorBoundary';
 import { ToastContainer } from './src/components/Toast';
 import { refreshExchangeRates } from './src/utils/currency';
+import { startAppConfigSync } from './src/services/appConfig';
 import { navigationRef } from './src/navigation/navigationRef';
 import { consumePendingIncomingCall } from './src/services/incomingCall/navigateIncomingCall';
 
@@ -399,6 +400,8 @@ const NavigationWithAuthKey = () => {
 
     // Refresh exchange rates in the background so price conversions stay current.
     void refreshExchangeRates();
+    // Server switches (e.g. the encryption kill switch), refreshed on foreground.
+    startAppConfigSync();
     Linking.getInitialURL().then(handle);
     const sub = Linking.addEventListener('url', ({ url }) => {
       // Runtime links are always new; reset the guard so they are always handled.

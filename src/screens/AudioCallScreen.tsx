@@ -92,6 +92,8 @@ import {
 import { callSocket } from '../services/callSocket';
 import { leaveGroupCall, notifyGroupCall } from '../services/groupService';
 import { AddPeopleModal } from '../components/AddPeopleModal';
+import { Toast } from '../components/Toast';
+import { navigationRef } from '../navigation/navigationRef';
 
 type Props = NativeStackScreenProps<RootStackNavigatorParamList, 'AudioCall'>;
 
@@ -291,6 +293,12 @@ function AudioCallGate({
         callKind: 'audio',
         token,
         displayName,
+      }).then(res => {
+        // Answered a ring for a call that already has 10 people: leave.
+        if (res?.full) {
+          Toast.show(res.message, 'error');
+          if (navigationRef.isReady() && navigationRef.canGoBack()) navigationRef.goBack();
+        }
       });
     }
     return () => {

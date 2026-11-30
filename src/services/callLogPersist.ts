@@ -1,7 +1,7 @@
 import type { ExtendedMessage } from '../components/types/chat';
 import { mapApiMessageToTimeline } from './chatMessagePreview';
 import { deriveConversationMessageKey, encryptMessagePayload } from './e2ee/conversationCrypto';
-import { isE2eeEnabled } from './chatPrefs';
+import { shouldEncryptOutgoingMessages } from './chatPrefs';
 import { sendHopenityChatMessage } from './chatService';
 import { normalizeChatUserId } from '../utils/chatUserId';
 import { extractMessageSenderId } from '../utils/extractMessageSender';
@@ -57,7 +57,7 @@ export async function persistCallOutcomeChatMessage(
   const loc =
     normalizeChatUserId(String(localUser._id ?? '')) || String(localUser._id ?? '');
   // Skip E2EE for group chats — groups don't use symmetric DM keys.
-  if (!isGroup && isE2eeEnabled() && peer && loc && loc !== 'me') {
+  if (!isGroup && shouldEncryptOutgoingMessages() && peer && loc && loc !== 'me') {
     try {
       const key = deriveConversationMessageKey(loc, normalizeChatUserId(peer) || peer, p.conversationId);
       wire = encryptMessagePayload(line, key);

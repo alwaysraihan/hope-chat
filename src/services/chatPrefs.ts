@@ -1,3 +1,4 @@
+import { serverAllowsE2ee } from './appConfig';
 import { createMMKV, type MMKV } from 'react-native-mmkv';
 import { DeviceEventEmitter } from 'react-native';
 
@@ -131,6 +132,14 @@ const defaultAppearance = (): ChatAppearance => ({
 export function isE2eeEnabled(): boolean {
   if (!prefs().contains(K_E2EE)) return true;
   return prefs().getBoolean(K_E2EE) !== false;
+}
+
+/**
+ * Encrypt what we send: the person's own setting AND the server's switch
+ * (admin can turn encryption off for everyone while a problem is fixed).
+ */
+export function shouldEncryptOutgoingMessages(): boolean {
+  return isE2eeEnabled() && serverAllowsE2ee();
 }
 
 export function setE2eeEnabled(v: boolean): void {

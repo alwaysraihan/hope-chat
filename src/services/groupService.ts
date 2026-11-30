@@ -373,7 +373,7 @@ export async function notifyGroupCall(params: {
   token: string;
   /** Group name shown to callees on their incoming-call screen. */
   displayName?: string;
-}): Promise<{ liveKitRoom: string; joinedExisting: boolean } | null> {
+}): Promise<{ liveKitRoom: string; joinedExisting: boolean; full?: false } | { full: true; message: string } | null> {
   try {
     const base = API_BASE_URL.replace(/\/+$/, '');
     const res = await fetch(
@@ -391,8 +391,12 @@ export async function notifyGroupCall(params: {
         }),
       },
     );
-    if (!res.ok) return null;
     const json = await res.json().catch(() => null);
+    // The server caps a group call at 10 people.
+    if (res.status === 409 && json?.responseObject?.full) {
+      return { full: true, message: String(json?.message || 'This call is full.') };
+    }
+    if (!res.ok) return null;
     const data = json?.responseObject ?? json?.data ?? json;
     // The server decides the room: pressing call while a call is already running
     // returns THAT room so the member joins instead of starting a second one.

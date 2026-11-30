@@ -399,13 +399,17 @@ const InboxScreenInner: React.FC<
     if (!(await ensureCallPermissions(kind))) return;
     if (token) {
       // Registers us as a participant and posts "{name} joined the call".
-      void notifyGroupCall({
+      const res = await notifyGroupCall({
         groupId: conversation.id,
         liveKitRoom: groupCall.liveKitRoom,
         callKind: kind,
         token,
         displayName: peerName,
       });
+      if (res?.full) {
+        Toast.show(res.message, 'error');
+        return;
+      }
     }
     navigation.navigate(kind === 'video' ? 'VideoCall' : 'AudioCall', {
       displayName: peerName,
@@ -818,6 +822,10 @@ const InboxScreenInner: React.FC<
                 token,
                 displayName: peerName,
               });
+              if (res?.full) {
+                Toast.show(res.message, 'error');
+                return;
+              }
               if (res?.liveKitRoom) dispatchRoom = res.liveKitRoom;
             }
           } else {
@@ -870,6 +878,10 @@ const InboxScreenInner: React.FC<
                 token,
                 displayName: peerName,
               });
+              if (res?.full) {
+                Toast.show(res.message, 'error');
+                return;
+              }
               if (res?.liveKitRoom) dispatchRoom = res.liveKitRoom;
             }
           } else {

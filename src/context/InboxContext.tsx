@@ -124,7 +124,7 @@ import {
   getEffectiveQuickReaction,
   getEffectiveReactionPalette,
   hasConvReactionPalette,
-  isE2eeEnabled,
+  shouldEncryptOutgoingMessages,
   matchWordEffect,
 } from '../services/chatPrefs';
 
@@ -500,7 +500,7 @@ export function InboxProvider({
     }
   }, [groupCryptoKey]);
 
-  const shouldEncryptOutgoing = isE2eeEnabled() && (isGroup ? !!groupCryptoKey : !!dmCryptoKey);
+  const shouldEncryptOutgoing = shouldEncryptOutgoingMessages() && (isGroup ? !!groupCryptoKey : !!dmCryptoKey);
 
   const disappearingTtlSec = getEffectiveDisappearingTtlSec(_conversationId);
   const [disappearPulse, setDisappearPulse] = useState(0);
@@ -1872,7 +1872,7 @@ export function InboxProvider({
           void (async () => {
           const replyToId = await resolveReplyToId(replyToIdIn);
           let wire = plain;
-          if (isE2eeEnabled() && plain.length > 0) {
+          if (shouldEncryptOutgoingMessages() && plain.length > 0) {
             if (isGroup) {
               // Sender keys (HCG2) — one ciphertext for the whole group, and a
               // key the server never sees. The legacy group key derived from the
