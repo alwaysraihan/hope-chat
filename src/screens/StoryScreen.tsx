@@ -23,7 +23,10 @@ import FastImage from '@d11/react-native-fast-image';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
-import { useChats } from '../context/ChatsContext';
+import { useChats, type ConversationSummary } from '../context/ChatsContext';
+import { isDmEligibleForStoryStrips } from '../services/story/storyStripEligibility';
+import { resolveLiveKitRoomName } from '../utils/livekitRoomId';
+import { normalizeChatUserId } from '../utils/chatUserId';
 import { setStoryFeedRings, type StoryRing } from '../data/storyFeedCache';
 import { storyRingsFromConversations } from '../services/story/buildStoryRings';
 import { fetchStoryFeed } from '../services/story/storyApi';
@@ -43,11 +46,24 @@ import { useT } from '../hooks/useT';
 import { AppColors, useAppTheme } from '../context/ThemeContext';
 
 const { width } = Dimensions.get('window');
-const GAP = 12;
-const COLS = 2;
+const GAP = 10;
 const PAD = 16;
-const TILE = (width - PAD * 2 - GAP * (COLS - 1)) / COLS;
-const TILE_H = TILE * 1.45;
+// Portrait cards in one horizontal row, ~3.3 visible so the row reads as scrollable.
+const TILE = Math.round((width - PAD) / 3.35);
+const TILE_H = Math.round(TILE * 1.7);
+const RING = ['#F72585', '#D946A8', '#F59E0B'];
+const RING_SEEN = ['#BDBDBD', '#D1D1D1', '#BDBDBD'];
+
+/** "Active now", "Active 5m ago", "Active 2h ago", or nothing when older than a day. */
+function activeLabel(c: ConversationSummary): string {
+  if (c.isOnline) return 'Active now';
+  const t = c.lastSeenAt ? new Date(c.lastSeenAt).getTime() : NaN;
+  if (!Number.isFinite(t)) return '';
+  const min = Math.max(1, Math.round((Date.now() - t) / 60000));
+  if (min < 60) return `Active ${min}m ago`;
+  const h = Math.round(min / 60);
+  return h < 24 ? `Active ${h}h ago` : '';
+}
 
 /**
  * Grid cover for a ring: the first slide that can actually be drawn as an
@@ -85,13 +101,14 @@ type Tile = {
   textBg?: string;
   isAdd?: boolean;
   isMine?: boolean;
+  seen?: boolean;
   ringIndex: number;
 };
 
 const StoriesScreen = () => {
   const t = useT();
   const { colors } = useAppTheme();
-  const styles = stylesFunc(colors);
+  const styles = useMemo(() => stylesFunc(colors), [colors]);
   const navigation = useNavigation();
   const { conversations } = useChats();
   const token = useAppSelector(selectAuthToken);
@@ -214,9 +231,13 @@ const StoriesScreen = () => {
     const convRings = storyRingsFromConversations(conversations);
     const source: StoryRing[] = apiRings.length > 0 ? apiRings : convRings;
     // Own story first so a freshly posted one is never buried mid-grid.
+    const others = source.filter(r => !isMyRing(r));
+    const seenAll = (r: StoryRing) => r.slides.every(sl => sl.isViewed);
+    // Own story first, then stories you haven't watched, then the rest.
     const ringsList = [
       ...source.filter(isMyRing),
-      ...source.filter(r => !isMyRing(r)),
+      ...others.filter(r => !seenAll(r)),
+      ...others.filter(seenAll),
     ];
     const list: Tile[] = [];
     list.push({
@@ -236,6 +257,7 @@ const StoriesScreen = () => {
         textContent: textSlide?.text,
         textBg: textSlide?.backgroundColor,
         isMine: isMyRing(r),
+        seen: r.slides.every(sl => sl.isViewed),
         ringIndex: idx,
       });
     });
@@ -344,7 +366,12 @@ const StoriesScreen = () => {
         />
 
         <View style={styles.footer}>
-          <View style={styles.avatarRing}>
+          <LinearGradient
+            colors={item.seen ? RING_SEEN : RING}
+            start={{ x: 0, y: 1 }}
+            end={{ x: 1, y: 0 }}
+            style={styles.avatarRing}
+          >
             {item.avatar ? (
               <FastImage
                 source={{ uri: item.avatar }}
@@ -355,7 +382,7 @@ const StoriesScreen = () => {
                 <Text style={styles.avatarChr}>{initial}</Text>
               </View>
             )}
-          </View>
+          </LinearGradient>
           <Text style={styles.caption} numberOfLines={1}>
             {item.name}
           </Text>
@@ -364,19 +391,81 @@ const StoriesScreen = () => {
     );
   };
 
-  return (
-    <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
+  // People: everyone you chat with one-to-one, active first, then most recent.
+  const localUserId = normalizeChatUserId(giftedChatUser?._id) || normalizeChatUserId(profile?.userId) || '';
+  const people = useMemo(() => {
+    const seenAt = (c: ConversationSummary) => {
+      const t2 = c.lastSeenAt ? new Date(c.lastSeenAt).getTime() : 0;
+      return Math.max(Number.isFinite(t2) ? t2 : 0, c.sortAt ?? 0);
+    };
+    return conversations
+      .filter(c => !c.isGroup && isDmEligibleForStoryStrips(c))
+      .sort((a, b) => Number(!!b.isOnline) - Number(!!a.isOnline) || seenAt(b) - seenAt(a));
+  }, [conversations]);
+  const activeCount = useMemo(() => people.filter(p => p.isOnline).length, [people]);
+
+  const openChat = useCallback(
+    (c: ConversationSummary) =>
+      stackNav?.navigate('Inbox', {
+        conversationId: c.id,
+        displayName: c.name,
+        avatarUrl: c.avatarUrl ?? undefined,
+        liveKitRoom: resolveLiveKitRoomName({ conversationId: c.id, peerUserId: c.peerUserId, localUserId, isGroup: false }),
+      }),
+    [stackNav, localUserId],
+  );
+
+  const renderPerson: ListRenderItem<ConversationSummary> = ({ item }) => {
+    const label = activeLabel(item);
+    return (
+      <TouchableOpacity style={styles.person} onPress={() => openChat(item)} activeOpacity={0.7} accessibilityLabel={`Chat with ${item.name}`}>
+        <View>
+          {item.avatarUrl ? (
+            <FastImage source={{ uri: item.avatarUrl }} style={styles.personImg} />
+          ) : (
+            <View style={[styles.personImg, styles.avatarFall]}>
+              <Text style={styles.avatarChr}>{(item.name || '?').charAt(0).toUpperCase()}</Text>
+            </View>
+          )}
+          {item.isOnline ? <View style={[styles.personDot, { borderColor: colors.background }]} /> : null}
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.personName} numberOfLines={1}>{item.name}</Text>
+          {label ? <Text style={[styles.personSub, item.isOnline && { color: '#22C55E' }]}>{label}</Text> : null}
+        </View>
+      </TouchableOpacity>
+    );
+  };
+
+  const header = (
+    <View>
       <View style={styles.head}>
         <Text style={styles.title}>{t.stories_title}</Text>
-        <Text style={styles.sub}>{t.stories_sub}</Text>
       </View>
       <FlatList
+        horizontal
         data={tiles}
         keyExtractor={i => i.id}
         renderItem={renderTile}
-        numColumns={COLS}
-        columnWrapperStyle={styles.column}
-        contentContainerStyle={{ padding: PAD, paddingBottom: 40 }}
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={{ paddingHorizontal: PAD, gap: GAP }}
+        initialNumToRender={5}
+        windowSize={5}
+      />
+      <Text style={styles.section}>{activeCount > 0 ? `Active now (${activeCount})` : 'Your people'}</Text>
+    </View>
+  );
+
+  return (
+    <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
+      <FlatList
+        data={people}
+        keyExtractor={c => c.id}
+        renderItem={renderPerson}
+        ListHeaderComponent={header}
+        contentContainerStyle={{ paddingBottom: 24 }}
+        initialNumToRender={14}
+        windowSize={9}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -410,14 +499,32 @@ const stylesFunc = (colorss: AppColors) =>
       color: colorss.textSecondary,
       fontSize: 13,
     },
-    column: {
-      gap: GAP,
-      marginBottom: GAP,
+    section: {
+      fontSize: 15,
+      fontWeight: '700',
+      color: colorss.textPrimary,
+      paddingHorizontal: PAD,
+      paddingTop: 20,
+      paddingBottom: 6,
     },
+    person: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: PAD, paddingVertical: 8 },
+    personImg: { width: 50, height: 50, borderRadius: 25 },
+    personDot: {
+      position: 'absolute',
+      right: 0,
+      bottom: 0,
+      width: 15,
+      height: 15,
+      borderRadius: 8,
+      backgroundColor: '#22C55E',
+      borderWidth: 2.5,
+    },
+    personName: { fontSize: 15.5, fontWeight: '600', color: colorss.textPrimary },
+    personSub: { fontSize: 12.5, color: colorss.textSecondary, marginTop: 1 },
     tile: {
       width: TILE,
       height: TILE_H,
-      borderRadius: 18,
+      borderRadius: 14,
       overflow: 'hidden',
       backgroundColor: colorss.surface,
       borderWidth: StyleSheet.hairlineWidth,
@@ -486,10 +593,8 @@ const stylesFunc = (colorss: AppColors) =>
     },
     avatarRing: {
       alignSelf: 'flex-start',
-      borderRadius: 22,
-      borderWidth: 2,
-      borderColor: '#fff',
-      padding: 1.5,
+      borderRadius: 20,
+      padding: 2.5,
     },
     avatarImg: {
       width: 32,
