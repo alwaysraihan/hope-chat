@@ -86,7 +86,8 @@ export const ChirkutPaper = ({
   const font = chirkutFont(text || to || '', fontStyle);
   const fontSize = chirkutFontSize(font);
   const lineH = Math.round(fontSize * 1.75);
-  const lines = Math.ceil(Math.max(minHeight, 120) / lineH) + 12;
+  // Enough ruled lines for a full 1000-character চিঠি.
+  const lines = Math.ceil(Math.max(minHeight, 120) / lineH) + 32;
   const padX = 26;
 
   return (
