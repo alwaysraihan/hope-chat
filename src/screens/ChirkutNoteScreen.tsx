@@ -27,6 +27,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import LinearGradient from 'react-native-linear-gradient';
 import RNShare from 'react-native-share';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { captureRef } from 'react-native-view-shot';
@@ -74,6 +75,18 @@ const giftState = (g: ChirkutGift): { text: string; tone: 'action' | 'good' | 'm
       return { text: 'Cancelled', tone: 'muted' };
   }
 };
+/** Width of the saved / shared picture (points; rendered at the screen's scale). */
+const SHARE_W = 400;
+
+/** The pink-to-gold "আমাকে চিঠি পাঠাও" strip with the person's link. */
+const CtaStrip = ({ width, link, radius }: { width: number; link: string; radius: number }) => (
+  <View style={[s.ctaStrip, { width, borderRadius: radius }]}>
+    <LinearGradient colors={[PINK, '#F59E0B']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={StyleSheet.absoluteFill} />
+    <Text style={s.ctaTitle}>আমাকে চিঠি পাঠাও 💌</Text>
+    <Text style={s.ctaLink} numberOfLines={1}>{link}</Text>
+  </View>
+);
+
 const EMPTY_ADDRESS: ChirkutAddress = { name: '', phone: '', address: '', area: '', city: '', postcode: '', note: '' };
 let lastAddress: ChirkutAddress | null = null;
 
@@ -180,7 +193,7 @@ const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
         url: uri.startsWith('file://') ? uri : `file://${uri}`,
         type: 'image/png',
         filename: `chithi-${note?.id ?? 'note'}.png`,
-        message: lang === 'bn' ? `আমাকেও চিঠি পাঠাও 💌${link ? `\n${link}` : ''}` : `Send me an anonymous letter 💌${link ? `\n${link}` : ''}`,
+        message: lang === 'bn' ? `আমাকে চিঠি পাঠাও 💌${link ? `\n${link}` : ''}` : `Send me an anonymous letter 💌${link ? `\n${link}` : ''}`,
         failOnCancel: false,
       });
     } catch {
@@ -264,31 +277,19 @@ const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
       ) : (
         <ScrollView contentContainerStyle={[s.body, { paddingBottom: insets.bottom + 110 }]} showsVerticalScrollIndicator={false}>
           {/* What Save / Share produce: a branded card, not just the paper. */}
-          {/* What Save / Share produce: the paper, full width and straight so it reads easily, with a quiet
-              Hopenity line above and the "send me one" link below. No coloured card behind it. */}
-          <View ref={cardRef} collapsable={false} style={[s.shareCard, { width: cardW, backgroundColor: bg }]}>
-            <View style={s.brandRow}>
-              <Image source={HOPENITY_ICON} style={s.brandIcon} />
-              <Text style={s.brandName}>Hopenity</Text>
-              <Text style={[s.brandDot, { color: sub }]}>·</Text>
-              <Text style={s.brandChithi}>চিঠি</Text>
-            </View>
-            <ChirkutPaper
-              theme={note.theme as ChirkutThemeKey}
-              font={note.font}
-              text={note.body}
-              greeting={note.greeting ?? ''}
-              from={note.sender ? note.sender.name : 'কেউ একজন'}
-              fromImage={note.sender?.image ?? null}
-              width={cardW}
-              minHeight={260}
-              tilt={0}
-            />
-            <View style={s.footRow}>
-              <Text style={s.footTitle}>আমাকেও চিঠি পাঠাও 💌</Text>
-              <Text style={[s.footLink, { color: sub }]} numberOfLines={1}>{shortLink}</Text>
-            </View>
-          </View>
+          {/* In the app: just the paper, full width and straight, with the "send me one" strip under it. */}
+          <ChirkutPaper
+            theme={note.theme as ChirkutThemeKey}
+            font={note.font}
+            text={note.body}
+            greeting={note.greeting ?? ''}
+            from={note.sender ? note.sender.name : 'কেউ একজন'}
+            fromImage={note.sender?.image ?? null}
+            width={cardW}
+            minHeight={260}
+            tilt={0}
+          />
+          <CtaStrip width={cardW} link={shortLink} radius={14} />
 
           {note.sender ? (
             <View style={s.senderRow}>
@@ -338,6 +339,33 @@ const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
           ) : null}
         </ScrollView>
       )}
+
+      {/* The picture Save / Share produce, drawn off-screen: Hopenity branding, soft background, the paper and the strip. */}
+      {note ? (
+        <View pointerEvents="none" style={s.offscreen}>
+          <View ref={cardRef} collapsable={false} style={[s.shareCard, { width: SHARE_W }]}>
+            <LinearGradient colors={['#FFF1F6', '#FFF8EC']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+            <View style={s.brandRow}>
+              <Image source={HOPENITY_ICON} style={s.brandIcon} />
+              <Text style={s.brandName}>Hopenity</Text>
+            </View>
+            <ChirkutPaper
+              theme={note.theme as ChirkutThemeKey}
+              font={note.font}
+              text={note.body}
+              greeting={note.greeting ?? ''}
+              from={note.sender ? note.sender.name : 'কেউ একজন'}
+              fromImage={note.sender?.image ?? null}
+              width={SHARE_W - 44}
+              minHeight={260}
+              tilt={0}
+            />
+            <View style={{ alignSelf: 'stretch', marginTop: 18, marginHorizontal: -22 }}>
+              <CtaStrip width={SHARE_W} link={shortLink} radius={0} />
+            </View>
+          </View>
+        </View>
+      ) : null}
 
       {note ? (
         <View style={[s.bar, { paddingBottom: insets.bottom + 10, backgroundColor: bg, borderTopColor: isDark ? '#2B2622' : '#EFE7DC' }]}>
@@ -441,16 +469,15 @@ const s = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingBottom: 6 },
   title: { fontFamily: 'Galada-Regular', fontSize: 26, color: PINK, lineHeight: 44, paddingTop: 6 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  body: { alignItems: 'center', paddingTop: 4, paddingHorizontal: 12 },
-  shareCard: { alignItems: 'center', paddingTop: 4, paddingBottom: 14 },
-  brandRow: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', marginBottom: 12, paddingHorizontal: 2 },
-  brandIcon: { width: 22, height: 22, borderRadius: 6 },
-  brandName: { marginLeft: 7, fontSize: 15, fontWeight: '800', color: PINK, letterSpacing: -0.2 },
-  brandDot: { marginHorizontal: 6, fontSize: 15 },
-  brandChithi: { fontFamily: 'Galada-Regular', fontSize: 16, color: PINK, lineHeight: 26, paddingTop: 2 },
-  footRow: { alignItems: 'center', marginTop: 16 },
-  footTitle: { fontFamily: 'Galada-Regular', fontSize: 18, color: PINK, lineHeight: 30 },
-  footLink: { fontSize: 12.5, fontWeight: '600', marginTop: 1 },
+  body: { alignItems: 'center', paddingTop: 16, paddingHorizontal: 12 },
+  offscreen: { position: 'absolute', top: 0, left: -10000 },
+  shareCard: { borderRadius: 22, overflow: 'hidden', paddingTop: 16, paddingHorizontal: 22, alignItems: 'center', backgroundColor: '#FFF4F8' },
+  brandRow: { flexDirection: 'row', alignItems: 'center', alignSelf: 'stretch', marginBottom: 14 },
+  brandIcon: { width: 30, height: 30, borderRadius: 8 },
+  brandName: { marginLeft: 8, fontSize: 18, fontWeight: '800', color: PINK, letterSpacing: -0.2 },
+  ctaStrip: { marginTop: 14, paddingTop: 10, paddingBottom: 14, paddingHorizontal: 18, alignItems: 'center', overflow: 'hidden', alignSelf: 'center' },
+  ctaTitle: { fontFamily: 'Galada-Regular', fontSize: 19, color: '#FFFFFF', lineHeight: 32, paddingTop: 4 },
+  ctaLink: { color: '#FFFFFF', fontSize: 13, fontWeight: '700', opacity: 0.95, marginTop: 1 },
   senderRow: { flexDirection: 'row', alignItems: 'center', marginTop: 16 },
   senderImg: { width: 28, height: 28, borderRadius: 14, marginRight: 8 },
   senderName: { fontWeight: '700', fontSize: 15 },
