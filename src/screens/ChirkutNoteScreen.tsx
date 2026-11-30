@@ -33,6 +33,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { captureRef } from 'react-native-view-shot';
 import { ChirkutPaper, type ChirkutThemeKey } from '../components/chirkut/ChirkutPaper';
 import { Toast } from '../components/Toast';
+import { CHITHI_CHANGED_EVENT } from '../services/chithiEvents';
 import { useAppTheme } from '../context/ThemeContext';
 import { useLanguage } from '../context/LanguageContext';
 import { useAppSelector } from '../hooks/redux';
@@ -51,8 +52,6 @@ import {
 const PINK = '#FF4E8C';
 const HOPENITY_ICON = require('../assets/hopenity.png');
 
-/** The list listens: { id, removed } or { id, gift: { status } }. */
-export const CHITHI_CHANGED_EVENT = 'hopechat:chithi_changed';
 
 const giftName = (g: ChirkutGift) => g.item?.nameBn || g.item?.name || 'উপহার';
 const daysLeft = (iso: string | null) => (iso ? Math.max(0, Math.ceil((new Date(iso).getTime() - Date.now()) / 86400000)) : null);
@@ -291,10 +290,18 @@ const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
               width={cardW - 44}
               minHeight={240}
             />
-            <LinearGradient colors={[PINK, '#F59E0B']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={s.ctaStrip}>
+            {/* A plain box sized by its text, the gradient behind it: as the box itself the gradient cut the link off. */}
+            <View style={s.ctaStrip}>
+              <LinearGradient
+                colors={[PINK, '#F59E0B']}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 0 }}
+                style={StyleSheet.absoluteFill}
+                pointerEvents="none"
+              />
               <Text style={s.ctaTitle}>আমাকেও চিঠি পাঠাও 💌</Text>
               <Text style={s.ctaLink} numberOfLines={1}>{shortLink}</Text>
-            </LinearGradient>
+            </View>
           </View>
 
           {note.sender ? (
@@ -463,8 +470,8 @@ const s = StyleSheet.create({
   brandName: { marginLeft: 8, fontSize: 18, fontWeight: '800', color: PINK, letterSpacing: -0.2 },
   brandPill: { marginLeft: 'auto', backgroundColor: '#FFFFFF', borderRadius: 12, paddingHorizontal: 10, paddingVertical: 2, borderWidth: 1, borderColor: '#F7C9DA' },
   brandPillText: { fontFamily: 'Galada-Regular', fontSize: 15, color: PINK, lineHeight: 24 },
-  ctaStrip: { alignSelf: 'stretch', marginHorizontal: -22, marginTop: 18, paddingVertical: 12, paddingHorizontal: 18, alignItems: 'center' },
-  ctaTitle: { fontFamily: 'Galada-Regular', fontSize: 19, color: '#FFFFFF', lineHeight: 30 },
+  ctaStrip: { alignSelf: 'stretch', marginHorizontal: -22, marginTop: 18, paddingTop: 10, paddingBottom: 14, paddingHorizontal: 18, alignItems: 'center', overflow: 'hidden' },
+  ctaTitle: { fontFamily: 'Galada-Regular', fontSize: 19, color: '#FFFFFF', lineHeight: 32, paddingTop: 4 },
   ctaLink: { color: '#FFFFFF', fontSize: 13, fontWeight: '700', opacity: 0.95, marginTop: 1 },
   senderRow: { flexDirection: 'row', alignItems: 'center', marginTop: 16 },
   senderImg: { width: 28, height: 28, borderRadius: 14, marginRight: 8 },
