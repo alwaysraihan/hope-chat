@@ -367,3 +367,56 @@ export async function rejectBooking(bookingId: number, token: string): Promise<b
     return false;
   }
 }
+
+/** After its slot ends, a booking stops being "active" even if nobody closed it. */
+const ACTIVE_GRACE_MS = 2 * 60 * 60 * 1000;
+
+/**
+ * Still needs attention: open status AND its time has not long passed. Bookings
+ * nobody closed used to count as active forever ("29 active bookings").
+ */
+export function isBookingActive(b: Pick<CallBooking, 'status' | 'scheduledAt' | 'durationMinutes' | 'isHopeWish'>, now = Date.now()): boolean {
+  if (b.status === 'IN_CALL') return true;
+  if (b.status !== 'PENDING' && b.status !== 'CONFIRMED') return false;
+  const start = Date.parse(b.scheduledAt);
+  if (!Number.isFinite(start)) return true;
+  // A Hope Wish is delivered later than its date; give it a week.
+  const lengthMs = b.isHopeWish ? 7 * 24 * 60 * 60 * 1000 : Math.max(0, b.durationMinutes) * 60 * 1000;
+  return now < start + lengthMs + ACTIVE_GRACE_MS;
+}
+
+// ── Booking tab directory ─────────────────────────────────────────────────────
+
+export type PremiumCard = {
+  userId: string;
+  name: string;
+  username: string | null;
+  image: string | null;
+  verified: boolean;
+  bio: string | null;
+  expertise: string[];
+  anytime: boolean;
+  /** Cheapest call price in USD; null when only Hope Wish is offered. */
+  fromPrice: number | null;
+  hopeWishPrice: number | null;
+};
+
+export type PremiumDirectory = {
+  version: string;
+  categories: { id: number; name: string; nameBn: string | null; emoji: string | null; members: string[] }[];
+  profiles: Record<string, PremiumCard>;
+  all: string[];
+};
+
+/** Public: every bookable premium profile, grouped into admin categories. */
+export async function fetchPremiumDirectory(): Promise<PremiumDirectory | null> {
+  try {
+    const res = await fetch(`${BASE}/directory`);
+    if (!res.ok) return null;
+    const json = await res.json();
+    const d = json?.responseObject;
+    return d && Array.isArray(d.all) ? (d as PremiumDirectory) : null;
+  } catch {
+    return null;
+  }
+}

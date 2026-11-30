@@ -15,7 +15,7 @@ import {
   View,
 } from 'react-native';
 import FastImage from '@d11/react-native-fast-image';
-import { ExternalLink, Play } from 'lucide-react-native';
+import { CalendarDays, ExternalLink, MapPin, Play, Users } from 'lucide-react-native';
 
 import {
   fetchHopenityPost,
@@ -72,6 +72,66 @@ export const PostCardPreview: React.FC<Props> = ({ postId, onPress, isDark }) =>
 
   const isVideo = post?.mediaType === 'VIDEO';
 
+  if (post?.hangout) {
+    const h = post.hangout;
+    const when = formatWhen(h.startsAt);
+    const cover = h.coverUrl ?? post.thumbnailUrl;
+    return (
+      <TouchableOpacity
+        style={[styles.card, styles.hangoutCard, { backgroundColor: cardBg, borderColor: cardBorder }]}
+        onPress={onPress}
+        activeOpacity={0.85}
+        accessibilityRole="button"
+        accessibilityLabel={`Hangout ${h.title}, ${when}. Open in Hopenity`}
+      >
+        {cover ? (
+          <FastImage source={{ uri: cover }} style={styles.hangoutCover} resizeMode={FastImage.resizeMode.cover} />
+        ) : (
+          <View style={[styles.hangoutCover, styles.hangoutCoverEmpty]}>
+            <Text style={styles.hangoutEmoji}>🤝</Text>
+          </View>
+        )}
+        <View style={styles.hangoutPill}>
+          <Text style={styles.hangoutPillText}>{h.cancelled ? 'Cancelled' : 'Hangout'}</Text>
+        </View>
+        <View style={styles.info}>
+          <Text style={[styles.hangoutTitle, { color: titleColor }]} numberOfLines={2}>
+            {h.title}
+          </Text>
+          <View style={styles.hangoutRow}>
+            <CalendarDays size={13} color={subColor} />
+            <Text style={[styles.hangoutMeta, { color: subColor }]} numberOfLines={1}>{when}</Text>
+          </View>
+          {h.areaName ? (
+            <View style={styles.hangoutRow}>
+              <MapPin size={13} color={subColor} />
+              <Text style={[styles.hangoutMeta, { color: subColor }]} numberOfLines={1}>{h.areaName}</Text>
+            </View>
+          ) : null}
+          {h.spots ? (
+            <View style={styles.hangoutRow}>
+              <Users size={13} color={subColor} />
+              <Text style={[styles.hangoutMeta, { color: subColor }]} numberOfLines={1}>
+                {`${h.going} of ${h.spots} going`}
+              </Text>
+            </View>
+          ) : null}
+          <View style={styles.hangoutActions}>
+            <View style={[styles.viewBtn, { flex: 1, marginTop: 0 }]}>
+              <ExternalLink size={12} color="#fff" />
+              <Text style={styles.viewBtnText}>Details</Text>
+            </View>
+            <View style={[styles.mapBtn, { borderColor: colorss.primary }]}>
+              <MapPin size={13} color={colorss.primary} />
+              <Text style={[styles.viewBtnText, { color: colorss.primary }]}>Map</Text>
+            </View>
+          </View>
+          <Text style={[styles.domain, { color: subColor }]}>Opens in Hopenity</Text>
+        </View>
+      </TouchableOpacity>
+    );
+  }
+
   return (
     <TouchableOpacity
       style={[styles.card, { backgroundColor: cardBg, borderColor: cardBorder }]}
@@ -126,6 +186,15 @@ export const PostCardPreview: React.FC<Props> = ({ postId, onPress, isDark }) =>
   );
 };
 
+/** "Sat, 6 Dec · 7:30 PM" in the phone's locale. */
+function formatWhen(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const day = d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+  const time = d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+  return `${day} · ${time}`;
+}
+
 const styles = StyleSheet.create({
   card: {
     borderRadius: 12,
@@ -167,4 +236,31 @@ const styles = StyleSheet.create({
   },
   viewBtnText: { fontSize: 12.5, fontWeight: '700', color: '#fff' },
   domain: { fontSize: 10.5, textAlign: 'center', marginTop: 4 },
+  hangoutCard: { width: 240 },
+  hangoutCover: { width: '100%', height: 120 },
+  hangoutCoverEmpty: { backgroundColor: '#FFE4EF', alignItems: 'center', justifyContent: 'center' },
+  hangoutEmoji: { fontSize: 36 },
+  hangoutPill: {
+    position: 'absolute',
+    top: 8,
+    left: 8,
+    backgroundColor: 'rgba(0,0,0,0.6)',
+    borderRadius: 10,
+    paddingHorizontal: 8,
+    height: 20,
+    justifyContent: 'center',
+  },
+  hangoutPillText: { color: '#fff', fontSize: 11, fontWeight: '800' },
+  hangoutTitle: { fontSize: 14.5, fontWeight: '800', lineHeight: 19 },
+  hangoutRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 },
+  hangoutMeta: { fontSize: 12.5, flexShrink: 1 },
+  hangoutActions: { flexDirection: 'row', gap: 6, marginTop: 8 },
+  mapBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 12,
+    borderRadius: 8,
+    borderWidth: 1.5,
+  },
 });

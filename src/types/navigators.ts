@@ -4,7 +4,7 @@ import type { ConversationSummary } from '../context/ChatsContext';
 
 type BottomTabNavigatorParamList = {
   Home: undefined;
-  ChirkutTab: undefined;
+  Booking: undefined;
   Menu: undefined;
   Story: undefined;
   Notifications: undefined;

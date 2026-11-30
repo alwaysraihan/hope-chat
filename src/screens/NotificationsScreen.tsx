@@ -246,7 +246,7 @@ const NotificationsScreen: React.FC<Props> = () => {
   const token = useAppSelector(s => s.auth.token);
   const userId = useAppSelector(selectHopenityProfile)?.userId ?? 'me';
   const { colors } = useAppTheme();
-  const styles = stylesFunc(colors);
+  const styles = useMemo(() => stylesFunc(colors), [colors]);
 
   const [items, setItems] = useState<NotifItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -355,7 +355,9 @@ const NotificationsScreen: React.FC<Props> = () => {
         </View>
       </TouchableOpacity>
     ),
-    [handlePress],
+    // styles: without it a theme switch kept the old theme's text colours
+    // (dark text on a black background).
+    [handlePress, styles],
   );
 
   // ── Skeleton ── (only when loading with no cached data to show)

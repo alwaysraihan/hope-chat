@@ -25,10 +25,12 @@ import {
   TextInput,
   useWindowDimensions,
   View,
+  StatusBar,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { markChirkutTabSeen, setChirkutUnread } from '../services/chirkutBadge';
+import { useAppTheme } from '../context/ThemeContext';
 import { captureRef } from 'react-native-view-shot';
 import { ChirkutPaper, CHIRKUT_THEMES, chirkutFont, chirkutFontSize, type ChirkutThemeKey } from '../components/chirkut/ChirkutPaper';
 import { Toast } from '../components/Toast';
@@ -87,6 +89,9 @@ let lastAddress: ChirkutAddress | null = null;
 const ChirkutScreen: React.FC<{ navigation: any; route: any; asTab?: boolean }> = ({ navigation, route, asTab }) => {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
+  const { isDark } = useAppTheme();
+  /** Dark-mode overrides: the page goes dark, the paper notes stay paper. */
+  const d = <K extends keyof typeof dk>(k: K): (typeof dk)[K] | null => (isDark ? dk[k] : null);
   const token = useAppSelector((s: any) => s.auth.token) as string | null;
   const activePage = useAppSelector((s: any) => s.auth.activePage) as { id: string | number; name?: string } | null;
   const pageId = route?.params?.pageId ?? (activePage ? activePage.id : null);
@@ -220,8 +225,8 @@ const ChirkutScreen: React.FC<{ navigation: any; route: any; asTab?: boolean }> 
   const firstFocus = useRef(true);
   useFocusEffect(
     useCallback(() => {
-      if (!asTab) return;
       markChirkutTabSeen();
+      if (!asTab) return;
       if (firstFocus.current) {
         firstFocus.current = false;
         return;
@@ -340,16 +345,17 @@ const ChirkutScreen: React.FC<{ navigation: any; route: any; asTab?: boolean }> 
   };
 
   return (
-    <View style={[st.root, { paddingTop: insets.top }]}>
+    <View style={[st.root, d('root'), { paddingTop: insets.top }]}>
+      <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
       <View style={st.header}>
         {asTab ? null : (
           <Pressable onPress={() => navigation.goBack()} hitSlop={12} accessibilityRole="button" accessibilityLabel="Back">
-            <ArrowLeft size={24} color="#1F2937" />
+            <ArrowLeft size={24} color={isDark ? '#F3F4F6' : '#1F2937'} />
           </Pressable>
         )}
         <View style={{ flex: 1, marginLeft: asTab ? 4 : 12 }}>
           <Text style={st.title}>চিরকুট</Text>
-          <Text style={st.subtitle}>{activePage?.name ? `${activePage.name} · ` : ''}{unread > 0 ? `${unread} নতুন` : 'Anonymous notes for you'}</Text>
+          <Text style={[st.subtitle, d('subtitle')]}>{activePage?.name ? `${activePage.name} · ` : ''}{unread > 0 ? `${unread} নতুন` : 'Anonymous notes for you'}</Text>
         </View>
         {link ? (
           <Pressable onPress={() => void Share.share({ message: `আমাকে চিরকুট পাঠাও 💌\n${link}` })} style={st.shareLink} accessibilityRole="button">
@@ -383,14 +389,14 @@ const ChirkutScreen: React.FC<{ navigation: any; route: any; asTab?: boolean }> 
           ListEmptyComponent={
             <View style={st.empty}>
               <Text style={{ fontSize: 54 }}>💌</Text>
-              <Text style={st.emptyTitle}>এখনো কোনো চিরকুট নেই</Text>
-              <Text style={st.emptySub}>Share your চিরকুট link so friends can write you anonymous notes.</Text>
+              <Text style={[st.emptyTitle, d('emptyTitle')]}>এখনো কোনো চিরকুট নেই</Text>
+              <Text style={[st.emptySub, d('subtitle')]}>Share your চিরকুট link so friends can write you anonymous notes.</Text>
               {link ? (
                 <Pressable onPress={() => void Share.share({ message: `আমাকে চিরকুট পাঠাও 💌\n${link}` })} style={st.emptyBtn}>
                   <Text style={st.emptyBtnText}>লিংক শেয়ার করো</Text>
                 </Pressable>
               ) : (
-                <Text style={st.emptySub}>চিরকুট is off. Turn it on in Hopenity: Settings → Privacy.</Text>
+                <Text style={[st.emptySub, d('subtitle')]}>চিরকুট is off. Turn it on in Hopenity: Settings → Privacy.</Text>
               )}
             </View>
           }
@@ -401,18 +407,18 @@ const ChirkutScreen: React.FC<{ navigation: any; route: any; asTab?: boolean }> 
         <Pressable style={st.backdrop} onPress={() => { if (!addressing) { setOpen(null); setMenu(false); } }}>
           {open && addressing && open.gift ? (
             <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={st.sheetWrap}>
-              <Pressable style={st.sheet} onPress={() => undefined}>
+              <Pressable style={[st.sheet, d('card')]} onPress={() => undefined}>
                 <View style={st.sheetHead}>
-                  <Text style={st.sheetTitle}>কোথায় পাঠাবো?</Text>
+                  <Text style={[st.sheetTitle, d('strong')]}>কোথায় পাঠাবো?</Text>
                   <Pressable onPress={() => setAddressing(false)} hitSlop={10} accessibilityRole="button" accessibilityLabel="Close">
                     <X size={22} color="#374151" />
                   </Pressable>
                 </View>
-                <View style={st.sheetGift}>
+                <View style={[st.sheetGift, d('sheetGift')]}>
                   {open.gift.item?.image ? <FastImage source={{ uri: open.gift.item.image }} style={st.sheetGiftImg} /> : <Text style={{ fontSize: 30 }}>🎁</Text>}
                   <View style={{ flex: 1, marginLeft: 10 }}>
-                    <Text style={st.sheetGiftName}>{giftName(open.gift)}</Text>
-                    <Text style={st.sheetGiftSub}>Free for you: the sender paid. Delivery address only goes to Hopenity's delivery team.</Text>
+                    <Text style={[st.sheetGiftName, d('strong')]}>{giftName(open.gift)}</Text>
+                    <Text style={[st.sheetGiftSub, d('subtitle')]}>Free for you: the sender paid. Delivery address only goes to Hopenity's delivery team.</Text>
                   </View>
                 </View>
                 <ScrollView keyboardShouldPersistTaps="handled" style={{ maxHeight: 360 }}>
@@ -457,7 +463,7 @@ const ChirkutScreen: React.FC<{ navigation: any; route: any; asTab?: boolean }> 
                 </View>
               ) : null}
               {open.gift ? (
-                <View style={st.giftCard}>
+                <View style={[st.giftCard, d('card')]}>
                   {open.gift.item?.image ? (
                     <FastImage source={{ uri: open.gift.item.image }} style={st.giftImg} />
                   ) : (
@@ -466,7 +472,7 @@ const ChirkutScreen: React.FC<{ navigation: any; route: any; asTab?: boolean }> 
                     </View>
                   )}
                   <View style={{ flex: 1, marginLeft: 12 }}>
-                    <Text style={st.giftTitle} numberOfLines={1}>{`সাথে একটা উপহার: ${giftName(open.gift)}`}</Text>
+                    <Text style={[st.giftTitle, d('strong')]} numberOfLines={1}>{`সাথে একটা উপহার: ${giftName(open.gift)}`}</Text>
                     <Text style={[st.giftStateText, giftState(open.gift).tone === 'good' && { color: '#059669' }, giftState(open.gift).tone === 'action' && { color: '#C2306A' }]}>
                       {giftState(open.gift).text}
                     </Text>
@@ -475,8 +481,8 @@ const ChirkutScreen: React.FC<{ navigation: any; route: any; asTab?: boolean }> 
                         <Pressable onPress={() => startAccept(open)} style={st.giftAccept} accessibilityRole="button" testID="chirkut-gift-accept">
                           <Text style={st.giftAcceptText}>Accept</Text>
                         </Pressable>
-                        <Pressable onPress={() => decline(open)} style={st.giftDecline} accessibilityRole="button">
-                          <Text style={st.giftDeclineText}>Decline</Text>
+                        <Pressable onPress={() => decline(open)} style={[st.giftDecline, d('chip')]} accessibilityRole="button">
+                          <Text style={[st.giftDeclineText, d('subtitle')]}>Decline</Text>
                         </Pressable>
                       </View>
                     ) : null}
@@ -498,10 +504,10 @@ const ChirkutScreen: React.FC<{ navigation: any; route: any; asTab?: boolean }> 
                 </Pressable>
               </View>
               {menu ? (
-                <View style={st.menu}>
+                <View style={[st.menu, d('card')]}>
                   <Pressable onPress={() => act('delete')} style={st.menuRow}>
                     <Trash2 size={18} color="#374151" />
-                    <Text style={st.menuText}>Delete</Text>
+                    <Text style={[st.menuText, d('strong')]}>Delete</Text>
                   </Pressable>
                   <Pressable onPress={() => act('report')} style={st.menuRow}>
                     <Flag size={18} color="#DC2626" />
@@ -610,4 +616,14 @@ const st = StyleSheet.create({
   field: { borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 10, paddingHorizontal: 12, height: 44, fontSize: 15, color: '#111827', backgroundColor: '#FAFAFA' },
   acceptBtn: { marginTop: 16, backgroundColor: PINK, borderRadius: 22, height: 48, alignItems: 'center', justifyContent: 'center' },
   acceptBtnText: { color: '#FFFFFF', fontFamily: 'Galada-Regular', fontSize: 20 },
+});
+
+const dk = StyleSheet.create({
+  root: { backgroundColor: '#16130F' },
+  subtitle: { color: '#A8A29E' },
+  emptyTitle: { color: '#F5F0E8' },
+  strong: { color: '#F5F0E8' },
+  card: { backgroundColor: '#1F1B17' },
+  sheetGift: { backgroundColor: '#2A1E24' },
+  chip: { backgroundColor: '#2B2622' },
 });

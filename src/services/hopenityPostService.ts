@@ -19,7 +19,41 @@ export type HopenityPost = {
   authorAvatar: string | null;
   likeCount?: number;
   commentCount?: number;
+  /** Set when the post is a hangout (a real-life meetup). */
+  hangout?: PostHangout | null;
 };
+
+export type PostHangout = {
+  title: string;
+  category: string | null;
+  coverUrl: string | null;
+  startsAt: string;
+  durationMinutes: number | null;
+  areaName: string | null;
+  spots: number | null;
+  going: number;
+  cancelled: boolean;
+};
+
+function hangoutOf(v: unknown): PostHangout | null {
+  if (!v || typeof v !== 'object') return null;
+  const h = v as Record<string, unknown>;
+  const title = str(h.title);
+  const startsAt = str(h.startsAt);
+  if (!title || !startsAt) return null;
+  const count = (h._count ?? {}) as Record<string, unknown>;
+  return {
+    title,
+    category: str(h.category),
+    coverUrl: str(h.coverUrl),
+    startsAt,
+    durationMinutes: num(h.durationMinutes) ?? null,
+    areaName: str(h.areaName),
+    spots: num(h.spots) ?? null,
+    going: num(count.requests) ?? 0,
+    cancelled: h.cancelledAt != null,
+  };
+}
 
 const cache = new Map<string, HopenityPost | null>();
 
@@ -70,6 +104,7 @@ export async function fetchHopenityPost(
       authorAvatar: str(page.image) ?? str(user.image) ?? null,
       likeCount: num(p.like_count) ?? num(p.likeCount),
       commentCount: num(p.comment_count) ?? num(p.commentCount),
+      hangout: hangoutOf(p.hangout),
     };
 
     cache.set(key, post);

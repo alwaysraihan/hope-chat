@@ -49,7 +49,7 @@ import {
   setActivePage,
 } from '../redux/features/auth/authSlice';
 import { useT } from '../hooks/useT';
-import { fetchMyBookings } from '../services/premiumCallService';
+import { fetchMyBookings, isBookingActive } from '../services/premiumCallService';
 import { normalizeChatUserId } from '../utils/chatUserId';
 import { resolveLiveKitRoomName } from '../utils/livekitRoomId';
 import {
@@ -77,7 +77,6 @@ type ChatTab =
 const TABS: ChatTab[] = [
   { key: 'all', label: 'All', kind: 'filter' },
   { key: 'unread', label: 'Unread', kind: 'filter' },
-  { key: 'booking', label: 'Booking', kind: 'route' },
   { key: 'requests', label: 'Requests', kind: 'route' },
   { key: 'friends', label: 'Friends', kind: 'filter' },
 ];
@@ -134,12 +133,11 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
 
       // Fetch active bookings (both as caller and callee) in the background.
       if (!token) return undefined;
-      const ACTIVE = new Set(['PENDING', 'CONFIRMED', 'IN_CALL']);
       Promise.all([
         fetchMyBookings('caller', token).catch(() => []),
         fetchMyBookings('callee', token).catch(() => []),
       ]).then(([booked, received]) => {
-        const active = [...booked, ...received].filter(b => ACTIVE.has(b.status));
+        const active = [...booked, ...received].filter(b => isBookingActive(b));
         setActiveBookingCount(active.length);
       });
 
@@ -1038,6 +1036,7 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
       <Header
+        onChirkut={() => navigation.navigate('Chirkut', activePage ? { pageId: activePage.id } : undefined)}
         onCamera={() => navigation.navigate('CreateStory')}
         onNewGroup={() => navigation.navigate('NewGroup')}
       />

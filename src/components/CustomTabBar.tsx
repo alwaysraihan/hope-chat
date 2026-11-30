@@ -10,15 +10,14 @@ import {
   LucideImages,
   LucideMenu,
   LucideMessageCircle,
-  StickyNote,
+  CalendarCheck,
 } from 'lucide-react-native';
 import { useLanguage } from '../context/LanguageContext';
 import { useAppTheme, useColors } from '../context/ThemeContext';
-import { useChirkutBadge } from '../services/chirkutBadge';
 
 const TAB_LABELS: Record<string, { en: string; bn: string }> = {
   Home: { en: 'Chats', bn: 'চ্যাট' },
-  ChirkutTab: { en: 'চিরকুট', bn: 'চিরকুট' },
+  Booking: { en: 'Booking', bn: 'বুকিং' },
   Story: { en: 'Stories', bn: 'স্টোরি' },
   Notifications: { en: 'Alerts', bn: 'বিজ্ঞপ্তি' },
   Menu: { en: 'Menu', bn: 'মেনু' },
@@ -29,7 +28,7 @@ const TAB_LABELS: Record<string, { en: string; bn: string }> = {
 
 const ICONS: Record<string, React.ComponentType<{ color: string; size: number; strokeWidth?: number }>> = {
   Home: LucideMessageCircle,
-  ChirkutTab: StickyNote,
+  Booking: CalendarCheck,
   Story: LucideImages,
   Notifications: Bell,
   Menu: LucideMenu,
@@ -108,7 +107,6 @@ const CustomTabBar: React.FC<BottomTabBarProps> = ({ state, navigation }) => {
   const colors = useColors();
   const { isDark } = useAppTheme();
   const { bottom } = useSafeAreaInsets();
-  const chirkut = useChirkutBadge();
 
   const onPress = useCallback(
     (key: string, name: string, focused: boolean) => {
@@ -141,7 +139,6 @@ const CustomTabBar: React.FC<BottomTabBarProps> = ({ state, navigation }) => {
       {state.routes.map((route, index) => {
         const entry = TAB_LABELS[route.name];
         const label = entry ? (lang === 'bn' ? entry.bn : entry.en) : route.name;
-        const isChirkut = route.name === 'ChirkutTab';
         return (
           <TabItem
             key={route.key}
@@ -153,8 +150,8 @@ const CustomTabBar: React.FC<BottomTabBarProps> = ({ state, navigation }) => {
             idleColor={idleColor}
             pillColor={pillColor}
             ringColor={background}
-            badge={isChirkut ? chirkut.unread : 0}
-            isNew={isChirkut && chirkut.isNew}
+            badge={0}
+            isNew={false}
             onPress={onPress}
             onLongPress={onLongPress}
           />

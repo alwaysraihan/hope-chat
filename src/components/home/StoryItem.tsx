@@ -2,6 +2,7 @@ import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import { colors, fonts, colorss } from '../../theme';
+import { useColors } from '../../context/ThemeContext';
 import FastImage from '@d11/react-native-fast-image';
 
 const IMG_W = 64;
@@ -71,6 +72,9 @@ const StoryItem = ({
   onBadgePress?: () => void;
 }) => {
   const initial = (item.name ?? '?').trim().charAt(0).toUpperCase() || '?';
+  // The stylesheet's colour is the static light theme; follow the live theme so
+  // names stay readable (white) in dark mode.
+  const nameStyle = [styles.recentName, { color: useColors().textPrimary }];
 
   // "Your story" — own avatar with a + badge, opens the story composer.
   if (item.isAdd) {
@@ -100,7 +104,7 @@ const StoryItem = ({
             <Text style={styles.addIcon}>+</Text>
           </TouchableOpacity>
         </View>
-        <Text style={styles.recentName} numberOfLines={1}>
+        <Text style={nameStyle} numberOfLines={1}>
           {item.name ?? 'You'}
         </Text>
       </TouchableOpacity>
@@ -127,7 +131,7 @@ const StoryItem = ({
         )}
         {item.active && <View style={styles.onlineDot} />}
       </View>
-      <Text style={styles.recentName} numberOfLines={1}>
+      <Text style={nameStyle} numberOfLines={1}>
         {item.name ?? '…'}
       </Text>
     </TouchableOpacity>
