@@ -57,6 +57,11 @@
 	<string>group.com.hopenity.shared</string>
 	<key>RTCScreenSharingExtension</key>
 	<string>com.hopechat.ScreenShare</string>
+	<key>UIAppFonts</key>
+	<array>
+		<string>Galada-Regular.ttf</string>
+		<string>Caveat-Regular.ttf</string>
+	</array>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>remote-notification</string>

@@ -549,6 +549,13 @@ function openFromNotificationData(
   autoAccept = false,
 ): void {
   if (__DEV__) console.log('[HopeChat DEBUG][fg] openFromNotificationData', { raw, autoAccept });
+  // চিরকুট: open the inbox on that note.
+  if (String(raw?.type ?? '').toUpperCase() === 'CHIRKUT') {
+    const params = { id: raw.chirkutId, pageId: raw.pageId };
+    if (navigationRef.isReady()) (navigationRef as any).navigate('Chirkut', params);
+    else setTimeout(() => navigationRef.isReady() && (navigationRef as any).navigate('Chirkut', params), 800);
+    return;
+  }
   let parsed = parseIncomingCallPayload(raw);
   if (!parsed && raw.liveKitRoom) {
     parsed = parseIncomingCallPayload({ ...raw, type: INCOMING_CALL_MESSAGE_TYPE });

@@ -30,7 +30,8 @@ import { consumePendingIncomingCall } from './src/services/incomingCall/navigate
 type PendingScreenNav =
   | { screen: 'BookCall';  params: { targetUserId: string; targetName: string; targetAvatar: string | null; isHopeWish: boolean } }
   | { screen: 'HopeWish';  params: { targetUserId: string; targetName: string; targetAvatar: string | null } }
-  | { screen: 'PremiumCallSetup'; params: undefined };
+  | { screen: 'PremiumCallSetup'; params: undefined }
+  | { screen: 'Chirkut'; params: { id?: string; pageId?: string } };
 
 let _pendingScreenNav: PendingScreenNav | null = null;
 
@@ -66,6 +67,9 @@ const THREAD_PATH_RE      = /^thread\/([^/?#]+)(?:\?(.*))?/i;
 const BOOK_CALL_PATH_RE   = /^book-call\/([^/?#]+)(?:\?(.*))?/i;
 const HOPE_WISH_PATH_RE   = /^hope-wish\/([^/?#]+)(?:\?(.*))?/i;
 const PREMIUM_SETUP_PATH_RE = /^premium-calls\/setup/i;
+// চিরকুট inbox: chirkut?id=<note id>&pageId=<page id> (both optional)
+const CHIRKUT_PATH_RE = /^chirkut(?:\?(.*))?$/i;
+const CHIRKUT_RE = /^hopechat:\/\/chirkut(?:\?(.*))?$/i;
 // hopechat://join-group/{inviteCode}
 const JOIN_GROUP_RE = /^hopechat:\/\/join-group\/([^/?#]+)/i;
 // hopechat://book-call/{userId}?name=...&avatar=...
@@ -210,6 +214,15 @@ function handleDeepLinkUrl(url: string | null | undefined): void {
         return;
       }
 
+      // ── chirkut redirect → the চিরকুট inbox ────────────────────────────
+      const ck = redirect.match(CHIRKUT_PATH_RE);
+      if (ck) {
+        const params = { id: parseQs(ck[1], 'id') ?? undefined, pageId: parseQs(ck[1], 'pageId') ?? undefined };
+        if (loggedIn && navigationRef.isReady()) (navigationRef as any).navigate('Chirkut', params);
+        else setPendingScreenNav({ screen: 'Chirkut', params });
+        return;
+      }
+
       // ── premium-calls/setup redirect ──────────────────────────────────────
       if (PREMIUM_SETUP_PATH_RE.test(redirect)) {
         if (loggedIn && navigationRef.isReady()) {
@@ -220,6 +233,15 @@ function handleDeepLinkUrl(url: string | null | undefined): void {
         return;
       }
     }
+    return;
+  }
+
+  // ── চিরকুট inbox deep link ───────────────────────────────────────────────
+  const ckm = url.match(CHIRKUT_RE);
+  if (ckm) {
+    const params = { id: parseQs(ckm[1], 'id') ?? undefined, pageId: parseQs(ckm[1], 'pageId') ?? undefined };
+    if (navigationRef.isReady()) (navigationRef as any).navigate('Chirkut', params);
+    else setPendingScreenNav({ screen: 'Chirkut', params });
     return;
   }
 

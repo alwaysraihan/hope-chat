@@ -132,6 +132,8 @@ type RootStackNavigatorParamList = AuthNavigatorParamList & {
     targetName: string;
     targetAvatar?: string | null;
   };
+  /** চিরকুট inbox: personal, or a page's (pageId); `id` opens that note. */
+  Chirkut: { id?: string | number; pageId?: string | number } | undefined;
   TypingIndicator: undefined;
   BlockedUser: {
     chatId: string;
