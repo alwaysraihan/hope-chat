@@ -61,6 +61,8 @@
 	<array>
 		<string>Galada-Regular.ttf</string>
 		<string>Caveat-Regular.ttf</string>
+		<string>Atma-SemiBold.ttf</string>
+		<string>TiroBangla-Regular.ttf</string>
 	</array>
 	<key>UIBackgroundModes</key>
 	<array>

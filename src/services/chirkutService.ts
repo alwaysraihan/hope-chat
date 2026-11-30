@@ -10,6 +10,8 @@ export type Chirkut = {
   id: number;
   body: string;
   theme: ChirkutTheme;
+  /** Writing style the sender picked: hand / round / print. */
+  font?: string;
   anonymous: boolean;
   read: boolean;
   createdAt: string;

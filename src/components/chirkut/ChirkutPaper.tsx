@@ -19,11 +19,22 @@ export const CHIRKUT_THEMES: Record<ChirkutThemeKey, { label: string; paper: str
 export const CHIRKUT_THEME_KEYS = Object.keys(CHIRKUT_THEMES) as ChirkutThemeKey[];
 
 const BANGLA = /[ঀ-৿]/;
-/** Galada writes Bangla (and Latin); Caveat looks more hand-written for English-only notes. */
-export const chirkutFont = (text: string) => (BANGLA.test(text) || !text.trim() ? 'Galada-Regular' : 'Caveat-Regular');
+/** Writing styles the sender picks. hand: Galada for Bangla (Caveat for English-only), round: Atma, print: Tiro Bangla. */
+export type ChirkutFontKey = 'hand' | 'round' | 'print';
+export const CHIRKUT_FONTS: Record<ChirkutFontKey, { label: string; sample: string }> = {
+  hand: { label: 'হাতের লেখা', sample: 'ভালো থেকো' },
+  round: { label: 'গোল হাতের লেখা', sample: 'ভালো থেকো' },
+  print: { label: 'চিঠির ছাপা', sample: 'ভালো থেকো' },
+};
+export const CHIRKUT_FONT_KEYS = Object.keys(CHIRKUT_FONTS) as ChirkutFontKey[];
+export const chirkutFont = (text: string, style: ChirkutFontKey | string = 'hand') =>
+  style === 'round' ? 'Atma-SemiBold' : style === 'print' ? 'TiroBangla-Regular' : BANGLA.test(text) || !text.trim() ? 'Galada-Regular' : 'Caveat-Regular';
+/** Each font looks a different size at the same number: these sizes make them read alike. */
+export const chirkutFontSize = (family: string) => (family === 'Caveat-Regular' ? 26 : family === 'Galada-Regular' ? 21 : family === 'Atma-SemiBold' ? 20 : 19);
 
 export const ChirkutPaper = ({
   theme,
+  font: fontStyle = 'hand',
   text,
   onChangeText,
   maxChars,
@@ -37,6 +48,8 @@ export const ChirkutPaper = ({
   autoFocus,
 }: {
   theme: ChirkutThemeKey;
+  /** Writing style (hand / round / print). */
+  font?: ChirkutFontKey | string;
   text: string;
   /** Given: the note can be written in (compose). Not given: read only. */
   onChangeText?: (t: string) => void;
@@ -53,8 +66,8 @@ export const ChirkutPaper = ({
   autoFocus?: boolean;
 }) => {
   const t = CHIRKUT_THEMES[theme] ?? CHIRKUT_THEMES.paper;
-  const font = chirkutFont(text || to || '');
-  const fontSize = font === 'Galada-Regular' ? 21 : 26;
+  const font = chirkutFont(text || to || '', fontStyle);
+  const fontSize = chirkutFontSize(font);
   const lineH = Math.round(fontSize * 1.75);
   const lines = Math.ceil(Math.max(minHeight, 120) / lineH) + 12;
   const padX = 26;
@@ -70,7 +83,7 @@ export const ChirkutPaper = ({
           {t.margin ? <View style={{ position: 'absolute', top: 0, bottom: 0, left: padX - 8, width: 1.5, backgroundColor: t.margin }} /> : null}
         </View>
 
-        {to ? <Text style={[st.to, { color: t.ink, fontFamily: chirkutFont(to) }]} numberOfLines={1}>{`প্রিয় ${to},`}</Text> : <View style={{ height: 18 }} />}
+        {to ? <Text style={[st.to, { color: t.ink, fontFamily: chirkutFont(to, fontStyle) }]} numberOfLines={1}>{`প্রিয় ${to},`}</Text> : <View style={{ height: 18 }} />}
 
         {onChangeText ? (
           <TextInput
@@ -89,7 +102,7 @@ export const ChirkutPaper = ({
           <Text style={[st.body, { color: t.ink, fontFamily: font, fontSize, lineHeight: lineH, paddingHorizontal: padX }]}>{text}</Text>
         )}
 
-        {from ? <Text style={[st.from, { color: t.ink, fontFamily: chirkutFont(from) }]} numberOfLines={1}>{`— ${from}`}</Text> : null}
+        {from ? <Text style={[st.from, { color: t.ink, fontFamily: chirkutFont(from, fontStyle) }]} numberOfLines={1}>{`— ${from}`}</Text> : null}
       </View>
       {/* A strip of tape holding the note. */}
       <View pointerEvents="none" style={[st.tape, { backgroundColor: t.tape }]} />

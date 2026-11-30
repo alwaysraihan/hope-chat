@@ -22,6 +22,10 @@
 		A1B010051A68108700A75F01 /* HopeChatTorch.m in Sources */ = {isa = PBXBuildFile; fileRef = A1B010061A68108700A75F01 /* HopeChatTorch.m */; };
 		F2CDDE6B97E141A7AB5192EF /* BootSplash.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 7D91C7AF3683458FBD2AA350 /* BootSplash.storyboard */; };
 		FA01ABCD1A68108700A75B9A /* CrossAppAuthStorage.m in Sources */ = {isa = PBXBuildFile; fileRef = FA02ABCD1A68108700A75B9A /* CrossAppAuthStorage.m */; };
+		C2B0F0020000000000000001 /* Galada-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = C2B0F0010000000000000001 /* Galada-Regular.ttf */; };
+		C2B0F0020000000000000002 /* Caveat-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = C2B0F0010000000000000002 /* Caveat-Regular.ttf */; };
+		C2B0F0020000000000000003 /* Atma-SemiBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = C2B0F0010000000000000003 /* Atma-SemiBold.ttf */; };
+		C2B0F0020000000000000004 /* TiroBangla-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = C2B0F0010000000000000004 /* TiroBangla-Regular.ttf */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -71,6 +75,10 @@
 		ED297162215061F000B7C4FE /* JavaScriptCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = JavaScriptCore.framework; path = System/Library/Frameworks/JavaScriptCore.framework; sourceTree = SDKROOT; };
 		EFC3F83D5B89222C61932B2E /* ScreenShare.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = ScreenShare.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		FA02ABCD1A68108700A75B9A /* CrossAppAuthStorage.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; name = CrossAppAuthStorage.m; path = hopeChat/CrossAppAuthStorage.m; sourceTree = "<group>"; };
+		C2B0F0010000000000000001 /* Galada-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; name = "Galada-Regular.ttf"; path = "../assets/fonts/Galada-Regular.ttf"; sourceTree = SOURCE_ROOT; };
+		C2B0F0010000000000000002 /* Caveat-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; name = "Caveat-Regular.ttf"; path = "../assets/fonts/Caveat-Regular.ttf"; sourceTree = SOURCE_ROOT; };
+		C2B0F0010000000000000003 /* Atma-SemiBold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; name = "Atma-SemiBold.ttf"; path = "../assets/fonts/Atma-SemiBold.ttf"; sourceTree = SOURCE_ROOT; };
+		C2B0F0010000000000000004 /* TiroBangla-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; name = "TiroBangla-Regular.ttf"; path = "../assets/fonts/TiroBangla-Regular.ttf"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -106,6 +114,10 @@
 				13B07FB81A68108700A75B9A /* PrivacyInfo.xcprivacy */,
 				7D91C7AF3683458FBD2AA350 /* BootSplash.storyboard */,
 				D7EBD407B9B44176B2CA6283 /* Colors.xcassets */,
+				C2B0F0010000000000000001 /* Galada-Regular.ttf */,
+				C2B0F0010000000000000002 /* Caveat-Regular.ttf */,
+				C2B0F0010000000000000003 /* Atma-SemiBold.ttf */,
+				C2B0F0010000000000000004 /* TiroBangla-Regular.ttf */,
 			);
 			name = hopeChat;
 			sourceTree = "<group>";
@@ -266,6 +278,10 @@
 				1D3B1C4C619BF3A5E76C0B5C /* PrivacyInfo.xcprivacy in Resources */,
 				F2CDDE6B97E141A7AB5192EF /* BootSplash.storyboard in Resources */,
 				9088C57685F342A1864956EC /* Colors.xcassets in Resources */,
+				C2B0F0020000000000000001 /* Galada-Regular.ttf in Resources */,
+				C2B0F0020000000000000002 /* Caveat-Regular.ttf in Resources */,
+				C2B0F0020000000000000003 /* Atma-SemiBold.ttf in Resources */,
+				C2B0F0020000000000000004 /* TiroBangla-Regular.ttf in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -28,7 +28,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { captureRef } from 'react-native-view-shot';
-import { ChirkutPaper, CHIRKUT_THEMES, chirkutFont, type ChirkutThemeKey } from '../components/chirkut/ChirkutPaper';
+import { ChirkutPaper, CHIRKUT_THEMES, chirkutFont, chirkutFontSize, type ChirkutThemeKey } from '../components/chirkut/ChirkutPaper';
 import { Toast } from '../components/Toast';
 import { useAppSelector } from '../hooks/redux';
 import {
@@ -294,7 +294,7 @@ const ChirkutScreen: React.FC<{ navigation: any; route: any }> = ({ navigation, 
       >
         <View style={[st.tape, { backgroundColor: t.tape }]} />
         {!item.read ? <View style={st.dot} /> : null}
-        <Text style={{ color: t.ink, fontFamily: chirkutFont(item.body), fontSize: chirkutFont(item.body) === 'Galada-Regular' ? 16 : 20, lineHeight: 26 }} numberOfLines={5}>
+        <Text style={{ color: t.ink, fontFamily: chirkutFont(item.body, item.font), fontSize: chirkutFontSize(chirkutFont(item.body, item.font)) - 4, lineHeight: 26 }} numberOfLines={5}>
           {item.body}
         </Text>
         <Text style={[st.tileFrom, { color: t.ink + 'AA' }]} numberOfLines={1}>
@@ -416,6 +416,7 @@ const ChirkutScreen: React.FC<{ navigation: any; route: any }> = ({ navigation, 
               <View ref={cardRef} collapsable={false} style={st.capture}>
                 <ChirkutPaper
                   theme={open.theme as ChirkutThemeKey}
+                  font={open.font}
                   text={open.body}
                   from={open.sender ? open.sender.name : 'কেউ একজন'}
                   width={Math.min(width - 64, 400)}
