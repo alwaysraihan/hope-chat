@@ -25,7 +25,9 @@ const POLL_INTERVAL_MS = 30_000;
  * still online seconds earlier, which is what made two people who were both
  * genuinely in the app see each other pop in and out of the active strip.
  */
-const PRESENCE_GRACE_MS = 45_000;
+// 5 minutes: someone who closes the app for a moment stays in the active strip
+// instead of popping out and back in (people read that as the app glitching).
+const PRESENCE_GRACE_MS = 5 * 60_000;
 import { useAppDispatch, useAppSelector } from '../hooks/redux';
 import {
   clearAuth,

@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { spacing, radius } from '../../theme';
-import { Camera, PenSquare, StickyNote } from 'lucide-react-native';
+import { PenSquare, StickyNote } from 'lucide-react-native';
 import { useChirkutBadge } from '../../services/chirkutBadge';
 import Hopenity from '../../assets/hopenity-logo.png';
 import FastImage from '@d11/react-native-fast-image';
@@ -10,11 +10,10 @@ import { useAppTheme } from '../../context/ThemeContext';
 type HeaderProps = {
   /** চিরকুট inbox (left of the camera). */
   onChirkut?: () => void;
-  onCamera?: () => void;
   onNewGroup?: () => void;
 };
 
-const Header = ({ onChirkut, onCamera, onNewGroup }: HeaderProps) => {
+const Header = ({ onChirkut, onNewGroup }: HeaderProps) => {
   const { colors: colorss } = useAppTheme();
   const chirkut = useChirkutBadge();
   const styles = useMemo(() => {
@@ -39,16 +38,32 @@ const Header = ({ onChirkut, onCamera, onNewGroup }: HeaderProps) => {
         alignItems: 'center',
         justifyContent: 'center',
       },
+      chirkut: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 5,
+        height: 36,
+        paddingHorizontal: 13,
+        borderRadius: 18,
+        backgroundColor: colorss.primary,
+        shadowColor: colorss.primary,
+        shadowOpacity: 0.35,
+        shadowRadius: 6,
+        shadowOffset: { width: 0, height: 3 },
+        elevation: 3,
+      },
+      chirkutText: { color: '#FFFFFF', fontFamily: 'Galada-Regular', fontSize: 17, lineHeight: 30, paddingTop: 3 },
+      count: { backgroundColor: '#FFFFFF', minWidth: 18, right: -4 },
       tag: {
         position: 'absolute',
-        top: -2,
-        right: -8,
+        top: -7,
+        right: -6,
         paddingHorizontal: 5,
         height: 16,
         borderRadius: 8,
         borderWidth: 1.5,
         borderColor: colorss.background,
-        backgroundColor: colorss.primary,
+        backgroundColor: '#F59E0B',
         alignItems: 'center',
         justifyContent: 'center',
       },
@@ -65,41 +80,38 @@ const Header = ({ onChirkut, onCamera, onNewGroup }: HeaderProps) => {
       <View style={styles.actions}>
         {onChirkut ? (
           <TouchableOpacity
-            style={styles.iconBtn}
+            style={styles.chirkut}
             onPress={onChirkut}
-            activeOpacity={0.7}
+            activeOpacity={0.8}
+            accessibilityRole="button"
             accessibilityLabel={
               chirkut.unread > 0 ? `চিরকুট, ${chirkut.unread} new` : chirkut.isNew ? 'চিরকুট, new' : 'চিরকুট'
             }
           >
-            <StickyNote color={colorss.textPrimary} size={20} />
+            <StickyNote color="#FFFFFF" size={16} strokeWidth={2.4} />
+            <Text style={styles.chirkutText}>চিরকুট</Text>
             {chirkut.isNew ? (
               <View style={styles.tag}>
                 <Text style={styles.tagText}>NEW</Text>
               </View>
             ) : chirkut.unread > 0 ? (
-              <View style={[styles.tag, { right: -4, minWidth: 18 }]}>
-                <Text style={[styles.tagText, { fontSize: 10 }]}>{chirkut.unread > 99 ? '99+' : chirkut.unread}</Text>
+              <View style={[styles.tag, styles.count]}>
+                <Text style={[styles.tagText, { fontSize: 10, color: colorss.primary }]}>
+                  {chirkut.unread > 99 ? '99+' : chirkut.unread}
+                </Text>
               </View>
             ) : null}
           </TouchableOpacity>
         ) : null}
-        <TouchableOpacity
-          style={styles.iconBtn}
-          onPress={onCamera}
-          activeOpacity={0.7}
-          accessibilityLabel="Open camera or story"
-        >
-          <Camera color={colorss.textPrimary} size={20} />
-        </TouchableOpacity>
 
         <TouchableOpacity
-          style={styles.iconBtn}
+          style={[styles.iconBtn, { backgroundColor: colorss.surface }]}
           onPress={onNewGroup}
           activeOpacity={0.7}
+          accessibilityRole="button"
           accessibilityLabel="Create new group"
         >
-          <PenSquare color={colorss.textPrimary} size={20} />
+          <PenSquare color={colorss.textPrimary} size={19} />
         </TouchableOpacity>
       </View>
     </View>

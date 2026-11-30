@@ -5,26 +5,21 @@ import { colors, fonts, colorss } from '../../theme';
 import { useColors } from '../../context/ThemeContext';
 import FastImage from '@d11/react-native-fast-image';
 
-const IMG_W = 64;
-const IMG_H = 76;
-const IMG_R = 12;
+// Messenger-style circle: photo, a thin gap in the page colour, then the ring.
+const IMG_W = 58;
+const IMG_H = IMG_W;
+const IMG_R = IMG_W / 2;
+const RING_GAP = 2.5;
+const RING_BORDER = 2.5;
+const RING_W = IMG_W + (RING_GAP + RING_BORDER) * 2;
+const RING_H = RING_W;
+const RING_R = RING_W / 2;
+/** Column width: a little wider than the ring so names have room. */
+const COL_W = RING_W + 8;
 
-// Ring sits just outside the avatar, same concentric-radius technique as
-// Hopenity's circular story ring — just applied to this rounded-square shape
-// instead of a circle.
-const RING_BORDER = 3;
-const RING_W = IMG_W + RING_BORDER * 2;
-const RING_H = IMG_H + RING_BORDER * 2;
-const RING_R = IMG_R + RING_BORDER;
-
-// primaryLight/primary/primaryDark are too close in hue to read as a real
-// blend on a ring this thin — widens the spread into purple so the color
-// shift around the ring is actually visible, Instagram-ring style, instead
-// of reading as a single flat pink.
-const UNSEEN_GRADIENT = ['#FFA75A', colorss.primary, '#7C3AED'];
-/** "Already seen" reads as a muted, desaturated version of the same ring —
- * still a gradient (not a flat color), just toned down instead of bright. */
-const SEEN_GRADIENT = [colorss.border, colorss.textSecondary, colorss.border];
+// Same ring as Hopenity's circle stories, so a story looks the same in both apps.
+const UNSEEN_GRADIENT = ['#F72585', '#D946A8', '#F59E0B'];
+const SEEN_GRADIENT = ['#BDBDBD', '#D1D1D1', '#BDBDBD'];
 
 type StoryLike = {
   isAdd?: boolean;
@@ -49,14 +44,17 @@ type StoryLike = {
  * the FlatList's cell measurement, so this avoids relying on any of that.
  */
 function StoryFrame({ item }: { item: StoryLike }) {
+  const bg = useColors().background;
   if (!item.hasStory) return null;
   return (
     <LinearGradient
       colors={item.storySeen ? SEEN_GRADIENT : UNSEEN_GRADIENT}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 1, y: 1 }}
+      start={{ x: 0, y: 1 }}
+      end={{ x: 1, y: 0 }}
       style={styles.ring}
-    />
+    >
+      <View style={[styles.ringGap, { backgroundColor: bg }]} />
+    </LinearGradient>
   );
 }
 
@@ -74,7 +72,9 @@ const StoryItem = ({
   const initial = (item.name ?? '?').trim().charAt(0).toUpperCase() || '?';
   // The stylesheet's colour is the static light theme; follow the live theme so
   // names stay readable (white) in dark mode.
-  const nameStyle = [styles.recentName, { color: useColors().textPrimary }];
+  const themeColors = useColors();
+  const pageBg = themeColors.background;
+  const nameStyle = [styles.recentName, { color: themeColors.textPrimary }];
 
   // "Your story" — own avatar with a + badge, opens the story composer.
   if (item.isAdd) {
@@ -97,7 +97,7 @@ const StoryItem = ({
             </View>
           )}
           <TouchableOpacity
-            style={styles.addBadge}
+            style={[styles.addBadge, { borderColor: pageBg }]}
             onPress={onBadgePress ?? onPress}
             hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
           >
@@ -129,7 +129,7 @@ const StoryItem = ({
             <Text style={styles.initialText}>{initial}</Text>
           </View>
         )}
-        {item.active && <View style={styles.onlineDot} />}
+        {item.active && <View style={[styles.onlineDot, { borderColor: pageBg }]} />}
       </View>
       <Text style={nameStyle} numberOfLines={1}>
         {item.name ?? '…'}
@@ -141,17 +141,14 @@ const StoryItem = ({
 const styles = StyleSheet.create({
   recentItem: {
     alignItems: 'center',
-    // Wide enough for the ring (bigger than the plain avatar by RING_BORDER
-    // on each side) — a column sized to only the avatar clipped the ring
-    // asymmetrically against the neighboring tile.
-    width: RING_W,
+    width: COL_W,
   },
   recentName: {
     fontSize: 11,
     color: colorss.textPrimary,
     marginTop: 4,
     textAlign: 'center',
-    maxWidth: RING_W,
+    maxWidth: COL_W,
     fontWeight: fonts.medium,
   },
   // Explicitly sized and centers its children itself — the ring (absolute,
@@ -172,6 +169,13 @@ const styles = StyleSheet.create({
     width: RING_W,
     height: RING_H,
     borderRadius: RING_R,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  ringGap: {
+    width: RING_W - RING_BORDER * 2,
+    height: RING_H - RING_BORDER * 2,
+    borderRadius: (RING_W - RING_BORDER * 2) / 2,
   },
   miniAvatar: {
     width: IMG_W,
@@ -201,19 +205,18 @@ const styles = StyleSheet.create({
   },
   onlineDot: {
     position: 'absolute',
-    bottom: 2,
-    right: 2,
-    width: 13,
-    height: 13,
-    borderRadius: 7,
+    bottom: 4,
+    right: 4,
+    width: 15,
+    height: 15,
+    borderRadius: 8,
     backgroundColor: colors.online,
-    borderWidth: 2,
-    borderColor: colorss.white,
+    borderWidth: 2.5,
   },
   addBadge: {
     position: 'absolute',
-    bottom: -2,
-    right: -2,
+    bottom: 2,
+    right: 2,
     width: 20,
     height: 20,
     borderRadius: 10,
@@ -221,7 +224,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 2,
-    borderColor: colorss.white,
   },
   addIcon: {
     fontSize: 14,

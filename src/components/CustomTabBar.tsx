@@ -7,9 +7,9 @@ import {
   FileText,
   Images,
   Link,
-  LucideImages,
   LucideMenu,
   LucideMessageCircle,
+  Users,
   CalendarCheck,
 } from 'lucide-react-native';
 import { useLanguage } from '../context/LanguageContext';
@@ -26,10 +26,13 @@ const TAB_LABELS: Record<string, { en: string; bn: string }> = {
   Links: { en: 'Links', bn: 'লিংক' },
 };
 
+/** Icons whose filled shape reads well (outline-only icons stay outlined). */
+const FILLABLE = new Set(['Home', 'Notifications', 'Story', 'Media']);
+
 const ICONS: Record<string, React.ComponentType<{ color: string; size: number; strokeWidth?: number }>> = {
   Home: LucideMessageCircle,
   Booking: CalendarCheck,
-  Story: LucideImages,
+  Story: Users,
   Notifications: Bell,
   Menu: LucideMenu,
   Media: Images,
@@ -48,6 +51,7 @@ type TabItemProps = {
   ringColor: string;
   badge: number;
   isNew: boolean;
+  showLabel: boolean;
   onPress: (key: string, name: string, focused: boolean) => void;
   onLongPress: (key: string) => void;
 };
@@ -64,6 +68,7 @@ const TabItem = memo(function TabItem({
   ringColor,
   badge,
   isNew,
+  showLabel,
   onPress,
   onLongPress,
 }: TabItemProps) {
@@ -80,8 +85,16 @@ const TabItem = memo(function TabItem({
       accessibilityLabel={badge > 0 ? `${label}, ${badge} new` : isNew ? `${label}, new` : label}
       android_ripple={{ color: pillColor, borderless: true, radius: 36 }}
     >
-      <View style={[styles.iconPill, focused && { backgroundColor: pillColor }]}>
-        {Icon ? <Icon color={color} size={22} strokeWidth={focused ? 2.4 : 2} /> : null}
+      <View style={styles.iconWrap}>
+        {Icon ? (
+          <Icon
+            color={color}
+            size={26}
+            strokeWidth={focused ? 2.2 : 1.9}
+            // Messenger-style: the active tab's icon is filled, not just tinted.
+            {...(focused && FILLABLE.has(name) ? { fill: color } : {})}
+          />
+        ) : null}
         {isNew ? (
           <View style={[styles.newTag, { borderColor: ringColor, backgroundColor: activeColor }]}>
             <Text style={styles.newTagText}>NEW</Text>
@@ -92,12 +105,11 @@ const TabItem = memo(function TabItem({
           </View>
         ) : null}
       </View>
-      <Text
-        numberOfLines={1}
-        style={[styles.label, { color, fontWeight: focused ? '700' : '500' }]}
-      >
-        {label}
-      </Text>
+      {showLabel ? (
+        <Text numberOfLines={1} style={[styles.label, { color, fontWeight: focused ? '700' : '500' }]}>
+          {label}
+        </Text>
+      ) : null}
     </Pressable>
   );
 });
@@ -122,6 +134,8 @@ const CustomTabBar: React.FC<BottomTabBarProps> = ({ state, navigation }) => {
 
   const background = isDark ? '#000000' : colors.background;
   const idleColor = isDark ? '#8E8E93' : '#5B5F6B';
+  // Main tabs are icon-only (Messenger); the Media/Files/Links bar keeps words.
+  const withLabels = state.routes.some(r => r.name === 'Media');
   const pillColor = isDark ? 'rgba(255,78,140,0.18)' : 'rgba(255,78,140,0.12)';
 
   return (
@@ -130,7 +144,7 @@ const CustomTabBar: React.FC<BottomTabBarProps> = ({ state, navigation }) => {
         styles.container,
         {
           // Home-indicator phones get the inset; older ones keep a small floor.
-          paddingBottom: Math.max(bottom - 8, 8),
+          paddingBottom: Math.max(bottom - 12, 6),
           backgroundColor: background,
           borderTopColor: isDark ? '#1C1C1E' : '#ECECF0',
         },
@@ -152,6 +166,7 @@ const CustomTabBar: React.FC<BottomTabBarProps> = ({ state, navigation }) => {
             ringColor={background}
             badge={0}
             isNew={false}
+            showLabel={withLabels}
             onPress={onPress}
             onLongPress={onLongPress}
           />
@@ -165,31 +180,26 @@ const styles = StyleSheet.create({
   container: {
     flexDirection: 'row',
     borderTopWidth: StyleSheet.hairlineWidth,
-    paddingTop: 6,
-    paddingHorizontal: 4,
+    paddingTop: 2,
+    paddingHorizontal: 8,
   },
   tab: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 2,
+    minHeight: 48,
   },
-  iconPill: {
-    width: 56,
-    height: 30,
-    borderRadius: 15,
+  label: { fontSize: 11, marginTop: 1 },
+  iconWrap: {
+    width: 44,
+    height: 36,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  label: {
-    fontSize: 11.5,
-    marginTop: 3,
-    letterSpacing: 0.1,
-  },
   newTag: {
     position: 'absolute',
-    top: -7,
-    right: -6,
+    top: -2,
+    right: -8,
     paddingHorizontal: 5,
     height: 16,
     borderRadius: 8,
@@ -205,8 +215,8 @@ const styles = StyleSheet.create({
   },
   badge: {
     position: 'absolute',
-    top: -5,
-    right: 6,
+    top: 0,
+    right: 2,
     minWidth: 18,
     height: 18,
     paddingHorizontal: 4,

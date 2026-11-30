@@ -49,7 +49,6 @@ import {
   setActivePage,
 } from '../redux/features/auth/authSlice';
 import { useT } from '../hooks/useT';
-import { fetchMyBookings, isBookingActive } from '../services/premiumCallService';
 import { normalizeChatUserId } from '../utils/chatUserId';
 import { resolveLiveKitRoomName } from '../utils/livekitRoomId';
 import {
@@ -64,7 +63,7 @@ type Props = CompositeScreenProps<
   NativeStackScreenProps<RootStackNavigatorParamList, 'Search'>
 >;
 
-type ChatFilter = 'all' | 'unread' | 'friends';
+type ChatFilter = 'all' | 'unread' | 'groups' | 'friends';
 
 /**
  * Tabs are a mix of in-place filters and shortcuts: Booking and Requests own
@@ -77,6 +76,7 @@ type ChatTab =
 const TABS: ChatTab[] = [
   { key: 'all', label: 'All', kind: 'filter' },
   { key: 'unread', label: 'Unread', kind: 'filter' },
+  { key: 'groups', label: 'Groups', kind: 'filter' },
   { key: 'requests', label: 'Requests', kind: 'route' },
   { key: 'friends', label: 'Friends', kind: 'filter' },
 ];
@@ -117,9 +117,6 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
   // and pushed the whole list down — a visible jolt on every navigation.
   const [manualRefreshing, setManualRefreshing] = useState(false);
 
-  // ── Active booking banner ─────────────────────────────────────────────────
-  const [activeBookingCount, setActiveBookingCount] = useState(0);
-
   // ── Chat list filter tabs ─────────────────────────────────────────────────
   const [activeFilter, setActiveFilter] = useState<ChatFilter>('all');
   const [friends, setFriends] = useState<HopenityFriend[]>([]);
@@ -131,15 +128,6 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
     useCallback(() => {
       reloadConversations().catch(() => undefined);
 
-      // Fetch active bookings (both as caller and callee) in the background.
-      if (!token) return undefined;
-      Promise.all([
-        fetchMyBookings('caller', token).catch(() => []),
-        fetchMyBookings('callee', token).catch(() => []),
-      ]).then(([booked, received]) => {
-        const active = [...booked, ...received].filter(b => isBookingActive(b));
-        setActiveBookingCount(active.length);
-      });
 
       return undefined;
     }, [reloadConversations, token]),
@@ -164,18 +152,25 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
     [directChats],
   );
 
-  /** Nobody's online right now — surface a few friends instead of hiding the row entirely. */
-  const suggestedPeers = useMemo(
-    () =>
-      directChats
-        .filter(isDmEligibleForStoryStrips)
-        .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))
-        .slice(0, 8),
-    [directChats],
-  );
+  /**
+   * Few people online: fill the row with the friends active most recently
+   * (last seen, else latest chat) so it never looks empty or jumps in size.
+   */
+  const STRIP_MIN = 8;
+  const recentPeers = useMemo(() => {
+    if (onlinePeers.length >= STRIP_MIN) return [];
+    const online = new Set(onlinePeers.map(c => c.id));
+    const at = (c: (typeof directChats)[number]) => {
+      const seen = c.lastSeenAt ? new Date(c.lastSeenAt).getTime() : 0;
+      return Math.max(Number.isFinite(seen) ? seen : 0, c.sortAt ?? 0);
+    };
+    return directChats
+      .filter(c => isDmEligibleForStoryStrips(c) && !online.has(c.id))
+      .sort((a, b) => at(b) - at(a))
+      .slice(0, STRIP_MIN - onlinePeers.length);
+  }, [directChats, onlinePeers]);
 
-  const showingSuggestedPeers = onlinePeers.length === 0;
-  const activePeers = showingSuggestedPeers ? suggestedPeers : onlinePeers;
+  const activePeers = useMemo(() => [...onlinePeers, ...recentPeers], [onlinePeers, recentPeers]);
 
 
   // ── Real story feed (same backend as the Stories tab) ─────────────────────
@@ -522,21 +517,11 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
       if (c.peerUserId) onlineByAuthorId.set(String(c.peerUserId), c.isOnline === true);
     }
 
-    for (const c of activePeers) {
-      const pid = c.peerUserId ? String(c.peerUserId) : '';
-      if (pid && ringByAuthorId.has(pid)) continue; // merged into the story tile below
-      const firstName = c.name
-      items.push({
-        id: `active_${c.id}`,
-        name: firstName || c.name,
-        avatarUrl: c.avatarUrl ?? null,
-        active: c.isOnline === true,
-        onPress: () => navigateInbox(c),
-      });
-    }
-    for (const r of friendsRings) {
+    // Order: unseen stories first, then people (online, then recently active),
+    // then stories already watched.
+    const ringItem = (r: StoryRing) => {
       const authorId = String(r.authorPublicId ?? r.authorId ?? '');
-      items.push({
+      return {
         id: `ring_${r.id}`,
         name: r.name,
         avatarUrl: r.avatarUri ?? null,
@@ -544,8 +529,22 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
         hasStory: true,
         storySeen: r.slides.every(s => s.isViewed),
         onPress: () => openStoryViewerFor(r.id),
+      };
+    };
+    const rings = friendsRings.map(ringItem);
+    items.push(...rings.filter(r => !r.storySeen));
+    for (const c of activePeers) {
+      const pid = c.peerUserId ? String(c.peerUserId) : '';
+      if (pid && ringByAuthorId.has(pid)) continue; // shown as their story tile
+      items.push({
+        id: `active_${c.id}`,
+        name: c.name,
+        avatarUrl: c.avatarUrl ?? null,
+        active: c.isOnline === true,
+        onPress: () => navigateInbox(c),
       });
     }
+    items.push(...rings.filter(r => r.storySeen));
     return items;
   }, [myStoryTile, openCreateStory, myRing, activePeers, navigateInbox, friendsRings, openStoryViewerFor]);
 
@@ -585,6 +584,8 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
     switch (activeFilter) {
       case 'unread':
         return conversations.filter(c => (c.unreadCount ?? 0) > 0);
+      case 'groups':
+        return conversations.filter(c => !!c.isGroup);
       default:
         return conversations;
     }
@@ -956,43 +957,10 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
           })}
         </ScrollView>
 
-        {/* ── Active booking banner ── */}
-        {activeBookingCount > 0 ? (
-          <TouchableOpacity
-            style={styles.bookingBanner}
-            onPress={() => navigation.navigate('MyBookings')}
-            activeOpacity={0.85}
-          >
-            <Image
-              source={IC_PROFILE}
-              style={styles.bookingAvatar}
-              resizeMode="cover"
-            />
-            <View style={styles.bookingBannerText}>
-              <Text style={styles.bookingTitle} numberOfLines={1}>
-                Hopechat Booking
-              </Text>
-              <Text style={styles.bookingSub} numberOfLines={1}>
-                {'You have '}
-                {/* The count carries the brand colour so the row reads as
-                    something needing attention, like an unread badge. */}
-                <Text style={styles.bookingCount}>{activeBookingCount}</Text>
-                {activeBookingCount === 1
-                  ? ' active booking'
-                  : ' active bookings'}
-              </Text>
-            </View>
-
-            <View style={styles.bookingViewBtn}>
-              <Text style={styles.bookingViewBtnText}>View</Text>
-            </View>
-          </TouchableOpacity>
-        ) : null}
 
       </>
     ),
     [
-      activeBookingCount,
       activePage,
       combinedStripItems,
       activeFilter,
@@ -1037,7 +1005,6 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
     <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
       <Header
         onChirkut={() => navigation.navigate('Chirkut', activePage ? { pageId: activePage.id } : undefined)}
-        onCamera={() => navigation.navigate('CreateStory')}
         onNewGroup={() => navigation.navigate('NewGroup')}
       />
       <SearchBar onSearchPress={() => navigation.navigate('Search')} />
