@@ -233,4 +233,20 @@ const styles = StyleSheet.create({
   },
 });
 
-export default StoryItem;
+/** Redraw only when what the tile shows changes (handlers are rebuilt on every list refresh). */
+function sameTile(a: { item: StoryLike }, b: { item: StoryLike }): boolean {
+  const x = a.item;
+  const y = b.item;
+  return (
+    x.id === y.id &&
+    x.name === y.name &&
+    x.avatarUrl === y.avatarUrl &&
+    x.active === y.active &&
+    x.hasStory === y.hasStory &&
+    x.storySeen === y.storySeen &&
+    x.isAdd === y.isAdd &&
+    x.emoji === y.emoji
+  );
+}
+
+export default React.memo(StoryItem, sameTile);
