@@ -15,7 +15,20 @@ export type Chirkut = {
   createdAt: string;
   pageId: number | null;
   sender: { userKey: string | null; name: string; username: string | null; image: string | null; verified: boolean } | null;
+  /** A real gift that came with the note (paid by the sender). Accept it with a delivery address, or decline it. */
+  gift: ChirkutGift | null;
 };
+
+export type ChirkutGiftStatus = 'AWAITING_ACCEPT' | 'ACCEPTED' | 'SHIPPED' | 'DELIVERED' | 'DECLINED' | 'EXPIRED' | 'CANCELLED' | string;
+export type ChirkutGift = {
+  ref: string;
+  item: { name: string; nameBn: string; image: string | null; price: number; kind: string } | null;
+  amount: number;
+  status: ChirkutGiftStatus;
+  refund: string;
+  acceptBy: string | null;
+};
+export type ChirkutAddress = { name: string; phone: string; address: string; area: string; city: string; postcode?: string; note?: string };
 
 const BASE = `${API_BASE_URL}/api/v1/chirkut`;
 const headers = (token: string) => ({ 'Content-Type': 'application/json', Authorization: token.startsWith('Bearer ') ? token : `Bearer ${token}` });
@@ -39,3 +52,6 @@ export const reportChirkut = (token: string, id: number, reason?: string) =>
 export const blockChirkutSender = (token: string, id: number) => call<{ id: number }>(`${BASE}/${id}/block`, token, { method: 'POST' });
 export const fetchChirkutSettings = (token: string, pageId?: string | number | null) =>
   call<{ enabled: boolean; allowAnonymous: boolean; link: string | null }>(`${BASE}/settings${pageQs(pageId) ? `?${pageQs(pageId)}` : ''}`, token);
+export const acceptChirkutGift = (token: string, id: number, address: ChirkutAddress) =>
+  call<{ status: string }>(`${BASE}/${id}/gift/accept`, token, { method: 'POST', body: JSON.stringify({ address }) });
+export const declineChirkutGift = (token: string, id: number) => call<{ status: string }>(`${BASE}/${id}/gift/decline`, token, { method: 'POST' });
