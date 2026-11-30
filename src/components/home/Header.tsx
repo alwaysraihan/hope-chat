@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { spacing, radius } from '../../theme';
-import { PenSquare, StickyNote } from 'lucide-react-native';
+import { Mail, PenSquare } from 'lucide-react-native';
 import { useChirkutBadge } from '../../services/chirkutBadge';
 import Hopenity from '../../assets/hopenity-logo.png';
 import FastImage from '@d11/react-native-fast-image';
@@ -14,7 +14,7 @@ type HeaderProps = {
 };
 
 const Header = ({ onChirkut, onNewGroup }: HeaderProps) => {
-  const { colors: colorss } = useAppTheme();
+  const { colors: colorss, isDark } = useAppTheme();
   const chirkut = useChirkutBadge();
   const styles = useMemo(() => {
     return StyleSheet.create({
@@ -41,19 +41,15 @@ const Header = ({ onChirkut, onNewGroup }: HeaderProps) => {
       chirkut: {
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 5,
+        gap: 6,
         height: 36,
-        paddingHorizontal: 13,
+        paddingLeft: 11,
+        paddingRight: 13,
         borderRadius: 18,
-        backgroundColor: colorss.primary,
-        shadowColor: colorss.primary,
-        shadowOpacity: 0.35,
-        shadowRadius: 6,
-        shadowOffset: { width: 0, height: 3 },
-        elevation: 3,
+        borderWidth: 1,
       },
-      chirkutText: { color: '#FFFFFF', fontFamily: 'Galada-Regular', fontSize: 17, lineHeight: 30, paddingTop: 3 },
-      count: { backgroundColor: '#FFFFFF', minWidth: 18, right: -4 },
+      chirkutText: { color: colorss.primary, fontFamily: 'Galada-Regular', fontSize: 17, lineHeight: 30, paddingTop: 3 },
+      count: { backgroundColor: colorss.primary, minWidth: 18, right: -4 },
       tag: {
         position: 'absolute',
         top: -7,
@@ -75,12 +71,12 @@ const Header = ({ onChirkut, onNewGroup }: HeaderProps) => {
       <FastImage
         source={Hopenity}
         resizeMode="contain"
-        style={{ width: 138, height: 46 }}
+        style={{ width: 112, height: 37 }}
       />
       <View style={styles.actions}>
         {onChirkut ? (
           <TouchableOpacity
-            style={styles.chirkut}
+            style={[styles.chirkut, { backgroundColor: isDark ? 'rgba(255,78,140,0.16)' : '#FFEFF5', borderColor: isDark ? 'rgba(255,78,140,0.35)' : '#FFD3E3' }]}
             onPress={onChirkut}
             activeOpacity={0.8}
             accessibilityRole="button"
@@ -88,7 +84,7 @@ const Header = ({ onChirkut, onNewGroup }: HeaderProps) => {
               chirkut.unread > 0 ? `চিরকুট, ${chirkut.unread} new` : chirkut.isNew ? 'চিরকুট, new' : 'চিরকুট'
             }
           >
-            <StickyNote color="#FFFFFF" size={16} strokeWidth={2.4} />
+            <Mail color={colorss.primary} size={16} strokeWidth={2.2} />
             <Text style={styles.chirkutText}>চিরকুট</Text>
             {chirkut.isNew ? (
               <View style={styles.tag}>
@@ -96,7 +92,7 @@ const Header = ({ onChirkut, onNewGroup }: HeaderProps) => {
               </View>
             ) : chirkut.unread > 0 ? (
               <View style={[styles.tag, styles.count]}>
-                <Text style={[styles.tagText, { fontSize: 10, color: colorss.primary }]}>
+                <Text style={[styles.tagText, { fontSize: 10 }]}>
                   {chirkut.unread > 99 ? '99+' : chirkut.unread}
                 </Text>
               </View>

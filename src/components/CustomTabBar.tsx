@@ -26,9 +26,6 @@ const TAB_LABELS: Record<string, { en: string; bn: string }> = {
   Links: { en: 'Links', bn: 'লিংক' },
 };
 
-/** Icons whose filled shape reads well (outline-only icons stay outlined). */
-const FILLABLE = new Set(['Home', 'Notifications', 'Story', 'Media']);
-
 const ICONS: Record<string, React.ComponentType<{ color: string; size: number; strokeWidth?: number }>> = {
   Home: LucideMessageCircle,
   Booking: CalendarCheck,
@@ -85,14 +82,12 @@ const TabItem = memo(function TabItem({
       accessibilityLabel={badge > 0 ? `${label}, ${badge} new` : isNew ? `${label}, new` : label}
       android_ripple={{ color: pillColor, borderless: true, radius: 36 }}
     >
-      <View style={styles.iconWrap}>
+      <View style={[styles.iconWrap, focused && { backgroundColor: pillColor }]}>
         {Icon ? (
           <Icon
             color={color}
-            size={26}
-            strokeWidth={focused ? 2.2 : 1.9}
-            // Messenger-style: the active tab's icon is filled, not just tinted.
-            {...(focused && FILLABLE.has(name) ? { fill: color } : {})}
+            size={24}
+            strokeWidth={focused ? 2.3 : 1.9}
           />
         ) : null}
         {isNew ? (
@@ -191,8 +186,9 @@ const styles = StyleSheet.create({
   },
   label: { fontSize: 11, marginTop: 1 },
   iconWrap: {
-    width: 44,
-    height: 36,
+    width: 58,
+    height: 34,
+    borderRadius: 17,
     alignItems: 'center',
     justifyContent: 'center',
   },
