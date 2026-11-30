@@ -289,7 +289,7 @@ const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
             minHeight={260}
             tilt={0}
           />
-          <CtaStrip width={cardW} link={shortLink} radius={14} />
+          <CtaStrip width={cardW} link={shortLink} radius={4} />
 
           {note.sender ? (
             <View style={s.senderRow}>
@@ -471,7 +471,8 @@ const s = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   body: { alignItems: 'center', paddingTop: 16, paddingHorizontal: 12 },
   offscreen: { position: 'absolute', top: 0, left: -10000 },
-  shareCard: { borderRadius: 22, overflow: 'hidden', paddingTop: 16, paddingHorizontal: 22, alignItems: 'center', backgroundColor: '#FFF4F8' },
+  // Square: a picture with rounded corners shows see-through corners in previews and on Facebook.
+  shareCard: { overflow: 'hidden', paddingTop: 16, paddingHorizontal: 22, alignItems: 'center', backgroundColor: '#FFF4F8' },
   brandRow: { flexDirection: 'row', alignItems: 'center', alignSelf: 'stretch', marginBottom: 14 },
   brandIcon: { width: 30, height: 30, borderRadius: 8 },
   brandName: { marginLeft: 8, fontSize: 18, fontWeight: '800', color: PINK, letterSpacing: -0.2 },
