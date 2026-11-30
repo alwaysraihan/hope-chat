@@ -534,7 +534,7 @@ export default ChirkutScreen;
 const st = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#FBF7F2' },
   header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 10 },
-  title: { fontFamily: 'Galada-Regular', fontSize: 28, color: PINK, lineHeight: 36 },
+  title: { fontFamily: 'Galada-Regular', fontSize: 28, color: PINK, lineHeight: 40, paddingLeft: 6 },
   subtitle: { fontSize: 12.5, color: '#6B7280' },
   shareLink: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: PINK, borderRadius: 18, paddingHorizontal: 12, height: 34 },
   shareLinkText: { color: '#FFFFFF', fontWeight: '700', fontSize: 13 },
