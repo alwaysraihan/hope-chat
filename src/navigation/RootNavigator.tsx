@@ -24,6 +24,7 @@ import MyBookingsScreen from '../screens/MyBookingsScreen';
 import BookCallScreen from '../screens/BookCallScreen';
 import HopeWishScreen from '../screens/HopeWishScreen';
 import ChirkutScreen from '../screens/ChirkutScreen';
+import ChirkutNoteScreen from '../screens/ChirkutNoteScreen';
 import ReadReceiptsScreen from '../screens/ReadReceiptsScreen';
 import ForgotPasswordScreen from '../screens/ForgotPasswordScren';
 import LoginScreen from '../screens/LoginScreen';
@@ -97,6 +98,7 @@ const StackNavigator = () => {
       <RootStack.Screen name="BookCall" component={BookCallScreen} options={{ headerShown: false }} />
       <RootStack.Screen name="HopeWish" component={HopeWishScreen} options={{ headerShown: false }} />
       <RootStack.Screen name="Chirkut" component={ChirkutScreen} options={{ headerShown: false }} />
+      <RootStack.Screen name="ChirkutNote" component={ChirkutNoteScreen} options={{ headerShown: false }} />
       <RootStack.Screen name="ReadReceipts" component={ReadReceiptsScreen} />
       <RootStack.Screen
         name="TypingIndicator"

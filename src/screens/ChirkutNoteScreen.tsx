@@ -1,0 +1,502 @@
+/**
+ * One চিঠি, on its own screen (was a modal over the list).
+ *
+ * The middle card is what Save / Share produce: a Hopenity-branded picture (logo, the paper, and a
+ * "send me a চিঠি" strip with the person's own link), so a share on Facebook or WhatsApp looks good
+ * and brings people back. Gift accept / decline and delete / report / block live here too; the list
+ * hears about changes through CHITHI_CHANGED_EVENT.
+ */
+import { CameraRoll } from '@react-native-camera-roll/camera-roll';
+import FastImage from '@d11/react-native-fast-image';
+import { ArrowLeft, Download, Flag, Gift, MoreVertical, Share2, Trash2, UserX, X } from 'lucide-react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  DeviceEventEmitter,
+  Image,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
+  Text,
+  TextInput,
+  useWindowDimensions,
+  View,
+} from 'react-native';
+import LinearGradient from 'react-native-linear-gradient';
+import RNShare from 'react-native-share';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { captureRef } from 'react-native-view-shot';
+import { ChirkutPaper, type ChirkutThemeKey } from '../components/chirkut/ChirkutPaper';
+import { Toast } from '../components/Toast';
+import { useAppTheme } from '../context/ThemeContext';
+import { useLanguage } from '../context/LanguageContext';
+import { useAppSelector } from '../hooks/redux';
+import {
+  acceptChirkutGift,
+  blockChirkutSender,
+  declineChirkutGift,
+  deleteChirkut,
+  openChirkut,
+  reportChirkut,
+  type Chirkut,
+  type ChirkutAddress,
+  type ChirkutGift,
+} from '../services/chirkutService';
+
+const PINK = '#FF4E8C';
+const HOPENITY_ICON = require('../assets/hopenity.png');
+
+/** The list listens: { id, removed } or { id, gift: { status } }. */
+export const CHITHI_CHANGED_EVENT = 'hopechat:chithi_changed';
+
+const giftName = (g: ChirkutGift) => g.item?.nameBn || g.item?.name || 'উপহার';
+const daysLeft = (iso: string | null) => (iso ? Math.max(0, Math.ceil((new Date(iso).getTime() - Date.now()) / 86400000)) : null);
+const giftState = (g: ChirkutGift): { text: string; tone: 'action' | 'good' | 'muted' } => {
+  switch (g.status) {
+    case 'AWAITING_ACCEPT': {
+      const d = daysLeft(g.acceptBy);
+      return { text: d != null ? `নিতে চাইলে Accept করো · ${d} দিন বাকি` : 'নিতে চাইলে Accept করো', tone: 'action' };
+    }
+    case 'ACCEPTED':
+      return { text: 'Accepted · packing it for you', tone: 'good' };
+    case 'SHIPPED':
+      return { text: 'On the way to you 🚚', tone: 'good' };
+    case 'DELIVERED':
+      return { text: 'Delivered ✓', tone: 'good' };
+    case 'DECLINED':
+      return { text: 'You declined it · the sender was refunded', tone: 'muted' };
+    case 'EXPIRED':
+      return { text: 'Not accepted in time · the sender was refunded', tone: 'muted' };
+    default:
+      return { text: 'Cancelled', tone: 'muted' };
+  }
+};
+const EMPTY_ADDRESS: ChirkutAddress = { name: '', phone: '', address: '', area: '', city: '', postcode: '', note: '' };
+let lastAddress: ChirkutAddress | null = null;
+
+const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigation, route }) => {
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const { isDark } = useAppTheme();
+  const { lang } = useLanguage();
+  const token = useAppSelector((s: any) => s.auth.token) as string | null;
+  const label = lang === 'bn' ? 'চিঠি' : 'Chithi';
+  const link: string | null = route?.params?.link ?? null;
+  const shortLink = link ? link.replace(/^https?:\/\/(www\.)?/, '') : 'hopenity.com';
+
+  const [note, setNote] = useState<Chirkut | null>(route?.params?.note ?? null);
+  const [menu, setMenu] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [addressing, setAddressing] = useState<boolean>(!!route?.params?.accept);
+  const [addr, setAddr] = useState<ChirkutAddress>(lastAddress ?? EMPTY_ADDRESS);
+  const [giftBusy, setGiftBusy] = useState(false);
+  const cardRef = useRef<View>(null);
+
+  // Opened by id (a notification): fetch it, which also marks it read.
+  useEffect(() => {
+    const id = route?.params?.id;
+    if (note || !token || id == null) return;
+    openChirkut(token, Number(id))
+      .then(setNote)
+      .catch((e: any) => Toast.error(e?.message || `Could not open this ${label}`));
+  }, [route?.params?.id, token, note, label]);
+
+  const setGiftStatus = (status: string) => {
+    setNote((n) => (n && n.gift ? { ...n, gift: { ...n.gift, status } } : n));
+    if (note) DeviceEventEmitter.emit(CHITHI_CHANGED_EVENT, { id: note.id, gift: { status } });
+  };
+
+  const phoneOk = /^\+?[0-9][0-9\s-]{6,18}$/.test(addr.phone.trim());
+  const addrOk =
+    addr.name.trim().length > 1 && phoneOk && addr.address.trim().length > 5 && addr.area.trim().length > 1 && addr.city.trim().length > 1;
+
+  const submitAccept = async () => {
+    if (!note || !token || !addrOk || giftBusy) return;
+    setGiftBusy(true);
+    try {
+      const clean: ChirkutAddress = {
+        name: addr.name.trim(),
+        phone: addr.phone.trim(),
+        address: addr.address.trim(),
+        area: addr.area.trim(),
+        city: addr.city.trim(),
+        postcode: addr.postcode?.trim() || undefined,
+        note: addr.note?.trim() || undefined,
+      };
+      const r = await acceptChirkutGift(token, note.id, clean);
+      lastAddress = { ...clean, note: '' };
+      setGiftStatus(r?.status || 'ACCEPTED');
+      setAddressing(false);
+      Toast.success('উপহার নেওয়া হলো! শিগগিরই পৌঁছে যাবে 🎁');
+    } catch (e: any) {
+      Toast.error(e?.message || 'Could not accept it right now');
+    } finally {
+      setGiftBusy(false);
+    }
+  };
+
+  const decline = () => {
+    if (!token || !note) return;
+    Alert.alert('উপহারটা নেবে না?', `The sender gets their money back. They won't be told who you are, and your ${label} stays.`, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Decline',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            const r = await declineChirkutGift(token, note.id);
+            setGiftStatus(r?.status || 'DECLINED');
+            Toast.success('Declined');
+          } catch (e: any) {
+            Toast.error(e?.message || 'Could not do that right now');
+          }
+        },
+      },
+    ]);
+  };
+
+  const snapshot = () => captureRef(cardRef, { format: 'png', quality: 1, result: 'tmpfile' });
+
+  const download = async () => {
+    try {
+      setBusy(true);
+      await CameraRoll.save(await snapshot(), { type: 'photo', album: 'HopeChat' });
+      Toast.success(lang === 'bn' ? 'চিঠি গ্যালারিতে সেভ হয়েছে' : 'Chithi saved to your gallery');
+    } catch {
+      Toast.error('Could not save it. Allow photo access and try again.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const share = async () => {
+    try {
+      setBusy(true);
+      const uri = await snapshot();
+      await RNShare.open({
+        url: uri.startsWith('file://') ? uri : `file://${uri}`,
+        type: 'image/png',
+        filename: `chithi-${note?.id ?? 'note'}.png`,
+        message: lang === 'bn' ? `আমাকেও চিঠি পাঠাও 💌${link ? `\n${link}` : ''}` : `Send me an anonymous letter 💌${link ? `\n${link}` : ''}`,
+        failOnCancel: false,
+      });
+    } catch {
+      Toast.error(lang === 'bn' ? 'শেয়ার করা গেল না, আবার চেষ্টা করো' : 'Could not share it. Please try again.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const act = (kind: 'delete' | 'report' | 'block') => {
+    if (!note || !token) return;
+    setMenu(false);
+    const copy = {
+      delete: [`Delete this ${label}?`, 'It is removed from your inbox.', 'Delete'],
+      report: [`Report this ${label}?`, 'It is removed and our team reviews it within 24 hours. The sender is not told.', 'Report'],
+      block: ['Block the sender?', `They can not send you ${label} any more. You still won't see who it is.`, 'Block'],
+    }[kind];
+    Alert.alert(copy[0], copy[1], [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: copy[2],
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            if (kind === 'delete') await deleteChirkut(token, note.id);
+            else if (kind === 'report') await reportChirkut(token, note.id);
+            else await blockChirkutSender(token, note.id);
+            DeviceEventEmitter.emit(CHITHI_CHANGED_EVENT, { id: note.id, removed: true });
+            Toast.success(kind === 'delete' ? 'Deleted' : kind === 'report' ? 'Reported. Thank you.' : 'Sender blocked');
+            navigation.goBack();
+          } catch (e: any) {
+            Toast.error(e?.message || 'Could not do that right now');
+          }
+        },
+      },
+    ]);
+  };
+
+  const bg = isDark ? '#16130F' : '#FBF7F2';
+  const ink = isDark ? '#F5F0E8' : '#1F2937';
+  const sub = isDark ? '#A8A29E' : '#6B7280';
+  const cardW = Math.min(width - 32, 440);
+
+  return (
+    <View style={[s.root, { backgroundColor: bg }]}>
+      <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
+      <View style={[s.header, { paddingTop: insets.top + 6 }]}>
+        <Pressable onPress={() => navigation.goBack()} hitSlop={12} accessibilityRole="button" accessibilityLabel="Back">
+          <ArrowLeft size={24} color={ink} />
+        </Pressable>
+        <Text style={s.title}>{label}</Text>
+        <Pressable onPress={() => setMenu((m) => !m)} hitSlop={12} accessibilityRole="button" accessibilityLabel="More">
+          <MoreVertical size={22} color={ink} />
+        </Pressable>
+      </View>
+
+      {menu ? (
+        <>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setMenu(false)} />
+          <View style={[s.menu, { top: insets.top + 52, backgroundColor: isDark ? '#1F1B17' : '#FFFFFF' }]}>
+            <Pressable onPress={() => act('delete')} style={s.menuRow}>
+              <Trash2 size={18} color={ink} />
+              <Text style={[s.menuText, { color: ink }]}>Delete</Text>
+            </Pressable>
+            <Pressable onPress={() => act('report')} style={s.menuRow}>
+              <Flag size={18} color="#DC2626" />
+              <Text style={[s.menuText, { color: '#DC2626' }]}>Report</Text>
+            </Pressable>
+            <Pressable onPress={() => act('block')} style={s.menuRow}>
+              <UserX size={18} color="#DC2626" />
+              <Text style={[s.menuText, { color: '#DC2626' }]}>Block sender</Text>
+            </Pressable>
+          </View>
+        </>
+      ) : null}
+
+      {!note ? (
+        <View style={s.center}>
+          <ActivityIndicator color={PINK} />
+        </View>
+      ) : (
+        <ScrollView contentContainerStyle={[s.body, { paddingBottom: insets.bottom + 110 }]} showsVerticalScrollIndicator={false}>
+          {/* What Save / Share produce: a branded card, not just the paper. */}
+          <View ref={cardRef} collapsable={false} style={[s.shareCard, { width: cardW }]}>
+            <LinearGradient
+              colors={['#FFF1F6', '#FFF8EC']}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={StyleSheet.absoluteFill}
+              pointerEvents="none"
+            />
+            <View style={s.brandRow}>
+              <Image source={HOPENITY_ICON} style={s.brandIcon} />
+              <Text style={s.brandName}>Hopenity</Text>
+              <View style={s.brandPill}>
+                <Text style={s.brandPillText}>চিঠি</Text>
+              </View>
+            </View>
+            <ChirkutPaper
+              theme={note.theme as ChirkutThemeKey}
+              font={note.font}
+              text={note.body}
+              greeting={note.greeting ?? ''}
+              from={note.sender ? note.sender.name : 'কেউ একজন'}
+              fromImage={note.sender?.image ?? null}
+              width={cardW - 44}
+              minHeight={240}
+            />
+            <LinearGradient colors={[PINK, '#F59E0B']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={s.ctaStrip}>
+              <Text style={s.ctaTitle}>আমাকেও চিঠি পাঠাও 💌</Text>
+              <Text style={s.ctaLink} numberOfLines={1}>{shortLink}</Text>
+            </LinearGradient>
+          </View>
+
+          {note.sender ? (
+            <View style={s.senderRow}>
+              {note.sender.image ? <FastImage source={{ uri: note.sender.image }} style={s.senderImg} /> : null}
+              <Text style={[s.senderName, { color: ink }]}>
+                {note.sender.name}
+                {note.sender.username ? <Text style={{ color: sub, fontWeight: '500' }}>{`  @${note.sender.username}`}</Text> : null}
+              </Text>
+            </View>
+          ) : (
+            <Text style={[s.anon, { color: sub }]}>নাম গোপন রেখে পাঠানো · Sent anonymously</Text>
+          )}
+
+          {note.gift ? (
+            <View style={[s.giftCard, { width: cardW, backgroundColor: isDark ? '#1F1B17' : '#FFFFFF' }]}>
+              {note.gift.item?.image ? (
+                <FastImage source={{ uri: note.gift.item.image }} style={s.giftImg} />
+              ) : (
+                <View style={[s.giftImg, { alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFF4E6' }]}>
+                  <Gift size={26} color={PINK} />
+                </View>
+              )}
+              <View style={{ flex: 1, marginLeft: 12 }}>
+                <Text style={[s.giftTitle, { color: ink }]} numberOfLines={1}>{`সাথে একটা উপহার: ${giftName(note.gift)}`}</Text>
+                <Text
+                  style={[
+                    s.giftState,
+                    { color: sub },
+                    giftState(note.gift).tone === 'good' && { color: '#059669' },
+                    giftState(note.gift).tone === 'action' && { color: '#C2306A' },
+                  ]}
+                >
+                  {giftState(note.gift).text}
+                </Text>
+                {note.gift.status === 'AWAITING_ACCEPT' ? (
+                  <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
+                    <Pressable onPress={() => setAddressing(true)} style={s.giftAccept} accessibilityRole="button" testID="chirkut-gift-accept">
+                      <Text style={s.giftAcceptText}>Accept</Text>
+                    </Pressable>
+                    <Pressable onPress={decline} style={[s.giftDecline, isDark && { backgroundColor: '#2B2622' }]} accessibilityRole="button">
+                      <Text style={[s.giftDeclineText, { color: sub }]}>Decline</Text>
+                    </Pressable>
+                  </View>
+                ) : null}
+              </View>
+            </View>
+          ) : null}
+        </ScrollView>
+      )}
+
+      {note ? (
+        <View style={[s.bar, { paddingBottom: insets.bottom + 10, backgroundColor: bg, borderTopColor: isDark ? '#2B2622' : '#EFE7DC' }]}>
+          <Pressable onPress={() => void download()} disabled={busy} style={[s.barBtn, s.barGhost, { borderColor: isDark ? '#3A332C' : '#E7DCCF' }]} accessibilityRole="button">
+            <Download size={18} color={ink} />
+            <Text style={[s.barGhostText, { color: ink }]}>{lang === 'bn' ? 'সেভ' : 'Save'}</Text>
+          </Pressable>
+          <Pressable onPress={() => void share()} disabled={busy} style={[s.barBtn, s.barPrimary]} accessibilityRole="button">
+            {busy ? <ActivityIndicator color="#FFFFFF" /> : <Share2 size={18} color="#FFFFFF" />}
+            <Text style={s.barPrimaryText}>{lang === 'bn' ? 'শেয়ার করো' : 'Share'}</Text>
+          </Pressable>
+        </View>
+      ) : null}
+
+      <Modal visible={addressing && !!note?.gift} transparent animationType="slide" onRequestClose={() => setAddressing(false)}>
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={s.sheetBackdrop}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setAddressing(false)} />
+          {note?.gift ? (
+            <View style={[s.sheet, { paddingBottom: insets.bottom + 16, backgroundColor: isDark ? '#1F1B17' : '#FFFFFF' }]}>
+              <View style={s.sheetHead}>
+                <Text style={[s.sheetTitle, { color: ink }]}>কোথায় পাঠাবো?</Text>
+                <Pressable onPress={() => setAddressing(false)} hitSlop={10} accessibilityRole="button" accessibilityLabel="Close">
+                  <X size={22} color={ink} />
+                </Pressable>
+              </View>
+              <View style={[s.sheetGift, isDark && { backgroundColor: '#2A1E24' }]}>
+                {note.gift.item?.image ? <FastImage source={{ uri: note.gift.item.image }} style={s.sheetGiftImg} /> : <Text style={{ fontSize: 30 }}>🎁</Text>}
+                <View style={{ flex: 1, marginLeft: 10 }}>
+                  <Text style={[s.sheetGiftName, { color: ink }]}>{giftName(note.gift)}</Text>
+                  <Text style={[s.sheetGiftSub, { color: sub }]}>Free for you: the sender paid. Delivery address only goes to Hopenity's delivery team.</Text>
+                </View>
+              </View>
+              <ScrollView keyboardShouldPersistTaps="handled" style={{ maxHeight: 360 }}>
+                <Field label="Full name" value={addr.name} onChange={(v) => setAddr({ ...addr, name: v })} auto="name" />
+                <Field label="Phone" value={addr.phone} onChange={(v) => setAddr({ ...addr, phone: v })} keyboard="phone-pad" auto="tel" bad={!!addr.phone.trim() && !phoneOk} />
+                <Field label="House, road, building" value={addr.address} onChange={(v) => setAddr({ ...addr, address: v })} multiline auto="street-address" />
+                <View style={{ flexDirection: 'row', gap: 10 }}>
+                  <View style={{ flex: 1 }}>
+                    <Field label="Area / thana" value={addr.area} onChange={(v) => setAddr({ ...addr, area: v })} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Field label="City / district" value={addr.city} onChange={(v) => setAddr({ ...addr, city: v })} />
+                  </View>
+                </View>
+                <Field label="Postcode (optional)" value={addr.postcode ?? ''} onChange={(v) => setAddr({ ...addr, postcode: v })} keyboard="number-pad" auto="postal-code" />
+                <Field label="Note for the rider (optional)" value={addr.note ?? ''} onChange={(v) => setAddr({ ...addr, note: v })} />
+              </ScrollView>
+              <Pressable
+                onPress={() => void submitAccept()}
+                disabled={!addrOk || giftBusy}
+                style={[s.acceptBtn, { opacity: !addrOk || giftBusy ? 0.45 : 1 }]}
+                accessibilityRole="button"
+                testID="chirkut-gift-confirm"
+              >
+                {giftBusy ? <ActivityIndicator color="#FFFFFF" /> : <Text style={s.acceptBtnText}>উপহারটা নেবো</Text>}
+              </Pressable>
+            </View>
+          ) : null}
+        </KeyboardAvoidingView>
+      </Modal>
+    </View>
+  );
+};
+
+const Field = ({
+  label,
+  value,
+  onChange,
+  keyboard,
+  multiline,
+  auto,
+  bad,
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  keyboard?: 'phone-pad' | 'number-pad';
+  multiline?: boolean;
+  auto?: any;
+  bad?: boolean;
+}) => (
+  <View style={{ marginTop: 10 }}>
+    <Text style={s.fieldLabel}>{label}</Text>
+    <TextInput
+      value={value}
+      onChangeText={onChange}
+      keyboardType={keyboard}
+      multiline={multiline}
+      autoComplete={auto}
+      maxLength={multiline ? 240 : 80}
+      style={[s.field, multiline && { height: 70, textAlignVertical: 'top', paddingTop: 10 }, bad && { borderColor: '#F87171' }]}
+      placeholderTextColor="#9CA3AF"
+    />
+  </View>
+);
+
+export default ChirkutNoteScreen;
+
+const s = StyleSheet.create({
+  root: { flex: 1 },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingBottom: 6 },
+  title: { fontFamily: 'Galada-Regular', fontSize: 26, color: PINK, lineHeight: 44, paddingTop: 6 },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  body: { alignItems: 'center', paddingTop: 8, paddingHorizontal: 16 },
+  shareCard: {
+    borderRadius: 22,
+    overflow: 'hidden',
+    paddingTop: 16,
+    paddingHorizontal: 22,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#F7C9DA',
+  },
+  brandRow: { flexDirection: 'row', alignItems: 'center', alignSelf: 'stretch', marginBottom: 14 },
+  brandIcon: { width: 30, height: 30, borderRadius: 8 },
+  brandName: { marginLeft: 8, fontSize: 18, fontWeight: '800', color: PINK, letterSpacing: -0.2 },
+  brandPill: { marginLeft: 'auto', backgroundColor: '#FFFFFF', borderRadius: 12, paddingHorizontal: 10, paddingVertical: 2, borderWidth: 1, borderColor: '#F7C9DA' },
+  brandPillText: { fontFamily: 'Galada-Regular', fontSize: 15, color: PINK, lineHeight: 24 },
+  ctaStrip: { alignSelf: 'stretch', marginHorizontal: -22, marginTop: 18, paddingVertical: 12, paddingHorizontal: 18, alignItems: 'center' },
+  ctaTitle: { fontFamily: 'Galada-Regular', fontSize: 19, color: '#FFFFFF', lineHeight: 30 },
+  ctaLink: { color: '#FFFFFF', fontSize: 13, fontWeight: '700', opacity: 0.95, marginTop: 1 },
+  senderRow: { flexDirection: 'row', alignItems: 'center', marginTop: 16 },
+  senderImg: { width: 28, height: 28, borderRadius: 14, marginRight: 8 },
+  senderName: { fontWeight: '700', fontSize: 15 },
+  anon: { marginTop: 14, fontSize: 13 },
+  giftCard: { flexDirection: 'row', alignItems: 'center', borderRadius: 16, padding: 12, marginTop: 16 },
+  giftImg: { width: 58, height: 58, borderRadius: 12, backgroundColor: '#F3F4F6' },
+  giftTitle: { fontFamily: 'Galada-Regular', fontSize: 17 },
+  giftState: { fontSize: 12.5, marginTop: 1, fontWeight: '600' },
+  giftAccept: { backgroundColor: PINK, borderRadius: 16, paddingHorizontal: 18, height: 34, justifyContent: 'center' },
+  giftAcceptText: { color: '#FFFFFF', fontWeight: '800', fontSize: 14 },
+  giftDecline: { backgroundColor: '#F3F4F6', borderRadius: 16, paddingHorizontal: 14, height: 34, justifyContent: 'center' },
+  giftDeclineText: { fontWeight: '700', fontSize: 14 },
+  menu: { position: 'absolute', right: 12, borderRadius: 14, paddingVertical: 4, minWidth: 200, zIndex: 10, elevation: 8, shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 10, shadowOffset: { width: 0, height: 4 } },
+  menuRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 12 },
+  menuText: { fontSize: 15, fontWeight: '600' },
+  bar: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', gap: 10, paddingHorizontal: 16, paddingTop: 10, borderTopWidth: StyleSheet.hairlineWidth },
+  barBtn: { height: 50, borderRadius: 25, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  barGhost: { flex: 1, borderWidth: 1.5 },
+  barGhostText: { fontSize: 15.5, fontWeight: '700' },
+  barPrimary: { flex: 2, backgroundColor: PINK, shadowColor: PINK, shadowOpacity: 0.35, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 4 },
+  barPrimaryText: { color: '#FFFFFF', fontSize: 15.5, fontWeight: '800' },
+  sheetBackdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(17,17,24,0.55)' },
+  sheet: { borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 18 },
+  sheetHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  sheetTitle: { fontFamily: 'Galada-Regular', fontSize: 24 },
+  sheetGift: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#FFF5F9', borderRadius: 14, padding: 10, marginTop: 8 },
+  sheetGiftImg: { width: 48, height: 48, borderRadius: 10 },
+  sheetGiftName: { fontSize: 15, fontWeight: '800' },
+  sheetGiftSub: { fontSize: 12, marginTop: 2 },
+  fieldLabel: { fontSize: 12.5, color: '#4B5563', fontWeight: '700', marginBottom: 4 },
+  field: { borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 10, paddingHorizontal: 12, height: 44, fontSize: 15, color: '#111827', backgroundColor: '#FAFAFA' },
+  acceptBtn: { marginTop: 16, backgroundColor: PINK, borderRadius: 22, height: 48, alignItems: 'center', justifyContent: 'center' },
+  acceptBtnText: { color: '#FFFFFF', fontFamily: 'Galada-Regular', fontSize: 20 },
+});
