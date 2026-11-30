@@ -81,6 +81,8 @@ export const ChirkutPaper = ({
   const defaultGreeting = to ? `প্রিয় ${to},` : '';
   // What the top line says: the sender's own words, nothing if they removed it, or the default for older notes.
   const greetingLine = greeting == null ? defaultGreeting : greeting;
+  // Pick the hand from the name, not from "প্রিয়": a Latin name keeps the Latin hand (as before), a Bangla line the Bangla one.
+  const greetingFont = chirkutFont(greetingLine.replace(/[\u0980-\u09FF]/g, '').trim() || greetingLine, fontStyle);
   const font = chirkutFont(text || to || '', fontStyle);
   const fontSize = chirkutFontSize(font);
   const lineH = Math.round(fontSize * 1.75);
@@ -105,7 +107,7 @@ export const ChirkutPaper = ({
                 value={greetingLine}
                 onChangeText={(v) => onChangeGreeting(v.replace(/\n/g, ' ').slice(0, 60))}
                 maxLength={60}
-                style={[st.to, st.greetInput, { color: t.ink, fontFamily: chirkutFont(greetingLine, fontStyle) }]}
+                style={[st.to, st.greetInput, { color: t.ink, fontFamily: greetingFont }]}
                 accessibilityLabel="Greeting"
                 testID="chirkut-greeting"
               />
@@ -131,7 +133,7 @@ export const ChirkutPaper = ({
             </Pressable>
           )
         ) : greetingLine ? (
-          <Text style={[st.to, { color: t.ink, fontFamily: chirkutFont(greetingLine, fontStyle) }]} numberOfLines={2}>{greetingLine}</Text>
+          <Text style={[st.to, { color: t.ink, fontFamily: greetingFont }]} numberOfLines={2}>{greetingLine}</Text>
         ) : (
           <View style={{ height: 18 }} />
         )}
