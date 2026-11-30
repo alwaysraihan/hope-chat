@@ -327,7 +327,7 @@ const ChirkutScreen: React.FC<{ navigation: any; route: any }> = ({ navigation, 
           <Text style={st.subtitle}>{activePage?.name ? `${activePage.name} · ` : ''}{unread > 0 ? `${unread} নতুন` : 'Anonymous notes for you'}</Text>
         </View>
         {link ? (
-          <Pressable onPress={() => void Share.share({ message: `আমাকে একটা চিরকুট পাঠাও, নাম গোপন থাকবে 💌\n${link}` })} style={st.shareLink} accessibilityRole="button">
+          <Pressable onPress={() => void Share.share({ message: `আমাকে চিরকুট পাঠাও 💌\n${link}` })} style={st.shareLink} accessibilityRole="button">
             <Share2 size={16} color="#FFFFFF" />
             <Text style={st.shareLinkText}>Get more</Text>
           </Pressable>
@@ -361,7 +361,7 @@ const ChirkutScreen: React.FC<{ navigation: any; route: any }> = ({ navigation, 
               <Text style={st.emptyTitle}>এখনো কোনো চিরকুট নেই</Text>
               <Text style={st.emptySub}>Share your চিরকুট link so friends can write you anonymous notes.</Text>
               {link ? (
-                <Pressable onPress={() => void Share.share({ message: `আমাকে একটা চিরকুট পাঠাও, নাম গোপন থাকবে 💌\n${link}` })} style={st.emptyBtn}>
+                <Pressable onPress={() => void Share.share({ message: `আমাকে চিরকুট পাঠাও 💌\n${link}` })} style={st.emptyBtn}>
                   <Text style={st.emptyBtnText}>লিংক শেয়ার করো</Text>
                 </Pressable>
               ) : (
