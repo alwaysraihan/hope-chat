@@ -419,6 +419,7 @@ const ChirkutScreen: React.FC<{ navigation: any; route: any }> = ({ navigation, 
                   font={open.font}
                   text={open.body}
                   from={open.sender ? open.sender.name : 'কেউ একজন'}
+                  fromImage={open.sender?.image ?? null}
                   width={Math.min(width - 64, 400)}
                   minHeight={240}
                 />

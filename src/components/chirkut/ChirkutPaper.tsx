@@ -4,7 +4,7 @@
  * compose screen and (in HopeChat) when reading or saving one.
  */
 import React from 'react';
-import { StyleSheet, Text, TextInput, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Image, StyleSheet, Text, TextInput, View, type StyleProp, type ViewStyle } from 'react-native';
 
 export type ChirkutThemeKey = 'paper' | 'rose' | 'sky' | 'mint' | 'night' | 'kraft';
 
@@ -40,6 +40,7 @@ export const ChirkutPaper = ({
   maxChars,
   to,
   from,
+  fromImage,
   width,
   minHeight = 260,
   tilt = -1.2,
@@ -58,6 +59,8 @@ export const ChirkutPaper = ({
   to?: string | null;
   /** Signature at the bottom ("— কেউ একজন" when anonymous). */
   from?: string | null;
+  /** The sender's photo, stamped next to a named signature (never on anonymous notes). */
+  fromImage?: string | null;
   width: number;
   minHeight?: number;
   tilt?: number;
@@ -102,7 +105,16 @@ export const ChirkutPaper = ({
           <Text style={[st.body, { color: t.ink, fontFamily: font, fontSize, lineHeight: lineH, paddingHorizontal: padX }]}>{text}</Text>
         )}
 
-        {from ? <Text style={[st.from, { color: t.ink, fontFamily: chirkutFont(from, fontStyle) }]} numberOfLines={1}>{`— ${from}`}</Text> : null}
+        {from ? (
+          <View style={st.fromRow}>
+            <Text style={[st.from, st.fromText, { color: t.ink, fontFamily: chirkutFont(from, fontStyle) }]} numberOfLines={1}>{`— ${from}`}</Text>
+            {fromImage ? (
+              <View style={[st.stamp, { borderColor: t.paper }]}>
+                <Image source={{ uri: fromImage }} style={st.stampImg} accessibilityIgnoresInvertColors />
+              </View>
+            ) : null}
+          </View>
+        ) : null}
       </View>
       {/* A strip of tape holding the note. */}
       <View pointerEvents="none" style={[st.tape, { backgroundColor: t.tape }]} />
@@ -126,4 +138,20 @@ const st = StyleSheet.create({
   to: { fontSize: 22, paddingHorizontal: 26, marginBottom: 6 },
   body: { paddingTop: 4 },
   from: { fontSize: 20, textAlign: 'right', paddingHorizontal: 26, marginTop: 10 },
+  fromRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', paddingRight: 22, marginTop: 10 },
+  fromText: { paddingHorizontal: 0, marginTop: 0, flexShrink: 1, marginRight: 8 },
+  // A small round photo, like a stamp pressed next to the name.
+  stamp: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    borderWidth: 2,
+    transform: [{ rotate: '6deg' }],
+    shadowColor: '#000',
+    shadowOpacity: 0.18,
+    shadowRadius: 3,
+    shadowOffset: { width: 0, height: 1 },
+    elevation: 2,
+  },
+  stampImg: { width: '100%', height: '100%', borderRadius: 15 },
 });
