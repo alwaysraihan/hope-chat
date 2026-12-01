@@ -68,7 +68,16 @@ export default function ChithiEnvelope({ width, coverUrl, paperUrl, paperColor, 
     opacity: flapOpen.value < 89 ? 1 : 0,
     transform: [{ perspective: 800 }, { rotateX: `${flapOpen.value}deg` }],
   }));
-  const letterStyle = useAnimatedStyle(() => ({ transform: [{ translateY: -letter.value * H * 0.78 }] }));
+  // The letter comes out folded (as it was put in): it rises clear of the pocket, tilting a little in the hand.
+  const PW = Math.round(W * 0.5);
+  const PH = Math.round(PW * 1.3);
+  const letterStyle = useAnimatedStyle(() => ({
+    transform: [
+      { translateY: -letter.value * (PH * 0.95) },
+      { rotateZ: `${letter.value * -3}deg` },
+      { scale: 1 + letter.value * 0.06 },
+    ],
+  }));
 
   const pocket = `0,0 ${W / 2},${flapH * 0.92} ${W},0 ${W},${H} 0,${H}`;
 
@@ -99,16 +108,27 @@ export default function ChithiEnvelope({ width, coverUrl, paperUrl, paperColor, 
           </Svg>
         </Animated.View>
 
-        {/* The letter, sliding out */}
-        <Animated.View style={[styles.letter, { left: W * 0.06, width: W * 0.88, height: H * 0.9, top: H * 0.06, backgroundColor: paperColor }, letterStyle]}>
+        {/* The letter, folded in four, sliding out */}
+        <Animated.View style={[styles.letter, { left: (W - PW) / 2, width: PW, height: PH, top: H * 0.1, backgroundColor: paperColor }, letterStyle]}>
           {paperUrl ? (
-            <Svg width={W * 0.88} height={H * 0.9}>
-              <SvgImage href={{ uri: paperUrl }} width={W * 0.88} height={H * 0.9} preserveAspectRatio="xMidYMid slice" />
+            <Svg width={PW} height={PH}>
+              <SvgImage href={{ uri: paperUrl }} width={PW * 2} height={PH * 2} preserveAspectRatio="xMidYMid slice" />
             </Svg>
           ) : null}
-          <View style={styles.letterLine} />
-          <View style={[styles.letterLine, { top: '42%', width: '58%' }]} />
-          <View style={[styles.letterLine, { top: '54%', width: '66%' }]} />
+          {/* the back of a folded sheet: soft light, the layers along the folded edges */}
+          <Svg width={PW} height={PH} style={StyleSheet.absoluteFill}>
+            <Defs>
+              <LinearGradient id="pk" x1="0" y1="0" x2="1" y2="1">
+                <Stop offset="0" stopColor="#fff" stopOpacity="0.25" />
+                <Stop offset="1" stopColor="#5a4630" stopOpacity="0.12" />
+              </LinearGradient>
+            </Defs>
+            <Rect width={PW} height={PH} fill="url(#pk)" />
+            <Rect x={PW - 3} y={2} width={1} height={PH - 2} fill="rgba(90,70,45,0.35)" />
+            <Rect x={PW - 1.5} y={3} width={1} height={PH - 3} fill="rgba(90,70,45,0.25)" />
+            <Rect x={2} y={PH - 3} width={PW - 2} height={1} fill="rgba(90,70,45,0.35)" />
+            <Rect x={3} y={PH - 1.5} width={PW - 3} height={1} fill="rgba(90,70,45,0.25)" />
+          </Svg>
         </Animated.View>
 
         {/* Front pocket (over the letter) */}

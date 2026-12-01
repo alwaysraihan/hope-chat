@@ -5,11 +5,12 @@
  * A note can come with a real gift: Accept (give a delivery address) or Decline, from the tile or the open note.
  * Not accepted in 7 days, or declined: the sender is refunded. The sender's contact is never shown here.
  */
-import { ArrowLeft, Share2 } from 'lucide-react-native';
+import { ArrowLeft, Check, Link as LinkIcon } from 'lucide-react-native';
 import FastImage from '@d11/react-native-fast-image';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Clipboard,
   DeviceEventEmitter,
   FlatList,
   Pressable,
@@ -89,6 +90,14 @@ const ChirkutScreen: React.FC<{ navigation: any; route: any; asTab?: boolean }> 
     lang === 'bn'
       ? `আমাকে চিঠি পাঠাও 💌${url ? `\n${url}` : ''}`
       : `Send me an anonymous letter 💌${url ? `\n${url}` : ''}`;
+  const [copied, setCopied] = useState(false);
+  const copyLink = () => {
+    if (!link) return;
+    Clipboard.setString(link);
+    setCopied(true);
+    Toast.success(L('Link copied. Share it and get Chithi 💌', 'লিংক কপি হয়েছে। শেয়ার করো, চিঠি পাও 💌'));
+    setTimeout(() => setCopied(false), 1800);
+  };
   /** Dark-mode overrides: the page goes dark, the paper notes stay paper. */
   const d = <K extends keyof typeof dk>(k: K): (typeof dk)[K] | null => (isDark ? dk[k] : null);
   const token = useAppSelector((s: any) => s.auth.token) as string | null;
@@ -271,12 +280,24 @@ const ChirkutScreen: React.FC<{ navigation: any; route: any; asTab?: boolean }> 
         )}
         <View style={{ flex: 1, marginLeft: asTab ? 4 : 12 }}>
           <Text style={st.title}>{chirkutLabel}</Text>
-          <Text style={[st.subtitle, d('subtitle')]}>{activePage?.name ? `${activePage.name} · ` : ''}{unread > 0 ? L(`${unread} new`, `${unread} নতুন`) : L('Anonymous notes for you', 'তোমার জন্য নাম-না-জানা চিঠি')}</Text>
+          {activePage?.name || unread > 0 ? (
+            <Text style={[st.subtitle, d('subtitle')]}>
+              {activePage?.name ? `${activePage.name}${unread > 0 ? ' · ' : ''}` : ''}
+              {unread > 0 ? L(`${unread} new`, `${unread} নতুন`) : ''}
+            </Text>
+          ) : null}
         </View>
         {link ? (
-          <Pressable onPress={() => void Share.share({ message: shareMessage(link) })} style={st.shareLink} accessibilityRole="button">
-            <Share2 size={16} color="#FFFFFF" />
-            <Text style={st.shareLinkText}>{L('Get more', 'আরও পাও')}</Text>
+          // Your চিঠি link: tap to copy it (long-press to share it).
+          <Pressable
+            onPress={copyLink}
+            onLongPress={() => void Share.share({ message: shareMessage(link) })}
+            style={[st.copyLink, copied && st.copyLinkDone]}
+            accessibilityRole="button"
+            accessibilityLabel={L('Copy my Chithi link', 'আমার চিঠি লিংক কপি করো')}
+            hitSlop={6}
+          >
+            {copied ? <Check size={18} color="#FFFFFF" strokeWidth={2.6} /> : <LinkIcon size={18} color={PINK} strokeWidth={2.4} />}
           </Pressable>
         ) : null}
         {/* Language: বাংলা (default) or English */}
@@ -347,6 +368,8 @@ const st = StyleSheet.create({
   langBtn: { height: 26, paddingHorizontal: 8, borderRadius: 13, justifyContent: 'center' },
   langOn: { backgroundColor: '#1F2937' },
   langText: { fontSize: 11.5, fontWeight: '800', color: '#6B7280' },
+  copyLink: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#FFE4EF', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#FFC9DC' },
+  copyLinkDone: { backgroundColor: '#22A06B', borderColor: '#22A06B' },
   shareLink: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: PINK, borderRadius: 18, paddingHorizontal: 12, height: 34 },
   shareLinkText: { color: '#FFFFFF', fontWeight: '700', fontSize: 13 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
