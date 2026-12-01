@@ -3,7 +3,9 @@
  * slightly tilted, written in a hand-writing font (Galada for Bangla, Caveat for English). The same look is used on the
  * compose screen and (in HopeChat) when reading or saving one.
  */
-import React from 'react';
+import React, { useState } from 'react';
+import { SvgXml } from 'react-native-svg';
+import { CHITHI_ASSET_BASE, decorSvg, templateMeta } from './chithiTemplates';
 import { Image, Pressable, StyleSheet, Text, TextInput, View, type StyleProp, type ViewStyle } from 'react-native';
 
 export type ChirkutThemeKey = 'paper' | 'rose' | 'sky' | 'mint' | 'night' | 'kraft';
@@ -55,6 +57,11 @@ export function paperLook(theme: string, themeStyle?: ChithiThemeStyle | null) {
       margin: themeStyle.lineStyle === 'margin' ? themeStyle.marginColor ?? 'rgba(225,80,90,0.45)' : null,
       tape: themeStyle.tapeColor,
     };
+  }
+  // A template whose row hasn't arrived (older list, offline): its own paper and ink, no lines or tape.
+  const tpl = templateMeta(theme);
+  if (tpl) {
+    return { paper: tpl.paperColor, paperUrl: `${CHITHI_ASSET_BASE}${tpl.paper}.webp` as string | null, cutout: Boolean(tpl.cutout), ink: tpl.ink, line: null as string | null, margin: null as string | null, tape: null as string | null };
   }
   const t = CHIRKUT_THEMES[theme as ChirkutThemeKey] ?? CHIRKUT_THEMES.paper;
   return { paper: t.paper, paperUrl: null as string | null, cutout: false, ink: t.ink, line: t.line as string | null, margin: t.margin, tape: t.tape as string | null };
@@ -134,16 +141,26 @@ export const ChirkutPaper = ({
   const font = chirkutFont(text || to || '', fontStyle);
   const fontSize = chirkutFontSize(font);
   // Library papers are laid out as a letter: A5 sheet, wide margins, "ইতি," and the name at the end.
-  const letter = Boolean(themeStyle);
+  const letter = Boolean(themeStyle) || Boolean(templateMeta(theme));
   const lineH = Math.round(fontSize * (letter ? 1.62 : 1.75));
   const sheetMin = letter ? Math.max(minHeight, Math.round(width * 1.32)) : minHeight;
   // Enough ruled lines for a full 1000-character চিঠি.
   const lines = Math.ceil(Math.max(minHeight, 120) / lineH) + 32;
   const padX = letter ? 30 : 26;
+  // A template (tpl-*): its decoration drawn to the sheet's size, and room kept for it.
+  const tpl = templateMeta(theme);
+  const [box, setBox] = useState({ w: 0, h: 0 });
+  const decor = tpl && box.w ? decorSvg(tpl.key, box.w, box.h) : null;
+  const inset = tpl
+    ? { paddingTop: tpl.inset.top * width, paddingRight: tpl.inset.right * width, paddingBottom: tpl.inset.bottom * width, paddingLeft: tpl.inset.left * width }
+    : null;
 
   return (
     <View style={[{ width, transform: [{ rotate: `${tilt}deg` }] }, style]}>
-      <View style={[st.sheet, letter && st.letterSheet, t.cutout ? st.cutout : { backgroundColor: t.paper }, { minHeight: sheetMin }]}>
+      <View
+        style={[st.sheet, letter && st.letterSheet, t.cutout ? st.cutout : { backgroundColor: t.paper }, { minHeight: sheetMin }]}
+        onLayout={tpl ? (e) => setBox({ w: Math.round(e.nativeEvent.layout.width), h: Math.round(e.nativeEvent.layout.height) }) : undefined}
+      >
         {/* Ruled lines and the margin line, behind the writing. */}
         {/* A real paper texture (data themes): grain, fibres, folds. */}
         {t.paperUrl ? (
@@ -161,6 +178,8 @@ export const ChirkutPaper = ({
           {t.margin ? <View style={{ position: 'absolute', top: 0, bottom: 0, left: padX - 8, width: 1.5, backgroundColor: t.margin }} /> : null}
         </View>
 
+        {decor ? <SvgXml xml={decor} width={box.w} height={box.h} style={StyleSheet.absoluteFill} pointerEvents="none" /> : null}
+        <View style={[st.content, inset]}>
         {onChangeGreeting ? (
           greetingLine ? (
             <View style={st.greetRow}>
@@ -239,6 +258,7 @@ export const ChirkutPaper = ({
             ) : null}
           </View>
         ) : null}
+        </View>
       </View>
       {/* A strip of tape holding the note. */}
       {t.tape ? <View pointerEvents="none" style={[st.tape, { backgroundColor: t.tape }]} /> : null}
@@ -258,6 +278,7 @@ const st = StyleSheet.create({
     elevation: 5,
     overflow: 'hidden',
   },
+  content: { flexGrow: 1 },
   // A sheet of letter paper lying in soft daylight.
   letterSheet: { borderRadius: 2, paddingTop: 34, paddingBottom: 36, shadowOpacity: 0.14, shadowRadius: 18, shadowOffset: { width: 0, height: 8 } },
   letterTo: { paddingHorizontal: 30, marginBottom: 12, fontSize: 21 },
