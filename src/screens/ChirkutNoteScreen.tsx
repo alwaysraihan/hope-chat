@@ -33,7 +33,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { captureRef } from 'react-native-view-shot';
 import { ChirkutPaper, type ChirkutThemeKey } from '../components/chirkut/ChirkutPaper';
 import ChithiEnvelope from '../components/chirkut/ChithiEnvelope';
-import Animated, { ZoomIn } from 'react-native-reanimated';
+import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { Toast } from '../components/Toast';
 import { CHITHI_CHANGED_EVENT } from '../services/chithiEvents';
 import { useAppTheme } from '../context/ThemeContext';
@@ -261,7 +261,7 @@ const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
         </View>
       ) : sealed ? (
         // Sealed: the cover, then the opening animation; the letter unfolds when it's out.
-        <View style={s.center}>
+        <Animated.View style={s.center} exiting={FadeOut.duration(180)}>
           <ChithiEnvelope
             width={Math.min(width - 48, 380)}
             coverUrl={note.coverStyle?.paperUrl ?? note.themeStyle?.envelopeUrl ?? null}
@@ -270,10 +270,10 @@ const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
             label={lang === 'bn' ? 'তোমার জন্য একটা চিঠি এসেছে' : 'A letter for you'}
             onOpened={() => setSealed(false)}
           />
-        </View>
+        </Animated.View>
       ) : (
         <Animated.ScrollView
-          entering={ZoomIn.duration(420).springify().damping(16)}
+          entering={FadeIn.duration(380)}
           contentContainerStyle={[s.body, { paddingBottom: insets.bottom + 110 }]}
           showsVerticalScrollIndicator={false}
         >
