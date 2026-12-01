@@ -14,6 +14,9 @@ export type Chirkut = {
   font?: string;
   /** The greeting line the sender wrote ("প্রিয় …,"); '' = removed; null = older note (none shown here). */
   greeting?: string | null;
+  /** Data theme (paper image etc.) and the cover it came in; null for the built-in looks. */
+  themeStyle?: import('../components/chirkut/ChirkutPaper').ChithiThemeStyle | null;
+  coverStyle?: import('../components/chirkut/ChirkutPaper').ChithiThemeStyle | null;
   anonymous: boolean;
   read: boolean;
   createdAt: string;

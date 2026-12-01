@@ -6,6 +6,7 @@ import { useChirkutBadge } from '../../services/chirkutBadge';
 import Hopenity from '../../assets/hopenity-logo.png';
 import FastImage from '@d11/react-native-fast-image';
 import { useAppTheme } from '../../context/ThemeContext';
+import { useLanguage } from '../../context/LanguageContext';
 
 type HeaderProps = {
   /** চিরকুট inbox (left of the camera). */
@@ -15,6 +16,8 @@ type HeaderProps = {
 
 const Header = ({ onChirkut, onNewGroup }: HeaderProps) => {
   const { colors: colorss, isDark } = useAppTheme();
+  const { lang } = useLanguage();
+  const chirkutLabel = lang === 'bn' ? 'চিঠি' : 'Chithi';
   const chirkut = useChirkutBadge();
   const styles = useMemo(() => {
     return StyleSheet.create({
@@ -81,11 +84,11 @@ const Header = ({ onChirkut, onNewGroup }: HeaderProps) => {
             activeOpacity={0.8}
             accessibilityRole="button"
             accessibilityLabel={
-              chirkut.unread > 0 ? `চিরকুট, ${chirkut.unread} new` : chirkut.isNew ? 'চিরকুট, new' : 'চিরকুট'
+              chirkut.unread > 0 ? `${chirkutLabel}, ${chirkut.unread} new` : chirkut.isNew ? `${chirkutLabel}, new` : chirkutLabel
             }
           >
             <Mail color={colorss.primary} size={16} strokeWidth={2.2} />
-            <Text style={styles.chirkutText}>চিরকুট</Text>
+            <Text style={styles.chirkutText}>{chirkutLabel}</Text>
             {chirkut.isNew ? (
               <View style={styles.tag}>
                 <Text style={styles.tagText}>NEW</Text>

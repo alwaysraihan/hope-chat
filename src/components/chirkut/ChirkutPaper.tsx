@@ -18,6 +18,51 @@ export const CHIRKUT_THEMES: Record<ChirkutThemeKey, { label: string; paper: str
 };
 export const CHIRKUT_THEME_KEYS = Object.keys(CHIRKUT_THEMES) as ChirkutThemeKey[];
 
+/**
+ * A theme made in admin (or by a member and published): a real paper image, ink, line style, optional envelope.
+ * Comes from GET /chirkut/themes, and with each note as `themeStyle`.
+ */
+export type ChithiThemeStyle = {
+  key: string;
+  name: string;
+  nameBn: string | null;
+  paperUrl: string;
+  paperColor: string;
+  /** Torn / burnt edges with see-through corners: no box or shadow behind it. */
+  cutout?: boolean;
+  kind?: 'paper' | 'cover';
+  priceBdt?: number;
+  ink: string;
+  lineStyle: 'plain' | 'ruled' | 'margin';
+  lineColor: string | null;
+  marginColor: string | null;
+  tapeColor: string | null;
+  envelopeUrl: string | null;
+  font: string | null;
+  by: { name: string; username: string | null } | null;
+};
+
+/** Colours to draw with, from a built-in key or a data theme. */
+export function paperLook(theme: string, themeStyle?: ChithiThemeStyle | null) {
+  if (themeStyle) {
+    const lined = themeStyle.lineStyle !== 'plain';
+    return {
+      paper: themeStyle.paperColor,
+      paperUrl: themeStyle.paperUrl,
+      cutout: themeStyle.cutout === true,
+      ink: themeStyle.ink,
+      line: lined ? themeStyle.lineColor ?? 'rgba(70,110,200,0.18)' : null,
+      margin: themeStyle.lineStyle === 'margin' ? themeStyle.marginColor ?? 'rgba(225,80,90,0.45)' : null,
+      tape: themeStyle.tapeColor,
+    };
+  }
+  const t = CHIRKUT_THEMES[theme as ChirkutThemeKey] ?? CHIRKUT_THEMES.paper;
+  return { paper: t.paper, paperUrl: null as string | null, cutout: false, ink: t.ink, line: t.line as string | null, margin: t.margin, tape: t.tape as string | null };
+}
+
+/** The ink at lower strength: #rrggbb + alpha hex. Other colour forms are used as they are. */
+const fade = (color: string, alphaHex: string) => (/^#[0-9a-fA-F]{6}$/.test(color) ? color + alphaHex : color);
+
 const BANGLA = /[ঀ-৿]/;
 /** Writing styles the sender picks. hand: Galada for Bangla (Caveat for English-only), round: Atma, print: Tiro Bangla. */
 export type ChirkutFontKey = 'hand' | 'round' | 'print';
@@ -49,8 +94,11 @@ export const ChirkutPaper = ({
   style,
   placeholder = 'মনের কথাটা লিখে ফেলো…',
   autoFocus,
+  themeStyle,
 }: {
-  theme: ChirkutThemeKey;
+  theme: ChirkutThemeKey | string;
+  /** A data theme (paper image etc.); when given it wins over `theme`. */
+  themeStyle?: ChithiThemeStyle | null;
   /** Writing style (hand / round / print). */
   font?: ChirkutFontKey | string;
   text: string;
@@ -77,7 +125,7 @@ export const ChirkutPaper = ({
   placeholder?: string;
   autoFocus?: boolean;
 }) => {
-  const t = CHIRKUT_THEMES[theme] ?? CHIRKUT_THEMES.paper;
+  const t = paperLook(theme, themeStyle);
   const defaultGreeting = to ? `প্রিয় ${to},` : '';
   // What the top line says: the sender's own words, nothing if they removed it, or the default for older notes.
   const greetingLine = greeting == null ? defaultGreeting : greeting;
@@ -92,12 +140,21 @@ export const ChirkutPaper = ({
 
   return (
     <View style={[{ width, transform: [{ rotate: `${tilt}deg` }] }, style]}>
-      <View style={[st.sheet, { backgroundColor: t.paper, minHeight }]}>
+      <View style={[st.sheet, t.cutout ? st.cutout : { backgroundColor: t.paper }, { minHeight }]}>
         {/* Ruled lines and the margin line, behind the writing. */}
+        {/* A real paper texture (data themes): grain, fibres, folds. */}
+        {t.paperUrl ? (
+          <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+            {/* Torn papers stretch so the torn edge shows all the way round. */}
+            <Image source={{ uri: t.paperUrl }} style={StyleSheet.absoluteFill} resizeMode={t.cutout ? 'stretch' : 'cover'} />
+          </View>
+        ) : null}
         <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-          {Array.from({ length: lines }, (_, i) => (
-            <View key={i} style={{ position: 'absolute', left: 0, right: 0, top: 58 + i * lineH, height: 1, backgroundColor: t.line }} />
-          ))}
+          {t.line
+            ? Array.from({ length: lines }, (_, i) => (
+                <View key={i} style={{ position: 'absolute', left: 0, right: 0, top: 58 + i * lineH, height: 1, backgroundColor: t.line! }} />
+              ))
+            : null}
           {t.margin ? <View style={{ position: 'absolute', top: 0, bottom: 0, left: padX - 8, width: 1.5, backgroundColor: t.margin }} /> : null}
         </View>
 
@@ -115,11 +172,11 @@ export const ChirkutPaper = ({
               <Pressable
                 onPress={() => onChangeGreeting('')}
                 hitSlop={10}
-                style={[st.greetX, { borderColor: t.ink + '33' }]}
+                style={[st.greetX, { borderColor: fade(t.ink, '33') }]}
                 accessibilityRole="button"
                 accessibilityLabel="Remove greeting"
               >
-                <Text style={{ color: t.ink + '99', fontSize: 13, lineHeight: 15 }}>✕</Text>
+                <Text style={{ color: fade(t.ink, '99'), fontSize: 13, lineHeight: 15 }}>✕</Text>
               </Pressable>
             </View>
           ) : (
@@ -130,7 +187,7 @@ export const ChirkutPaper = ({
               accessibilityRole="button"
               accessibilityLabel="Add a greeting"
             >
-              <Text style={{ color: t.ink + '80', fontSize: 13 }}>+ সম্বোধন যোগ করো</Text>
+              <Text style={{ color: fade(t.ink, '80'), fontSize: 13 }}>+ সম্বোধন যোগ করো</Text>
             </Pressable>
           )
         ) : greetingLine ? (
@@ -146,7 +203,7 @@ export const ChirkutPaper = ({
             multiline
             autoFocus={autoFocus}
             placeholder={placeholder}
-            placeholderTextColor={t.ink + '66'}
+            placeholderTextColor={fade(t.ink, '66')}
             textAlignVertical="top"
             scrollEnabled={false}
             style={[st.body, { color: t.ink, fontFamily: font, fontSize, lineHeight: lineH, paddingHorizontal: padX, minHeight: minHeight - 110 }]}
@@ -168,7 +225,7 @@ export const ChirkutPaper = ({
         ) : null}
       </View>
       {/* A strip of tape holding the note. */}
-      <View pointerEvents="none" style={[st.tape, { backgroundColor: t.tape }]} />
+      {t.tape ? <View pointerEvents="none" style={[st.tape, { backgroundColor: t.tape }]} /> : null}
     </View>
   );
 };
@@ -185,6 +242,8 @@ const st = StyleSheet.create({
     elevation: 5,
     overflow: 'hidden',
   },
+  // No box, no shadow: the paper image's own torn edge is the outline. Extra room inside the edge.
+  cutout: { backgroundColor: 'transparent', shadowOpacity: 0, elevation: 0, overflow: 'visible', paddingTop: 34, paddingBottom: 34, paddingHorizontal: 10 },
   tape: { position: 'absolute', top: -10, alignSelf: 'center', width: 96, height: 24, borderRadius: 3, transform: [{ rotate: '-3deg' }] },
   to: { fontSize: 22, paddingHorizontal: 26, marginBottom: 6 },
   greetRow: { flexDirection: 'row', alignItems: 'center', paddingRight: 14 },

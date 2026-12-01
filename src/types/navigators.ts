@@ -136,7 +136,7 @@ type RootStackNavigatorParamList = AuthNavigatorParamList & {
   /** চিরকুট inbox: personal, or a page's (pageId); `id` opens that note. */
   Chirkut: { id?: string | number; pageId?: string | number } | undefined;
   /** One চিঠি on its own screen: pass the note (from the list) or its id (from a notification). */
-  ChirkutNote: { note?: import('../services/chirkutService').Chirkut; id?: string | number; link?: string | null; accept?: boolean };
+  ChirkutNote: { note?: import('../services/chirkutService').Chirkut; id?: string | number; link?: string | null; accept?: boolean; sealed?: boolean };
   TypingIndicator: undefined;
   BlockedUser: {
     chatId: string;

@@ -32,6 +32,8 @@ import RNShare from 'react-native-share';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { captureRef } from 'react-native-view-shot';
 import { ChirkutPaper, type ChirkutThemeKey } from '../components/chirkut/ChirkutPaper';
+import ChithiEnvelope from '../components/chirkut/ChithiEnvelope';
+import Animated, { ZoomIn } from 'react-native-reanimated';
 import { Toast } from '../components/Toast';
 import { CHITHI_CHANGED_EVENT } from '../services/chithiEvents';
 import { useAppTheme } from '../context/ThemeContext';
@@ -101,6 +103,8 @@ const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
   const shortLink = link ? link.replace(/^https?:\/\/(www\.)?/, '') : 'hopenity.com';
 
   const [note, setNote] = useState<Chirkut | null>(route?.params?.note ?? null);
+  // An unread চিঠি arrives sealed in its cover and opens like a real letter.
+  const [sealed, setSealed] = useState<boolean>(route?.params?.sealed === true);
   const [menu, setMenu] = useState(false);
   const [busy, setBusy] = useState(false);
   const [addressing, setAddressing] = useState<boolean>(!!route?.params?.accept);
@@ -255,12 +259,29 @@ const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
         <View style={s.center}>
           <ActivityIndicator color={PINK} />
         </View>
+      ) : sealed ? (
+        // Sealed: the cover, then the opening animation; the letter unfolds when it's out.
+        <View style={s.center}>
+          <ChithiEnvelope
+            width={Math.min(width - 48, 380)}
+            coverUrl={note.coverStyle?.paperUrl ?? note.themeStyle?.envelopeUrl ?? null}
+            paperUrl={note.themeStyle?.paperUrl ?? null}
+            paperColor={note.themeStyle?.paperColor ?? '#FFF9EC'}
+            label={lang === 'bn' ? 'তোমার জন্য একটা চিঠি এসেছে' : 'A letter for you'}
+            onOpened={() => setSealed(false)}
+          />
+        </View>
       ) : (
-        <ScrollView contentContainerStyle={[s.body, { paddingBottom: insets.bottom + 110 }]} showsVerticalScrollIndicator={false}>
+        <Animated.ScrollView
+          entering={ZoomIn.duration(420).springify().damping(16)}
+          contentContainerStyle={[s.body, { paddingBottom: insets.bottom + 110 }]}
+          showsVerticalScrollIndicator={false}
+        >
           {/* What Save / Share produce: a branded card, not just the paper. */}
           {/* In the app: just the paper, full width and straight. The "send me one" strip is only on the saved / shared picture. */}
           <ChirkutPaper
             theme={note.theme as ChirkutThemeKey}
+            themeStyle={note.themeStyle ?? null}
             font={note.font}
             text={note.body}
             greeting={note.greeting ?? ''}
@@ -317,7 +338,7 @@ const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
               </View>
             </View>
           ) : null}
-        </ScrollView>
+        </Animated.ScrollView>
       )}
 
       {/* The picture Save / Share produce, drawn off-screen: Hopenity branding, soft background, the paper and the strip. */}
@@ -331,6 +352,7 @@ const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
             </View>
             <ChirkutPaper
               theme={note.theme as ChirkutThemeKey}
+              themeStyle={note.themeStyle ?? null}
               font={note.font}
               text={note.body}
               greeting={note.greeting ?? ''}
