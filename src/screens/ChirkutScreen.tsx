@@ -184,7 +184,7 @@ const ChirkutScreen: React.FC<{ navigation: any; route: any; asTab?: boolean }> 
       setUnread((u) => Math.max(0, u - 1));
       openChirkut(token, n.id).catch(() => undefined);
     }
-    navigation.navigate('ChirkutNote', { note: { ...n, read: true }, link, accept, sealed: !n.read && !accept });
+    navigation.navigate('ChirkutNote', { note: { ...n, read: true }, link, accept, sealed: true /*TEMP*/ });
   };
   const startAccept = (n: Chirkut) => show(n, true);
 

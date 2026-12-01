@@ -69,7 +69,7 @@ export default function ChithiEnvelope({ width, coverUrl, paperUrl, paperColor, 
     transform: [{ perspective: 800 }, { rotateX: `${flapOpen.value}deg` }],
   }));
   // The letter comes out folded (as it was put in): it rises clear of the pocket, tilting a little in the hand.
-  const PW = Math.round(W * 0.5);
+  const PW = Math.round(W * 0.46);
   const PH = Math.round(PW * 1.3);
   const letterStyle = useAnimatedStyle(() => ({
     transform: [
@@ -109,7 +109,7 @@ export default function ChithiEnvelope({ width, coverUrl, paperUrl, paperColor, 
         </Animated.View>
 
         {/* The letter, folded in four, sliding out */}
-        <Animated.View style={[styles.letter, { left: (W - PW) / 2, width: PW, height: PH, top: H * 0.1, backgroundColor: paperColor }, letterStyle]}>
+        <Animated.View style={[styles.letter, { left: (W - PW) / 2, width: PW, height: PH, top: H * 0.04, backgroundColor: paperColor }, letterStyle]}>
           {paperUrl ? (
             <Svg width={PW} height={PH}>
               <SvgImage href={{ uri: paperUrl }} width={PW * 2} height={PH * 2} preserveAspectRatio="xMidYMid slice" />
@@ -181,7 +181,6 @@ const styles = StyleSheet.create({
     shadowRadius: 6,
     shadowOffset: { width: 0, height: 2 },
   },
-  letterLine: { position: 'absolute', left: '10%', top: '30%', width: '72%', height: 2, borderRadius: 1, backgroundColor: 'rgba(40,40,60,0.18)' },
   seal: {
     position: 'absolute',
     width: 44,
