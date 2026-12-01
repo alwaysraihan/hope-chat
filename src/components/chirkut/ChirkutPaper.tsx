@@ -145,7 +145,10 @@ export const ChirkutPaper = ({
   // What the top line says: the sender's own words, nothing if they removed it, or the default for older notes.
   const greetingLine = greeting == null ? defaultGreeting : greeting;
   // Pick the hand from the name, not from "প্রিয়": a Latin name keeps the Latin hand (as before), a Bangla line the Bangla one.
-  const greetingFont = chirkutFont(greetingLine.replace(/[\u0980-\u09FF]/g, '').trim() || greetingLine, fontStyle);
+  // A Latin name ("প্রিয় Sathi,") keeps the Latin hand; an all-Bangla line ("প্রিয় রায়হান,") the Bangla hand.
+  // (Only letters count: the leftover comma used to pick the Latin font for an all-Bangla greeting.)
+  const latinPart = greetingLine.replace(/[^A-Za-z]/g, '');
+  const greetingFont = chirkutFont(latinPart || greetingLine, fontStyle);
   const font = chirkutFont(text || to || '', fontStyle);
   const fontSize = chirkutFontSize(font);
   // Library papers are laid out as a letter: A5 sheet, wide margins, "ইতি," and the name at the end.
@@ -159,7 +162,11 @@ export const ChirkutPaper = ({
   const tpl = templateMeta(theme);
   const centered = tpl?.layout === 'centered';
   const [box, setBox] = useState({ w: 0, h: 0 });
-  const decor = tpl && box.w ? decorSvg(tpl.key, box.w, box.h) : null;
+  // Drawn at once at the expected size (width × the sheet's minimum height), then redrawn to the measured size:
+  // waiting for the measurement left one frame of bare paper (seen as a flash after the unfold).
+  const dw = box.w || width;
+  const dh = box.h || sheetMin;
+  const decor = tpl ? decorSvg(tpl.key, dw, dh) : null;
   const inset = tpl
     ? { paddingTop: tpl.inset.top * width, paddingRight: tpl.inset.right * width, paddingBottom: tpl.inset.bottom * width, paddingLeft: tpl.inset.left * width }
     : null;
@@ -188,7 +195,7 @@ export const ChirkutPaper = ({
         </View>
 
         {/* Keyed so a new design is drawn fresh: the SVG view reuses elements and kept the old one's transforms. */}
-        {decor ? <SvgXml key={`${tpl?.key}-${box.w}x${box.h}`} xml={decor} width={box.w} height={box.h} style={StyleSheet.absoluteFill} pointerEvents="none" /> : null}
+        {decor ? <SvgXml key={`${tpl?.key}-${dw}x${dh}`} xml={decor} width={dw} height={dh} style={StyleSheet.absoluteFill} pointerEvents="none" /> : null}
         <View style={[st.content, inset]}>
         {tpl?.dateline && date ? <Text style={[st.dateLine, { color: t.ink, paddingHorizontal: padX }]}>{date}</Text> : null}
         {onChangeGreeting ? (
