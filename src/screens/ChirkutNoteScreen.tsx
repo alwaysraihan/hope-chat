@@ -33,6 +33,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { captureRef } from 'react-native-view-shot';
 import { ChirkutPaper, paperLook, type ChirkutThemeKey } from '../components/chirkut/ChirkutPaper';
 import ChithiUnfold from '../components/chirkut/ChithiUnfold';
+import { bnDate } from '../components/chirkut/chithiTemplates';
 import ChithiEnvelope from '../components/chirkut/ChithiEnvelope';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { Toast } from '../components/Toast';
@@ -300,6 +301,7 @@ const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
                 greeting={note.greeting ?? ''}
                 from={note.sender ? note.sender.name : 'কেউ একজন'}
                 fromImage={note.sender?.image ?? null}
+                date={note.createdAt ? bnDate(new Date(note.createdAt)) : null}
                 width={cardW}
                 minHeight={260}
                 tilt={0}

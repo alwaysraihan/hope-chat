@@ -95,6 +95,7 @@ export const ChirkutPaper = ({
   onChangeGreeting,
   from,
   fromImage,
+  date,
   width,
   minHeight = 260,
   tilt = -1.2,
@@ -125,6 +126,8 @@ export const ChirkutPaper = ({
   from?: string | null;
   /** The sender's photo, stamped next to a named signature (never on anonymous notes). */
   fromImage?: string | null;
+  /** The letter's date, for designs with a date line (shown at the top right). */
+  date?: string | null;
   width: number;
   minHeight?: number;
   tilt?: number;
@@ -149,6 +152,7 @@ export const ChirkutPaper = ({
   const padX = letter ? 30 : 26;
   // A template (tpl-*): its decoration drawn to the sheet's size, and room kept for it.
   const tpl = templateMeta(theme);
+  const centered = tpl?.layout === 'centered';
   const [box, setBox] = useState({ w: 0, h: 0 });
   const decor = tpl && box.w ? decorSvg(tpl.key, box.w, box.h) : null;
   const inset = tpl
@@ -180,6 +184,7 @@ export const ChirkutPaper = ({
 
         {decor ? <SvgXml xml={decor} width={box.w} height={box.h} style={StyleSheet.absoluteFill} pointerEvents="none" /> : null}
         <View style={[st.content, inset]}>
+        {tpl?.dateline && date ? <Text style={[st.dateLine, { color: t.ink, paddingHorizontal: padX }]}>{date}</Text> : null}
         {onChangeGreeting ? (
           greetingLine ? (
             <View style={st.greetRow}>
@@ -187,7 +192,7 @@ export const ChirkutPaper = ({
                 value={greetingLine}
                 onChangeText={(v) => onChangeGreeting(v.replace(/\n/g, ' ').slice(0, 60))}
                 maxLength={60}
-                style={[st.to, st.greetInput, letter && st.letterTo, { color: t.ink, fontFamily: greetingFont }]}
+                style={[st.to, st.greetInput, letter && st.letterTo, centered && st.centeredTo, { color: t.ink, fontFamily: greetingFont }]}
                 accessibilityLabel="Greeting"
                 testID="chirkut-greeting"
               />
@@ -213,7 +218,9 @@ export const ChirkutPaper = ({
             </Pressable>
           )
         ) : greetingLine ? (
-          <Text style={[st.to, letter && st.letterTo, { color: t.ink, fontFamily: greetingFont }]} numberOfLines={2}>{greetingLine}</Text>
+          <Text style={[st.to, letter && st.letterTo, centered && st.centeredTo, { color: t.ink, fontFamily: greetingFont }]} numberOfLines={2}>
+            {centered ? greetingLine.replace(/[,،]\s*$/, '') : greetingLine}
+          </Text>
         ) : (
           <View style={{ height: 18 }} />
         )}
@@ -228,18 +235,18 @@ export const ChirkutPaper = ({
             placeholderTextColor={fade(t.ink, '66')}
             textAlignVertical="top"
             scrollEnabled={false}
-            style={[st.body, { color: t.ink, fontFamily: font, fontSize, lineHeight: lineH, paddingHorizontal: padX, minHeight: sheetMin - (letter ? 170 : 110) }]}
+            style={[st.body, { color: t.ink, fontFamily: font, fontSize, lineHeight: lineH, paddingHorizontal: padX, minHeight: sheetMin - (letter ? 170 : 110) }, centered && st.center]}
             testID="chirkut-input"
           />
         ) : (
-          <Text style={[st.body, { color: t.ink, fontFamily: font, fontSize, lineHeight: lineH, paddingHorizontal: padX }]}>{text}</Text>
+          <Text style={[st.body, { color: t.ink, fontFamily: font, fontSize, lineHeight: lineH, paddingHorizontal: padX }, centered && st.center]}>{text}</Text>
         )}
 
         {from && letter ? (
           // Signed like a letter: "ইতি," then the name, on the left.
           <View style={[st.signOff, { paddingHorizontal: padX }]}>
-            <Text style={[st.itiText, { color: t.ink, fontFamily: chirkutFont('ইতি', fontStyle) }]}>ইতি,</Text>
-            <View style={st.signRow}>
+            <Text style={[st.itiText, centered && st.centeredClose, { color: t.ink, fontFamily: chirkutFont('ইতি', fontStyle) }]}>{centered ? 'ভালোবাসা নিও,' : 'ইতি,'}</Text>
+            <View style={[st.signRow, centered && { justifyContent: 'center' }]}>
               <Text style={[st.signName, { color: t.ink, fontFamily: chirkutFont(from, fontStyle) }]} numberOfLines={1}>{from}</Text>
               {fromImage ? (
                 <View style={[st.stamp, { borderColor: t.paper }]}>
@@ -279,6 +286,10 @@ const st = StyleSheet.create({
     overflow: 'hidden',
   },
   content: { flexGrow: 1 },
+  centeredTo: { textAlign: 'center', fontSize: 30, lineHeight: 46, marginBottom: 14 },
+  centeredClose: { textAlign: 'center', fontSize: 24 },
+  center: { textAlign: 'center' },
+  dateLine: { textAlign: 'right', fontSize: 14, opacity: 0.75, marginBottom: 6, fontFamily: 'Galada-Regular' },
   // A sheet of letter paper lying in soft daylight.
   letterSheet: { borderRadius: 2, paddingTop: 34, paddingBottom: 36, shadowOpacity: 0.14, shadowRadius: 18, shadowOffset: { width: 0, height: 8 } },
   letterTo: { paddingHorizontal: 30, marginBottom: 12, fontSize: 21 },

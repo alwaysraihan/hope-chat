@@ -8,7 +8,7 @@
  * A template's key is also its row in chithi_themes (kind 'paper'); the row holds the base paper image.
  */
 
-export type TemplateCategory = 'love' | 'friends' | 'family' | 'festive' | 'vintage';
+export type TemplateCategory = 'love' | 'friends' | 'family' | 'festive' | 'vintage' | 'desi' | 'hobby' | 'feelings';
 
 export const TEMPLATE_CATEGORIES: Array<{ key: TemplateCategory | 'all'; bn: string; en: string }> = [
   { key: 'all', bn: 'সব', en: 'All' },
@@ -17,6 +17,9 @@ export const TEMPLATE_CATEGORIES: Array<{ key: TemplateCategory | 'all'; bn: str
   { key: 'family', bn: 'পরিবার', en: 'Family' },
   { key: 'festive', bn: 'উৎসব', en: 'Festive' },
   { key: 'vintage', bn: 'পুরনো দিন', en: 'Vintage' },
+  { key: 'desi', bn: 'দেশি', en: 'Bangladeshi' },
+  { key: 'hobby', bn: 'শখ', en: 'Hobbies' },
+  { key: 'feelings', bn: 'মনের কথা', en: 'Feelings' },
 ];
 
 export type TemplateMeta = {
@@ -34,15 +37,30 @@ export type TemplateMeta = {
   ink: string;
   cutout?: boolean;
   cover: string;
+  /** 'centered': the greeting is a centred title and the sign-off a centred closing line. */
+  layout?: 'letter' | 'centered';
+  /** Shows the date at the top right, like a dated letter. */
+  dateline?: boolean;
+  /** The writing style it starts with (the sender can still change it). */
+  font?: 'hand' | 'round' | 'print';
 };
 
 const I = (top = 0, right = 0, bottom = 0, left = 0) => ({ top, right, bottom, left });
 
 export const PAPER_TEMPLATES: TemplateMeta[] = [
+  { key: 'tpl-my-love', nameBn: 'পুরনো চিঠির উপর', categories: ['love', 'vintage'], decor: 'layered-script', inset: I(0.12, 0.12, 0.2, 0.12), sample: 'একজন মানুষ কীভাবে জীবনের এতটা হয়ে যায়…', paper: 'p-parchment-clean', paperColor: '#EFDDB8', ink: '#2B2118', cover: 'env-script', layout: 'centered' },
   { key: 'tpl-phul-lata', nameBn: 'ফুল-লতা', categories: ['love', 'family'], decor: 'vine-margin', inset: I(0, 0, 0, 0.14), sample: 'তোমাকে অনেক দিন পর লিখছি…', paper: 'p-butter-clean', paperColor: '#FBF1D2', ink: '#3B2A1A', cover: 'env-phul-lata' },
+  { key: 'tpl-rickshaw', nameBn: 'রিকশা আর্ট', categories: ['desi', 'friends'], decor: 'rickshaw', inset: I(0.2, 0.06, 0.18, 0.06), sample: 'তুই আছিস বলেই শহরটা রঙিন…', paper: 'p-ivory-clean', paperColor: '#FBF6EA', ink: '#1A1A1A', cover: 'env-rickshaw' },
   { key: 'tpl-airmail', nameBn: 'বিমান ডাক', categories: ['vintage', 'friends', 'family'], decor: 'airmail', inset: I(0.17, 0.06, 0.05, 0.06), sample: 'দূর থেকে অনেক ভালোবাসা…', paper: 'p-ivory-clean', paperColor: '#F6EFDE', ink: '#1C3F72', cover: 'env-airmail' },
+  { key: 'tpl-sketch-phul', nameBn: 'কালির ফুল', categories: ['love', 'friends'], decor: 'sketch-floral', inset: I(0.2, 0.04, 0.12, 0.04), sample: 'আশা করি চিঠিটা তোমাকে ভালো অবস্থায় পাবে…', paper: 'p-ivory-laid', paperColor: '#F4EFE3', ink: '#2B2B2B', cover: 'env-sketch', font: 'print' },
+  { key: 'tpl-nakshi', nameBn: 'নকশি কাঁথা', categories: ['desi', 'family', 'love'], decor: 'nakshi', inset: I(0.16, 0.06, 0.12, 0.06), sample: 'সুঁই-সুতোয় বোনা মায়ার মতো…', paper: 'p-cream-clean', paperColor: '#F8EFDD', ink: '#3A1F1A', cover: 'env-nakshi' },
   { key: 'tpl-shukno-phul', nameBn: 'শুকনো ফুল', categories: ['love'], decor: 'pressed-flower', inset: I(0.06, 0.1, 0, 0), sample: 'এই ফুলটা তোমার জন্য রেখেছিলাম…', paper: 'p-cream-clean', paperColor: '#F8EFDD', ink: '#22306E', cover: 'env-shukno-phul' },
+  { key: 'tpl-khata', nameBn: 'খাতার পাতা', categories: ['friends', 'love', 'family'], decor: 'notebook', inset: I(0.02, 0, 0, 0.06), sample: 'তোমার জন্মদিনে, না-বলা কথাগুলো…', paper: 'p-ivory-clean', paperColor: '#FBF6EA', ink: '#2B2118', cover: 'env-airmail', dateline: true },
+  { key: 'tpl-alpona', nameBn: 'আলপনা', categories: ['desi', 'festive'], decor: 'alpona', inset: I(0.3, 0, 0.12, 0), sample: 'শুভ নববর্ষ! নতুন বছর ভালো কাটুক…', paper: 'p-cream-clean', paperColor: '#F8EFDD', ink: '#5A1E12', cover: 'env-alpona' },
   { key: 'tpl-mehendi', nameBn: 'মেহেদি', categories: ['love', 'festive'], decor: 'paisley', inset: I(0.08, 0, 0.06, 0.04), sample: 'হাতের মেহেদির মতো রঙিন থেকো…', paper: 'p-parchment-clean', paperColor: '#EFDDB8', ink: '#5A2A12', cover: 'env-mehendi' },
+  { key: 'tpl-antique', nameBn: 'অ্যান্টিক পাতা', categories: ['vintage'], decor: 'antique-ruled', inset: I(0.06, 0.02, 0, 0.02), sample: 'কত দিন হয়ে গেল, তবু সব মনে আছে…', paper: 'p-parchment-aged', paperColor: '#E8D2A8', ink: '#3E2A16', cutout: true, cover: 'env-kraft-sutli' },
+  { key: 'tpl-coffee', nameBn: 'এক কাপ কফি', categories: ['hobby', 'friends', 'love'], decor: 'coffee', inset: I(0.08, 0.02, 0.22, 0), sample: 'চলো একদিন এক কাপ কফি খাই…', paper: 'p-butter-clean', paperColor: '#FBF1D2', ink: '#3B2A1A', cover: 'env-kraft-sutli' },
+  { key: 'tpl-sorry', nameBn: 'দুঃখিত', categories: ['feelings', 'love', 'friends'], decor: 'sorry', inset: I(0.16, 0, 0.2, 0), sample: 'আমি সত্যিই দুঃখিত, রাগ করে থেকো না…', paper: 'p-sky-clean', paperColor: '#E2ECF6', ink: '#24344F', cover: 'env-raat', layout: 'centered' },
   { key: 'tpl-diary', nameBn: 'ডায়েরির পাতা', categories: ['friends'], decor: 'diary', inset: I(0, 0, 0, 0.13), sample: 'আজ সারাদিন তোর কথা ভাবলাম…', paper: 'p-ivory-clean', paperColor: '#FBF8F0', ink: '#1C2E5C', cover: 'env-airmail' },
   { key: 'tpl-eid', nameBn: 'ঈদ মোবারক', categories: ['festive', 'family'], decor: 'eid', inset: I(0.1, 0.05, 0.05, 0.05), sample: 'ঈদের অনেক অনেক শুভেচ্ছা…', paper: 'p-ivory-clean', paperColor: '#F6EFDE', ink: '#14532D', cover: 'env-eid' },
   { key: 'tpl-jonmodin', nameBn: 'জন্মদিন', categories: ['festive', 'friends', 'family'], decor: 'confetti', inset: I(0.12, 0, 0.06, 0), sample: 'শুভ জন্মদিন! অনেক বড় হও…', paper: 'p-blush-clean', paperColor: '#F8E1E4', ink: '#7A1F4C', cover: 'env-jonmodin' },
@@ -53,6 +71,14 @@ export const PAPER_TEMPLATES: TemplateMeta[] = [
   { key: 'tpl-kobita', nameBn: 'কবিতার পাতা', categories: ['love', 'vintage'], decor: 'poem', inset: I(0.08, 0.02, 0.08, 0.02), sample: 'তুমি আমার প্রতিদিনের কবিতা…', paper: 'p-ivory-clean', paperColor: '#F6EFDE', ink: '#2B2B2B', cover: 'env-mehendi' },
   { key: 'tpl-purono', nameBn: 'পুরনো চিঠি', categories: ['vintage', 'family'], decor: 'postmark', inset: I(0.08, 0.05, 0, 0), sample: 'অনেক বছর পর আবার লিখছি…', paper: 'p-tea-aged', paperColor: '#E6D2AC', ink: '#3E2A16', cutout: true, cover: 'env-kraft-sutli' },
   { key: 'tpl-raat', nameBn: 'তারার রাত', categories: ['love'], decor: 'stars', inset: I(0.08, 0, 0.04, 0), sample: 'চাঁদটা আজ তোমার মতো সুন্দর…', paper: 'p-navy-clean', paperColor: '#1E2A4A', ink: '#F6E7C8', cover: 'env-raat' },
+  { key: 'tpl-islami', nameBn: 'জুম্মা মোবারক', categories: ['festive', 'family'], decor: 'islamic', inset: I(0.3, 0.02, 0.12, 0.02), sample: 'আল্লাহ তোমাকে ভালো রাখুক…', paper: 'p-ivory-clean', paperColor: '#F6EFDE', ink: '#12403D', cover: 'env-islamic', layout: 'centered' },
+  { key: 'tpl-gaan', nameBn: 'গানের খাতা', categories: ['hobby', 'love'], decor: 'music', inset: I(0.16, 0, 0.16, 0), sample: 'তোমার গানটা এখনো কানে বাজে…', paper: 'p-ivory-clean', paperColor: '#F6EFDE', ink: '#2B2B3A', cover: 'env-raat' },
+  { key: 'tpl-boi', nameBn: 'বইপোকা', categories: ['hobby', 'friends'], decor: 'books', inset: I(0.04, 0.1, 0.22, 0), sample: 'নতুন যে বইটা পড়লাম, তোর কথা মনে পড়ল…', paper: 'p-cream-clean', paperColor: '#F8EFDD', ink: '#2F2A24', cover: 'env-kraft-sutli' },
+  { key: 'tpl-bhromon', nameBn: 'ভ্রমণ', categories: ['hobby', 'friends'], decor: 'travel', inset: I(0.18, 0, 0.18, 0), sample: 'পরের ট্যুরে তোকে ছাড়া যাব না…', paper: 'p-sky-clean', paperColor: '#E2ECF6', ink: '#1F3A52', cover: 'env-airmail' },
+  { key: 'tpl-cricket', nameBn: 'ক্রিকেট', categories: ['hobby', 'friends'], decor: 'cricket', inset: I(0.04, 0, 0.24, 0), sample: 'কালকের ম্যাচটা একসাথে দেখব…', paper: 'p-mint-clean', paperColor: '#E5F2E6', ink: '#1F3A1F', cover: 'env-airmail' },
+  { key: 'tpl-biral', nameBn: 'বিড়াল', categories: ['hobby', 'friends', 'love'], decor: 'cat', inset: I(0.06, 0.12, 0.2, 0), sample: 'মিউ! তোমাকে খুব মিস করছি…', paper: 'p-peach-clean', paperColor: '#F8E3D2', ink: '#3A2A22', cover: 'env-jonmodin' },
+  { key: 'tpl-shishu', nameBn: 'ছোটদের আঁকা', categories: ['family', 'hobby'], decor: 'crayon', inset: I(0.2, 0.04, 0.22, 0.04), sample: 'বাবা, তোমাকে অনেক ভালোবাসি…', paper: 'p-ivory-clean', paperColor: '#FBF6EA', ink: '#1E3A8A', cover: 'env-jonmodin', font: 'round' },
+  { key: 'tpl-dhonnobad', nameBn: 'ধন্যবাদ', categories: ['feelings', 'family', 'friends'], decor: 'sunflower', inset: I(0.04, 0, 0.24, 0), sample: 'তোমার জন্য জীবনটা অনেক সহজ হয়েছে…', paper: 'p-butter-clean', paperColor: '#FBF1D2', ink: '#3B2A1A', cover: 'env-phul-lata' },
 ];
 
 export const COVER_TEMPLATES: Array<{ key: string; nameBn: string; decor: string; base: string }> = [
@@ -64,7 +90,21 @@ export const COVER_TEMPLATES: Array<{ key: string; nameBn: string; decor: string
   { key: 'env-eid', nameBn: 'ঈদের খাম', decor: 'env-eid', base: '#1F4D3A' },
   { key: 'env-jonmodin', nameBn: 'জন্মদিনের খাম', decor: 'env-confetti', base: '#FCE4EC' },
   { key: 'env-raat', nameBn: 'তারার রাতের খাম', decor: 'env-stars', base: '#1E2A4A' },
+  { key: 'env-script', nameBn: 'পুরনো লেখার খাম', decor: 'env-script', base: '#EFE3CC' },
+  { key: 'env-sketch', nameBn: 'কালির ফুলের খাম', decor: 'env-sketch', base: '#F6F2E8' },
+  { key: 'env-nakshi', nameBn: 'নকশি কাঁথার খাম', decor: 'env-nakshi', base: '#F3E6CF' },
+  { key: 'env-alpona', nameBn: 'আলপনার খাম', decor: 'env-alpona', base: '#B5462B' },
+  { key: 'env-rickshaw', nameBn: 'রিকশা আর্টের খাম', decor: 'env-rickshaw', base: '#FFF6E0' },
+  { key: 'env-islamic', nameBn: 'জুম্মার খাম', decor: 'env-islamic', base: '#1F4D4A' },
 ];
+
+const BN_DIGITS = '০১২৩৪৫৬৭৮৯';
+const BN_MONTHS = ['জানুয়ারি', 'ফেব্রুয়ারি', 'মার্চ', 'এপ্রিল', 'মে', 'জুন', 'জুলাই', 'আগস্ট', 'সেপ্টেম্বর', 'অক্টোবর', 'নভেম্বর', 'ডিসেম্বর'];
+/** A letter's date line in Bangla: "১ ডিসেম্বর ২০২৬". */
+export function bnDate(d: Date = new Date()): string {
+  const n = (x: number) => String(x).replace(/[0-9]/g, (c) => BN_DIGITS[Number(c)]);
+  return `${n(d.getDate())} ${BN_MONTHS[d.getMonth()]} ${n(d.getFullYear())}`;
+}
 
 /** Where the shared paper and envelope images live. */
 export const CHITHI_ASSET_BASE = 'https://hopenity.com/chithi-paper/';
@@ -414,6 +454,326 @@ function decorBody(decor: string, W: number, H: number): string {
       out += `<path d="M${f(cx + R * 0.3)},${f(cy - R)} A${f(R)},${f(R)} 0 1 0 ${f(cx + R * 0.3)},${f(cy + R)} A${f(R * 0.78)},${f(R * 0.78)} 0 1 1 ${f(cx + R * 0.3)},${f(cy - R)} Z" fill="#F6E7C8" opacity="0.95"/>`;
       return out;
     }
+    case 'layered-script': {
+      // Old handwritten script all over, a torn white sheet on top, a red rose at its corner.
+      const r = rng(31);
+      let out = '';
+      // Joined-up handwriting: words made of cursive strokes (loops, humps, small o's, dips), slanted.
+      const glyphs = [
+        'c1.5,-1 3,-9 1.2,-10 c-1.6,-0.6 -2,6 1.8,9', // l
+        'c1.5,-1.2 2.6,-3.8 1,-4 c-1.6,0 -1.6,3.6 2,4', // e
+        'c0.6,-3 1.2,-4 2.2,-4 c1.2,0 1,3 1.2,4 c0.4,-3 1.2,-4 2.2,-4 c1.2,0 1,3 1.4,4', // n / m hump
+        'c0,-2.6 3,-4 3.6,-2 c0.4,1.6 -2.6,3.6 -3.4,1.6 c0.8,0.6 2.4,0.6 3.4,0.4', // o
+        'c0.8,-1 1.4,-3 1.6,-4 c0,2 0.2,4 1.8,4', // i
+        'c1,0.8 1.6,4 0.4,7 c-1,2 -2.6,0 -0.6,-3 c1,-1.8 2.4,-4 3,-4', // g / y dip
+        'c1.2,-2.4 2.8,-4 3.6,-4 c-0.6,1.6 -1.2,3.4 0.4,4', // a/u
+      ];
+      for (let y = 18; y < H; y += 21) {
+        let x = 8 + r() * 14;
+        let d = '';
+        while (x < W - 30) {
+          d += `M${f(x)},${f(y + (r() - 0.5) * 2)}`;
+          const letters = 3 + Math.floor(r() * 6);
+          let wx = 0;
+          for (let i = 0; i < letters; i++) {
+            const g = glyphs[Math.floor(r() * glyphs.length)];
+            d += ' ' + g;
+            wx += g.startsWith('c0.6,-3') ? 9 : 4.2;
+          }
+          x += wx + 7 + r() * 8;
+        }
+        out += `<path d="${d}" fill="none" stroke="#4E3B2A" stroke-width="0.85" stroke-linecap="round" stroke-linejoin="round" transform="skewX(-12)" opacity="${f(0.34 + r() * 0.16)}"/>`;
+      }
+      const m = W * 0.08;
+      const pts: string[] = [];
+      const jag = (x1: number, y1: number, x2: number, y2: number) => {
+        const n = Math.ceil(Math.hypot(x2 - x1, y2 - y1) / 7);
+        for (let i = 0; i < n; i++) {
+          const t = i / n;
+          const nx = y1 === y2 ? 0 : 1;
+          const ny = y1 === y2 ? 1 : 0;
+          const j = (r() - 0.5) * 5;
+          pts.push(`${f(x1 + (x2 - x1) * t + nx * j)},${f(y1 + (y2 - y1) * t + ny * j)}`);
+        }
+      };
+      jag(m, m, W - m, m);
+      jag(W - m, m, W - m, H - m);
+      jag(W - m, H - m, m, H - m);
+      jag(m, H - m, m, m);
+      const poly = pts.join(' ');
+      out += `<polygon points="${poly}" fill="rgba(40,25,10,0.22)" transform="translate(4,7)"/><polygon points="${poly}" fill="#F6F4EF"/>`;
+      // the rose
+      const rx = W - m * 1.1;
+      const ry = H - m * 1.6;
+      const R = W * 0.09;
+      out += leaf(rx - R * 1.2, ry + R * 0.6, R * 1.3, 160, '#1F3A1F', '#3E5B2E', 1) + leaf(rx - R * 0.2, ry + R * 1.1, R * 1.1, 110, '#1F3A1F', '#4A6B35', 1) + leaf(rx + R * 0.9, ry + R * 0.3, R, 30, '#1F3A1F', '#3E5B2E', 1);
+      for (let i = 0; i < 7; i++) {
+        const a = (i / 7) * Math.PI * 2;
+        out += `<ellipse cx="${f(rx + Math.cos(a) * R * 0.45)}" cy="${f(ry + Math.sin(a) * R * 0.4)}" rx="${f(R * 0.55)}" ry="${f(R * 0.4)}" transform="rotate(${f((a * 180) / Math.PI)} ${f(rx + Math.cos(a) * R * 0.45)} ${f(ry + Math.sin(a) * R * 0.4)})" fill="${i % 2 ? '#7B1E1E' : '#962626'}" stroke="#4A0E0E" stroke-width="0.8"/>`;
+      }
+      out += `<circle cx="${f(rx)}" cy="${f(ry)}" r="${f(R * 0.5)}" fill="#A8302F" stroke="#4A0E0E" stroke-width="0.8"/>`;
+      out += `<path d="M${f(rx)},${f(ry)} m${f(-R * 0.1)},0 a${f(R * 0.1)},${f(R * 0.1)} 0 1 1 ${f(R * 0.2)},0 a${f(R * 0.2)},${f(R * 0.2)} 0 1 1 ${f(-R * 0.4)},0 a${f(R * 0.32)},${f(R * 0.32)} 0 1 1 ${f(R * 0.64)},0" fill="none" stroke="#4A0E0E" stroke-width="1"/>`;
+      return out;
+    }
+    case 'antique-ruled': {
+      let out = '';
+      for (let y = W * 0.16; y < H - 12; y += 26) out += `<line x1="${f(W * 0.06)}" y1="${f(y)}" x2="${f(W * 0.94)}" y2="${f(y)}" stroke="rgba(110,80,50,0.22)" stroke-width="0.9"/>`;
+      const ring = (cx: number, cy: number, rr: number) =>
+        `<circle cx="${f(cx)}" cy="${f(cy)}" r="${f(rr)}" fill="none" stroke="rgba(120,75,35,0.16)" stroke-width="${f(rr * 0.12)}"/><circle cx="${f(cx + 2)}" cy="${f(cy - 1)}" r="${f(rr * 0.9)}" fill="none" stroke="rgba(120,75,35,0.1)" stroke-width="2"/>`;
+      out += ring(W * 0.8, H * 0.82, W * 0.12) + ring(W * 0.18, H * 0.12, W * 0.07);
+      return out;
+    }
+    case 'sketch-floral': {
+      const ink = '#2B2B2B';
+      const bloom = (x: number, y: number, s: number, rot: number) => starFlower(x, y, s, rot, ink, '#FBFAF6', 1);
+      const daisy = (x: number, y: number, s: number) => {
+        let o = '';
+        for (let i = 0; i < 12; i++) o += `<path d="${petal(x, y, s, s * 0.18, i * 30)}" fill="#FBFAF6" stroke="${ink}" stroke-width="0.9"/>`;
+        return o + `<circle cx="${f(x)}" cy="${f(y)}" r="${f(s * 0.22)}" fill="#FBFAF6" stroke="${ink}" stroke-width="0.9"/>`;
+      };
+      const bouquet = (x: number, y: number, s: number, flip: 1 | -1) => {
+        let o = '';
+        for (let i = 0; i < 5; i++) o += `<path d="M${f(x)},${f(y + s * 1.6)} Q${f(x + flip * (i - 2) * s * 0.25)},${f(y + s * 0.8)} ${f(x + flip * (i - 2) * s * 0.55)},${f(y + (i % 2) * s * 0.15)}" fill="none" stroke="${ink}" stroke-width="0.9"/>`;
+        o += leaf(x - flip * s * 0.5, y + s * 0.9, s * 0.6, flip > 0 ? 200 : -20, ink, '#FBFAF6', 0.9) + leaf(x + flip * s * 0.45, y + s * 1.0, s * 0.55, flip > 0 ? -25 : 205, ink, '#FBFAF6', 0.9);
+        o += daisy(x - flip * s * 0.6, y + s * 0.1, s * 0.42) + bloom(x + flip * s * 0.55, y + s * 0.05, s * 0.45, 20) + bloom(x, y - s * 0.25, s * 0.55, 0) + daisy(x + flip * s * 0.15, y + s * 0.45, s * 0.3);
+        o += `<path d="M${f(x - s * 0.25)},${f(y + s * 1.25)} q${f(-s * 0.3)},${f(-s * 0.2)} ${f(-s * 0.3)},${f(s * 0.15)} q${f(s * 0.15)},${f(s * 0.1)} ${f(s * 0.3)},${f(-s * 0.1)} M${f(x + s * 0.25)},${f(y + s * 1.25)} q${f(s * 0.3)},${f(-s * 0.2)} ${f(s * 0.3)},${f(s * 0.15)} q${f(-s * 0.15)},${f(s * 0.1)} ${f(-s * 0.3)},${f(-s * 0.1)}" fill="none" stroke="${ink}" stroke-width="0.9"/>`;
+        return o;
+      };
+      const corner = `<path d="M${f(W * 0.07)},${f(H - W * 0.25)} L${f(W * 0.07)},${f(H - W * 0.07)} L${f(W * 0.25)},${f(H - W * 0.07)}" fill="none" stroke="${ink}" stroke-width="1"/>` +
+        `<path d="M${f(W * 0.07)},${f(H - W * 0.27)} l4,4 l-4,4 l-4,-4 Z M${f(W * 0.27)},${f(H - W * 0.07)} l4,4 l-4,4 l-4,-4 Z" transform="translate(0,-4)" fill="none" stroke="${ink}" stroke-width="0.9"/>`;
+      return bouquet(W * 0.78, W * 0.1, W * 0.13, -1) + bouquet(W * 0.15, W * 0.08, W * 0.08, 1) + bouquet(W * 0.83, H - W * 0.25, W * 0.11, -1) + corner;
+    }
+    case 'notebook': {
+      let out = '';
+      for (let y = W * 0.12; y < H - 6; y += 30) out += `<line x1="0" y1="${f(y)}" x2="${f(W)}" y2="${f(y)}" stroke="rgba(150,140,120,0.35)" stroke-width="0.8"/>`;
+      out += `<line x1="${f(W * 0.075)}" y1="0" x2="${f(W * 0.075)}" y2="${f(H)}" stroke="rgba(220,90,90,0.55)" stroke-width="1"/><line x1="${f(W * 0.075 + 3)}" y1="0" x2="${f(W * 0.075 + 3)}" y2="${f(H)}" stroke="rgba(220,90,90,0.35)" stroke-width="0.7"/>`;
+      return out;
+    }
+    case 'nakshi': {
+      const red = '#B22234';
+      const blue = '#1F3A93';
+      const b = W * 0.04;
+      let out = `<g fill="none" stroke-linecap="round">`;
+      out += `<rect x="${f(b)}" y="${f(b)}" width="${f(W - b * 2)}" height="${f(H - b * 2)}" stroke="${red}" stroke-width="1.6" stroke-dasharray="7 4"/>`;
+      out += `<rect x="${f(b + 7)}" y="${f(b + 7)}" width="${f(W - b * 2 - 14)}" height="${f(H - b * 2 - 14)}" stroke="${blue}" stroke-width="1.3" stroke-dasharray="4 4"/>`;
+      out += `<rect x="${f(b + 13)}" y="${f(b + 13)}" width="${f(W - b * 2 - 26)}" height="${f(H - b * 2 - 26)}" stroke="${red}" stroke-width="1" stroke-dasharray="3 3"/>`;
+      // zig-zag stitch band at top and bottom
+      for (const y of [b + 22, H - b - 22]) {
+        let d = `M${f(b + 20)},${f(y)}`;
+        for (let x = b + 20; x < W - b - 20; x += 10) d += ` l5,${y < H / 2 ? 5 : -5} l5,${y < H / 2 ? -5 : 5}`;
+        out += `<path d="${d}" stroke="${blue}" stroke-width="1" stroke-dasharray="3 2"/>`;
+      }
+      out += `</g><g stroke-dasharray="3 2">`;
+      for (const [x, y] of [[b + 30, b + 40], [W - b - 30, b + 40], [b + 30, H - b - 40], [W - b - 30, H - b - 40]]) out += starFlower(x, y, W * 0.05, 15, red, 'none', 1.2);
+      // a stitched fish at the top
+      const fx = W / 2;
+      const fy = b + W * 0.085;
+      const fs = W * 0.08;
+      out += `<path d="M${f(fx - fs)},${f(fy)} Q${f(fx - fs * 0.2)},${f(fy - fs * 0.55)} ${f(fx + fs * 0.6)},${f(fy)} Q${f(fx - fs * 0.2)},${f(fy + fs * 0.55)} ${f(fx - fs)},${f(fy)} M${f(fx + fs * 0.6)},${f(fy)} L${f(fx + fs)},${f(fy - fs * 0.35)} L${f(fx + fs)},${f(fy + fs * 0.35)} Z" fill="none" stroke="${blue}" stroke-width="1.3"/>`;
+      out += `<circle cx="${f(fx - fs * 0.6)}" cy="${f(fy - fs * 0.08)}" r="1.8" fill="${blue}"/></g>`;
+      return out;
+    }
+    case 'alpona': {
+      const terra = '#B5462B';
+      const white = '#FBF4E8';
+      const band = W * 0.16;
+      let out = `<rect width="${f(W)}" height="${f(band)}" fill="${terra}"/><rect y="${f(H - band * 0.7)}" width="${f(W)}" height="${f(band * 0.7)}" fill="${terra}"/>`;
+      const row = (y: number, s: number) => {
+        let o = '';
+        for (let x = s; x < W; x += s * 2.2) {
+          for (let i = 0; i < 6; i++) o += `<path d="${petal(x, y, s, s * 0.32, i * 60 - 90)}" fill="none" stroke="${white}" stroke-width="1.4"/>`;
+          o += `<circle cx="${f(x)}" cy="${f(y)}" r="${f(s * 0.18)}" fill="${white}"/>`;
+          o += `<circle cx="${f(x + s * 1.1)}" cy="${f(y)}" r="2" fill="${white}"/>`;
+        }
+        return o;
+      };
+      out += row(band * 0.5, band * 0.28) + row(H - band * 0.35, band * 0.2);
+      // a lotus medallion hanging into the page
+      const cx = W / 2;
+      const cy = band * 1.02;
+      const R = band * 0.55;
+      out += `<circle cx="${f(cx)}" cy="${f(cy)}" r="${f(R * 1.05)}" fill="${terra}"/>`;
+      for (let i = 0; i < 8; i++) out += `<path d="${petal(cx, cy, R * 0.9, R * 0.3, i * 45)}" fill="none" stroke="${white}" stroke-width="1.4"/>`;
+      out += `<circle cx="${f(cx)}" cy="${f(cy)}" r="${f(R * 0.3)}" fill="none" stroke="${white}" stroke-width="1.4"/><circle cx="${f(cx)}" cy="${f(cy)}" r="${f(R * 0.1)}" fill="${white}"/>`;
+      for (let i = 0; i < 16; i++) {
+        const a = (i / 16) * Math.PI * 2;
+        out += `<circle cx="${f(cx + Math.cos(a) * R * 1.05)}" cy="${f(cy + Math.sin(a) * R * 1.05)}" r="1.8" fill="${white}"/>`;
+      }
+      return out;
+    }
+    case 'rickshaw': {
+      const b = W * 0.045;
+      let out = `<path fill-rule="evenodd" fill="#E91E63" d="M0,0 H${f(W)} V${f(H)} H0 Z M${f(b)},${f(b)} V${f(H - b)} H${f(W - b)} V${f(b)} Z"/>`;
+      out += `<rect x="${f(b + 3)}" y="${f(b + 3)}" width="${f(W - b * 2 - 6)}" height="${f(H - b * 2 - 6)}" fill="none" stroke="#1B8A3A" stroke-width="3"/>`;
+      for (let x = b; x < W; x += 14) out += `<circle cx="${f(x)}" cy="${f(b / 2)}" r="2.4" fill="#FFD600"/><circle cx="${f(x)}" cy="${f(H - b / 2)}" r="2.4" fill="#FFD600"/>`;
+      for (let y = b; y < H; y += 14) out += `<circle cx="${f(b / 2)}" cy="${f(y)}" r="2.4" fill="#FFD600"/><circle cx="${f(W - b / 2)}" cy="${f(y)}" r="2.4" fill="#FFD600"/>`;
+      const bloom = (x: number, y: number, s: number, c1: string, c2: string) => {
+        let o = leaf(x, y, s * 1.5, 200, '#111', '#22A045', 1.4) + leaf(x, y, s * 1.5, -20, '#111', '#22A045', 1.4) + leaf(x, y, s * 1.4, 110, '#111', '#22A045', 1.4);
+        for (let i = 0; i < 8; i++) {
+          const a = (i * Math.PI) / 4;
+          o += `<circle cx="${f(x + Math.cos(a) * s * 0.62)}" cy="${f(y + Math.sin(a) * s * 0.62)}" r="${f(s * 0.42)}" fill="${c1}" stroke="#111" stroke-width="1.4"/>`;
+        }
+        return o + `<circle cx="${f(x)}" cy="${f(y)}" r="${f(s * 0.45)}" fill="${c2}" stroke="#111" stroke-width="1.4"/><circle cx="${f(x)}" cy="${f(y)}" r="${f(s * 0.18)}" fill="#111"/>`;
+      };
+      out += bloom(b + W * 0.08, b + W * 0.08, W * 0.07, '#FF4081', '#FFD600') + bloom(W - b - W * 0.08, b + W * 0.08, W * 0.07, '#FFD600', '#FF4081');
+      out += bloom(b + W * 0.08, H - b - W * 0.08, W * 0.06, '#29B6F6', '#FFD600') + bloom(W - b - W * 0.08, H - b - W * 0.08, W * 0.06, '#FF7043', '#29B6F6');
+      return out;
+    }
+    case 'music': {
+      const ink = 'rgba(40,40,60,0.55)';
+      const staff = (y0: number) => {
+        let o = '';
+        for (let i = 0; i < 5; i++) o += `<line x1="${f(W * 0.05)}" y1="${f(y0 + i * 6)}" x2="${f(W * 0.95)}" y2="${f(y0 + i * 6)}" stroke="${ink}" stroke-width="0.8"/>`;
+        const r = rng(Math.round(y0));
+        for (let x = W * 0.16; x < W * 0.92; x += W * 0.07 + r() * W * 0.03) {
+          const ny = y0 + Math.round(r() * 8) * 3;
+          o += `<ellipse cx="${f(x)}" cy="${f(ny)}" rx="3.6" ry="2.6" transform="rotate(-20 ${f(x)} ${f(ny)})" fill="${ink}"/><line x1="${f(x + 3.3)}" y1="${f(ny)}" x2="${f(x + 3.3)}" y2="${f(ny - 17)}" stroke="${ink}" stroke-width="1"/>`;
+          if (r() < 0.4) o += `<path d="M${f(x + 3.3)},${f(ny - 17)} q6,3 5,10" fill="none" stroke="${ink}" stroke-width="1"/>`;
+        }
+        o += `<path d="M${f(W * 0.08)},${f(y0 + 28)} C${f(W * 0.06)},${f(y0 + 12)} ${f(W * 0.12)},${f(y0 - 6)} ${f(W * 0.09)},${f(y0 - 10)} C${f(W * 0.06)},${f(y0 - 4)} ${f(W * 0.1)},${f(y0 + 18)} ${f(W * 0.105)},${f(y0 + 20)} C${f(W * 0.11)},${f(y0 + 26)} ${f(W * 0.06)},${f(y0 + 26)} ${f(W * 0.075)},${f(y0 + 16)}" fill="none" stroke="${ink}" stroke-width="1.3"/>`;
+        return o;
+      };
+      return staff(W * 0.07) + staff(H - W * 0.12);
+    }
+    case 'books': {
+      const x = W * 0.62;
+      const y = H - W * 0.06;
+      const book = (bx: number, by: number, w: number, h: number, c: string, rot: number) =>
+        `<g transform="rotate(${rot} ${f(bx + w / 2)} ${f(by + h / 2)})"><rect x="${f(bx)}" y="${f(by)}" width="${f(w)}" height="${f(h)}" rx="2" fill="${c}" stroke="#3A2A1A" stroke-width="1"/><line x1="${f(bx + 6)}" y1="${f(by + 3)}" x2="${f(bx + 6)}" y2="${f(by + h - 3)}" stroke="rgba(255,255,255,0.5)" stroke-width="1"/><rect x="${f(bx + w * 0.3)}" y="${f(by + h * 0.35)}" width="${f(w * 0.45)}" height="${f(h * 0.3)}" fill="rgba(255,255,255,0.35)"/></g>`;
+      let out = book(x, y - W * 0.06, W * 0.3, W * 0.06, '#8E3B46', 0) + book(x + W * 0.02, y - W * 0.12, W * 0.27, W * 0.06, '#2F5D62', -2) + book(x - W * 0.01, y - W * 0.18, W * 0.3, W * 0.06, '#C9A227', 1.5);
+      out += `<path d="M${f(W * 0.86)},0 L${f(W * 0.86)},${f(W * 0.2)} L${f(W * 0.885)},${f(W * 0.18)} L${f(W * 0.91)},${f(W * 0.2)} L${f(W * 0.91)},0 Z" fill="#B71C1C"/>`;
+      out += `<path d="M${f(x + W * 0.24)},${f(y - W * 0.18)} q-2,-18 10,-30 q2,14 -10,30 M${f(x + W * 0.24)},${f(y - W * 0.18)} q-12,-10 -14,-24 q12,6 14,24" fill="#7CA36A" stroke="#4E7140" stroke-width="0.8"/>`;
+      return out;
+    }
+    case 'coffee': {
+      const cx = W * 0.2;
+      const cy = H - W * 0.12;
+      const s = W * 0.1;
+      let out = `<ellipse cx="${f(cx)}" cy="${f(cy + s * 0.55)}" rx="${f(s * 1.15)}" ry="${f(s * 0.22)}" fill="#F3EEE6" stroke="#5B4030" stroke-width="1.2"/>`;
+      out += `<path d="M${f(cx - s * 0.75)},${f(cy - s * 0.4)} L${f(cx - s * 0.6)},${f(cy + s * 0.45)} Q${f(cx)},${f(cy + s * 0.65)} ${f(cx + s * 0.6)},${f(cy + s * 0.45)} L${f(cx + s * 0.75)},${f(cy - s * 0.4)} Z" fill="#FFFFFF" stroke="#5B4030" stroke-width="1.2"/>`;
+      out += `<ellipse cx="${f(cx)}" cy="${f(cy - s * 0.4)}" rx="${f(s * 0.75)}" ry="${f(s * 0.15)}" fill="#6F4E37" stroke="#5B4030" stroke-width="1.2"/>`;
+      out += `<path d="M${f(cx + s * 0.7)},${f(cy - s * 0.2)} q${f(s * 0.45)},0 ${f(s * 0.35)},${f(s * 0.35)} q${f(-s * 0.08)},${f(s * 0.2)} ${f(-s * 0.42)},${f(s * 0.2)}" fill="none" stroke="#5B4030" stroke-width="1.2"/>`;
+      for (const dx of [-0.3, 0, 0.3]) out += `<path d="M${f(cx + dx * s)},${f(cy - s * 0.65)} q-6,-8 0,-16 q6,-8 0,-16" fill="none" stroke="#9C8574" stroke-width="1" opacity="0.7"/>`;
+      const ring = (x: number, y: number, rr: number) => `<circle cx="${f(x)}" cy="${f(y)}" r="${f(rr)}" fill="none" stroke="rgba(111,78,55,0.22)" stroke-width="${f(rr * 0.1)}"/>`;
+      return out + ring(W * 0.8, W * 0.15, W * 0.1) + ring(W * 0.84, W * 0.13, W * 0.085);
+    }
+    case 'travel': {
+      const ink = '#3F5E7A';
+      let out = `<path d="M${f(W * 0.05)},${f(W * 0.2)} C${f(W * 0.3)},${f(W * 0.02)} ${f(W * 0.55)},${f(W * 0.24)} ${f(W * 0.8)},${f(W * 0.08)}" fill="none" stroke="${ink}" stroke-width="1.4" stroke-dasharray="5 5"/>`;
+      const px = W * 0.85;
+      const py = W * 0.06;
+      out += `<g transform="translate(${f(px)},${f(py)}) rotate(-25) scale(${f(W / 600)})"><path d="M-18,0 L14,-2 Q20,0 14,2 Z M-2,-1 L-10,-16 L-5,-16 L6,-1 Z M-2,1 L-10,16 L-5,16 L6,1 Z M-16,-1 L-20,-8 L-17,-8 L-12,-1 Z M-16,1 L-20,8 L-17,8 L-12,1 Z" fill="${ink}"/></g>`;
+      const cx = W * 0.84;
+      const cy = H - W * 0.16;
+      const R = W * 0.1;
+      out += `<circle cx="${f(cx)}" cy="${f(cy)}" r="${f(R)}" fill="none" stroke="${ink}" stroke-width="1.2"/><circle cx="${f(cx)}" cy="${f(cy)}" r="${f(R * 0.82)}" fill="none" stroke="${ink}" stroke-width="0.6"/>`;
+      out += `<path d="M${f(cx)},${f(cy - R * 0.78)} L${f(cx + R * 0.14)},${f(cy - R * 0.14)} L${f(cx + R * 0.78)},${f(cy)} L${f(cx + R * 0.14)},${f(cy + R * 0.14)} L${f(cx)},${f(cy + R * 0.78)} L${f(cx - R * 0.14)},${f(cy + R * 0.14)} L${f(cx - R * 0.78)},${f(cy)} L${f(cx - R * 0.14)},${f(cy - R * 0.14)} Z" fill="#E9EEF3" stroke="${ink}" stroke-width="1"/>`;
+      out += `<path d="M${f(cx)},${f(cy - R * 0.78)} L${f(cx + R * 0.14)},${f(cy - R * 0.14)} L${f(cx)},${f(cy)} Z" fill="#C8553D"/>`;
+      out += `<text x="${f(cx)}" y="${f(cy - R * 1.12)}" text-anchor="middle" font-size="${f(R * 0.32)}" font-family="Georgia, serif" fill="${ink}">N</text>`;
+      for (let i = 0; i < 4; i++) out += `<path d="M0,${f(H - W * (0.05 + i * 0.05))} q${f(W * 0.15)},${f(-W * 0.06)} ${f(W * 0.3)},0 t${f(W * 0.25)},${f(-W * 0.02)}" fill="none" stroke="${ink}" stroke-width="0.6" opacity="0.35"/>`;
+      return out;
+    }
+    case 'cricket': {
+      let out = '';
+      for (let x = 0; x < W; x += 5) {
+        const h = 6 + ((x * 37) % 9);
+        out += `<path d="M${f(x)},${f(H)} q1,-${h / 2} ${((x * 13) % 5) - 2},-${h}" fill="none" stroke="#5E8C3A" stroke-width="1.2" opacity="0.8"/>`;
+      }
+      const sx = W * 0.12;
+      const sy = H - W * 0.05;
+      for (const dx of [0, 9, 18]) out += `<rect x="${f(sx + dx)}" y="${f(sy - W * 0.17)}" width="4" height="${f(W * 0.17)}" rx="1.5" fill="#E8D3A8" stroke="#7A5C3A" stroke-width="0.9"/>`;
+      out += `<rect x="${f(sx - 1)}" y="${f(sy - W * 0.17 - 3)}" width="11" height="3" rx="1" fill="#C9A577" stroke="#7A5C3A" stroke-width="0.7"/><rect x="${f(sx + 10)}" y="${f(sy - W * 0.17 - 3)}" width="11" height="3" rx="1" fill="#C9A577" stroke="#7A5C3A" stroke-width="0.7"/>`;
+      const bx = W * 0.8;
+      const by = H - W * 0.17;
+      out += `<g transform="rotate(35 ${f(bx)} ${f(by)})"><rect x="${f(bx - W * 0.03)}" y="${f(by - W * 0.12)}" width="${f(W * 0.06)}" height="${f(W * 0.2)}" rx="${f(W * 0.012)}" fill="#E6C98E" stroke="#7A5C3A" stroke-width="1.2"/><rect x="${f(bx - W * 0.008)}" y="${f(by - W * 0.21)}" width="${f(W * 0.016)}" height="${f(W * 0.09)}" fill="#3B3B3B"/></g>`;
+      const cx = W * 0.64;
+      const cy = H - W * 0.08;
+      out += `<circle cx="${f(cx)}" cy="${f(cy)}" r="${f(W * 0.03)}" fill="#C62828" stroke="#7F1414" stroke-width="1"/><path d="M${f(cx - W * 0.03)},${f(cy)} q${f(W * 0.03)},${f(-W * 0.012)} ${f(W * 0.06)},0" fill="none" stroke="#FFF" stroke-width="0.8" stroke-dasharray="2 1.5"/>`;
+      return out;
+    }
+    case 'cat': {
+      const ink = '#3A3A3A';
+      const cx = W * 0.5;
+      const cy = H + W * 0.02;
+      const R = W * 0.13;
+      let out = `<path d="M${f(cx - R)},${f(cy)} A${f(R)},${f(R * 0.85)} 0 0 1 ${f(cx + R)},${f(cy)} Z" fill="#F2E6D8" stroke="${ink}" stroke-width="1.4"/>`;
+      out += `<path d="M${f(cx - R * 0.85)},${f(cy - R * 0.45)} L${f(cx - R * 0.7)},${f(cy - R * 1.15)} L${f(cx - R * 0.3)},${f(cy - R * 0.78)} Z M${f(cx + R * 0.85)},${f(cy - R * 0.45)} L${f(cx + R * 0.7)},${f(cy - R * 1.15)} L${f(cx + R * 0.3)},${f(cy - R * 0.78)} Z" fill="#F2E6D8" stroke="${ink}" stroke-width="1.4" stroke-linejoin="round"/>`;
+      out += `<ellipse cx="${f(cx - R * 0.35)}" cy="${f(cy - R * 0.4)}" rx="3" ry="4.5" fill="${ink}"/><ellipse cx="${f(cx + R * 0.35)}" cy="${f(cy - R * 0.4)}" rx="3" ry="4.5" fill="${ink}"/>`;
+      out += `<path d="M${f(cx - 3)},${f(cy - R * 0.2)} l3,3 l3,-3 Z" fill="#E88A9A"/>`;
+      for (const s of [-1, 1]) for (const k of [-0.1, 0.05]) out += `<line x1="${f(cx + s * R * 0.2)}" y1="${f(cy - R * (0.12 + k))}" x2="${f(cx + s * R * 1.15)}" y2="${f(cy - R * (0.18 + k * 2))}" stroke="${ink}" stroke-width="0.8"/>`;
+      const paw = (x: number, y: number, rot: number) => `<g transform="rotate(${rot} ${f(x)} ${f(y)})" fill="rgba(90,70,60,0.35)"><ellipse cx="${f(x)}" cy="${f(y)}" rx="5" ry="4"/><circle cx="${f(x - 5)}" cy="${f(y - 6)}" r="1.8"/><circle cx="${f(x - 1.6)}" cy="${f(y - 8)}" r="1.8"/><circle cx="${f(x + 2)}" cy="${f(y - 8)}" r="1.8"/><circle cx="${f(x + 5.4)}" cy="${f(y - 6)}" r="1.8"/></g>`;
+      return out + paw(W * 0.78, W * 0.1, 20) + paw(W * 0.86, W * 0.17, 30) + paw(W * 0.8, W * 0.25, 15);
+    }
+    case 'crayon': {
+      const r = rng(17);
+      const wob = (x1: number, y1: number, x2: number, y2: number, c: string) => {
+        let d = `M${f(x1)},${f(y1)}`;
+        const n = Math.ceil(Math.hypot(x2 - x1, y2 - y1) / 14);
+        for (let i = 1; i <= n; i++) d += ` L${f(x1 + ((x2 - x1) * i) / n + (r() - 0.5) * 3)},${f(y1 + ((y2 - y1) * i) / n + (r() - 0.5) * 3)}`;
+        return `<path d="${d}" fill="none" stroke="${c}" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" opacity="0.8"/>`;
+      };
+      const m = W * 0.035;
+      let out = wob(m, m, W - m, m, '#E53935') + wob(W - m, m, W - m, H - m, '#1E88E5') + wob(W - m, H - m, m, H - m, '#43A047') + wob(m, H - m, m, m, '#FDD835');
+      const sx = W * 0.15;
+      const sy = W * 0.15;
+      out += `<circle cx="${f(sx)}" cy="${f(sy)}" r="${f(W * 0.045)}" fill="#FFD54F" stroke="#F9A825" stroke-width="2.4"/>`;
+      for (let i = 0; i < 9; i++) {
+        const a = (i / 9) * Math.PI * 2;
+        out += `<line x1="${f(sx + Math.cos(a) * W * 0.06)}" y1="${f(sy + Math.sin(a) * W * 0.06)}" x2="${f(sx + Math.cos(a) * W * 0.085)}" y2="${f(sy + Math.sin(a) * W * 0.085)}" stroke="#F9A825" stroke-width="2.4" stroke-linecap="round"/>`;
+      }
+      const hx = W * 0.72;
+      const hy = H - W * 0.2;
+      const hs = W * 0.13;
+      out += `<rect x="${f(hx)}" y="${f(hy)}" width="${f(hs)}" height="${f(hs * 0.8)}" fill="none" stroke="#E53935" stroke-width="2.6" stroke-linejoin="round"/><path d="M${f(hx - 6)},${f(hy)} L${f(hx + hs / 2)},${f(hy - hs * 0.55)} L${f(hx + hs + 6)},${f(hy)}" fill="none" stroke="#8E24AA" stroke-width="2.6" stroke-linejoin="round"/><rect x="${f(hx + hs * 0.38)}" y="${f(hy + hs * 0.38)}" width="${f(hs * 0.24)}" height="${f(hs * 0.42)}" fill="none" stroke="#6D4C41" stroke-width="2.4"/>`;
+      return out;
+    }
+    case 'islamic': {
+      const teal = '#1F6F6B';
+      const gold = '#B8862B';
+      const star8 = (x: number, y: number, s: number) =>
+        `<rect x="${f(x - s)}" y="${f(y - s)}" width="${f(s * 2)}" height="${f(s * 2)}" fill="none" stroke="${teal}" stroke-width="1.1"/><rect x="${f(x - s)}" y="${f(y - s)}" width="${f(s * 2)}" height="${f(s * 2)}" transform="rotate(45 ${f(x)} ${f(y)})" fill="none" stroke="${teal}" stroke-width="1.1"/><circle cx="${f(x)}" cy="${f(y)}" r="${f(s * 0.35)}" fill="none" stroke="${gold}" stroke-width="1"/>`;
+      let out = '';
+      const s = W * 0.028;
+      for (let x = s * 1.6; x < W; x += s * 3.2) out += star8(x, s * 1.8, s) + star8(x, H - s * 1.8, s);
+      out += `<line x1="0" y1="${f(s * 3.6)}" x2="${f(W)}" y2="${f(s * 3.6)}" stroke="${gold}" stroke-width="1"/><line x1="0" y1="${f(H - s * 3.6)}" x2="${f(W)}" y2="${f(H - s * 3.6)}" stroke="${gold}" stroke-width="1"/>`;
+      const ax = W / 2;
+      const ay = s * 4.6;
+      const aw = W * 0.2;
+      out += `<path d="M${f(ax - aw / 2)},${f(ay + aw * 0.75)} L${f(ax - aw / 2)},${f(ay + aw * 0.35)} Q${f(ax - aw / 2)},${f(ay + aw * 0.05)} ${f(ax)},${f(ay - aw * 0.1)} Q${f(ax + aw / 2)},${f(ay + aw * 0.05)} ${f(ax + aw / 2)},${f(ay + aw * 0.35)} L${f(ax + aw / 2)},${f(ay + aw * 0.75)}" fill="none" stroke="${gold}" stroke-width="1.4"/>`;
+      const R = aw * 0.16;
+      const mx = ax;
+      const my = ay + aw * 0.32;
+      out += `<path d="M${f(mx + R * 0.2)},${f(my - R)} A${f(R)},${f(R)} 0 1 0 ${f(mx + R * 0.2)},${f(my + R)} A${f(R * 0.8)},${f(R * 0.8)} 0 1 1 ${f(mx + R * 0.2)},${f(my - R)} Z" fill="${gold}"/>`;
+      return out;
+    }
+    case 'sorry': {
+      const cx = W * 0.8;
+      const cy = W * 0.12;
+      const s = W * 0.08;
+      let out = `<path d="M${f(cx - s * 1.6)},${f(cy + s * 0.5)} a${f(s * 0.55)},${f(s * 0.55)} 0 0 1 ${f(s * 0.4)},${f(-s * 0.95)} a${f(s * 0.8)},${f(s * 0.8)} 0 0 1 ${f(s * 1.5)},${f(-s * 0.3)} a${f(s * 0.6)},${f(s * 0.6)} 0 0 1 ${f(s * 0.9)},${f(s * 0.7)} a${f(s * 0.45)},${f(s * 0.45)} 0 0 1 ${f(-s * 0.1)},${f(s * 0.55)} Z" fill="#E3E7EE" stroke="#6B7A90" stroke-width="1.3"/>`;
+      for (let i = 0; i < 3; i++) out += `<path d="M${f(cx - s * 0.9 + i * s * 0.6)},${f(cy + s * 0.9)} q-3,6 0,8 q3,-2 0,-8Z" fill="#8FA6C4"/>`;
+      const hx = W * 0.5;
+      const hy = H - W * 0.14;
+      const hs = W * 0.09;
+      out += `<path transform="translate(${f(hx)},${f(hy)}) scale(${f(hs / 20)})" d="M0,6 C-2,-2 -12,-2 -10,6 C-8,12 -2,15 0,19 C2,15 8,12 10,6 C12,-2 2,-2 0,6Z" fill="#F48FB1" stroke="#C2185B" stroke-width="1.2"/>`;
+      out += `<g transform="rotate(-30 ${f(hx)} ${f(hy + hs * 0.4)})"><rect x="${f(hx - hs * 0.55)}" y="${f(hy + hs * 0.28)}" width="${f(hs * 1.1)}" height="${f(hs * 0.26)}" rx="${f(hs * 0.12)}" fill="#F5D6B8" stroke="#B08A68" stroke-width="0.8"/><circle cx="${f(hx - 2)}" cy="${f(hy + hs * 0.41)}" r="0.9" fill="#B08A68"/><circle cx="${f(hx + 2)}" cy="${f(hy + hs * 0.41)}" r="0.9" fill="#B08A68"/></g>`;
+      return out;
+    }
+    case 'sunflower': {
+      const cx = W * 0.84;
+      const cy = H - W * 0.14;
+      const R = W * 0.1;
+      let out = leaf(cx - R * 0.6, cy + R * 0.9, R * 1.2, 200, '#4E7140', '#7CA36A', 1) + leaf(cx + R * 0.3, cy + R * 1.0, R, 120, '#4E7140', '#7CA36A', 1);
+      for (let i = 0; i < 16; i++) out += `<path d="${petal(cx, cy, R * 1.15, R * 0.22, i * 22.5)}" fill="${i % 2 ? '#F9C622' : '#F4B400'}" stroke="#C78F00" stroke-width="0.8"/>`;
+      out += `<circle cx="${f(cx)}" cy="${f(cy)}" r="${f(R * 0.45)}" fill="#6B3E1E"/>`;
+      const r = rng(4);
+      for (let i = 0; i < 30; i++) {
+        const a = r() * Math.PI * 2;
+        const d = Math.sqrt(r()) * R * 0.4;
+        out += `<circle cx="${f(cx + Math.cos(a) * d)}" cy="${f(cy + Math.sin(a) * d)}" r="1.1" fill="#3E2212"/>`;
+      }
+      return out;
+    }
     default:
       return '';
   }
@@ -482,6 +842,43 @@ export function coverSvg(key: string, W: number, H: number): string | null {
     case 'env-confetti':
       body = decorBody('confetti', W, H * 4.2);
       break;
+    case 'env-script': {
+      // The old script all over, and the rose, without the white sheet.
+      const parts = decorBody('layered-script', W, H).split('<polygon');
+      body = parts[0] + (parts[2] ? parts[2].slice(parts[2].indexOf('/>') + 2) : '');
+      break;
+    }
+    case 'env-sketch':
+      body = decorBody('sketch-floral', W, H * 1.6);
+      break;
+    case 'env-nakshi':
+      body = decorBody('nakshi', W, H);
+      break;
+    case 'env-alpona': {
+      // White alpona on terracotta all over.
+      const white = '#FBF4E8';
+      for (let y = 70; y < H; y += 150) {
+        for (let x = 80 + ((y / 150) % 2) * 110; x < W; x += 220) {
+          for (let i = 0; i < 8; i++) body += `<path d="${petal(x, y, 46, 15, i * 45)}" fill="none" stroke="${white}" stroke-width="2.2"/>`;
+          body += `<circle cx="${f(x)}" cy="${f(y)}" r="12" fill="none" stroke="${white}" stroke-width="2.2"/><circle cx="${f(x)}" cy="${f(y)}" r="4" fill="${white}"/>`;
+          for (let i = 0; i < 12; i++) body += `<circle cx="${f(x + Math.cos((i * Math.PI) / 6) * 58)}" cy="${f(y + Math.sin((i * Math.PI) / 6) * 58)}" r="2.6" fill="${white}"/>`;
+        }
+      }
+      break;
+    }
+    case 'env-rickshaw':
+      body = decorBody('rickshaw', W, H);
+      break;
+    case 'env-islamic': {
+      const gold = '#D9B45A';
+      const s = 26;
+      for (let y = s; y < H; y += s * 2.6) {
+        for (let x = s + ((y / (s * 2.6)) % 2) * s * 1.3; x < W; x += s * 2.6) {
+          body += `<rect x="${f(x - s * 0.7)}" y="${f(y - s * 0.7)}" width="${f(s * 1.4)}" height="${f(s * 1.4)}" fill="none" stroke="${gold}" stroke-width="1.6" opacity="0.8"/><rect x="${f(x - s * 0.7)}" y="${f(y - s * 0.7)}" width="${f(s * 1.4)}" height="${f(s * 1.4)}" transform="rotate(45 ${f(x)} ${f(y)})" fill="none" stroke="${gold}" stroke-width="1.6" opacity="0.8"/>`;
+        }
+      }
+      break;
+    }
     case 'env-stars': {
       const r = rng(9);
       for (let i = 0; i < 160; i++) {
