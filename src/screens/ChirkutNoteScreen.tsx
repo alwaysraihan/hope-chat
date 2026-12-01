@@ -31,7 +31,8 @@ import LinearGradient from 'react-native-linear-gradient';
 import RNShare from 'react-native-share';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { captureRef } from 'react-native-view-shot';
-import { ChirkutPaper, type ChirkutThemeKey } from '../components/chirkut/ChirkutPaper';
+import { ChirkutPaper, paperLook, type ChirkutThemeKey } from '../components/chirkut/ChirkutPaper';
+import ChithiUnfold from '../components/chirkut/ChithiUnfold';
 import ChithiEnvelope from '../components/chirkut/ChithiEnvelope';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { Toast } from '../components/Toast';
@@ -105,6 +106,8 @@ const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
   const [note, setNote] = useState<Chirkut | null>(route?.params?.note ?? null);
   // An unread চিঠি arrives sealed in its cover and opens like a real letter.
   const [sealed, setSealed] = useState<boolean>(route?.params?.sealed === true);
+  /** Set when the envelope has just been opened: the letter then unfolds from four parts. */
+  const [unfolding, setUnfolding] = useState(false);
   const [menu, setMenu] = useState(false);
   const [busy, setBusy] = useState(false);
   const [addressing, setAddressing] = useState<boolean>(!!route?.params?.accept);
@@ -268,28 +271,40 @@ const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
             paperUrl={note.themeStyle?.paperUrl ?? null}
             paperColor={note.themeStyle?.paperColor ?? '#FFF9EC'}
             label={lang === 'bn' ? 'তোমার জন্য একটা চিঠি এসেছে' : 'A letter for you'}
-            onOpened={() => setSealed(false)}
+            onOpened={() => {
+              setUnfolding(true);
+              setSealed(false);
+            }}
           />
         </Animated.View>
       ) : (
         <Animated.ScrollView
-          entering={FadeIn.duration(380)}
+          entering={FadeIn.duration(220)}
           contentContainerStyle={[s.body, { paddingBottom: insets.bottom + 110 }]}
           showsVerticalScrollIndicator={false}
         >
           {/* What Save / Share produce: a branded card, not just the paper. */}
           {/* In the app: just the paper, full width and straight. The "send me one" strip is only on the saved / shared picture. */}
-          <ChirkutPaper
-            theme={note.theme as ChirkutThemeKey}
-            themeStyle={note.themeStyle ?? null}
-            font={note.font}
-            text={note.body}
-            greeting={note.greeting ?? ''}
-            from={note.sender ? note.sender.name : 'কেউ একজন'}
-            fromImage={note.sender?.image ?? null}
+          {/* Just out of its envelope: the letter comes folded in four and opens. */}
+          <ChithiUnfold
+            play={unfolding}
             width={cardW}
-            minHeight={260}
-            tilt={0}
+            backColor={paperLook(note.theme, note.themeStyle ?? null).paper}
+            onDone={() => setUnfolding(false)}
+            renderPaper={() => (
+              <ChirkutPaper
+                theme={note.theme as ChirkutThemeKey}
+                themeStyle={note.themeStyle ?? null}
+                font={note.font}
+                text={note.body}
+                greeting={note.greeting ?? ''}
+                from={note.sender ? note.sender.name : 'কেউ একজন'}
+                fromImage={note.sender?.image ?? null}
+                width={cardW}
+                minHeight={260}
+                tilt={0}
+              />
+            )}
           />
 
           {note.sender ? (
