@@ -108,6 +108,13 @@ export function bnDate(d: Date = new Date()): string {
 
 /** Where the shared paper and envelope images live. */
 export const CHITHI_ASSET_BASE = 'https://hopenity.com/chithi-paper/';
+/**
+ * Bumped when images change: a URL fetched before its file existed can stay cached as the site's HTML page
+ * at the CDN, so links carry this version.
+ */
+export const CHITHI_ASSET_VERSION = '?v=2';
+/** Full URL of a shared paper / envelope image by its file name (no extension). */
+export const chithiAsset = (name: string, base: string = CHITHI_ASSET_BASE) => `${base}${name}.webp${CHITHI_ASSET_VERSION}`;
 
 export const templateMeta = (key: string | null | undefined): TemplateMeta | null =>
   (key && PAPER_TEMPLATES.find((t) => t.key === key)) || null;

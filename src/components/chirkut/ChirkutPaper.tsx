@@ -5,7 +5,7 @@
  */
 import React, { useState } from 'react';
 import { SvgXml } from 'react-native-svg';
-import { CHITHI_ASSET_BASE, decorSvg, templateMeta } from './chithiTemplates';
+import { chithiAsset, decorSvg, templateMeta } from './chithiTemplates';
 import { Image, Pressable, StyleSheet, Text, TextInput, View, type StyleProp, type ViewStyle } from 'react-native';
 
 export type ChirkutThemeKey = 'paper' | 'rose' | 'sky' | 'mint' | 'night' | 'kraft';
@@ -61,7 +61,7 @@ export function paperLook(theme: string, themeStyle?: ChithiThemeStyle | null) {
   // A template whose row hasn't arrived (older list, offline): its own paper and ink, no lines or tape.
   const tpl = templateMeta(theme);
   if (tpl) {
-    return { paper: tpl.paperColor, paperUrl: `${CHITHI_ASSET_BASE}${tpl.paper}.webp` as string | null, cutout: Boolean(tpl.cutout), ink: tpl.ink, line: null as string | null, margin: null as string | null, tape: null as string | null };
+    return { paper: tpl.paperColor, paperUrl: chithiAsset(tpl.paper) as string | null, cutout: Boolean(tpl.cutout), ink: tpl.ink, line: null as string | null, margin: null as string | null, tape: null as string | null };
   }
   const t = CHIRKUT_THEMES[theme as ChirkutThemeKey] ?? CHIRKUT_THEMES.paper;
   return { paper: t.paper, paperUrl: null as string | null, cutout: false, ink: t.ink, line: t.line as string | null, margin: t.margin, tape: t.tape as string | null };
@@ -182,7 +182,8 @@ export const ChirkutPaper = ({
           {t.margin ? <View style={{ position: 'absolute', top: 0, bottom: 0, left: padX - 8, width: 1.5, backgroundColor: t.margin }} /> : null}
         </View>
 
-        {decor ? <SvgXml xml={decor} width={box.w} height={box.h} style={StyleSheet.absoluteFill} pointerEvents="none" /> : null}
+        {/* Keyed so a new design is drawn fresh: the SVG view reuses elements and kept the old one's transforms. */}
+        {decor ? <SvgXml key={`${tpl?.key}-${box.w}x${box.h}`} xml={decor} width={box.w} height={box.h} style={StyleSheet.absoluteFill} pointerEvents="none" /> : null}
         <View style={[st.content, inset]}>
         {tpl?.dateline && date ? <Text style={[st.dateLine, { color: t.ink, paddingHorizontal: padX }]}>{date}</Text> : null}
         {onChangeGreeting ? (
