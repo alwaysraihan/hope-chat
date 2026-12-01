@@ -1,0 +1,111 @@
+/**
+ * An unread চিঠি in the list: still sealed in its cover, nothing of the text shows.
+ * Only who it's from and when; it gives a small wiggle now and then, asking to be opened.
+ */
+import React, { useEffect } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
+import Svg, { Defs, LinearGradient, Polygon, Stop } from 'react-native-svg';
+import FastImage from '@d11/react-native-fast-image';
+
+const KRAFT = '#C9A577';
+
+type Props = {
+  width: number;
+  height: number;
+  coverUrl: string | null;
+  from: string;
+  time: string;
+  hasGift: boolean;
+  /** Staggers the wiggle so the whole grid doesn't move at once. */
+  index: number;
+  dark?: boolean;
+};
+
+export default function SealedChithiTile({ width, height, coverUrl, from, time, hasGift, index, dark }: Props) {
+  const W = width;
+  const H = Math.round(width * 0.68);
+  const flapH = Math.round(H * 0.56);
+
+  const wiggle = useSharedValue(0);
+  useEffect(() => {
+    const step = (deg: number, ms: number) => withTiming(deg, { duration: ms, easing: Easing.inOut(Easing.quad) });
+    wiggle.value = withDelay(
+      600 + (index % 6) * 450,
+      withRepeat(withSequence(step(-2.2, 140), step(2, 160), step(-1.2, 140), step(0, 140), withTiming(0, { duration: 3200 })), -1),
+    );
+  }, [index, wiggle]);
+  const envStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${wiggle.value}deg` }] }));
+
+  const ink = dark ? '#E5E7EB' : '#4B3A28';
+  return (
+    <View style={[styles.tile, { width, height }]}>
+      <Animated.View style={[styles.env, { width: W, height: H }, envStyle]}>
+        {coverUrl ? (
+          <FastImage source={{ uri: coverUrl }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+        ) : (
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: KRAFT }]} />
+        )}
+        <Svg width={W} height={H} style={StyleSheet.absoluteFill}>
+          <Defs>
+            <LinearGradient id="sh" x1="0" y1="0" x2="0" y2="1">
+              <Stop offset="0" stopColor="#000" stopOpacity="0.24" />
+              <Stop offset="1" stopColor="#000" stopOpacity="0.08" />
+            </LinearGradient>
+          </Defs>
+          {/* side and bottom folds */}
+          <Polygon points={`0,${H} ${W / 2},${H * 0.5} ${W},${H}`} fill="rgba(0,0,0,0.10)" />
+          {/* the closed flap with its shadow edge */}
+          <Polygon points={`0,0 ${W / 2},${flapH} ${W},0`} fill="url(#sh)" />
+          <Polygon points={`0,0 ${W / 2},${flapH} ${W},0`} fill="none" stroke="rgba(0,0,0,0.28)" strokeWidth={1.5} />
+        </Svg>
+        <View style={[styles.seal, { left: W / 2 - 15, top: flapH - 17 }]}>
+          <Text style={styles.sealHeart}>♥</Text>
+        </View>
+      </Animated.View>
+
+      <View style={styles.meta}>
+        <Text style={[styles.from, { color: ink }]} numberOfLines={1}>
+          {from}
+        </Text>
+        <Text style={[styles.time, { color: dark ? '#9CA3AF' : '#8A7A66' }]} numberOfLines={1}>
+          {hasGift ? `🎁 উপহার সহ · ${time}` : time}
+        </Text>
+      </View>
+      <View style={styles.newPill}>
+        <Text style={styles.newText}>নতুন</Text>
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  tile: { alignItems: 'center', justifyContent: 'center' },
+  env: {
+    borderRadius: 4,
+    overflow: 'hidden',
+    shadowColor: '#000',
+    shadowOpacity: 0.18,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 3,
+    backgroundColor: KRAFT,
+  },
+  seal: {
+    position: 'absolute',
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: '#B3263E',
+    borderWidth: 2,
+    borderColor: '#8E1A2E',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sealHeart: { color: '#F6C7CF', fontSize: 13, marginTop: -1 },
+  meta: { alignSelf: 'stretch', marginTop: 12, paddingHorizontal: 4 },
+  from: { fontFamily: 'Galada-Regular', fontSize: 16 },
+  time: { fontSize: 11, marginTop: 1 },
+  newPill: { position: 'absolute', top: 2, right: 0, backgroundColor: '#FF4E8C', borderRadius: 9, paddingHorizontal: 7, height: 18, justifyContent: 'center' },
+  newText: { color: '#FFFFFF', fontSize: 10.5, fontWeight: '800' },
+});

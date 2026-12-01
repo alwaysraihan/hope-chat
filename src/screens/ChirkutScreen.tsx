@@ -28,6 +28,7 @@ import { markChirkutTabSeen, setChirkutUnread } from '../services/chirkutBadge';
 import { useAppTheme } from '../context/ThemeContext';
 import { useLanguage } from '../context/LanguageContext';
 import { paperLook, chirkutFont, chirkutFontSize } from '../components/chirkut/ChirkutPaper';
+import SealedChithiTile from '../components/chirkut/SealedChithiTile';
 import { Toast } from '../components/Toast';
 import { useAppSelector } from '../hooks/redux';
 import {
@@ -185,6 +186,23 @@ const ChirkutScreen: React.FC<{ navigation: any; route: any; asTab?: boolean }> 
   const cardW = (width - 16 * 3) / 2;
 
   const renderItem = ({ item, index }: { item: Chirkut; index: number }) => {
+    // Unread: still sealed in its cover, nothing of the text shows until it's opened.
+    if (!item.read) {
+      return (
+        <Pressable onPress={() => void show(item)} accessibilityRole="button" accessibilityLabel="A sealed letter. Open it" testID={`chirkut-${item.id}`}>
+          <SealedChithiTile
+            width={cardW}
+            height={196}
+            index={index}
+            dark={isDark}
+            coverUrl={item.coverStyle?.paperUrl ?? item.themeStyle?.envelopeUrl ?? null}
+            from={item.sender ? item.sender.name : 'কেউ একজন'}
+            time={ago(item.createdAt)}
+            hasGift={Boolean(item.gift)}
+          />
+        </Pressable>
+      );
+    }
     const t = paperLook(item.theme, item.themeStyle);
     // Line height follows the font: the hand fonts' tall letters spilled out of a fixed 26 and ran into the next card.
     const tileFont = chirkutFont(item.body, item.font);
