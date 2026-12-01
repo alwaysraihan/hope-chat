@@ -210,7 +210,12 @@ const ChirkutScreen: React.FC<{ navigation: any; route: any; asTab?: boolean }> 
     return (
       <Pressable
         onPress={() => void show(item)}
-        style={[st.tile, { width: cardW, backgroundColor: t.paper, transform: [{ rotate: `${index % 2 ? 1.2 : -1.2}deg` }] }]}
+        style={[
+          st.tile,
+          { width: cardW, backgroundColor: t.cutout ? 'transparent' : t.paper, transform: [{ rotate: `${index % 2 ? 1.2 : -1.2}deg` }] },
+          // Torn / burnt edges: the paper's own edge is the outline, no box or shadow around it.
+          t.cutout && { shadowOpacity: 0, elevation: 0, paddingHorizontal: 22, paddingTop: 26 },
+        ]}
         accessibilityRole="button"
         testID={`chirkut-${item.id}`}
       >

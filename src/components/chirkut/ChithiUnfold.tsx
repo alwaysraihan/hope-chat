@@ -1,13 +1,18 @@
 /**
- * A letter that arrives folded in four and opens like paper:
- * the folded packet settles, the right half swings open, then the bottom half drops open.
- * Each moving panel shows the plain back of the sheet until it passes 90°, with a shadow on the fold.
+ * A letter that arrives folded in four and is opened by hand:
+ *  - the folded packet lands slightly askew and tilted, showing its layered edges;
+ *  - the right half is lifted (slow), passes upright, falls open (faster), lands with a small bounce;
+ *  - then the bottom half the same way;
+ *  - a lifted flap casts a shadow on the paper beside its crease, its own face darkens as it tips away,
+ *    and its back shows the ink through the paper, reversed;
+ *  - the sheet straightens and lies flat as it opens.
  *
- * `renderPaper` draws the whole sheet; it is drawn once per quarter and clipped, so it must render
- * the same at the same width every time. Until the sheet is measured (and after it opens) it is drawn once, normally.
+ * `renderPaper` draws the whole sheet; it is drawn per quarter and clipped, so it must render the same
+ * at the same width every time. Before it is measured (and once open) it is drawn once, normally.
  */
 import React, { useEffect, useState } from 'react';
 import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import LinearGradient from 'react-native-linear-gradient';
 import Animated, {
   Easing,
   interpolate,
@@ -15,6 +20,7 @@ import Animated, {
   useAnimatedStyle,
   useSharedValue,
   withDelay,
+  withSequence,
   withTiming,
   type SharedValue,
 } from 'react-native-reanimated';
@@ -28,7 +34,19 @@ type Props = {
   onDone?: () => void;
 };
 
-const PERSPECTIVE = 1400;
+const PERSPECTIVE = 1100;
+
+/** Lift slowly to upright, fall open faster, land and bounce once. */
+function openHinge(from: number, bounce: number) {
+  'worklet';
+  const mid = from / 2;
+  return withSequence(
+    withTiming(mid, { duration: 430, easing: Easing.out(Easing.quad) }),
+    withTiming(0, { duration: 330, easing: Easing.in(Easing.quad) }),
+    withTiming(bounce, { duration: 120, easing: Easing.out(Easing.quad) }),
+    withTiming(0, { duration: 230, easing: Easing.inOut(Easing.quad) }),
+  );
+}
 
 export default function ChithiUnfold({ play, width, backColor, renderPaper, onDone }: Props) {
   const [height, setHeight] = useState(0);
@@ -36,20 +54,27 @@ export default function ChithiUnfold({ play, width, backColor, renderPaper, onDo
 
   const ry = useSharedValue(-180); // right column: -180 folded over the left, 0 open
   const rx = useSharedValue(180); // bottom row: 180 folded up over the top, 0 open
-  const settle = useSharedValue(0); // the packet drops in
+  const settle = useSharedValue(0); // the packet lands
+  const flat = useSharedValue(0); // 0 held (tilted, askew) .. 1 lying flat
 
   useEffect(() => {
     if (!play || !height || done) return;
-    const ease = Easing.bezier(0.33, 0, 0.2, 1);
-    settle.value = withTiming(1, { duration: 360, easing: Easing.out(Easing.cubic) });
-    ry.value = withDelay(420, withTiming(0, { duration: 620, easing: ease }));
+    settle.value = withTiming(1, { duration: 420, easing: Easing.out(Easing.cubic) });
+    flat.value = withDelay(300, withTiming(1, { duration: 2300, easing: Easing.inOut(Easing.cubic) }));
+    ry.value = withDelay(520, openHinge(-180, -7));
     rx.value = withDelay(
-      1120,
-      withTiming(0, { duration: 680, easing: ease }, (fin) => {
-        if (fin) runOnJS(setDone)(true);
-      }),
+      1700,
+      withSequence(
+        openHinge(180, 8),
+        withTiming(0, { duration: 1 }, (fin) => {
+          if (fin) runOnJS(setDone)(true);
+        }),
+      ),
     );
-  }, [play, height, done, rx, ry, settle]);
+    // Never leave a letter folded: if an animation is interrupted, finish anyway.
+    const safety = setTimeout(() => setDone(true), 3800);
+    return () => clearTimeout(safety);
+  }, [play, height, done, rx, ry, settle, flat]);
 
   useEffect(() => {
     if (done) onDone?.();
@@ -61,25 +86,25 @@ export default function ChithiUnfold({ play, width, backColor, renderPaper, onDo
   const hw = W / 2;
   const hh = H / 2;
 
-  // The packet (a quarter of the sheet) sits in the middle, then slides to where the open sheet lies.
+  // The packet (a quarter) lands in the middle, a little askew and tipped back; it straightens and slides
+  // to where the open sheet lies as each half opens.
   const sheetStyle = useAnimatedStyle(() => {
-    const openR = interpolate(ry.value, [-180, 0], [0, 1]);
-    const openB = interpolate(rx.value, [180, 0], [0, 1]);
+    const openR = interpolate(ry.value, [-180, 0], [0, 1], 'clamp');
+    const openB = interpolate(rx.value, [180, 0], [0, 1], 'clamp');
     return {
       opacity: settle.value,
       transform: [
+        { perspective: PERSPECTIVE },
         { translateX: (1 - openR) * (hw / 2) },
-        { translateY: (1 - openB) * (hh / 2) + (1 - settle.value) * 40 },
-        { scale: 0.94 + settle.value * 0.06 },
+        { translateY: (1 - openB) * (hh / 2) + (1 - settle.value) * 50 },
+        { rotateX: `${(1 - flat.value) * 14}deg` },
+        { rotateZ: `${(1 - flat.value) * -4}deg` },
+        { scale: 0.92 + settle.value * 0.04 + flat.value * 0.04 },
       ],
     };
   });
-  const rightColStyle = useAnimatedStyle(() => ({
-    transform: [{ perspective: PERSPECTIVE }, { rotateY: `${ry.value}deg` }],
-  }));
-  const bottomStyle = useAnimatedStyle(() => ({
-    transform: [{ perspective: PERSPECTIVE }, { rotateX: `${rx.value}deg` }],
-  }));
+  const rightColStyle = useAnimatedStyle(() => ({ transform: [{ perspective: PERSPECTIVE }, { rotateY: `${ry.value}deg` }] }));
+  const bottomStyle = useAnimatedStyle(() => ({ transform: [{ perspective: PERSPECTIVE }, { rotateX: `${rx.value}deg` }] }));
 
   if (done || !play) return <View>{renderPaper()}</View>;
 
@@ -92,65 +117,131 @@ export default function ChithiUnfold({ play, width, backColor, renderPaper, onDo
     );
   }
 
-  /** One quarter of the sheet: the paper clipped to (col,row), with its plain back for when it faces away. */
-  const Quarter = ({ col, row, angle, axis }: { col: 0 | 1; row: 0 | 1; angle?: SharedValue<number>; axis?: 'x' | 'y' }) => {
-    const faceStyle = useAnimatedStyle(() => ({ opacity: angle ? (Math.abs(angle.value) > 90 ? 0 : 1) : 1 }));
-    const backStyle = useAnimatedStyle(() => ({ opacity: angle ? (Math.abs(angle.value) > 90 ? 1 : 0) : 0 }));
-    // Light falls off as the panel tips away from the reader.
-    const shadeStyle = useAnimatedStyle(() => {
-      if (!angle) return { opacity: 0 };
-      const a = Math.abs(angle.value);
-      const tilt = a > 90 ? 180 - a : a;
-      return { opacity: (tilt / 90) * (axis === 'y' ? 0.28 : 0.34) };
-    });
-    return (
-      <View style={{ width: hw, height: hh, overflow: 'hidden' }}>
-        <Animated.View style={[StyleSheet.absoluteFill, faceStyle]}>
-          <View style={{ position: 'absolute', left: -col * hw, top: -row * hh, width: W }}>{renderPaper()}</View>
-        </Animated.View>
-        <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: backColor }, backStyle]}>
-          <View style={[StyleSheet.absoluteFill, styles.backGrain]} />
-        </Animated.View>
-        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: '#000' }, shadeStyle]} />
-      </View>
-    );
-  };
-
+  const q = { hw, hh, W, backColor, renderPaper };
   return (
     <View style={{ width: W, height: H }}>
       <Animated.View style={[{ width: W, height: H }, sheetStyle]}>
         {/* Left column: the top-left quarter stays; the bottom-left drops open. */}
         <View style={{ position: 'absolute', left: 0, top: 0, width: hw, height: H }}>
-          <Quarter col={0} row={0} />
+          <Quarter {...q} col={0} row={0} />
+          {/* Shadows of the flaps while they are lifted over / beside this quarter. */}
+          <CastShadow angle={ry} side="right" w={hw} h={hh} />
+          <CastShadow angle={rx} side="bottom" w={hw} h={hh} />
           <Animated.View style={[{ position: 'absolute', left: 0, top: hh, width: hw, height: hh, transformOrigin: 'top' }, bottomStyle]}>
-            <Quarter col={0} row={1} angle={rx} axis="x" />
+            <Quarter {...q} col={0} row={1} angle={rx} axis="x" />
           </Animated.View>
         </View>
         {/* Right column: swings open first (carrying its folded bottom), then its bottom drops with the left. */}
         <Animated.View style={[{ position: 'absolute', left: hw, top: 0, width: hw, height: H, transformOrigin: 'left' }, rightColStyle]}>
-          <Quarter col={1} row={0} angle={ry} axis="y" />
+          <Quarter {...q} col={1} row={0} angle={ry} axis="y" />
+          <CastShadow angle={rx} side="bottom" w={hw} h={hh} />
           <Animated.View style={[{ position: 'absolute', left: 0, top: hh, width: hw, height: hh, transformOrigin: 'top' }, bottomStyle]}>
-            <Quarter col={1} row={1} angle={rx} axis="x" />
+            <Quarter {...q} col={1} row={1} angle={rx} axis="x" />
           </Animated.View>
         </Animated.View>
-        {/* The crease lines, fading as the sheet flattens. */}
-        <Crease ry={ry} rx={rx} W={W} H={H} />
+        <Creases ry={ry} rx={rx} W={W} H={H} />
+        <LayeredEdges ry={ry} rx={rx} hw={hw} hh={hh} />
       </Animated.View>
     </View>
   );
 }
 
-function Crease({ ry, rx, W, H }: { ry: SharedValue<number>; rx: SharedValue<number>; W: number; H: number }) {
-  const v = useAnimatedStyle(() => ({ opacity: interpolate(Math.abs(ry.value), [0, 40], [0, 0.5]) * (Math.abs(rx.value) < 90 ? 1 : 0) }));
-  const h = useAnimatedStyle(() => ({ opacity: interpolate(Math.abs(rx.value), [0, 40], [0, 0.5]) }));
+type QProps = {
+  col: 0 | 1;
+  row: 0 | 1;
+  angle?: SharedValue<number>;
+  axis?: 'x' | 'y';
+  hw: number;
+  hh: number;
+  W: number;
+  backColor: string;
+  renderPaper: () => React.ReactNode;
+};
+
+/** One quarter of the sheet: the writing, or (once turned past upright) the back with the ink showing through. */
+function Quarter({ col, row, angle, axis, hw, hh, W, backColor, renderPaper }: QProps) {
+  const faceStyle = useAnimatedStyle(() => ({ opacity: angle && Math.abs(angle.value) > 90 ? 0 : 1 }));
+  const backStyle = useAnimatedStyle(() => ({ opacity: angle && Math.abs(angle.value) > 90 ? 1 : 0 }));
+  // Tipping away from the light: darker the more it leans, darkest along the hinge.
+  const lightStyle = useAnimatedStyle(() => {
+    if (!angle) return { opacity: 0 };
+    const a = Math.abs(angle.value);
+    const tilt = a > 90 ? 180 - a : a;
+    return { opacity: Math.min(1, tilt / 80) * 0.55 };
+  });
+  const paper = <View style={{ position: 'absolute', left: -col * hw, top: -row * hh, width: W }}>{renderPaper()}</View>;
+  const hinge = axis === 'y' ? { start: { x: 0, y: 0.5 }, end: { x: 1, y: 0.5 } } : { start: { x: 0.5, y: 0 }, end: { x: 0.5, y: 1 } };
+  return (
+    <View style={{ width: hw, height: hh, overflow: 'hidden' }}>
+      <Animated.View style={[StyleSheet.absoluteFill, faceStyle]}>{paper}</Animated.View>
+      {angle ? (
+        <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: backColor }, backStyle]}>
+          {/* The ink seen through the paper from behind (the turn itself reverses it). */}
+          <View style={[StyleSheet.absoluteFill, { opacity: 0.09 }]}>{paper}</View>
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(110,90,60,0.05)' }]} />
+        </Animated.View>
+      ) : null}
+      {angle ? (
+        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, lightStyle]}>
+          <LinearGradient {...hinge} colors={['rgba(40,28,15,0.55)', 'rgba(40,28,15,0.12)']} style={StyleSheet.absoluteFill} />
+        </Animated.View>
+      ) : null}
+    </View>
+  );
+}
+
+/** The shadow a lifted flap throws on the paper next to its crease: strongest when it stands upright. */
+function CastShadow({ angle, side, w, h }: { angle: SharedValue<number>; side: 'right' | 'bottom'; w: number; h: number }) {
+  const style = useAnimatedStyle(() => {
+    const a = Math.min(Math.abs(angle.value), 180);
+    return { opacity: Math.sin((a * Math.PI) / 180) * 0.5 };
+  });
+  const g =
+    side === 'right'
+      ? { start: { x: 1, y: 0.5 }, end: { x: 0, y: 0.5 }, box: { right: 0, top: 0, width: w * 0.55, height: h } }
+      : { start: { x: 0.5, y: 1 }, end: { x: 0.5, y: 0 }, box: { left: 0, top: h * 0.45, width: w, height: h * 0.55 } };
+  return (
+    <Animated.View pointerEvents="none" style={[{ position: 'absolute', ...g.box }, style]}>
+      <LinearGradient start={g.start} end={g.end} colors={['rgba(30,20,10,0.45)', 'rgba(30,20,10,0)']} style={StyleSheet.absoluteFill} />
+    </Animated.View>
+  );
+}
+
+/** Fold lines pressed into the paper: deep while folded, a faint trace once flat. */
+function Creases({ ry, rx, W, H }: { ry: SharedValue<number>; rx: SharedValue<number>; W: number; H: number }) {
+  const v = useAnimatedStyle(() => ({ opacity: interpolate(Math.abs(ry.value), [0, 50], [0.15, 0.55], 'clamp') * (Math.abs(rx.value) < 90 ? 1 : 0) }));
+  const h = useAnimatedStyle(() => ({ opacity: interpolate(Math.abs(rx.value), [0, 50], [0.15, 0.55], 'clamp') }));
   return (
     <>
-      <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: W / 2 - 0.5, top: 0, width: 1, height: H, backgroundColor: 'rgba(80,60,40,0.35)' }, v]} />
-      <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: H / 2 - 0.5, left: 0, height: 1, width: W, backgroundColor: 'rgba(80,60,40,0.35)' }, h]} />
+      <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: W / 2 - 1, top: 0, width: 2, height: H }, v]}>
+        <LinearGradient start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} colors={['rgba(255,255,255,0.6)', 'rgba(90,70,45,0.45)']} style={StyleSheet.absoluteFill} />
+      </Animated.View>
+      <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: H / 2 - 1, left: 0, height: 2, width: W }, h]}>
+        <LinearGradient start={{ x: 0.5, y: 0 }} end={{ x: 0.5, y: 1 }} colors={['rgba(255,255,255,0.6)', 'rgba(90,70,45,0.45)']} style={StyleSheet.absoluteFill} />
+      </Animated.View>
+    </>
+  );
+}
+
+/** While folded, the packet's folded edges show the layers of paper inside it. */
+function LayeredEdges({ ry, rx, hw, hh }: { ry: SharedValue<number>; rx: SharedValue<number>; hw: number; hh: number }) {
+  const right = useAnimatedStyle(() => ({ opacity: Math.abs(ry.value) > 150 ? 1 : 0 }));
+  const bottom = useAnimatedStyle(() => ({ opacity: Math.abs(rx.value) > 150 ? 1 : 0 }));
+  return (
+    <>
+      <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: hw - 3, top: 2, width: 3, height: hh - 2 }, right]}>
+        <View style={[styles.layer, { left: 0 }]} />
+        <View style={[styles.layer, { left: 1.5 }]} />
+      </Animated.View>
+      <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: hh - 3, left: 2, height: 3, width: hw - 2 }, bottom]}>
+        <View style={[styles.layerH, { top: 0 }]} />
+        <View style={[styles.layerH, { top: 1.5 }]} />
+      </Animated.View>
     </>
   );
 }
 
 const styles = StyleSheet.create({
-  backGrain: { backgroundColor: 'rgba(120,100,70,0.06)' },
+  layer: { position: 'absolute', top: 0, bottom: 0, width: 1, backgroundColor: 'rgba(90,70,45,0.35)' },
+  layerH: { position: 'absolute', left: 0, right: 0, height: 1, backgroundColor: 'rgba(90,70,45,0.35)' },
 });

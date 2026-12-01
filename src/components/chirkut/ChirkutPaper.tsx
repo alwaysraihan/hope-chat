@@ -133,14 +133,17 @@ export const ChirkutPaper = ({
   const greetingFont = chirkutFont(greetingLine.replace(/[\u0980-\u09FF]/g, '').trim() || greetingLine, fontStyle);
   const font = chirkutFont(text || to || '', fontStyle);
   const fontSize = chirkutFontSize(font);
-  const lineH = Math.round(fontSize * 1.75);
+  // Library papers are laid out as a letter: A5 sheet, wide margins, "ইতি," and the name at the end.
+  const letter = Boolean(themeStyle);
+  const lineH = Math.round(fontSize * (letter ? 1.62 : 1.75));
+  const sheetMin = letter ? Math.max(minHeight, Math.round(width * 1.32)) : minHeight;
   // Enough ruled lines for a full 1000-character চিঠি.
   const lines = Math.ceil(Math.max(minHeight, 120) / lineH) + 32;
-  const padX = 26;
+  const padX = letter ? 30 : 26;
 
   return (
     <View style={[{ width, transform: [{ rotate: `${tilt}deg` }] }, style]}>
-      <View style={[st.sheet, t.cutout ? st.cutout : { backgroundColor: t.paper }, { minHeight }]}>
+      <View style={[st.sheet, letter && st.letterSheet, t.cutout ? st.cutout : { backgroundColor: t.paper }, { minHeight: sheetMin }]}>
         {/* Ruled lines and the margin line, behind the writing. */}
         {/* A real paper texture (data themes): grain, fibres, folds. */}
         {t.paperUrl ? (
@@ -165,7 +168,7 @@ export const ChirkutPaper = ({
                 value={greetingLine}
                 onChangeText={(v) => onChangeGreeting(v.replace(/\n/g, ' ').slice(0, 60))}
                 maxLength={60}
-                style={[st.to, st.greetInput, { color: t.ink, fontFamily: greetingFont }]}
+                style={[st.to, st.greetInput, letter && st.letterTo, { color: t.ink, fontFamily: greetingFont }]}
                 accessibilityLabel="Greeting"
                 testID="chirkut-greeting"
               />
@@ -191,7 +194,7 @@ export const ChirkutPaper = ({
             </Pressable>
           )
         ) : greetingLine ? (
-          <Text style={[st.to, { color: t.ink, fontFamily: greetingFont }]} numberOfLines={2}>{greetingLine}</Text>
+          <Text style={[st.to, letter && st.letterTo, { color: t.ink, fontFamily: greetingFont }]} numberOfLines={2}>{greetingLine}</Text>
         ) : (
           <View style={{ height: 18 }} />
         )}
@@ -206,14 +209,27 @@ export const ChirkutPaper = ({
             placeholderTextColor={fade(t.ink, '66')}
             textAlignVertical="top"
             scrollEnabled={false}
-            style={[st.body, { color: t.ink, fontFamily: font, fontSize, lineHeight: lineH, paddingHorizontal: padX, minHeight: minHeight - 110 }]}
+            style={[st.body, { color: t.ink, fontFamily: font, fontSize, lineHeight: lineH, paddingHorizontal: padX, minHeight: sheetMin - (letter ? 170 : 110) }]}
             testID="chirkut-input"
           />
         ) : (
           <Text style={[st.body, { color: t.ink, fontFamily: font, fontSize, lineHeight: lineH, paddingHorizontal: padX }]}>{text}</Text>
         )}
 
-        {from ? (
+        {from && letter ? (
+          // Signed like a letter: "ইতি," then the name, on the left.
+          <View style={[st.signOff, { paddingHorizontal: padX }]}>
+            <Text style={[st.itiText, { color: t.ink, fontFamily: chirkutFont('ইতি', fontStyle) }]}>ইতি,</Text>
+            <View style={st.signRow}>
+              <Text style={[st.signName, { color: t.ink, fontFamily: chirkutFont(from, fontStyle) }]} numberOfLines={1}>{from}</Text>
+              {fromImage ? (
+                <View style={[st.stamp, { borderColor: t.paper }]}>
+                  <Image source={{ uri: fromImage }} style={st.stampImg} accessibilityIgnoresInvertColors />
+                </View>
+              ) : null}
+            </View>
+          </View>
+        ) : from ? (
           <View style={st.fromRow}>
             <Text style={[st.from, st.fromText, { color: t.ink, fontFamily: chirkutFont(from, fontStyle) }]} numberOfLines={1}>{`— ${from}`}</Text>
             {fromImage ? (
@@ -242,6 +258,13 @@ const st = StyleSheet.create({
     elevation: 5,
     overflow: 'hidden',
   },
+  // A sheet of letter paper lying in soft daylight.
+  letterSheet: { borderRadius: 2, paddingTop: 34, paddingBottom: 36, shadowOpacity: 0.14, shadowRadius: 18, shadowOffset: { width: 0, height: 8 } },
+  letterTo: { paddingHorizontal: 30, marginBottom: 12, fontSize: 21 },
+  signOff: { marginTop: 'auto', paddingTop: 26 },
+  itiText: { fontSize: 19 },
+  signRow: { flexDirection: 'row', alignItems: 'center', marginTop: 2 },
+  signName: { fontSize: 20, flexShrink: 1, marginRight: 8 },
   // No box, no shadow: the paper image's own torn edge is the outline. Extra room inside the edge.
   cutout: { backgroundColor: 'transparent', shadowOpacity: 0, elevation: 0, overflow: 'visible', paddingTop: 34, paddingBottom: 34, paddingHorizontal: 10 },
   tape: { position: 'absolute', top: -10, alignSelf: 'center', width: 96, height: 24, borderRadius: 3, transform: [{ rotate: '-3deg' }] },
