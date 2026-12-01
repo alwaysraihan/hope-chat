@@ -25,6 +25,9 @@ export const TEMPLATE_CATEGORIES: Array<{ key: TemplateCategory | 'all'; bn: str
 export type TemplateMeta = {
   key: string;
   nameBn: string;
+  nameEn: string;
+  /** The gallery card's sample writing, in English. */
+  sampleEn: string;
   categories: TemplateCategory[];
   decor: string;
   /** Room the writing leaves for the decoration, as fractions of the sheet width. */
@@ -48,56 +51,56 @@ export type TemplateMeta = {
 const I = (top = 0, right = 0, bottom = 0, left = 0) => ({ top, right, bottom, left });
 
 export const PAPER_TEMPLATES: TemplateMeta[] = [
-  { key: 'tpl-sada', nameBn: 'চিঠির কাগজ', categories: ['love', 'friends', 'family', 'vintage'], decor: 'plain', inset: I(0.02, 0, 0, 0), sample: 'অনেক দিন পর চিঠি লিখছি। আজ তোমাকে খুব মনে পড়ছে…', paper: 'p-butter-clean', paperColor: '#FBF1D2', ink: '#1F2430', cover: 'env-kraft-sutli' },
-  { key: 'tpl-rul-pad', nameBn: 'রুলটানা প্যাড', categories: ['love', 'friends', 'family', 'vintage'], decor: 'ruled-pad', inset: I(0.08, 0, 0, 0), sample: 'আশা করি ভালো আছো। আমি ভালো আছি…', paper: 'p-cream-clean', paperColor: '#F8EFDD', ink: '#1C2E5C', cover: 'env-airmail' },
-  { key: 'tpl-khata', nameBn: 'খাতার পাতা', categories: ['friends', 'love', 'family'], decor: 'notebook', inset: I(0.02, 0, 0, 0.06), sample: 'তোমার জন্মদিনে, না-বলা কথাগুলো…', paper: 'p-ivory-clean', paperColor: '#FBF6EA', ink: '#2B2118', cover: 'env-airmail', dateline: true },
-  { key: 'tpl-airmail', nameBn: 'বিমান ডাক', categories: ['vintage', 'friends', 'family'], decor: 'airmail', inset: I(0.17, 0.06, 0.05, 0.06), sample: 'দূর থেকে অনেক ভালোবাসা…', paper: 'p-ivory-clean', paperColor: '#F6EFDE', ink: '#1C3F72', cover: 'env-airmail' },
-  { key: 'tpl-purono', nameBn: 'পুরনো চিঠি', categories: ['vintage', 'family'], decor: 'postmark', inset: I(0.08, 0.05, 0, 0), sample: 'অনেক বছর পর আবার লিখছি…', paper: 'p-tea-aged', paperColor: '#E6D2AC', ink: '#3E2A16', cutout: true, cover: 'env-kraft-sutli' },
-  { key: 'tpl-antique', nameBn: 'অ্যান্টিক পাতা', categories: ['vintage'], decor: 'antique-ruled', inset: I(0.06, 0.02, 0, 0.02), sample: 'কত দিন হয়ে গেল, তবু সব মনে আছে…', paper: 'p-parchment-aged', paperColor: '#E8D2A8', ink: '#3E2A16', cutout: true, cover: 'env-kraft-sutli' },
-  { key: 'tpl-my-love', nameBn: 'পুরনো চিঠির উপর', categories: ['love', 'vintage'], decor: 'layered-script', inset: I(0.12, 0.12, 0.2, 0.12), sample: 'একজন মানুষ কীভাবে জীবনের এতটা হয়ে যায়…', paper: 'p-parchment-clean', paperColor: '#EFDDB8', ink: '#2B2118', cover: 'env-script', layout: 'centered' },
-  { key: 'tpl-kobita', nameBn: 'কবিতার পাতা', categories: ['love', 'vintage'], decor: 'poem', inset: I(0.08, 0.02, 0.08, 0.02), sample: 'তুমি আমার প্রতিদিনের কবিতা…', paper: 'p-ivory-clean', paperColor: '#F6EFDE', ink: '#2B2B2B', cover: 'env-mehendi' },
-  { key: 'tpl-sketch-phul', nameBn: 'কালির ফুল', categories: ['love', 'friends'], decor: 'sketch-floral', inset: I(0.2, 0.04, 0.12, 0.04), sample: 'আশা করি চিঠিটা তোমাকে ভালো অবস্থায় পাবে…', paper: 'p-ivory-laid', paperColor: '#F4EFE3', ink: '#2B2B2B', cover: 'env-sketch', font: 'print' },
-  { key: 'tpl-phul-lata', nameBn: 'ফুল-লতা', categories: ['love', 'family'], decor: 'vine-margin', inset: I(0, 0, 0, 0.14), sample: 'তোমাকে অনেক দিন পর লিখছি…', paper: 'p-butter-clean', paperColor: '#FBF1D2', ink: '#3B2A1A', cover: 'env-phul-lata' },
-  { key: 'tpl-shukno-phul', nameBn: 'শুকনো ফুল', categories: ['love'], decor: 'pressed-flower', inset: I(0.06, 0.1, 0, 0), sample: 'এই ফুলটা তোমার জন্য রেখেছিলাম…', paper: 'p-cream-clean', paperColor: '#F8EFDD', ink: '#22306E', cover: 'env-shukno-phul' },
-  { key: 'tpl-diary', nameBn: 'ডায়েরির পাতা', categories: ['friends'], decor: 'diary', inset: I(0, 0, 0, 0.13), sample: 'আজ সারাদিন তোর কথা ভাবলাম…', paper: 'p-ivory-clean', paperColor: '#FBF8F0', ink: '#1C2E5C', cover: 'env-airmail' },
-  { key: 'tpl-mehendi', nameBn: 'মেহেদি', categories: ['love', 'festive'], decor: 'paisley', inset: I(0.08, 0, 0.06, 0.04), sample: 'হাতের মেহেদির মতো রঙিন থেকো…', paper: 'p-parchment-clean', paperColor: '#EFDDB8', ink: '#5A2A12', cover: 'env-mehendi' },
-  { key: 'tpl-nakshi', nameBn: 'নকশি কাঁথা', categories: ['desi', 'family', 'love'], decor: 'nakshi', inset: I(0.16, 0.06, 0.12, 0.06), sample: 'সুঁই-সুতোয় বোনা মায়ার মতো…', paper: 'p-cream-clean', paperColor: '#F8EFDD', ink: '#3A1F1A', cover: 'env-nakshi' },
-  { key: 'tpl-rickshaw', nameBn: 'রিকশা আর্ট', categories: ['desi', 'friends'], decor: 'rickshaw', inset: I(0.2, 0.06, 0.18, 0.06), sample: 'তুই আছিস বলেই শহরটা রঙিন…', paper: 'p-ivory-clean', paperColor: '#FBF6EA', ink: '#1A1A1A', cover: 'env-rickshaw' },
-  { key: 'tpl-alpona', nameBn: 'আলপনা', categories: ['desi', 'festive'], decor: 'alpona', inset: I(0.3, 0, 0.12, 0), sample: 'শুভ নববর্ষ! নতুন বছর ভালো কাটুক…', paper: 'p-cream-clean', paperColor: '#F8EFDD', ink: '#5A1E12', cover: 'env-alpona' },
-  { key: 'tpl-coffee', nameBn: 'এক কাপ কফি', categories: ['hobby', 'friends', 'love'], decor: 'coffee', inset: I(0.08, 0.02, 0.22, 0), sample: 'চলো একদিন এক কাপ কফি খাই…', paper: 'p-butter-clean', paperColor: '#FBF1D2', ink: '#3B2A1A', cover: 'env-kraft-sutli' },
-  { key: 'tpl-sorry', nameBn: 'দুঃখিত', categories: ['feelings', 'love', 'friends'], decor: 'sorry', inset: I(0.16, 0, 0.2, 0), sample: 'আমি সত্যিই দুঃখিত, রাগ করে থেকো না…', paper: 'p-sky-clean', paperColor: '#E2ECF6', ink: '#24344F', cover: 'env-raat', layout: 'centered' },
-  { key: 'tpl-eid', nameBn: 'ঈদ মোবারক', categories: ['festive', 'family'], decor: 'eid', inset: I(0.1, 0.05, 0.05, 0.05), sample: 'ঈদের অনেক অনেক শুভেচ্ছা…', paper: 'p-ivory-clean', paperColor: '#F6EFDE', ink: '#14532D', cover: 'env-eid' },
-  { key: 'tpl-jonmodin', nameBn: 'জন্মদিন', categories: ['festive', 'friends', 'family'], decor: 'confetti', inset: I(0.12, 0, 0.06, 0), sample: 'শুভ জন্মদিন! অনেক বড় হও…', paper: 'p-blush-clean', paperColor: '#F8E1E4', ink: '#7A1F4C', cover: 'env-jonmodin' },
-  { key: 'tpl-borsha', nameBn: 'বর্ষা', categories: ['love', 'friends'], decor: 'rain', inset: I(0.1, 0, 0, 0), sample: 'আজ খুব বৃষ্টি, তোমার কথা মনে পড়ছে…', paper: 'p-sky-clean', paperColor: '#E2ECF6', ink: '#1C3F72', cover: 'env-airmail' },
-  { key: 'tpl-lace', nameBn: 'লেসের পাড়', categories: ['love'], decor: 'lace', inset: I(0.06, 0, 0.06, 0), sample: 'প্রিয় মানুষটার জন্য…', paper: 'p-blush-clean', paperColor: '#F8E1E4', ink: '#6B2340', cover: 'env-jonmodin' },
-  { key: 'tpl-washi', nameBn: 'টেপ আর হৃদয়', categories: ['friends', 'love'], decor: 'washi', inset: I(0.05, 0, 0.06, 0), sample: 'তুই আমার সবচেয়ে কাছের…', paper: 'p-cream-clean', paperColor: '#F8EFDD', ink: '#2B2B2B', cover: 'env-kraft-sutli' },
-  { key: 'tpl-ma', nameBn: 'মায়ের জন্য', categories: ['family'], decor: 'twig', inset: I(0.1, 0.08, 0, 0), sample: 'মা, তোমাকে খুব মনে পড়ে…', paper: 'p-butter-clean', paperColor: '#FBF1D2', ink: '#3E2A16', cover: 'env-phul-lata' },
-  { key: 'tpl-raat', nameBn: 'তারার রাত', categories: ['love'], decor: 'stars', inset: I(0.08, 0, 0.04, 0), sample: 'চাঁদটা আজ তোমার মতো সুন্দর…', paper: 'p-navy-clean', paperColor: '#1E2A4A', ink: '#F6E7C8', cover: 'env-raat' },
-  { key: 'tpl-islami', nameBn: 'জুম্মা মোবারক', categories: ['festive', 'family'], decor: 'islamic', inset: I(0.3, 0.02, 0.12, 0.02), sample: 'আল্লাহ তোমাকে ভালো রাখুক…', paper: 'p-ivory-clean', paperColor: '#F6EFDE', ink: '#12403D', cover: 'env-islamic', layout: 'centered' },
-  { key: 'tpl-gaan', nameBn: 'গানের খাতা', categories: ['hobby', 'love'], decor: 'music', inset: I(0.16, 0, 0.16, 0), sample: 'তোমার গানটা এখনো কানে বাজে…', paper: 'p-ivory-clean', paperColor: '#F6EFDE', ink: '#2B2B3A', cover: 'env-raat' },
-  { key: 'tpl-boi', nameBn: 'বইপোকা', categories: ['hobby', 'friends'], decor: 'books', inset: I(0.04, 0.1, 0.22, 0), sample: 'নতুন যে বইটা পড়লাম, তোর কথা মনে পড়ল…', paper: 'p-cream-clean', paperColor: '#F8EFDD', ink: '#2F2A24', cover: 'env-kraft-sutli' },
-  { key: 'tpl-bhromon', nameBn: 'ভ্রমণ', categories: ['hobby', 'friends'], decor: 'travel', inset: I(0.18, 0, 0.18, 0), sample: 'পরের ট্যুরে তোকে ছাড়া যাব না…', paper: 'p-sky-clean', paperColor: '#E2ECF6', ink: '#1F3A52', cover: 'env-airmail' },
-  { key: 'tpl-cricket', nameBn: 'ক্রিকেট', categories: ['hobby', 'friends'], decor: 'cricket', inset: I(0.04, 0, 0.24, 0), sample: 'কালকের ম্যাচটা একসাথে দেখব…', paper: 'p-mint-clean', paperColor: '#E5F2E6', ink: '#1F3A1F', cover: 'env-airmail' },
-  { key: 'tpl-biral', nameBn: 'বিড়াল', categories: ['hobby', 'friends', 'love'], decor: 'cat', inset: I(0.06, 0.12, 0.2, 0), sample: 'মিউ! তোমাকে খুব মিস করছি…', paper: 'p-peach-clean', paperColor: '#F8E3D2', ink: '#3A2A22', cover: 'env-jonmodin' },
-  { key: 'tpl-shishu', nameBn: 'ছোটদের আঁকা', categories: ['family', 'hobby'], decor: 'crayon', inset: I(0.2, 0.04, 0.22, 0.04), sample: 'বাবা, তোমাকে অনেক ভালোবাসি…', paper: 'p-ivory-clean', paperColor: '#FBF6EA', ink: '#1E3A8A', cover: 'env-jonmodin', font: 'round' },
-  { key: 'tpl-dhonnobad', nameBn: 'ধন্যবাদ', categories: ['feelings', 'family', 'friends'], decor: 'sunflower', inset: I(0.04, 0, 0.24, 0), sample: 'তোমার জন্য জীবনটা অনেক সহজ হয়েছে…', paper: 'p-butter-clean', paperColor: '#FBF1D2', ink: '#3B2A1A', cover: 'env-phul-lata' },
+  { key: 'tpl-sada', nameBn: 'চিঠির কাগজ', nameEn: 'Letter paper', sampleEn: 'It has been so long since I wrote a letter. I miss you today…', categories: ['love', 'friends', 'family', 'vintage'], decor: 'plain', inset: I(0.02, 0, 0, 0), sample: 'অনেক দিন পর চিঠি লিখছি। আজ তোমাকে খুব মনে পড়ছে…', paper: 'p-butter-clean', paperColor: '#FBF1D2', ink: '#1F2430', cover: 'env-kraft-sutli' },
+  { key: 'tpl-rul-pad', nameBn: 'রুলটানা প্যাড', nameEn: 'Ruled letter pad', sampleEn: 'I hope you are well. I am doing fine here…', categories: ['love', 'friends', 'family', 'vintage'], decor: 'ruled-pad', inset: I(0.08, 0, 0, 0), sample: 'আশা করি ভালো আছো। আমি ভালো আছি…', paper: 'p-cream-clean', paperColor: '#F8EFDD', ink: '#1C2E5C', cover: 'env-airmail' },
+  { key: 'tpl-khata', nameBn: 'খাতার পাতা', nameEn: 'Notebook page', sampleEn: 'On your birthday, all the things I never said…', categories: ['friends', 'love', 'family'], decor: 'notebook', inset: I(0.02, 0, 0, 0.06), sample: 'তোমার জন্মদিনে, না-বলা কথাগুলো…', paper: 'p-ivory-clean', paperColor: '#FBF6EA', ink: '#2B2118', cover: 'env-airmail', dateline: true },
+  { key: 'tpl-airmail', nameBn: 'বিমান ডাক', nameEn: 'Air mail', sampleEn: 'All my love from far away…', categories: ['vintage', 'friends', 'family'], decor: 'airmail', inset: I(0.17, 0.06, 0.05, 0.06), sample: 'দূর থেকে অনেক ভালোবাসা…', paper: 'p-ivory-clean', paperColor: '#F6EFDE', ink: '#1C3F72', cover: 'env-airmail' },
+  { key: 'tpl-purono', nameBn: 'পুরনো চিঠি', nameEn: 'Old letter', sampleEn: 'After so many years, I am writing again…', categories: ['vintage', 'family'], decor: 'postmark', inset: I(0.08, 0.05, 0, 0), sample: 'অনেক বছর পর আবার লিখছি…', paper: 'p-tea-aged', paperColor: '#E6D2AC', ink: '#3E2A16', cutout: true, cover: 'env-kraft-sutli' },
+  { key: 'tpl-antique', nameBn: 'অ্যান্টিক পাতা', nameEn: 'Antique page', sampleEn: 'So many days have passed, yet I remember it all…', categories: ['vintage'], decor: 'antique-ruled', inset: I(0.06, 0.02, 0, 0.02), sample: 'কত দিন হয়ে গেল, তবু সব মনে আছে…', paper: 'p-parchment-aged', paperColor: '#E8D2A8', ink: '#3E2A16', cutout: true, cover: 'env-kraft-sutli' },
+  { key: 'tpl-my-love', nameBn: 'পুরনো চিঠির উপর', nameEn: 'Over an old letter', sampleEn: 'How does one person become so much of a life…', categories: ['love', 'vintage'], decor: 'layered-script', inset: I(0.12, 0.12, 0.2, 0.12), sample: 'একজন মানুষ কীভাবে জীবনের এতটা হয়ে যায়…', paper: 'p-parchment-clean', paperColor: '#EFDDB8', ink: '#2B2118', cover: 'env-script', layout: 'centered' },
+  { key: 'tpl-kobita', nameBn: 'কবিতার পাতা', nameEn: 'Poem page', sampleEn: 'You are my everyday poem…', categories: ['love', 'vintage'], decor: 'poem', inset: I(0.08, 0.02, 0.08, 0.02), sample: 'তুমি আমার প্রতিদিনের কবিতা…', paper: 'p-ivory-clean', paperColor: '#F6EFDE', ink: '#2B2B2B', cover: 'env-mehendi' },
+  { key: 'tpl-sketch-phul', nameBn: 'কালির ফুল', nameEn: 'Ink flowers', sampleEn: 'I hope this letter finds you happy and well…', categories: ['love', 'friends'], decor: 'sketch-floral', inset: I(0.2, 0.04, 0.12, 0.04), sample: 'আশা করি চিঠিটা তোমাকে ভালো অবস্থায় পাবে…', paper: 'p-ivory-laid', paperColor: '#F4EFE3', ink: '#2B2B2B', cover: 'env-sketch', font: 'print' },
+  { key: 'tpl-phul-lata', nameBn: 'ফুল-লতা', nameEn: 'Flower vine', sampleEn: 'Writing to you after such a long time…', categories: ['love', 'family'], decor: 'vine-margin', inset: I(0, 0, 0, 0.14), sample: 'তোমাকে অনেক দিন পর লিখছি…', paper: 'p-butter-clean', paperColor: '#FBF1D2', ink: '#3B2A1A', cover: 'env-phul-lata' },
+  { key: 'tpl-shukno-phul', nameBn: 'শুকনো ফুল', nameEn: 'Pressed flower', sampleEn: 'I kept this flower for you…', categories: ['love'], decor: 'pressed-flower', inset: I(0.06, 0.1, 0, 0), sample: 'এই ফুলটা তোমার জন্য রেখেছিলাম…', paper: 'p-cream-clean', paperColor: '#F8EFDD', ink: '#22306E', cover: 'env-shukno-phul' },
+  { key: 'tpl-diary', nameBn: 'ডায়েরির পাতা', nameEn: 'Diary page', sampleEn: 'I thought about you all day today…', categories: ['friends'], decor: 'diary', inset: I(0, 0, 0, 0.13), sample: 'আজ সারাদিন তোর কথা ভাবলাম…', paper: 'p-ivory-clean', paperColor: '#FBF8F0', ink: '#1C2E5C', cover: 'env-airmail' },
+  { key: 'tpl-mehendi', nameBn: 'মেহেদি', nameEn: 'Mehendi', sampleEn: 'Stay as colourful as mehendi on the hands…', categories: ['love', 'festive'], decor: 'paisley', inset: I(0.08, 0, 0.06, 0.04), sample: 'হাতের মেহেদির মতো রঙিন থেকো…', paper: 'p-parchment-clean', paperColor: '#EFDDB8', ink: '#5A2A12', cover: 'env-mehendi' },
+  { key: 'tpl-nakshi', nameBn: 'নকশি কাঁথা', nameEn: 'Nakshi kantha', sampleEn: 'Like love stitched with needle and thread…', categories: ['desi', 'family', 'love'], decor: 'nakshi', inset: I(0.16, 0.06, 0.12, 0.06), sample: 'সুঁই-সুতোয় বোনা মায়ার মতো…', paper: 'p-cream-clean', paperColor: '#F8EFDD', ink: '#3A1F1A', cover: 'env-nakshi' },
+  { key: 'tpl-rickshaw', nameBn: 'রিকশা আর্ট', nameEn: 'Rickshaw art', sampleEn: 'The city is colourful because of you…', categories: ['desi', 'friends'], decor: 'rickshaw', inset: I(0.2, 0.06, 0.18, 0.06), sample: 'তুই আছিস বলেই শহরটা রঙিন…', paper: 'p-ivory-clean', paperColor: '#FBF6EA', ink: '#1A1A1A', cover: 'env-rickshaw' },
+  { key: 'tpl-alpona', nameBn: 'আলপনা', nameEn: 'Alpona', sampleEn: 'Shubho Noboborsho! Have a wonderful new year…', categories: ['desi', 'festive'], decor: 'alpona', inset: I(0.3, 0, 0.12, 0), sample: 'শুভ নববর্ষ! নতুন বছর ভালো কাটুক…', paper: 'p-cream-clean', paperColor: '#F8EFDD', ink: '#5A1E12', cover: 'env-alpona' },
+  { key: 'tpl-coffee', nameBn: 'এক কাপ কফি', nameEn: 'A cup of coffee', sampleEn: 'Let us have a cup of coffee someday…', categories: ['hobby', 'friends', 'love'], decor: 'coffee', inset: I(0.08, 0.02, 0.22, 0), sample: 'চলো একদিন এক কাপ কফি খাই…', paper: 'p-butter-clean', paperColor: '#FBF1D2', ink: '#3B2A1A', cover: 'env-kraft-sutli' },
+  { key: 'tpl-sorry', nameBn: 'দুঃখিত', nameEn: 'Sorry', sampleEn: 'I am truly sorry, please don’t stay angry…', categories: ['feelings', 'love', 'friends'], decor: 'sorry', inset: I(0.16, 0, 0.2, 0), sample: 'আমি সত্যিই দুঃখিত, রাগ করে থেকো না…', paper: 'p-sky-clean', paperColor: '#E2ECF6', ink: '#24344F', cover: 'env-raat', layout: 'centered' },
+  { key: 'tpl-eid', nameBn: 'ঈদ মোবারক', nameEn: 'Eid Mubarak', sampleEn: 'Warmest Eid wishes to you…', categories: ['festive', 'family'], decor: 'eid', inset: I(0.1, 0.05, 0.05, 0.05), sample: 'ঈদের অনেক অনেক শুভেচ্ছা…', paper: 'p-ivory-clean', paperColor: '#F6EFDE', ink: '#14532D', cover: 'env-eid' },
+  { key: 'tpl-jonmodin', nameBn: 'জন্মদিন', nameEn: 'Birthday', sampleEn: 'Happy birthday! May you grow up so well…', categories: ['festive', 'friends', 'family'], decor: 'confetti', inset: I(0.12, 0, 0.06, 0), sample: 'শুভ জন্মদিন! অনেক বড় হও…', paper: 'p-blush-clean', paperColor: '#F8E1E4', ink: '#7A1F4C', cover: 'env-jonmodin' },
+  { key: 'tpl-borsha', nameBn: 'বর্ষা', nameEn: 'Monsoon', sampleEn: 'It is raining hard today, and I miss you…', categories: ['love', 'friends'], decor: 'rain', inset: I(0.1, 0, 0, 0), sample: 'আজ খুব বৃষ্টি, তোমার কথা মনে পড়ছে…', paper: 'p-sky-clean', paperColor: '#E2ECF6', ink: '#1C3F72', cover: 'env-airmail' },
+  { key: 'tpl-lace', nameBn: 'লেসের পাড়', nameEn: 'Lace edge', sampleEn: 'For someone dear to me…', categories: ['love'], decor: 'lace', inset: I(0.06, 0, 0.06, 0), sample: 'প্রিয় মানুষটার জন্য…', paper: 'p-blush-clean', paperColor: '#F8E1E4', ink: '#6B2340', cover: 'env-jonmodin' },
+  { key: 'tpl-washi', nameBn: 'টেপ আর হৃদয়', nameEn: 'Tape and hearts', sampleEn: 'You are my closest friend…', categories: ['friends', 'love'], decor: 'washi', inset: I(0.05, 0, 0.06, 0), sample: 'তুই আমার সবচেয়ে কাছের…', paper: 'p-cream-clean', paperColor: '#F8EFDD', ink: '#2B2B2B', cover: 'env-kraft-sutli' },
+  { key: 'tpl-ma', nameBn: 'মায়ের জন্য', nameEn: 'For mother', sampleEn: 'Ma, I miss you so much…', categories: ['family'], decor: 'twig', inset: I(0.1, 0.08, 0, 0), sample: 'মা, তোমাকে খুব মনে পড়ে…', paper: 'p-butter-clean', paperColor: '#FBF1D2', ink: '#3E2A16', cover: 'env-phul-lata' },
+  { key: 'tpl-raat', nameBn: 'তারার রাত', nameEn: 'Starry night', sampleEn: 'The moon tonight is as lovely as you…', categories: ['love'], decor: 'stars', inset: I(0.08, 0, 0.04, 0), sample: 'চাঁদটা আজ তোমার মতো সুন্দর…', paper: 'p-navy-clean', paperColor: '#1E2A4A', ink: '#F6E7C8', cover: 'env-raat' },
+  { key: 'tpl-islami', nameBn: 'জুম্মা মোবারক', nameEn: 'Jummah Mubarak', sampleEn: 'May Allah keep you well…', categories: ['festive', 'family'], decor: 'islamic', inset: I(0.3, 0.02, 0.12, 0.02), sample: 'আল্লাহ তোমাকে ভালো রাখুক…', paper: 'p-ivory-clean', paperColor: '#F6EFDE', ink: '#12403D', cover: 'env-islamic', layout: 'centered' },
+  { key: 'tpl-gaan', nameBn: 'গানের খাতা', nameEn: 'Song book', sampleEn: 'That song of yours still rings in my ears…', categories: ['hobby', 'love'], decor: 'music', inset: I(0.16, 0, 0.16, 0), sample: 'তোমার গানটা এখনো কানে বাজে…', paper: 'p-ivory-clean', paperColor: '#F6EFDE', ink: '#2B2B3A', cover: 'env-raat' },
+  { key: 'tpl-boi', nameBn: 'বইপোকা', nameEn: 'Bookworm', sampleEn: 'The new book I read reminded me of you…', categories: ['hobby', 'friends'], decor: 'books', inset: I(0.04, 0.1, 0.22, 0), sample: 'নতুন যে বইটা পড়লাম, তোর কথা মনে পড়ল…', paper: 'p-cream-clean', paperColor: '#F8EFDD', ink: '#2F2A24', cover: 'env-kraft-sutli' },
+  { key: 'tpl-bhromon', nameBn: 'ভ্রমণ', nameEn: 'Travel', sampleEn: 'Not going on the next trip without you…', categories: ['hobby', 'friends'], decor: 'travel', inset: I(0.18, 0, 0.18, 0), sample: 'পরের ট্যুরে তোকে ছাড়া যাব না…', paper: 'p-sky-clean', paperColor: '#E2ECF6', ink: '#1F3A52', cover: 'env-airmail' },
+  { key: 'tpl-cricket', nameBn: 'ক্রিকেট', nameEn: 'Cricket', sampleEn: 'We are watching tomorrow’s match together…', categories: ['hobby', 'friends'], decor: 'cricket', inset: I(0.04, 0, 0.24, 0), sample: 'কালকের ম্যাচটা একসাথে দেখব…', paper: 'p-mint-clean', paperColor: '#E5F2E6', ink: '#1F3A1F', cover: 'env-airmail' },
+  { key: 'tpl-biral', nameBn: 'বিড়াল', nameEn: 'Cat', sampleEn: 'Meow! I miss you so much…', categories: ['hobby', 'friends', 'love'], decor: 'cat', inset: I(0.06, 0.12, 0.2, 0), sample: 'মিউ! তোমাকে খুব মিস করছি…', paper: 'p-peach-clean', paperColor: '#F8E3D2', ink: '#3A2A22', cover: 'env-jonmodin' },
+  { key: 'tpl-shishu', nameBn: 'ছোটদের আঁকা', nameEn: 'Kids drawing', sampleEn: 'Baba, I love you so much…', categories: ['family', 'hobby'], decor: 'crayon', inset: I(0.2, 0.04, 0.22, 0.04), sample: 'বাবা, তোমাকে অনেক ভালোবাসি…', paper: 'p-ivory-clean', paperColor: '#FBF6EA', ink: '#1E3A8A', cover: 'env-jonmodin', font: 'round' },
+  { key: 'tpl-dhonnobad', nameBn: 'ধন্যবাদ', nameEn: 'Thank you', sampleEn: 'Life has become so much easier because of you…', categories: ['feelings', 'family', 'friends'], decor: 'sunflower', inset: I(0.04, 0, 0.24, 0), sample: 'তোমার জন্য জীবনটা অনেক সহজ হয়েছে…', paper: 'p-butter-clean', paperColor: '#FBF1D2', ink: '#3B2A1A', cover: 'env-phul-lata' },
 ];
 
-export const COVER_TEMPLATES: Array<{ key: string; nameBn: string; decor: string; base: string }> = [
-  { key: 'env-phul-lata', nameBn: 'ফুল-লতা খাম', decor: 'env-vine', base: '#F4EBDC' },
-  { key: 'env-airmail', nameBn: 'বিমান ডাক খাম', decor: 'env-airmail', base: '#FBF8F1' },
-  { key: 'env-shukno-phul', nameBn: 'শুকনো ফুলের খাম', decor: 'env-pressed', base: '#F8EDC8' },
-  { key: 'env-mehendi', nameBn: 'মেহেদি খাম', decor: 'env-paisley', base: '#7A2E22' },
-  { key: 'env-kraft-sutli', nameBn: 'সুতলি বাঁধা খাম', decor: 'env-twine', base: '#C9A577' },
-  { key: 'env-eid', nameBn: 'ঈদের খাম', decor: 'env-eid', base: '#1F4D3A' },
-  { key: 'env-jonmodin', nameBn: 'জন্মদিনের খাম', decor: 'env-confetti', base: '#FCE4EC' },
-  { key: 'env-raat', nameBn: 'তারার রাতের খাম', decor: 'env-stars', base: '#1E2A4A' },
-  { key: 'env-script', nameBn: 'পুরনো লেখার খাম', decor: 'env-script', base: '#EFE3CC' },
-  { key: 'env-sketch', nameBn: 'কালির ফুলের খাম', decor: 'env-sketch', base: '#F6F2E8' },
-  { key: 'env-nakshi', nameBn: 'নকশি কাঁথার খাম', decor: 'env-nakshi', base: '#F3E6CF' },
-  { key: 'env-alpona', nameBn: 'আলপনার খাম', decor: 'env-alpona', base: '#B5462B' },
-  { key: 'env-rickshaw', nameBn: 'রিকশা আর্টের খাম', decor: 'env-rickshaw', base: '#FFF6E0' },
-  { key: 'env-islamic', nameBn: 'জুম্মার খাম', decor: 'env-islamic', base: '#1F4D4A' },
+export const COVER_TEMPLATES: Array<{ key: string; nameBn: string; nameEn: string; decor: string; base: string }> = [
+  { key: 'env-phul-lata', nameBn: 'ফুল-লতা খাম', nameEn: 'Flower vine envelope', decor: 'env-vine', base: '#F4EBDC' },
+  { key: 'env-airmail', nameBn: 'বিমান ডাক খাম', nameEn: 'Air mail envelope', decor: 'env-airmail', base: '#FBF8F1' },
+  { key: 'env-shukno-phul', nameBn: 'শুকনো ফুলের খাম', nameEn: 'Pressed flower envelope', decor: 'env-pressed', base: '#F8EDC8' },
+  { key: 'env-mehendi', nameBn: 'মেহেদি খাম', nameEn: 'Mehendi envelope', decor: 'env-paisley', base: '#7A2E22' },
+  { key: 'env-kraft-sutli', nameBn: 'সুতলি বাঁধা খাম', nameEn: 'Twine-tied envelope', decor: 'env-twine', base: '#C9A577' },
+  { key: 'env-eid', nameBn: 'ঈদের খাম', nameEn: 'Eid envelope', decor: 'env-eid', base: '#1F4D3A' },
+  { key: 'env-jonmodin', nameBn: 'জন্মদিনের খাম', nameEn: 'Birthday envelope', decor: 'env-confetti', base: '#FCE4EC' },
+  { key: 'env-raat', nameBn: 'তারার রাতের খাম', nameEn: 'Starry night envelope', decor: 'env-stars', base: '#1E2A4A' },
+  { key: 'env-script', nameBn: 'পুরনো লেখার খাম', nameEn: 'Old script envelope', decor: 'env-script', base: '#EFE3CC' },
+  { key: 'env-sketch', nameBn: 'কালির ফুলের খাম', nameEn: 'Ink flower envelope', decor: 'env-sketch', base: '#F6F2E8' },
+  { key: 'env-nakshi', nameBn: 'নকশি কাঁথার খাম', nameEn: 'Nakshi kantha envelope', decor: 'env-nakshi', base: '#F3E6CF' },
+  { key: 'env-alpona', nameBn: 'আলপনার খাম', nameEn: 'Alpona envelope', decor: 'env-alpona', base: '#B5462B' },
+  { key: 'env-rickshaw', nameBn: 'রিকশা আর্টের খাম', nameEn: 'Rickshaw art envelope', decor: 'env-rickshaw', base: '#FFF6E0' },
+  { key: 'env-islamic', nameBn: 'জুম্মার খাম', nameEn: 'Jummah envelope', decor: 'env-islamic', base: '#1F4D4A' },
 ];
 
 const BN_DIGITS = '০১২৩৪৫৬৭৮৯';
@@ -106,6 +109,12 @@ const BN_MONTHS = ['জানুয়ারি', 'ফেব্রুয়া�
 export function bnDate(d: Date = new Date()): string {
   const n = (x: number) => String(x).replace(/[0-9]/g, (c) => BN_DIGITS[Number(c)]);
   return `${n(d.getDate())} ${BN_MONTHS[d.getMonth()]} ${n(d.getFullYear())}`;
+}
+
+const EN_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+/** A letter's date line in its language: "১ ডিসেম্বর ২০২৬" or "1 December 2026". */
+export function letterDate(lang: 'bn' | 'en', d: Date = new Date()): string {
+  return lang === 'en' ? `${d.getDate()} ${EN_MONTHS[d.getMonth()]} ${d.getFullYear()}` : bnDate(d);
 }
 
 /** Where the shared paper and envelope images live. */

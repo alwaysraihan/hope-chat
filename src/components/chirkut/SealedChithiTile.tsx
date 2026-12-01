@@ -20,9 +20,10 @@ type Props = {
   /** Staggers the wiggle so the whole grid doesn't move at once. */
   index: number;
   dark?: boolean;
+  lang?: 'bn' | 'en';
 };
 
-export default function SealedChithiTile({ width, height, coverUrl, from, time, hasGift, index, dark }: Props) {
+export default function SealedChithiTile({ width, height, coverUrl, from, time, hasGift, index, dark, lang = 'bn' }: Props) {
   const W = width;
   const H = Math.round(width * 0.68);
   const flapH = Math.round(H * 0.56);
@@ -69,11 +70,11 @@ export default function SealedChithiTile({ width, height, coverUrl, from, time, 
           {from}
         </Text>
         <Text style={[styles.time, { color: dark ? '#9CA3AF' : '#8A7A66' }]} numberOfLines={1}>
-          {hasGift ? `🎁 উপহার সহ · ${time}` : time}
+          {hasGift ? `🎁 ${lang === 'en' ? 'with a gift' : 'উপহার সহ'} · ${time}` : time}
         </Text>
       </View>
       <View style={styles.newPill}>
-        <Text style={styles.newText}>নতুন</Text>
+        <Text style={styles.newText}>{lang === 'en' ? 'NEW' : 'নতুন'}</Text>
       </View>
     </View>
   );

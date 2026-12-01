@@ -39,7 +39,7 @@ import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { Toast } from '../components/Toast';
 import { CHITHI_CHANGED_EVENT } from '../services/chithiEvents';
 import { useAppTheme } from '../context/ThemeContext';
-import { useLanguage } from '../context/LanguageContext';
+import { useChithiLang, type ChithiLang } from '../services/chithiLang';
 import { useAppSelector } from '../hooks/redux';
 import {
   acceptChirkutGift,
@@ -57,36 +57,38 @@ const PINK = '#FF4E8C';
 const HOPENITY_ICON = require('../assets/hopenity.png');
 
 
-const giftName = (g: ChirkutGift) => g.item?.nameBn || g.item?.name || 'উপহার';
+const giftName = (g: ChirkutGift, lang: ChithiLang = 'bn') =>
+  (lang === 'en' ? g.item?.name || g.item?.nameBn : g.item?.nameBn || g.item?.name) || (lang === 'en' ? 'Gift' : 'উপহার');
 const daysLeft = (iso: string | null) => (iso ? Math.max(0, Math.ceil((new Date(iso).getTime() - Date.now()) / 86400000)) : null);
-const giftState = (g: ChirkutGift): { text: string; tone: 'action' | 'good' | 'muted' } => {
+const giftState = (g: ChirkutGift, lang: ChithiLang = 'bn'): { text: string; tone: 'action' | 'good' | 'muted' } => {
+  const L = (en: string, bn: string) => (lang === 'en' ? en : bn);
   switch (g.status) {
     case 'AWAITING_ACCEPT': {
       const d = daysLeft(g.acceptBy);
-      return { text: d != null ? `নিতে চাইলে Accept করো · ${d} দিন বাকি` : 'নিতে চাইলে Accept করো', tone: 'action' };
+      return { text: d != null ? L(`Tap Accept to take it · ${d} days left`, `নিতে চাইলে Accept করো · ${d} দিন বাকি`) : L('Tap Accept to take it', 'নিতে চাইলে Accept করো'), tone: 'action' };
     }
     case 'ACCEPTED':
-      return { text: 'Accepted · packing it for you', tone: 'good' };
+      return { text: L('Accepted · packing it for you', 'নেওয়া হয়েছে · প্যাক করা হচ্ছে'), tone: 'good' };
     case 'SHIPPED':
-      return { text: 'On the way to you 🚚', tone: 'good' };
+      return { text: L('On the way to you 🚚', 'তোমার কাছে আসছে 🚚'), tone: 'good' };
     case 'DELIVERED':
-      return { text: 'Delivered ✓', tone: 'good' };
+      return { text: L('Delivered ✓', 'পৌঁছে গেছে ✓'), tone: 'good' };
     case 'DECLINED':
-      return { text: 'You declined it · the sender was refunded', tone: 'muted' };
+      return { text: L('You declined it · the sender was refunded', 'তুমি নাওনি · পাঠানো মানুষ টাকা ফেরত পেয়েছে'), tone: 'muted' };
     case 'EXPIRED':
-      return { text: 'Not accepted in time · the sender was refunded', tone: 'muted' };
+      return { text: L('Not accepted in time · the sender was refunded', 'সময়মতো নেওয়া হয়নি · টাকা ফেরত গেছে'), tone: 'muted' };
     default:
-      return { text: 'Cancelled', tone: 'muted' };
+      return { text: L('Cancelled', 'বাতিল'), tone: 'muted' };
   }
 };
 /** Width of the saved / shared picture (points; rendered at the screen's scale). */
 const SHARE_W = 400;
 
 /** The pink-to-gold "আমাকে চিঠি পাঠাও" strip with the person's link. */
-const CtaStrip = ({ width, link, radius }: { width: number; link: string; radius: number }) => (
+const CtaStrip = ({ width, link, radius, lang }: { width: number; link: string; radius: number; lang: ChithiLang }) => (
   <View style={[s.ctaStrip, { width, borderRadius: radius }]}>
     <LinearGradient colors={[PINK, '#F59E0B']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={StyleSheet.absoluteFill} />
-    <Text style={s.ctaTitle}>আমাকে চিঠি পাঠাও 💌</Text>
+    <Text style={s.ctaTitle}>{lang === 'en' ? 'Write me a Chithi 💌' : 'আমাকে চিঠি পাঠাও 💌'}</Text>
     <Text style={s.ctaLink} numberOfLines={1}>{link}</Text>
   </View>
 );
@@ -98,7 +100,9 @@ const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const { isDark } = useAppTheme();
-  const { lang } = useLanguage();
+  const { lang, setLang } = useChithiLang();
+  const L = (en: string, bn: string) => (lang === 'en' ? en : bn);
+  const someone = L('Someone', 'কেউ একজন');
   const token = useAppSelector((s: any) => s.auth.token) as string | null;
   const label = lang === 'bn' ? 'চিঠি' : 'Chithi';
   const link: string | null = route?.params?.link ?? null;
@@ -151,7 +155,7 @@ const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
       lastAddress = { ...clean, note: '' };
       setGiftStatus(r?.status || 'ACCEPTED');
       setAddressing(false);
-      Toast.success('উপহার নেওয়া হলো! শিগগিরই পৌঁছে যাবে 🎁');
+      Toast.success(L('Gift accepted! It will reach you soon 🎁', 'উপহার নেওয়া হলো! শিগগিরই পৌঁছে যাবে 🎁'));
     } catch (e: any) {
       Toast.error(e?.message || 'Could not accept it right now');
     } finally {
@@ -161,10 +165,10 @@ const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
 
   const decline = () => {
     if (!token || !note) return;
-    Alert.alert('উপহারটা নেবে না?', `The sender gets their money back. They won't be told who you are, and your ${label} stays.`, [
-      { text: 'Cancel', style: 'cancel' },
+    Alert.alert(L("Don't want the gift?", 'উপহারটা নেবে না?'), L(`The sender gets their money back. They won't be told who you are, and your ${label} stays.`, 'পাঠানো মানুষ টাকা ফেরত পাবে। তুমি কে তা জানানো হবে না, আর চিঠিটা থাকবে।'), [
+      { text: L('Cancel', 'বাতিল'), style: 'cancel' },
       {
-        text: 'Decline',
+        text: L('Decline', 'নেবো না'),
         style: 'destructive',
         onPress: async () => {
           try {
@@ -253,6 +257,13 @@ const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
           <ArrowLeft size={24} color={ink} />
         </Pressable>
         <Text style={s.title}>{label}</Text>
+        <View style={s.langSeg}>
+          {(['bn', 'en'] as const).map((l) => (
+            <Pressable key={l} onPress={() => setLang(l)} style={[s.langBtn, lang === l && s.langOn]} accessibilityRole="button" accessibilityState={{ selected: lang === l }}>
+              <Text style={[s.langText, lang === l && { color: '#FFFFFF' }]}>{l === 'bn' ? 'বাং' : 'EN'}</Text>
+            </Pressable>
+          ))}
+        </View>
         <Pressable onPress={() => setMenu((m) => !m)} hitSlop={12} accessibilityRole="button" accessibilityLabel="More">
           <MoreVertical size={22} color={ink} />
         </Pressable>
@@ -299,7 +310,8 @@ const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
                 font={note.font}
                 text={note.body}
                 greeting={note.greeting ?? ''}
-                from={note.sender ? note.sender.name : 'কেউ একজন'}
+                from={note.sender ? note.sender.name : someone}
+                lang={lang}
                 fromImage={note.sender?.image ?? null}
                 date={note.createdAt ? bnDate(new Date(note.createdAt)) : null}
                 width={cardW}
@@ -318,7 +330,7 @@ const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
               </Text>
             </View>
           ) : (
-            <Text style={[s.anon, { color: sub }]}>নাম গোপন রেখে পাঠানো · Sent anonymously</Text>
+            <Text style={[s.anon, { color: sub }]}>{L('Sent anonymously', 'নাম গোপন রেখে পাঠানো')}</Text>
           )}
 
           {note.gift ? (
@@ -331,16 +343,16 @@ const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
                 </View>
               )}
               <View style={{ flex: 1, marginLeft: 12 }}>
-                <Text style={[s.giftTitle, { color: ink }]} numberOfLines={1}>{`সাথে একটা উপহার: ${giftName(note.gift)}`}</Text>
+                <Text style={[s.giftTitle, { color: ink }]} numberOfLines={1}>{L(`With a gift: ${giftName(note.gift, lang)}`, `সাথে একটা উপহার: ${giftName(note.gift, lang)}`)}</Text>
                 <Text
                   style={[
                     s.giftState,
                     { color: sub },
-                    giftState(note.gift).tone === 'good' && { color: '#059669' },
-                    giftState(note.gift).tone === 'action' && { color: '#C2306A' },
+                    giftState(note.gift, lang).tone === 'good' && { color: '#059669' },
+                    giftState(note.gift, lang).tone === 'action' && { color: '#C2306A' },
                   ]}
                 >
-                  {giftState(note.gift).text}
+                  {giftState(note.gift, lang).text}
                 </Text>
                 {note.gift.status === 'AWAITING_ACCEPT' ? (
                   <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
@@ -373,14 +385,15 @@ const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
               font={note.font}
               text={note.body}
               greeting={note.greeting ?? ''}
-              from={note.sender ? note.sender.name : 'কেউ একজন'}
+              from={note.sender ? note.sender.name : someone}
+              lang={lang}
               fromImage={note.sender?.image ?? null}
               width={SHARE_W - 44}
               minHeight={260}
               tilt={0}
             />
             <View style={{ alignSelf: 'stretch', marginTop: 18, marginHorizontal: -22 }}>
-              <CtaStrip width={SHARE_W} link={shortLink} radius={0} />
+              <CtaStrip width={SHARE_W} link={shortLink} radius={0} lang={lang} />
             </View>
           </View>
         </View>
@@ -426,7 +439,7 @@ const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
           {note?.gift ? (
             <View style={[s.sheet, { paddingBottom: insets.bottom + 16, backgroundColor: isDark ? '#1F1B17' : '#FFFFFF' }]}>
               <View style={s.sheetHead}>
-                <Text style={[s.sheetTitle, { color: ink }]}>কোথায় পাঠাবো?</Text>
+                <Text style={[s.sheetTitle, { color: ink }]}>{L('Where should we send it?', 'কোথায় পাঠাবো?')}</Text>
                 <Pressable onPress={() => setAddressing(false)} hitSlop={10} accessibilityRole="button" accessibilityLabel="Close">
                   <X size={22} color={ink} />
                 </Pressable>
@@ -434,24 +447,26 @@ const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
               <View style={[s.sheetGift, isDark && { backgroundColor: '#2A1E24' }]}>
                 {note.gift.item?.image ? <FastImage source={{ uri: note.gift.item.image }} style={s.sheetGiftImg} /> : <Text style={{ fontSize: 30 }}>🎁</Text>}
                 <View style={{ flex: 1, marginLeft: 10 }}>
-                  <Text style={[s.sheetGiftName, { color: ink }]}>{giftName(note.gift)}</Text>
-                  <Text style={[s.sheetGiftSub, { color: sub }]}>Free for you: the sender paid. Delivery address only goes to Hopenity's delivery team.</Text>
+                  <Text style={[s.sheetGiftName, { color: ink }]}>{giftName(note.gift, lang)}</Text>
+                  <Text style={[s.sheetGiftSub, { color: sub }]}>
+                    {L("Free for you: the sender paid. Delivery address only goes to Hopenity's delivery team.", 'তোমার জন্য বিনামূল্যে: পাঠানো মানুষ টাকা দিয়েছে। ঠিকানা শুধু Hopenity-র ডেলিভারি টিম দেখবে।')}
+                  </Text>
                 </View>
               </View>
               <ScrollView keyboardShouldPersistTaps="handled" style={{ maxHeight: 360 }}>
-                <Field label="Full name" value={addr.name} onChange={(v) => setAddr({ ...addr, name: v })} auto="name" />
-                <Field label="Phone" value={addr.phone} onChange={(v) => setAddr({ ...addr, phone: v })} keyboard="phone-pad" auto="tel" bad={!!addr.phone.trim() && !phoneOk} />
-                <Field label="House, road, building" value={addr.address} onChange={(v) => setAddr({ ...addr, address: v })} multiline auto="street-address" />
+                <Field label={L('Full name', 'পুরো নাম')} value={addr.name} onChange={(v) => setAddr({ ...addr, name: v })} auto="name" />
+                <Field label={L('Phone', 'ফোন')} value={addr.phone} onChange={(v) => setAddr({ ...addr, phone: v })} keyboard="phone-pad" auto="tel" bad={!!addr.phone.trim() && !phoneOk} />
+                <Field label={L('House, road, building', 'বাসা, রাস্তা, বিল্ডিং')} value={addr.address} onChange={(v) => setAddr({ ...addr, address: v })} multiline auto="street-address" />
                 <View style={{ flexDirection: 'row', gap: 10 }}>
                   <View style={{ flex: 1 }}>
-                    <Field label="Area / thana" value={addr.area} onChange={(v) => setAddr({ ...addr, area: v })} />
+                    <Field label={L('Area / thana', 'এলাকা / থানা')} value={addr.area} onChange={(v) => setAddr({ ...addr, area: v })} />
                   </View>
                   <View style={{ flex: 1 }}>
-                    <Field label="City / district" value={addr.city} onChange={(v) => setAddr({ ...addr, city: v })} />
+                    <Field label={L('City / district', 'শহর / জেলা')} value={addr.city} onChange={(v) => setAddr({ ...addr, city: v })} />
                   </View>
                 </View>
-                <Field label="Postcode (optional)" value={addr.postcode ?? ''} onChange={(v) => setAddr({ ...addr, postcode: v })} keyboard="number-pad" auto="postal-code" />
-                <Field label="Note for the rider (optional)" value={addr.note ?? ''} onChange={(v) => setAddr({ ...addr, note: v })} />
+                <Field label={L('Postcode (optional)', 'পোস্টকোড (ঐচ্ছিক)')} value={addr.postcode ?? ''} onChange={(v) => setAddr({ ...addr, postcode: v })} keyboard="number-pad" auto="postal-code" />
+                <Field label={L('Note for the rider (optional)', 'ডেলিভারি ম্যানের জন্য নোট (ঐচ্ছিক)')} value={addr.note ?? ''} onChange={(v) => setAddr({ ...addr, note: v })} />
               </ScrollView>
               <Pressable
                 onPress={() => void submitAccept()}
@@ -460,7 +475,7 @@ const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
                 accessibilityRole="button"
                 testID="chirkut-gift-confirm"
               >
-                {giftBusy ? <ActivityIndicator color="#FFFFFF" /> : <Text style={s.acceptBtnText}>উপহারটা নেবো</Text>}
+                {giftBusy ? <ActivityIndicator color="#FFFFFF" /> : <Text style={s.acceptBtnText}>{L("I'll take the gift", 'উপহারটা নেবো')}</Text>}
               </Pressable>
             </View>
           ) : null}
@@ -505,6 +520,10 @@ const Field = ({
 export default ChirkutNoteScreen;
 
 const s = StyleSheet.create({
+  langSeg: { flexDirection: 'row', backgroundColor: '#FFFFFF', borderRadius: 15, padding: 2, marginLeft: 'auto', marginRight: 12, borderWidth: 1, borderColor: '#EFE7DC' },
+  langBtn: { height: 26, paddingHorizontal: 8, borderRadius: 13, justifyContent: 'center' },
+  langOn: { backgroundColor: '#1F2937' },
+  langText: { fontSize: 11.5, fontWeight: '800', color: '#6B7280' },
   root: { flex: 1 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingBottom: 6 },
   title: { fontFamily: 'Galada-Regular', fontSize: 26, color: PINK, lineHeight: 44, paddingTop: 6 },

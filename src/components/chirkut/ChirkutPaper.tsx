@@ -100,7 +100,8 @@ export const ChirkutPaper = ({
   minHeight = 260,
   tilt = -1.2,
   style,
-  placeholder = 'মনের কথাটা লিখে ফেলো…',
+  placeholder,
+  lang = 'bn',
   autoFocus,
   themeStyle,
 }: {
@@ -128,6 +129,8 @@ export const ChirkutPaper = ({
   fromImage?: string | null;
   /** The letter's date, for designs with a date line (shown at the top right). */
   date?: string | null;
+  /** The letter's language: Bangla (default) or English, for the greeting, sign-off and hints. */
+  lang?: 'bn' | 'en';
   width: number;
   minHeight?: number;
   tilt?: number;
@@ -136,7 +139,9 @@ export const ChirkutPaper = ({
   autoFocus?: boolean;
 }) => {
   const t = paperLook(theme, themeStyle);
-  const defaultGreeting = to ? `প্রিয় ${to},` : '';
+  const en = lang === 'en';
+  const defaultGreeting = to ? (en ? `Dear ${to},` : `প্রিয় ${to},`) : '';
+  const hint = placeholder ?? (en ? "Write what's on your mind…" : 'মনের কথাটা লিখে ফেলো…');
   // What the top line says: the sender's own words, nothing if they removed it, or the default for older notes.
   const greetingLine = greeting == null ? defaultGreeting : greeting;
   // Pick the hand from the name, not from "প্রিয়": a Latin name keeps the Latin hand (as before), a Bangla line the Bangla one.
@@ -209,13 +214,13 @@ export const ChirkutPaper = ({
             </View>
           ) : (
             <Pressable
-              onPress={() => onChangeGreeting(defaultGreeting || 'প্রিয়,')}
+              onPress={() => onChangeGreeting(defaultGreeting || (en ? 'Dear,' : 'প্রিয়,'))}
               hitSlop={8}
               style={st.greetAdd}
               accessibilityRole="button"
               accessibilityLabel="Add a greeting"
             >
-              <Text style={{ color: fade(t.ink, '80'), fontSize: 13 }}>+ সম্বোধন যোগ করো</Text>
+              <Text style={{ color: fade(t.ink, '80'), fontSize: 13 }}>{en ? '+ Add a greeting' : '+ সম্বোধন যোগ করো'}</Text>
             </Pressable>
           )
         ) : greetingLine ? (
@@ -232,7 +237,7 @@ export const ChirkutPaper = ({
             onChangeText={(v) => onChangeText(maxChars ? v.slice(0, maxChars) : v)}
             multiline
             autoFocus={autoFocus}
-            placeholder={placeholder}
+            placeholder={hint}
             placeholderTextColor={fade(t.ink, '66')}
             textAlignVertical="top"
             scrollEnabled={false}
@@ -246,7 +251,7 @@ export const ChirkutPaper = ({
         {from && letter ? (
           // Signed like a letter: "ইতি," then the name, on the left.
           <View style={[st.signOff, { paddingHorizontal: padX }]}>
-            <Text style={[st.itiText, centered && st.centeredClose, { color: t.ink, fontFamily: chirkutFont('ইতি', fontStyle) }]}>{centered ? 'ভালোবাসা নিও,' : 'ইতি,'}</Text>
+            <Text style={[st.itiText, centered && st.centeredClose, { color: t.ink, fontFamily: chirkutFont('ইতি', fontStyle) }]}>{centered ? (en ? 'With love,' : 'ভালোবাসা নিও,') : en ? 'Yours,' : 'ইতি,'}</Text>
             <View style={[st.signRow, centered && { justifyContent: 'center' }]}>
               <Text style={[st.signName, { color: t.ink, fontFamily: chirkutFont(from, fontStyle) }]} numberOfLines={1}>{from}</Text>
               {fromImage ? (

@@ -26,7 +26,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { CHITHI_CHANGED_EVENT } from '../services/chithiEvents';
 import { markChirkutTabSeen, setChirkutUnread } from '../services/chirkutBadge';
 import { useAppTheme } from '../context/ThemeContext';
-import { useLanguage } from '../context/LanguageContext';
+import { useChithiLang, type ChithiLang } from '../services/chithiLang';
 import { paperLook, chirkutFont, chirkutFontSize } from '../components/chirkut/ChirkutPaper';
 import SealedChithiTile from '../components/chirkut/SealedChithiTile';
 import { Toast } from '../components/Toast';
@@ -41,36 +41,39 @@ import {
 
 const PINK = '#FF4E8C';
 
-const ago = (iso: string) => {
+const ago = (iso: string, lang: ChithiLang = 'bn') => {
   const s = Math.max(1, Math.round((Date.now() - new Date(iso).getTime()) / 1000));
-  if (s < 60) return 'এইমাত্র';
-  if (s < 3600) return `${Math.round(s / 60)} মিনিট আগে`;
-  if (s < 86400) return `${Math.round(s / 3600)} ঘণ্টা আগে`;
-  if (s < 86400 * 30) return `${Math.round(s / 86400)} দিন আগে`;
+  const en = lang === 'en';
+  if (s < 60) return en ? 'just now' : 'এইমাত্র';
+  if (s < 3600) return en ? `${Math.round(s / 60)} min ago` : `${Math.round(s / 60)} মিনিট আগে`;
+  if (s < 86400) return en ? `${Math.round(s / 3600)} h ago` : `${Math.round(s / 3600)} ঘণ্টা আগে`;
+  if (s < 86400 * 30) return en ? `${Math.round(s / 86400)} d ago` : `${Math.round(s / 86400)} দিন আগে`;
   return new Date(iso).toLocaleDateString();
 };
 
-const giftName = (g: ChirkutGift) => g.item?.nameBn || g.item?.name || 'উপহার';
+const giftName = (g: ChirkutGift, lang: ChithiLang = 'bn') =>
+  (lang === 'en' ? g.item?.name || g.item?.nameBn : g.item?.nameBn || g.item?.name) || (lang === 'en' ? 'Gift' : 'উপহার');
 const daysLeft = (iso: string | null) => (iso ? Math.max(0, Math.ceil((new Date(iso).getTime() - Date.now()) / 86400000)) : null);
 /** What the recipient sees about the gift's state. */
-const giftState = (g: ChirkutGift): { text: string; tone: 'action' | 'good' | 'muted' } => {
+const giftState = (g: ChirkutGift, lang: ChithiLang = 'bn'): { text: string; tone: 'action' | 'good' | 'muted' } => {
+  const L = (en: string, bn: string) => (lang === 'en' ? en : bn);
   switch (g.status) {
     case 'AWAITING_ACCEPT': {
       const d = daysLeft(g.acceptBy);
-      return { text: d != null ? `নিতে চাইলে Accept করো · ${d} দিন বাকি` : 'নিতে চাইলে Accept করো', tone: 'action' };
+      return { text: d != null ? L(`Tap Accept to take it · ${d} days left`, `নিতে চাইলে Accept করো · ${d} দিন বাকি`) : L('Tap Accept to take it', 'নিতে চাইলে Accept করো'), tone: 'action' };
     }
     case 'ACCEPTED':
-      return { text: 'Accepted · packing it for you', tone: 'good' };
+      return { text: L('Accepted · packing it for you', 'নেওয়া হয়েছে · প্যাক করা হচ্ছে'), tone: 'good' };
     case 'SHIPPED':
-      return { text: 'On the way to you 🚚', tone: 'good' };
+      return { text: L('On the way to you 🚚', 'তোমার কাছে আসছে 🚚'), tone: 'good' };
     case 'DELIVERED':
-      return { text: 'Delivered ✓', tone: 'good' };
+      return { text: L('Delivered ✓', 'পৌঁছে গেছে ✓'), tone: 'good' };
     case 'DECLINED':
-      return { text: 'You declined it · the sender was refunded', tone: 'muted' };
+      return { text: L('You declined it · the sender was refunded', 'তুমি নাওনি · পাঠানো মানুষ টাকা ফেরত পেয়েছে'), tone: 'muted' };
     case 'EXPIRED':
-      return { text: 'Not accepted in time · the sender was refunded', tone: 'muted' };
+      return { text: L('Not accepted in time · the sender was refunded', 'সময়মতো নেওয়া হয়নি · টাকা ফেরত গেছে'), tone: 'muted' };
     default:
-      return { text: 'Cancelled', tone: 'muted' };
+      return { text: L('Cancelled', 'বাতিল'), tone: 'muted' };
   }
 };
 
@@ -78,7 +81,9 @@ const ChirkutScreen: React.FC<{ navigation: any; route: any; asTab?: boolean }> 
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const { isDark } = useAppTheme();
-  const { lang } = useLanguage();
+  const { lang, setLang } = useChithiLang();
+  const L = (en: string, bn: string) => (lang === 'en' ? en : bn);
+  const someone = L('Someone', 'কেউ একজন');
   const chirkutLabel = lang === 'bn' ? 'চিঠি' : 'Chithi';
   const shareMessage = (url?: string | null) =>
     lang === 'bn'
@@ -196,9 +201,10 @@ const ChirkutScreen: React.FC<{ navigation: any; route: any; asTab?: boolean }> 
             index={index}
             dark={isDark}
             coverUrl={item.coverStyle?.paperUrl ?? item.themeStyle?.envelopeUrl ?? null}
-            from={item.sender ? item.sender.name : 'কেউ একজন'}
-            time={ago(item.createdAt)}
+            from={item.sender ? item.sender.name : someone}
+            time={ago(item.createdAt, lang)}
             hasGift={Boolean(item.gift)}
+            lang={lang}
           />
         </Pressable>
       );
@@ -233,20 +239,20 @@ const ChirkutScreen: React.FC<{ navigation: any; route: any; asTab?: boolean }> 
           {item.body}
         </Text>
         <Text style={[st.tileFrom, { color: t.ink + 'AA' }]} numberOfLines={1}>
-          {item.sender ? `— ${item.sender.name}` : '— কেউ একজন'}
+          {item.sender ? `— ${item.sender.name}` : `— ${someone}`}
         </Text>
         <Text style={[st.tileTime, { color: t.ink + '80' }]} numberOfLines={1}>
-          {ago(item.createdAt)}
+          {ago(item.createdAt, lang)}
         </Text>
         {item.gift ? (
           <View style={st.tileGift}>
-            <Text style={st.tileGiftName} numberOfLines={1}>{`🎁 ${giftName(item.gift)}`}</Text>
+            <Text style={st.tileGiftName} numberOfLines={1}>{`🎁 ${giftName(item.gift, lang)}`}</Text>
             {item.gift.status === 'AWAITING_ACCEPT' ? (
               <Pressable onPress={() => startAccept(item)} style={st.tileAccept} hitSlop={6} accessibilityRole="button" accessibilityLabel="Accept the gift">
                 <Text style={st.tileAcceptText}>Accept</Text>
               </Pressable>
             ) : (
-              <Text style={st.tileGiftState} numberOfLines={1}>{giftState(item.gift).tone === 'good' ? '✓' : ''}</Text>
+              <Text style={st.tileGiftState} numberOfLines={1}>{giftState(item.gift, lang).tone === 'good' ? '✓' : ''}</Text>
             )}
           </View>
         ) : null}
@@ -265,14 +271,22 @@ const ChirkutScreen: React.FC<{ navigation: any; route: any; asTab?: boolean }> 
         )}
         <View style={{ flex: 1, marginLeft: asTab ? 4 : 12 }}>
           <Text style={st.title}>{chirkutLabel}</Text>
-          <Text style={[st.subtitle, d('subtitle')]}>{activePage?.name ? `${activePage.name} · ` : ''}{unread > 0 ? `${unread} নতুন` : 'Anonymous notes for you'}</Text>
+          <Text style={[st.subtitle, d('subtitle')]}>{activePage?.name ? `${activePage.name} · ` : ''}{unread > 0 ? L(`${unread} new`, `${unread} নতুন`) : L('Anonymous notes for you', 'তোমার জন্য নাম-না-জানা চিঠি')}</Text>
         </View>
         {link ? (
           <Pressable onPress={() => void Share.share({ message: shareMessage(link) })} style={st.shareLink} accessibilityRole="button">
             <Share2 size={16} color="#FFFFFF" />
-            <Text style={st.shareLinkText}>Get more</Text>
+            <Text style={st.shareLinkText}>{L('Get more', 'আরও পাও')}</Text>
           </Pressable>
         ) : null}
+        {/* Language: বাংলা (default) or English */}
+        <View style={st.langSeg}>
+          {(['bn', 'en'] as const).map((l) => (
+            <Pressable key={l} onPress={() => setLang(l)} style={[st.langBtn, lang === l && st.langOn]} accessibilityRole="button" accessibilityState={{ selected: lang === l }}>
+              <Text style={[st.langText, lang === l && { color: '#FFFFFF' }]}>{l === 'bn' ? 'বাং' : 'EN'}</Text>
+            </Pressable>
+          ))}
+        </View>
       </View>
 
       {loading ? (
@@ -308,7 +322,7 @@ const ChirkutScreen: React.FC<{ navigation: any; route: any; asTab?: boolean }> 
               <Text style={[st.emptySub, d('subtitle')]}>{lang === 'bn' ? 'বন্ধুরা যেন নাম গোপন রেখে চিঠি পাঠাতে পারে, লিংকটি শেয়ার করুন।' : `Share your ${chirkutLabel} link so friends can send you anonymous letters.`}</Text>
               {link ? (
                 <Pressable onPress={() => void Share.share({ message: shareMessage(link) })} style={st.emptyBtn}>
-                  <Text style={st.emptyBtnText}>লিংক শেয়ার করো</Text>
+                  <Text style={st.emptyBtnText}>{L('Share the link', 'লিংক শেয়ার করো')}</Text>
                 </Pressable>
               ) : (
                 <Text style={[st.emptySub, d('subtitle')]}>{lang === 'bn' ? 'চিঠি বন্ধ আছে। Hopenity: Settings → Privacy থেকে চালু করুন।' : 'Chithi is off. Turn it on in Hopenity: Settings → Privacy.'}</Text>
@@ -329,6 +343,10 @@ const st = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 10 },
   title: { fontFamily: 'Galada-Regular', fontSize: 28, color: PINK, lineHeight: 48, paddingTop: 6, paddingLeft: 6, marginBottom: -6 },
   subtitle: { fontSize: 12.5, color: '#6B7280' },
+  langSeg: { flexDirection: 'row', backgroundColor: '#FFFFFF', borderRadius: 15, padding: 2, marginLeft: 8, borderWidth: 1, borderColor: '#EFE7DC' },
+  langBtn: { height: 26, paddingHorizontal: 8, borderRadius: 13, justifyContent: 'center' },
+  langOn: { backgroundColor: '#1F2937' },
+  langText: { fontSize: 11.5, fontWeight: '800', color: '#6B7280' },
   shareLink: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: PINK, borderRadius: 18, paddingHorizontal: 12, height: 34 },
   shareLinkText: { color: '#FFFFFF', fontWeight: '700', fontSize: 13 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
