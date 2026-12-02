@@ -5,7 +5,9 @@
  *  - then the bottom half the same way;
  *  - a lifted flap casts a shadow on the paper beside its crease, its own face darkens as it tips away,
  *    and its back shows the ink through the paper, reversed;
- *  - the sheet straightens and lies flat as it opens.
+ *  - the sheet straightens and lies flat as it opens;
+ *  - the fold lines fade out with the flaps, and the finished letter cross-fades in over the four quarters,
+ *    so no line or seam is left and nothing snaps.
  *
  * `renderPaper` draws the whole sheet; it is drawn per quarter and clipped, so it must render the same
  * at the same width every time. Before it is measured (and once open) it is drawn once, normally.
@@ -63,15 +65,20 @@ export default function ChithiUnfold({ play, width, backColor, renderPaper, onDo
   const settle = useSharedValue(initialHeight > 0 ? 1 : 0); // the packet lands
   const grow = useSharedValue(0); // fitted size -> full size, once open
   const flat = useSharedValue(0); // 0 held (tilted, askew) .. 1 lying flat
+  const reveal = useSharedValue(play ? 0 : 1); // the finished letter fading in over the quarters
 
   useEffect(() => {
     if (!play || !height || done) return;
     settle.value = withTiming(1, { duration: 420, easing: Easing.out(Easing.cubic) });
-    flat.value = withDelay(300, withTiming(1, { duration: 2300, easing: Easing.inOut(Easing.cubic) }));
+    flat.value = withDelay(300, withTiming(1, { duration: 1900, easing: Easing.inOut(Easing.cubic) }));
     ry.value = withDelay(320, openHinge(-180, -7));
-    rx.value = withDelay(1500, openHinge(180, 8));
+    // The last flap lands without a bounce: a bounce showed the fold and its shading once more.
+    rx.value = withDelay(1500, openHinge(180, 0));
+    // As it lands, the finished letter fades in over the quarters (same place, same size) ...
+    reveal.value = withDelay(2290, withTiming(1, { duration: 240, easing: Easing.out(Easing.quad) }));
+    // ... and only then does a shrunken long letter grow to full size.
     grow.value = withDelay(
-      2640,
+      2540,
       withTiming(1, { duration: fit < 1 ? 420 : 60, easing: Easing.inOut(Easing.cubic) }, (fin) => {
         if (fin) runOnJS(setDone)(true);
       }),
@@ -79,7 +86,7 @@ export default function ChithiUnfold({ play, width, backColor, renderPaper, onDo
     // Never leave a letter folded: if an animation is interrupted, finish anyway.
     const safety = setTimeout(() => setDone(true), 4200);
     return () => clearTimeout(safety);
-  }, [play, height, done, rx, ry, settle, flat, grow, fit]);
+  }, [play, height, done, rx, ry, settle, flat, grow, fit, reveal]);
 
   useEffect(() => {
     if (done) onDone?.();
@@ -113,14 +120,17 @@ export default function ChithiUnfold({ play, width, backColor, renderPaper, onDo
 
   const fitStyle = useAnimatedStyle(() => ({ transform: [{ scale: fit + (1 - fit) * grow.value }] }));
   const open = done || !play;
+  const finalStyle = useAnimatedStyle(() => ({ opacity: reveal.value, transform: [{ scale: fit + (1 - fit) * grow.value }] }));
 
   const q = { hw, hh, W, backColor, renderPaper };
   return (
     <View>
       {/* The finished letter is always mounted underneath (so its paper image never reloads), and measures the sheet. */}
-      <View style={{ opacity: open ? 1 : 0 }} onLayout={(e: LayoutChangeEvent) => setHeight(Math.ceil(e.nativeEvent.layout.height))}>
+      <Animated.View
+        style={[styles.final, open ? styles.shown : finalStyle]}
+        onLayout={(e: LayoutChangeEvent) => setHeight(Math.ceil(e.nativeEvent.layout.height))}>
         {renderPaper()}
-      </View>
+      </Animated.View>
       {!open && H > 0 ? (
       <Animated.View style={[{ position: 'absolute', left: 0, top: 0, width: W, height: H, transformOrigin: 'top' }, fitStyle]}>
       <Animated.View style={[{ width: W, height: H }, sheetStyle]}>
@@ -212,13 +222,13 @@ function CastShadow({ angle, side, w, h }: { angle: SharedValue<number>; side: '
   );
 }
 
-/** Fold lines pressed into the paper: deep while folded, a faint trace once flat. */
+/** Fold lines pressed into the paper: seen while a flap is lifted, gone once it lies flat. */
 function Creases({ ry, rx, W, H }: { ry: SharedValue<number>; rx: SharedValue<number>; W: number; H: number }) {
-  const v = useAnimatedStyle(() => ({ opacity: interpolate(Math.abs(ry.value), [0, 50], [0.15, 0.55], 'clamp') * (Math.abs(rx.value) < 90 ? 1 : 0) }));
+  const v = useAnimatedStyle(() => ({ opacity: interpolate(Math.abs(ry.value), [0, 50], [0, 0.55], 'clamp') * (Math.abs(rx.value) < 90 ? 1 : 0) }));
   // Across the right half only once it has swung open (drawn full width earlier, it stuck out beside the folded packet),
   // and not at all while the bottom half is still folded up.
   const h = useAnimatedStyle(() => ({
-    opacity: Math.abs(rx.value) > 150 ? 0 : interpolate(Math.abs(rx.value), [0, 50], [0.15, 0.55], 'clamp'),
+    opacity: Math.abs(rx.value) > 150 ? 0 : interpolate(Math.abs(rx.value), [0, 50], [0, 0.55], 'clamp'),
     width: Math.abs(ry.value) < 90 ? W : W / 2,
   }));
   return (
@@ -252,6 +262,8 @@ function LayeredEdges({ ry, rx, hw, hh }: { ry: SharedValue<number>; rx: SharedV
 }
 
 const styles = StyleSheet.create({
+  final: { zIndex: 2, transformOrigin: 'top' },
+  shown: { opacity: 1, transform: [{ scale: 1 }] },
   layer: { position: 'absolute', top: 0, bottom: 0, width: 1, backgroundColor: 'rgba(90,70,45,0.35)' },
   layerH: { position: 'absolute', left: 0, right: 0, height: 1, backgroundColor: 'rgba(90,70,45,0.35)' },
 });
