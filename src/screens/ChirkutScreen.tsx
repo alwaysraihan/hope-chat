@@ -30,6 +30,9 @@ import { useAppTheme } from '../context/ThemeContext';
 import { useChithiLang, type ChithiLang } from '../services/chithiLang';
 import { paperLook, chirkutFont, chirkutFontSize } from '../components/chirkut/ChirkutPaper';
 import SealedChithiTile from '../components/chirkut/SealedChithiTile';
+import WaxSeal from '../components/chirkut/WaxSeal';
+import { SvgXml } from 'react-native-svg';
+import { decorSvg, templateMeta } from '../components/chirkut/chithiTemplates';
 import { Toast } from '../components/Toast';
 import { useAppSelector } from '../hooks/redux';
 import {
@@ -84,18 +87,18 @@ const ChirkutScreen: React.FC<{ navigation: any; route: any; asTab?: boolean }> 
   const { isDark } = useAppTheme();
   const { lang, setLang } = useChithiLang();
   const L = (en: string, bn: string) => (lang === 'en' ? en : bn);
-  const someone = L('Someone', 'কেউ একজন');
+  const someone = L('Someone', 'একজন অচেনা মানুষ');
   const chirkutLabel = lang === 'bn' ? 'চিঠি' : 'Chithi';
   const shareMessage = (url?: string | null) =>
     lang === 'bn'
-      ? `আমাকে চিঠি পাঠাও 💌${url ? `\n${url}` : ''}`
-      : `Send me an anonymous letter 💌${url ? `\n${url}` : ''}`;
+      ? `আমাকে চিঠি পাঠাও${url ? `\n${url}` : ''}`
+      : `Send me an anonymous letter${url ? `\n${url}` : ''}`;
   const [copied, setCopied] = useState(false);
   const copyLink = () => {
     if (!link) return;
     Clipboard.setString(link);
     setCopied(true);
-    Toast.success(L('Link copied. Share it and get Chithi 💌', 'লিংক কপি হয়েছে। শেয়ার করো, চিঠি পাও 💌'));
+    Toast.success(L('Link copied. Share it and get Chithi', 'লিংক কপি হয়েছে। শেয়ার করো, চিঠি পাও'));
     setTimeout(() => setCopied(false), 1800);
   };
   /** Dark-mode overrides: the page goes dark, the paper notes stay paper. */
@@ -240,6 +243,12 @@ const ChirkutScreen: React.FC<{ navigation: any; route: any; asTab?: boolean }> 
           </View>
         ) : null}
         {t.tape ? <View style={[st.tape, { backgroundColor: t.tape }]} /> : null}
+        {/* A letter design keeps its drawing on the tile, faded behind the words. */}
+        {templateMeta(item.theme) ? (
+          <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: 6, overflow: 'hidden', opacity: 0.55 }]}>
+            <SvgXml xml={decorSvg(item.theme, cardW, 196) ?? '<svg/>'} width={cardW} height={196} />
+          </View>
+        ) : null}
         {!item.read ? <View style={st.dot} /> : null}
         <Text
           style={{ color: t.ink, fontFamily: tileFont, fontSize: tileSize, lineHeight: Math.round(tileSize * 1.6) }}
@@ -338,7 +347,7 @@ const ChirkutScreen: React.FC<{ navigation: any; route: any; asTab?: boolean }> 
           ListFooterComponent={loadingMore ? <ActivityIndicator color={PINK} style={{ marginVertical: 16 }} /> : null}
           ListEmptyComponent={
             <View style={st.empty}>
-              <Text style={{ fontSize: 54 }}>💌</Text>
+              <WaxSeal size={64} />
               <Text style={[st.emptyTitle, d('emptyTitle')]}>{lang === 'bn' ? `এখনো কোনো ${chirkutLabel} নেই` : 'No letters yet'}</Text>
               <Text style={[st.emptySub, d('subtitle')]}>{lang === 'bn' ? 'বন্ধুরা যেন নাম গোপন রেখে চিঠি পাঠাতে পারে, লিংকটি শেয়ার করুন।' : `Share your ${chirkutLabel} link so friends can send you anonymous letters.`}</Text>
               {link ? (

@@ -7,6 +7,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 import Svg, { Defs, LinearGradient, Polygon, Stop } from 'react-native-svg';
 import FastImage from '@d11/react-native-fast-image';
+import WaxSeal from './WaxSeal';
 
 const KRAFT = '#C9A577';
 
@@ -60,8 +61,8 @@ export default function SealedChithiTile({ width, height, coverUrl, from, time, 
           <Polygon points={`0,0 ${W / 2},${flapH} ${W},0`} fill="url(#sh)" />
           <Polygon points={`0,0 ${W / 2},${flapH} ${W},0`} fill="none" stroke="rgba(0,0,0,0.28)" strokeWidth={1.5} />
         </Svg>
-        <View style={[styles.seal, { left: W / 2 - 15, top: flapH - 17 }]}>
-          <Text style={styles.sealHeart}>♥</Text>
+        <View style={[styles.seal, { left: W / 2 - 17, top: flapH - 19 }]}>
+          <WaxSeal size={34} />
         </View>
       </Animated.View>
 
@@ -92,18 +93,7 @@ const styles = StyleSheet.create({
     elevation: 3,
     backgroundColor: KRAFT,
   },
-  seal: {
-    position: 'absolute',
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    backgroundColor: '#B3263E',
-    borderWidth: 2,
-    borderColor: '#8E1A2E',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  sealHeart: { color: '#F6C7CF', fontSize: 13, marginTop: -1 },
+  seal: { position: 'absolute', width: 34, height: 34, shadowColor: '#3A0A12', shadowOpacity: 0.4, shadowRadius: 2, shadowOffset: { width: 1, height: 1 } },
   meta: { alignSelf: 'stretch', marginTop: 12, paddingHorizontal: 4 },
   from: { fontFamily: 'Galada-Regular', fontSize: 16 },
   time: { fontSize: 11, marginTop: 1 },

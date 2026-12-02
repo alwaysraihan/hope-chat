@@ -91,7 +91,7 @@ export const COVER_TEMPLATES: Array<{ key: string; nameBn: string; nameEn: strin
   { key: 'env-airmail', nameBn: 'বিমান ডাক খাম', nameEn: 'Air mail envelope', decor: 'env-airmail', base: '#FBF8F1' },
   { key: 'env-shukno-phul', nameBn: 'শুকনো ফুলের খাম', nameEn: 'Pressed flower envelope', decor: 'env-pressed', base: '#F8EDC8' },
   { key: 'env-mehendi', nameBn: 'মেহেদি খাম', nameEn: 'Mehendi envelope', decor: 'env-paisley', base: '#7A2E22' },
-  { key: 'env-kraft-sutli', nameBn: 'সুতলি বাঁধা খাম', nameEn: 'Twine-tied envelope', decor: 'env-twine', base: '#C9A577' },
+  { key: 'env-kraft-sutli', nameBn: 'সুতলি দিয়ে বাঁধা খাম', nameEn: 'Twine-tied envelope', decor: 'env-twine', base: '#C9A577' },
   { key: 'env-eid', nameBn: 'ঈদের খাম', nameEn: 'Eid envelope', decor: 'env-eid', base: '#1F4D3A' },
   { key: 'env-jonmodin', nameBn: 'জন্মদিনের খাম', nameEn: 'Birthday envelope', decor: 'env-confetti', base: '#FCE4EC' },
   { key: 'env-raat', nameBn: 'তারার রাতের খাম', nameEn: 'Starry night envelope', decor: 'env-stars', base: '#1E2A4A' },

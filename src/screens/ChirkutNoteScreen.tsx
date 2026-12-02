@@ -88,7 +88,7 @@ const SHARE_W = 400;
 const CtaStrip = ({ width, link, radius, lang }: { width: number; link: string; radius: number; lang: ChithiLang }) => (
   <View style={[s.ctaStrip, { width, borderRadius: radius }]}>
     <LinearGradient colors={[PINK, '#F59E0B']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={StyleSheet.absoluteFill} />
-    <Text style={s.ctaTitle}>{lang === 'en' ? 'Write me a Chithi 💌' : 'আমাকে চিঠি পাঠাও 💌'}</Text>
+    <Text style={s.ctaTitle}>{lang === 'en' ? 'Write me a Chithi' : 'আমাকে চিঠি পাঠাও'}</Text>
     <Text style={s.ctaLink} numberOfLines={1}>{link}</Text>
   </View>
 );
@@ -102,7 +102,7 @@ const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
   const { isDark } = useAppTheme();
   const { lang, setLang } = useChithiLang();
   const L = (en: string, bn: string) => (lang === 'en' ? en : bn);
-  const someone = L('Someone', 'কেউ একজন');
+  const someone = L('Someone', 'একজন অচেনা মানুষ');
   const token = useAppSelector((s: any) => s.auth.token) as string | null;
   const label = lang === 'bn' ? 'চিঠি' : 'Chithi';
   const link: string | null = route?.params?.link ?? null;
@@ -209,7 +209,7 @@ const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
         url: uri.startsWith('file://') ? uri : `file://${uri}`,
         type: 'image/png',
         filename: `chithi-${note?.id ?? 'note'}.png`,
-        message: lang === 'bn' ? `আমাকে চিঠি পাঠাও 💌${link ? `\n${link}` : ''}` : `Send me an anonymous letter 💌${link ? `\n${link}` : ''}`,
+        message: lang === 'bn' ? `আমাকে চিঠি পাঠাও${link ? `\n${link}` : ''}` : `Send me an anonymous letter${link ? `\n${link}` : ''}`,
         failOnCancel: false,
       });
     } catch {
@@ -307,6 +307,8 @@ const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
         </View>
       ) : (
         <View style={s.stage}>
+          {/* A warm desk under the letter and its envelope. */}
+          {!isDark ? <LinearGradient colors={['#F4ECE1', '#E9DDCC', '#E2D3BF']} start={{ x: 0.1, y: 0 }} end={{ x: 0.9, y: 1 }} style={StyleSheet.absoluteFill} /> : null}
           {/* While sealed: the letter laid out invisibly where it will open, so the envelope knows where to put it. */}
           {sealed ? (
             <View pointerEvents="none" style={[StyleSheet.absoluteFill, s.unseen]}>

@@ -4,7 +4,8 @@
  * The cover is the sender's chosen envelope image; without one, plain kraft.
  */
 import React, { useEffect, useRef } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import WaxSeal from './WaxSeal';
+import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -204,8 +205,8 @@ export default function ChithiEnvelope({ width, coverUrl, paperUrl, paperColor, 
             <Polygon points={`0,0 ${W / 2},${flapH} ${W},0`} fill="rgba(0,0,0,0.08)" />
           </Svg>
           {/* wax seal at the tip */}
-          <Animated.View style={[styles.seal, { left: W / 2 - 22, top: flapH - 30 }, sealStyle]}>
-            <Text style={styles.sealHeart}>♥</Text>
+          <Animated.View style={[styles.seal, { left: W / 2 - 25, top: flapH - 33 }, sealStyle]}>
+            <WaxSeal size={50} />
           </Animated.View>
         </Animated.View>
         </Animated.View>
@@ -228,19 +229,12 @@ const styles = StyleSheet.create({
   },
   seal: {
     position: 'absolute',
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: '#B3263E',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 3,
-    borderColor: '#8E1A2E',
-    shadowColor: '#000',
-    shadowOpacity: 0.3,
+    width: 50,
+    height: 50,
+    shadowColor: '#3A0A12',
+    shadowOpacity: 0.45,
     shadowRadius: 3,
-    shadowOffset: { width: 0, height: 2 },
+    shadowOffset: { width: 1, height: 2 },
   },
-  sealHeart: { color: '#F6C7CF', fontSize: 20, marginTop: -1 },
   label: { marginTop: 18, fontSize: 14, color: '#8A7A66', fontWeight: '600' },
 });

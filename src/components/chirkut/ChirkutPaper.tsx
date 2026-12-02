@@ -74,9 +74,9 @@ const BANGLA = /[ঀ-৿]/;
 /** Writing styles the sender picks. hand: Galada for Bangla (Caveat for English-only), round: Atma, print: Tiro Bangla. */
 export type ChirkutFontKey = 'hand' | 'round' | 'print';
 export const CHIRKUT_FONTS: Record<ChirkutFontKey, { label: string; sample: string }> = {
-  hand: { label: 'হাতের লেখা', sample: 'ভালো থেকো' },
-  round: { label: 'গোল হাতের লেখা', sample: 'ভালো থেকো' },
-  print: { label: 'চিঠির ছাপা', sample: 'ভালো থেকো' },
+  hand: { label: 'হাতে লেখা', sample: 'ভালো থেকো' },
+  round: { label: 'গোলাকার হাতের লেখা', sample: 'ভালো থেকো' },
+  print: { label: 'মুদ্রিত চিঠি', sample: 'ভালো থেকো' },
 };
 export const CHIRKUT_FONT_KEYS = Object.keys(CHIRKUT_FONTS) as ChirkutFontKey[];
 export const chirkutFont = (text: string, style: ChirkutFontKey | string = 'hand') =>
@@ -123,7 +123,7 @@ export const ChirkutPaper = ({
   greeting?: string | null;
   /** Given (compose): the greeting is editable, with × to remove it and + to bring it back. */
   onChangeGreeting?: (g: string) => void;
-  /** Signature at the bottom ("— কেউ একজন" when anonymous). */
+  /** Signature at the bottom ("— একজন অচেনা মানুষ" when anonymous). */
   from?: string | null;
   /** The sender's photo, stamped next to a named signature (never on anonymous notes). */
   fromImage?: string | null;
@@ -141,7 +141,7 @@ export const ChirkutPaper = ({
   const t = paperLook(theme, themeStyle);
   const en = lang === 'en';
   const defaultGreeting = to ? (en ? `Dear ${to},` : `প্রিয় ${to},`) : '';
-  const hint = placeholder ?? (en ? "Write what's on your mind…" : 'মনের কথাটা লিখে ফেলো…');
+  const hint = placeholder ?? (en ? "Write what's on your mind…" : 'মনের কথাগুলো লিখে ফেলো…');
   // What the top line says: the sender's own words, nothing if they removed it, or the default for older notes.
   const greetingLine = greeting == null ? defaultGreeting : greeting;
   // Pick the hand from the name, not from "প্রিয়": a Latin name keeps the Latin hand (as before), a Bangla line the Bangla one.

@@ -215,13 +215,18 @@ function CastShadow({ angle, side, w, h }: { angle: SharedValue<number>; side: '
 /** Fold lines pressed into the paper: deep while folded, a faint trace once flat. */
 function Creases({ ry, rx, W, H }: { ry: SharedValue<number>; rx: SharedValue<number>; W: number; H: number }) {
   const v = useAnimatedStyle(() => ({ opacity: interpolate(Math.abs(ry.value), [0, 50], [0.15, 0.55], 'clamp') * (Math.abs(rx.value) < 90 ? 1 : 0) }));
-  const h = useAnimatedStyle(() => ({ opacity: interpolate(Math.abs(rx.value), [0, 50], [0.15, 0.55], 'clamp') }));
+  // Across the right half only once it has swung open (drawn full width earlier, it stuck out beside the folded packet),
+  // and not at all while the bottom half is still folded up.
+  const h = useAnimatedStyle(() => ({
+    opacity: Math.abs(rx.value) > 150 ? 0 : interpolate(Math.abs(rx.value), [0, 50], [0.15, 0.55], 'clamp'),
+    width: Math.abs(ry.value) < 90 ? W : W / 2,
+  }));
   return (
     <>
       <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: W / 2 - 1, top: 0, width: 2, height: H }, v]}>
         <LinearGradient start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} colors={['rgba(255,255,255,0.6)', 'rgba(90,70,45,0.45)']} style={StyleSheet.absoluteFill} />
       </Animated.View>
-      <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: H / 2 - 1, left: 0, height: 2, width: W }, h]}>
+      <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: H / 2 - 1, left: 0, height: 2 }, h]}>
         <LinearGradient start={{ x: 0.5, y: 0 }} end={{ x: 0.5, y: 1 }} colors={['rgba(255,255,255,0.6)', 'rgba(90,70,45,0.45)']} style={StyleSheet.absoluteFill} />
       </Animated.View>
     </>
