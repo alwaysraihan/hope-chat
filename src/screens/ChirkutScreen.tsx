@@ -348,11 +348,11 @@ const ChirkutScreen: React.FC<{ navigation: any; route: any; asTab?: boolean }> 
           ListEmptyComponent={
             <View style={st.empty}>
               <WaxSeal size={64} />
-              <Text style={[st.emptyTitle, d('emptyTitle')]}>{lang === 'bn' ? `এখনো কোনো ${chirkutLabel} নেই` : 'No letters yet'}</Text>
-              <Text style={[st.emptySub, d('subtitle')]}>{lang === 'bn' ? 'বন্ধুরা যেন নাম গোপন রেখে চিঠি পাঠাতে পারে, লিংকটি শেয়ার করুন।' : `Share your ${chirkutLabel} link so friends can send you anonymous letters.`}</Text>
+              <Text style={[st.emptyTitle, d('emptyTitle')]}>{lang === 'bn' ? `এখনো কোনো ${chirkutLabel} আসেনি` : 'No letters yet'}</Text>
+              <Text style={[st.emptySub, d('subtitle')]}>{lang === 'bn' ? 'বন্ধুরা যেন আপনার পরিচয় গোপন রেখে চিঠি পাঠাতে পারেন, সে জন্য লিংকটি শেয়ার করুন।' : `Share your ${chirkutLabel} link so friends can send you anonymous letters.`}</Text>
               {link ? (
                 <Pressable onPress={() => void Share.share({ message: shareMessage(link) })} style={st.emptyBtn}>
-                  <Text style={st.emptyBtnText}>{L('Share the link', 'লিংক শেয়ার করো')}</Text>
+                  <Text style={st.emptyBtnText}>{L('Share the link', 'লিংকটি শেয়ার করুন')}</Text>
                 </Pressable>
               ) : (
                 <Text style={[st.emptySub, d('subtitle')]}>{lang === 'bn' ? 'চিঠি বন্ধ আছে। Hopenity: Settings → Privacy থেকে চালু করুন।' : 'Chithi is off. Turn it on in Hopenity: Settings → Privacy.'}</Text>
