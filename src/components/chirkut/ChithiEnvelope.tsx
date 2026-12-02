@@ -3,7 +3,7 @@
  *   seal pops → flap folds open (3D, the lining shows) → the letter slides out → onOpened().
  * The cover is the sender's chosen envelope image; without one, plain kraft.
  */
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   Easing,
@@ -25,11 +25,13 @@ type Props = {
   autoOpen?: boolean;
   onOpened: () => void;
   label?: string;
+  /** Where the folded letter should end up (window coordinates), so the unfolding starts exactly there. */
+  getTarget?: (cb: (t: { cx: number; cy: number; w: number; h: number } | null) => void) => void;
 };
 
 const KRAFT = '#C9A577';
 
-export default function ChithiEnvelope({ width, coverUrl, paperUrl, paperColor, autoOpen = true, onOpened, label }: Props) {
+export default function ChithiEnvelope({ width, coverUrl, paperUrl, paperColor, autoOpen = true, onOpened, label, getTarget }: Props) {
   const W = width;
   const H = Math.round(width * 0.64);
   const flapH = Math.round(H * 0.58);
@@ -39,6 +41,35 @@ export default function ChithiEnvelope({ width, coverUrl, paperUrl, paperColor, 
   const flapOpen = useSharedValue(90); // 90..0 deg (lining unfolding upward)
   const letter = useSharedValue(0); // 0 = inside, 1 = out
   const started = useSharedValue(0);
+  const glide = useSharedValue(0); // 0 = above the envelope, 1 = at the unfolding spot
+  const gone = useSharedValue(0); // the envelope drops away
+  const toX = useSharedValue(0);
+  const toY = useSharedValue(0);
+  const toSX = useSharedValue(1);
+  const toSY = useSharedValue(1);
+  const rootRef = useRef<View>(null);
+  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  useEffect(() => () => timers.current.forEach(clearTimeout), []);
+  const later = (fn: () => void, ms: number) => timers.current.push(setTimeout(fn, ms));
+  const PW = Math.round(W * 0.46);
+  const PH = Math.round(PW * 1.3);
+
+  const handOver = () => {
+    if (!getTarget || !rootRef.current) return void onOpened();
+    getTarget((t) => {
+      if (!t) return void onOpened();
+      rootRef.current?.measureInWindow((x, y) => {
+        // The packet's centre as it sits now, risen out of the envelope.
+        toX.value = t.cx - (x + W / 2);
+        toY.value = t.cy - (y + flapH + H * 0.04 + PH / 2 - PH * 0.95);
+        toSX.value = t.w / PW;
+        toSY.value = t.h / PH;
+        gone.value = withTiming(1, { duration: 240, easing: Easing.in(Easing.quad) });
+        glide.value = withTiming(1, { duration: 520, easing: Easing.inOut(Easing.cubic) });
+        later(onOpened, 540);
+      });
+    });
+  };
 
   const open = () => {
     if (started.value) return;
@@ -48,8 +79,8 @@ export default function ChithiEnvelope({ width, coverUrl, paperUrl, paperColor, 
     flapClose.value = withDelay(160, withTiming(90, { duration: 300, easing: Easing.in(Easing.quad) }));
     flapOpen.value = withDelay(460, withTiming(0, { duration: 340, easing: Easing.out(Easing.quad) }));
     letter.value = withDelay(760, withTiming(1, { duration: 620, easing: ease }));
-    // Hand over to the note on the JS side (a worklet callback can be dropped on remount).
-    setTimeout(onOpened, 760 + 620 + 220);
+    // Hand over on the JS side (a worklet callback can be dropped on remount).
+    later(handOver, 760 + 620 + 60);
   };
 
   useEffect(() => {
@@ -69,22 +100,31 @@ export default function ChithiEnvelope({ width, coverUrl, paperUrl, paperColor, 
     transform: [{ perspective: 800 }, { rotateX: `${flapOpen.value}deg` }],
   }));
   // The letter comes out folded (as it was put in): it rises clear of the pocket, tilting a little in the hand.
-  const PW = Math.round(W * 0.46);
-  const PH = Math.round(PW * 1.3);
-  const letterStyle = useAnimatedStyle(() => ({
-    transform: [
-      { translateY: -letter.value * (PH * 0.95) },
-      { rotateZ: `${letter.value * -3}deg` },
-      { scale: 1 + letter.value * 0.06 },
-    ],
-  }));
+  const letterStyle = useAnimatedStyle(() => {
+    const g = glide.value;
+    const s = 1 + letter.value * 0.06;
+    return {
+      transform: [
+        { translateX: g * toX.value },
+        { translateY: -letter.value * (PH * 0.95) + g * toY.value },
+        { perspective: 1100 },
+        { rotateX: `${g * 14}deg` },
+        { rotateZ: `${letter.value * -3 - g}deg` },
+        { scaleX: s + (toSX.value - s) * g },
+        { scaleY: s + (toSY.value - s) * g },
+      ],
+    };
+  });
+  const goneStyle = useAnimatedStyle(() => ({ opacity: 1 - gone.value, transform: [{ translateY: gone.value * 60 }] }));
 
   const pocket = `0,0 ${W / 2},${flapH * 0.92} ${W},0 ${W},${H} 0,${H}`;
 
   return (
+    <View ref={rootRef} collapsable={false}>
     <Pressable onPress={open} accessibilityRole="button" accessibilityLabel="Open the letter" style={{ width: W, height: H + flapH, alignItems: 'center' }}>
       <View style={{ width: W, height: H, marginTop: flapH }}>
         {/* Back of the envelope (inside), darker */}
+        <Animated.View style={[StyleSheet.absoluteFill, goneStyle]}>
         <Svg width={W} height={H} style={StyleSheet.absoluteFill}>
           <Defs>
             <ClipPath id="back">
@@ -106,6 +146,8 @@ export default function ChithiEnvelope({ width, coverUrl, paperUrl, paperColor, 
             {coverUrl ? <SvgImage href={{ uri: coverUrl }} width={W} height={flapH} preserveAspectRatio="xMidYMid slice" clipPath="url(#lining)" /> : null}
             <Polygon points={`0,${flapH} ${W / 2},0 ${W},${flapH}`} fill={coverUrl ? 'rgba(255,248,235,0.55)' : '#B8946A'} />
           </Svg>
+        </Animated.View>
+
         </Animated.View>
 
         {/* The letter, folded in four, sliding out */}
@@ -131,7 +173,8 @@ export default function ChithiEnvelope({ width, coverUrl, paperUrl, paperColor, 
           </Svg>
         </Animated.View>
 
-        {/* Front pocket (over the letter) */}
+        {/* Front pocket (over the letter), then the closed flap */}
+        <Animated.View style={[StyleSheet.absoluteFill, goneStyle]} pointerEvents="none">
         <Svg width={W} height={H} style={StyleSheet.absoluteFill} pointerEvents="none">
           <Defs>
             <ClipPath id="pocket">
@@ -165,9 +208,11 @@ export default function ChithiEnvelope({ width, coverUrl, paperUrl, paperColor, 
             <Text style={styles.sealHeart}>♥</Text>
           </Animated.View>
         </Animated.View>
+        </Animated.View>
       </View>
-      {label ? <Text style={styles.label}>{label}</Text> : null}
+      {label ? <Animated.Text style={[styles.label, goneStyle]}>{label}</Animated.Text> : null}
     </Pressable>
+    </View>
   );
 }
 

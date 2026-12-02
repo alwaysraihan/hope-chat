@@ -32,6 +32,10 @@ type Props = {
   backColor: string;
   renderPaper: () => React.ReactNode;
   onDone?: () => void;
+  /** The sheet's height if already measured: the packet shows at once. */
+  initialHeight?: number;
+  /** Shrinks a long letter so it unfolds fully on screen, then grows to full size. 1 = no shrinking. */
+  fit?: number;
 };
 
 const PERSPECTIVE = 1100;
@@ -48,33 +52,34 @@ function openHinge(from: number, bounce: number) {
   );
 }
 
-export default function ChithiUnfold({ play, width, backColor, renderPaper, onDone }: Props) {
-  const [height, setHeight] = useState(0);
+export default function ChithiUnfold({ play, width, backColor, renderPaper, onDone, initialHeight = 0, fit = 1 }: Props) {
+  const [height, setHeight] = useState(initialHeight);
+  // Already measured: the envelope put the packet right here, so no drop or fade-in.
+  const handed = initialHeight > 0;
   const [done, setDone] = useState(!play);
 
   const ry = useSharedValue(-180); // right column: -180 folded over the left, 0 open
   const rx = useSharedValue(180); // bottom row: 180 folded up over the top, 0 open
-  const settle = useSharedValue(0); // the packet lands
+  const settle = useSharedValue(initialHeight > 0 ? 1 : 0); // the packet lands
+  const grow = useSharedValue(0); // fitted size -> full size, once open
   const flat = useSharedValue(0); // 0 held (tilted, askew) .. 1 lying flat
 
   useEffect(() => {
     if (!play || !height || done) return;
     settle.value = withTiming(1, { duration: 420, easing: Easing.out(Easing.cubic) });
     flat.value = withDelay(300, withTiming(1, { duration: 2300, easing: Easing.inOut(Easing.cubic) }));
-    ry.value = withDelay(520, openHinge(-180, -7));
-    rx.value = withDelay(
-      1700,
-      withSequence(
-        openHinge(180, 8),
-        withTiming(0, { duration: 1 }, (fin) => {
-          if (fin) runOnJS(setDone)(true);
-        }),
-      ),
+    ry.value = withDelay(320, openHinge(-180, -7));
+    rx.value = withDelay(1500, openHinge(180, 8));
+    grow.value = withDelay(
+      2640,
+      withTiming(1, { duration: fit < 1 ? 420 : 60, easing: Easing.inOut(Easing.cubic) }, (fin) => {
+        if (fin) runOnJS(setDone)(true);
+      }),
     );
     // Never leave a letter folded: if an animation is interrupted, finish anyway.
-    const safety = setTimeout(() => setDone(true), 3800);
+    const safety = setTimeout(() => setDone(true), 4200);
     return () => clearTimeout(safety);
-  }, [play, height, done, rx, ry, settle, flat]);
+  }, [play, height, done, rx, ry, settle, flat, grow, fit]);
 
   useEffect(() => {
     if (done) onDone?.();
@@ -99,27 +104,25 @@ export default function ChithiUnfold({ play, width, backColor, renderPaper, onDo
         { translateY: (1 - openB) * (hh / 2) + (1 - settle.value) * 50 },
         { rotateX: `${(1 - flat.value) * 14}deg` },
         { rotateZ: `${(1 - flat.value) * -4}deg` },
-        { scale: 0.92 + settle.value * 0.04 + flat.value * 0.04 },
+        { scale: handed ? 1 : 0.92 + settle.value * 0.04 + flat.value * 0.04 },
       ],
     };
   });
   const rightColStyle = useAnimatedStyle(() => ({ transform: [{ perspective: PERSPECTIVE }, { rotateY: `${ry.value}deg` }] }));
   const bottomStyle = useAnimatedStyle(() => ({ transform: [{ perspective: PERSPECTIVE }, { rotateX: `${rx.value}deg` }] }));
 
-  if (done || !play) return <View>{renderPaper()}</View>;
-
-  // Measure once, invisibly, at the real width.
-  if (!H) {
-    return (
-      <View style={{ opacity: 0 }} onLayout={(e: LayoutChangeEvent) => setHeight(Math.ceil(e.nativeEvent.layout.height))}>
-        {renderPaper()}
-      </View>
-    );
-  }
+  const fitStyle = useAnimatedStyle(() => ({ transform: [{ scale: fit + (1 - fit) * grow.value }] }));
+  const open = done || !play;
 
   const q = { hw, hh, W, backColor, renderPaper };
   return (
-    <View style={{ width: W, height: H }}>
+    <View>
+      {/* The finished letter is always mounted underneath (so its paper image never reloads), and measures the sheet. */}
+      <View style={{ opacity: open ? 1 : 0 }} onLayout={(e: LayoutChangeEvent) => setHeight(Math.ceil(e.nativeEvent.layout.height))}>
+        {renderPaper()}
+      </View>
+      {!open && H > 0 ? (
+      <Animated.View style={[{ position: 'absolute', left: 0, top: 0, width: W, height: H, transformOrigin: 'top' }, fitStyle]}>
       <Animated.View style={[{ width: W, height: H }, sheetStyle]}>
         {/* Left column: the top-left quarter stays; the bottom-left drops open. */}
         <View style={{ position: 'absolute', left: 0, top: 0, width: hw, height: H }}>
@@ -142,6 +145,8 @@ export default function ChithiUnfold({ play, width, backColor, renderPaper, onDo
         <Creases ry={ry} rx={rx} W={W} H={H} />
         <LayeredEdges ry={ry} rx={rx} hw={hw} hh={hh} />
       </Animated.View>
+      </Animated.View>
+      ) : null}
     </View>
   );
 }

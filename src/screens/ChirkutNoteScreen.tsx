@@ -33,9 +33,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { captureRef } from 'react-native-view-shot';
 import { ChirkutPaper, paperLook, type ChirkutThemeKey } from '../components/chirkut/ChirkutPaper';
 import ChithiUnfold from '../components/chirkut/ChithiUnfold';
-import { bnDate } from '../components/chirkut/chithiTemplates';
+import { letterDate } from '../components/chirkut/chithiTemplates';
 import ChithiEnvelope from '../components/chirkut/ChithiEnvelope';
-import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
+import Animated, { FadeIn } from 'react-native-reanimated';
 import { Toast } from '../components/Toast';
 import { CHITHI_CHANGED_EVENT } from '../services/chithiEvents';
 import { useAppTheme } from '../context/ThemeContext';
@@ -98,7 +98,7 @@ let lastAddress: ChirkutAddress | null = null;
 
 const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigation, route }) => {
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const { isDark } = useAppTheme();
   const { lang, setLang } = useChithiLang();
   const L = (en: string, bn: string) => (lang === 'en' ? en : bn);
@@ -113,6 +113,10 @@ const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
   const [sealed, setSealed] = useState<boolean>(route?.params?.sealed === true);
   /** Set when the envelope has just been opened: the letter then unfolds from four parts. */
   const [unfolding, setUnfolding] = useState(false);
+  const [holdEnvelope, setHoldEnvelope] = useState(false);
+  const spotRef = useRef<View>(null);
+  /** Where and how big the letter opens: filled when the envelope asks. */
+  const spot = useRef<{ h: number; fit: number } | null>(null);
   const [menu, setMenu] = useState(false);
   const [busy, setBusy] = useState(false);
   const [addressing, setAddressing] = useState<boolean>(!!route?.params?.accept);
@@ -248,6 +252,33 @@ const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
   const ink = isDark ? '#F5F0E8' : '#1F2937';
   const sub = isDark ? '#A8A29E' : '#6B7280';
   const cardW = Math.min(width - 24, 460);
+  const paper = () =>
+    note ? (
+      <ChirkutPaper
+        theme={note.theme as ChirkutThemeKey}
+        themeStyle={note.themeStyle ?? null}
+        font={note.font}
+        text={note.body}
+        greeting={note.greeting ?? ''}
+        from={note.sender ? note.sender.name : someone}
+        lang={lang}
+        fromImage={note.sender?.image ?? null}
+        date={note.createdAt ? letterDate(lang, new Date(note.createdAt)) : null}
+        width={cardW}
+        minHeight={260}
+        tilt={0}
+      />
+    ) : null;
+  const findSpot = (cb: (t: { cx: number; cy: number; w: number; h: number } | null) => void) => {
+    if (!spotRef.current) return cb(null);
+    spotRef.current.measureInWindow((x, y, w, h) => {
+      if (!h) return cb(null);
+      // Room above the Save / Share bar; a long letter opens smaller, then grows.
+      const fit = Math.min(1, Math.max(0.45, (height - y - insets.bottom - 96) / h));
+      spot.current = { h: Math.ceil(h), fit };
+      cb({ cx: x + w / 2, cy: y + (fit * h) / 2, w: (fit * w) / 2, h: (fit * h) / 2 });
+    });
+  };
 
   return (
     <View style={[s.root, { backgroundColor: bg }]}>
@@ -274,24 +305,20 @@ const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
         <View style={s.center}>
           <ActivityIndicator color={PINK} />
         </View>
-      ) : sealed ? (
-        // Sealed: the cover, then the opening animation; the letter unfolds when it's out.
-        <Animated.View style={s.center} exiting={FadeOut.duration(180)}>
-          <ChithiEnvelope
-            width={Math.min(width - 48, 380)}
-            coverUrl={note.coverStyle?.paperUrl ?? note.themeStyle?.envelopeUrl ?? null}
-            paperUrl={note.themeStyle?.paperUrl ?? null}
-            paperColor={note.themeStyle?.paperColor ?? '#FFF9EC'}
-            label={lang === 'bn' ? 'তোমার জন্য একটা চিঠি এসেছে' : 'A letter for you'}
-            onOpened={() => {
-              setUnfolding(true);
-              setSealed(false);
-            }}
-          />
-        </Animated.View>
       ) : (
+        <View style={s.stage}>
+          {/* While sealed: the letter laid out invisibly where it will open, so the envelope knows where to put it. */}
+          {sealed ? (
+            <View pointerEvents="none" style={[StyleSheet.absoluteFill, s.unseen]}>
+              <View style={s.body}>
+                <View ref={spotRef} collapsable={false}>
+                  {paper()}
+                </View>
+              </View>
+            </View>
+          ) : (
         <Animated.ScrollView
-          entering={FadeIn.duration(220)}
+          entering={spot.current ? undefined : FadeIn.duration(220)}
           contentContainerStyle={[s.body, { paddingBottom: insets.bottom + 110 }]}
           showsVerticalScrollIndicator={false}
         >
@@ -301,24 +328,11 @@ const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
           <ChithiUnfold
             play={unfolding}
             width={cardW}
+            initialHeight={unfolding ? spot.current?.h ?? 0 : 0}
+            fit={spot.current?.fit ?? 1}
             backColor={paperLook(note.theme, note.themeStyle ?? null).paper}
             onDone={() => setUnfolding(false)}
-            renderPaper={() => (
-              <ChirkutPaper
-                theme={note.theme as ChirkutThemeKey}
-                themeStyle={note.themeStyle ?? null}
-                font={note.font}
-                text={note.body}
-                greeting={note.greeting ?? ''}
-                from={note.sender ? note.sender.name : someone}
-                lang={lang}
-                fromImage={note.sender?.image ?? null}
-                date={note.createdAt ? bnDate(new Date(note.createdAt)) : null}
-                width={cardW}
-                minHeight={260}
-                tilt={0}
-              />
-            )}
+            renderPaper={paper}
           />
 
           {note.sender ? (
@@ -368,6 +382,28 @@ const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
             </View>
           ) : null}
         </Animated.ScrollView>
+          )}
+
+          {/* The envelope sits on top until the folded letter has taken over underneath. */}
+          {sealed || holdEnvelope ? (
+            <View style={[StyleSheet.absoluteFill, s.envelopeLayer]} pointerEvents={sealed ? 'auto' : 'none'}>
+              <ChithiEnvelope
+                width={Math.min(width - 48, 380)}
+                coverUrl={note.coverStyle?.paperUrl ?? note.themeStyle?.envelopeUrl ?? null}
+                paperUrl={note.themeStyle?.paperUrl ?? null}
+                paperColor={note.themeStyle?.paperColor ?? '#FFF9EC'}
+                label={lang === 'bn' ? 'তোমার জন্য একটা চিঠি এসেছে' : 'A letter for you'}
+                getTarget={findSpot}
+                onOpened={() => {
+                  setHoldEnvelope(true);
+                  setUnfolding(true);
+                  setSealed(false);
+                  setTimeout(() => setHoldEnvelope(false), 140);
+                }}
+              />
+            </View>
+          ) : null}
+        </View>
       )}
 
       {/* The picture Save / Share produce, drawn off-screen: Hopenity branding, soft background, the paper and the strip. */}
@@ -529,6 +565,9 @@ const s = StyleSheet.create({
   title: { fontFamily: 'Galada-Regular', fontSize: 26, color: PINK, lineHeight: 44, paddingTop: 6 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   body: { alignItems: 'center', paddingTop: 16, paddingHorizontal: 12 },
+  stage: { flex: 1 },
+  unseen: { opacity: 0 },
+  envelopeLayer: { alignItems: 'center', justifyContent: 'center' },
   offscreen: { position: 'absolute', top: 0, left: -10000 },
   // Square: a picture with rounded corners shows see-through corners in previews and on Facebook.
   shareCard: { overflow: 'hidden', paddingTop: 16, paddingHorizontal: 22, alignItems: 'center', backgroundColor: '#FFF4F8' },
