@@ -187,7 +187,8 @@ const ChirkutScreen: React.FC<{ navigation: any; route: any; asTab?: boolean }> 
       setUnread((u) => Math.max(0, u - 1));
       openChirkut(token, n.id).catch(() => undefined);
     }
-    navigation.navigate('ChirkutNote', { note: { ...n, read: true }, link, accept, sealed: !n.read && !accept });
+    // Every time a letter is opened it starts in its envelope again, read or not (not when going straight to accept a gift).
+    navigation.navigate('ChirkutNote', { note: { ...n, read: true }, link, accept, sealed: !accept });
   };
   const startAccept = (n: Chirkut) => show(n, true);
 

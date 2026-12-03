@@ -109,7 +109,7 @@ const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
   const shortLink = link ? link.replace(/^https?:\/\/(www\.)?/, '') : 'hopenity.com';
 
   const [note, setNote] = useState<Chirkut | null>(route?.params?.note ?? null);
-  // An unread চিঠি arrives sealed in its cover and opens like a real letter.
+  // A চিঠি is met sealed in its cover, every time, and opens like a real letter.
   const [sealed, setSealed] = useState<boolean>(route?.params?.sealed === true);
   /** Set when the envelope has just been opened: the letter then unfolds from four parts. */
   const [unfolding, setUnfolding] = useState(false);
@@ -333,6 +333,7 @@ const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
             initialHeight={unfolding ? spot.current?.h ?? 0 : 0}
             fit={spot.current?.fit ?? 1}
             backColor={paperLook(note.theme, note.themeStyle ?? null).paper}
+            tornEdge={paperLook(note.theme, note.themeStyle ?? null).cutout}
             onDone={() => setUnfolding(false)}
             renderPaper={paper}
           />
@@ -395,6 +396,7 @@ const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
                 paperUrl={note.themeStyle?.paperUrl ?? null}
                 paperColor={note.themeStyle?.paperColor ?? '#FFF9EC'}
                 label={lang === 'bn' ? 'তোমার জন্য একটা চিঠি এসেছে' : 'A letter for you'}
+                hint={lang === 'bn' ? 'খুলতে খামটি ওপরে টানো, অথবা ছুঁয়ে দাও' : 'Swipe up or tap to open'}
                 getTarget={findSpot}
                 onOpened={() => {
                   setHoldEnvelope(true);

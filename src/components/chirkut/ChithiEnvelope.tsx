@@ -1,16 +1,25 @@
 /**
  * A চিঠি arriving in its cover, opened like a real letter:
+ *   it waits, floating, with the flap lifting a little now and then and an arrow pointing up;
+ *   a tap opens it, or the flap follows a finger swiping up. Then:
  *   seal pops → flap folds open (3D, the lining shows) → the letter slides out → onOpened().
  * The cover is the sender's chosen envelope image; without one, plain kraft.
  */
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import WaxSeal from './WaxSeal';
-import { Pressable, StyleSheet, View } from 'react-native';
+import ChithiSound from './ChithiSound';
+import { StyleSheet, View } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import { ChevronUp } from 'lucide-react-native';
 import Animated, {
   Easing,
+  cancelAnimation,
   useAnimatedStyle,
   useSharedValue,
   withDelay,
+  withRepeat,
+  withSequence,
+  withSpring,
   withTiming,
 } from 'react-native-reanimated';
 import Svg, { ClipPath, Defs, Image as SvgImage, LinearGradient, Polygon, Rect, Stop } from 'react-native-svg';
@@ -22,17 +31,19 @@ type Props = {
   /** The letter peeking out while it slides. */
   paperUrl: string | null;
   paperColor: string;
-  /** Starts opening by itself after a moment (otherwise on tap). */
-  autoOpen?: boolean;
   onOpened: () => void;
   label?: string;
+  /** Tells the reader how to open it. */
+  hint?: string;
   /** Where the folded letter should end up (window coordinates), so the unfolding starts exactly there. */
   getTarget?: (cb: (t: { cx: number; cy: number; w: number; h: number } | null) => void) => void;
 };
 
 const KRAFT = '#C9A577';
+/** How far a finger travels to lift the flap all the way. */
+const PULL = 130;
 
-export default function ChithiEnvelope({ width, coverUrl, paperUrl, paperColor, autoOpen = true, onOpened, label, getTarget }: Props) {
+export default function ChithiEnvelope({ width, coverUrl, paperUrl, paperColor, onOpened, label, hint, getTarget }: Props) {
   const W = width;
   const H = Math.round(width * 0.64);
   const flapH = Math.round(H * 0.58);
@@ -41,7 +52,6 @@ export default function ChithiEnvelope({ width, coverUrl, paperUrl, paperColor, 
   const flapClose = useSharedValue(0); // 0..90 deg (front face folding back)
   const flapOpen = useSharedValue(90); // 90..0 deg (lining unfolding upward)
   const letter = useSharedValue(0); // 0 = inside, 1 = out
-  const started = useSharedValue(0);
   const glide = useSharedValue(0); // 0 = above the envelope, 1 = at the unfolding spot
   const gone = useSharedValue(0); // the envelope drops away
   const toX = useSharedValue(0);
@@ -49,8 +59,17 @@ export default function ChithiEnvelope({ width, coverUrl, paperUrl, paperColor, 
   const toSX = useSharedValue(1);
   const toSY = useSharedValue(1);
   const rootRef = useRef<View>(null);
+  const [opening, setOpening] = useState(false);
+  const float = useSharedValue(0);
+  const nudge = useSharedValue(0); // the arrow
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
-  useEffect(() => () => timers.current.forEach(clearTimeout), []);
+  useEffect(
+    () => () => {
+      timers.current.forEach(clearTimeout);
+      clearTimeout(again.current);
+    },
+    [],
+  );
   const later = (fn: () => void, ms: number) => timers.current.push(setTimeout(fn, ms));
   const PW = Math.round(W * 0.46);
   const PH = Math.round(PW * 1.3);
@@ -72,9 +91,30 @@ export default function ChithiEnvelope({ width, coverUrl, paperUrl, paperColor, 
     });
   };
 
+  // While it waits: it floats, the flap lifts a little (it can be opened), the arrow points the way.
+  const invite = () => {
+    const ease = Easing.inOut(Easing.quad);
+    float.value = withRepeat(withSequence(withTiming(-6, { duration: 1300, easing: ease }), withTiming(0, { duration: 1300, easing: ease })), -1);
+    nudge.value = withRepeat(withSequence(withTiming(1, { duration: 650, easing: ease }), withTiming(0, { duration: 650, easing: ease })), -1);
+    flapClose.value = withDelay(
+      900,
+      withRepeat(withSequence(withTiming(16, { duration: 300, easing: ease }), withTiming(0, { duration: 340, easing: ease }), withTiming(0, { duration: 1900 })), -1),
+    );
+  };
+  const stopInviting = () => {
+    cancelAnimation(float);
+    cancelAnimation(nudge);
+    cancelAnimation(flapClose);
+  };
+
+  const opened = useRef(false);
+  const again = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const open = () => {
-    if (started.value) return;
-    started.value = 1;
+    if (opened.current) return;
+    opened.current = true;
+    setOpening(true);
+    stopInviting();
+    float.value = withTiming(0, { duration: 160 });
     const ease = Easing.bezier(0.22, 0.61, 0.36, 1);
     seal.value = withTiming(0, { duration: 220 });
     flapClose.value = withDelay(160, withTiming(90, { duration: 300, easing: Easing.in(Easing.quad) }));
@@ -85,11 +125,42 @@ export default function ChithiEnvelope({ width, coverUrl, paperUrl, paperColor, 
   };
 
   useEffect(() => {
-    if (!autoOpen) return;
-    const t = setTimeout(open, 650);
-    return () => clearTimeout(t);
+    invite();
+    return stopInviting;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoOpen]);
+  }, []);
+
+  // Swiping up lifts the flap with the finger; far or fast enough opens it, otherwise it falls shut.
+  const swipe = Gesture.Pan()
+    .runOnJS(true)
+    .activeOffsetY([-8, 8])
+    .failOffsetX([-30, 30])
+    .onStart(() => {
+      if (!opened.current) stopInviting();
+    })
+    .onUpdate((g) => {
+      if (opened.current) return;
+      const pulled = Math.min(1, Math.max(0, -g.translationY / PULL));
+      flapClose.value = pulled * 80;
+      seal.value = 1 - pulled * 0.35;
+    })
+    .onEnd((g) => {
+      if (-g.translationY > PULL * 0.45 || g.velocityY < -700) open();
+    })
+    .onFinalize(() => {
+      if (opened.current) return;
+      seal.value = withTiming(1, { duration: 160 });
+      flapClose.value = withSpring(0, { damping: 14 });
+      clearTimeout(again.current);
+      again.current = setTimeout(() => {
+        if (!opened.current) invite();
+      }, 900);
+    });
+  const tap = Gesture.Tap()
+    .runOnJS(true)
+    .onEnd((_g, ok) => {
+      if (ok) open();
+    });
 
   const sealStyle = useAnimatedStyle(() => ({ opacity: seal.value, transform: [{ scale: 0.6 + seal.value * 0.4 }] }));
   const closedFlapStyle = useAnimatedStyle(() => ({
@@ -117,12 +188,22 @@ export default function ChithiEnvelope({ width, coverUrl, paperUrl, paperColor, 
     };
   });
   const goneStyle = useAnimatedStyle(() => ({ opacity: 1 - gone.value, transform: [{ translateY: gone.value * 60 }] }));
+  const floatStyle = useAnimatedStyle(() => ({ transform: [{ translateY: float.value }] }));
+  const arrowStyle = useAnimatedStyle(() => ({ opacity: 0.45 + nudge.value * 0.55, transform: [{ translateY: -nudge.value * 9 }] }));
 
   const pocket = `0,0 ${W / 2},${flapH * 0.92} ${W},0 ${W},${H} 0,${H}`;
 
   return (
     <View ref={rootRef} collapsable={false}>
-    <Pressable onPress={open} accessibilityRole="button" accessibilityLabel="Open the letter" style={{ width: W, height: H + flapH, alignItems: 'center' }}>
+    <ChithiSound name="envelope" play={opening} />
+    <GestureDetector gesture={Gesture.Race(swipe, tap)}>
+    <Animated.View
+      accessible
+      accessibilityRole="button"
+      accessibilityLabel={hint || 'Open the letter'}
+      onAccessibilityTap={open}
+      style={[{ width: W, alignItems: 'center' }, floatStyle]}>
+    <View style={{ width: W, height: H + flapH, alignItems: 'center' }}>
       <View style={{ width: W, height: H, marginTop: flapH }}>
         {/* Back of the envelope (inside), darker */}
         <Animated.View style={[StyleSheet.absoluteFill, goneStyle]}>
@@ -201,7 +282,8 @@ export default function ChithiEnvelope({ width, coverUrl, paperUrl, paperColor, 
                 <Polygon points={`0,0 ${W / 2},${flapH} ${W},0`} />
               </ClipPath>
             </Defs>
-            {coverUrl ? <SvgImage href={{ uri: coverUrl }} width={W} height={flapH} preserveAspectRatio="xMidYMid slice" clipPath="url(#flap)" /> : <Polygon points={`0,0 ${W / 2},${flapH} ${W},0`} fill="#D4B285" />}
+            {/* Drawn at the envelope's size, so a cover's twine and stripes carry straight across the flap. */}
+            {coverUrl ? <SvgImage href={{ uri: coverUrl }} width={W} height={H} preserveAspectRatio="xMidYMid slice" clipPath="url(#flap)" /> : <Polygon points={`0,0 ${W / 2},${flapH} ${W},0`} fill="#D4B285" />}
             <Polygon points={`0,0 ${W / 2},${flapH} ${W},0`} fill="rgba(0,0,0,0.08)" />
           </Svg>
           {/* wax seal at the tip */}
@@ -211,8 +293,17 @@ export default function ChithiEnvelope({ width, coverUrl, paperUrl, paperColor, 
         </Animated.View>
         </Animated.View>
       </View>
+    </View>
       {label ? <Animated.Text style={[styles.label, goneStyle]}>{label}</Animated.Text> : null}
-    </Pressable>
+      {/* Gone as soon as it is opening; the space stays so nothing shifts. */}
+      <View style={[styles.invite, opening && styles.hidden]}>
+        <Animated.View style={arrowStyle}>
+          <ChevronUp size={26} color="#8A7A66" />
+        </Animated.View>
+        {hint ? <Animated.Text style={styles.hint}>{hint}</Animated.Text> : null}
+      </View>
+    </Animated.View>
+    </GestureDetector>
     </View>
   );
 }
@@ -237,4 +328,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 1, height: 2 },
   },
   label: { marginTop: 18, fontSize: 14, color: '#8A7A66', fontWeight: '600' },
+  invite: { marginTop: 14, alignItems: 'center' },
+  hidden: { opacity: 0 },
+  hint: { marginTop: 4, fontSize: 13, color: '#8A7A66', textAlign: 'center' },
 });

@@ -6,8 +6,9 @@
  *  - a lifted flap casts a shadow on the paper beside its crease, its own face darkens as it tips away,
  *    and its back shows the ink through the paper, reversed;
  *  - the sheet straightens and lies flat as it opens;
- *  - the fold lines fade out with the flaps, and the finished letter cross-fades in over the four quarters,
- *    so no line or seam is left and nothing snaps.
+ *  - the finished letter cross-fades in over the four quarters, so nothing snaps; the two fold lines stay
+ *    pressed into it, as they do on real paper;
+ *  - the paper is heard as each half opens.
  *
  * `renderPaper` draws the whole sheet; it is drawn per quarter and clipped, so it must render the same
  * at the same width every time. Before it is measured (and once open) it is drawn once, normally.
@@ -26,6 +27,7 @@ import Animated, {
   withTiming,
   type SharedValue,
 } from 'react-native-reanimated';
+import ChithiSound from './ChithiSound';
 
 type Props = {
   play: boolean;
@@ -38,9 +40,14 @@ type Props = {
   initialHeight?: number;
   /** Shrinks a long letter so it unfolds fully on screen, then grows to full size. 1 = no shrinking. */
   fit?: number;
+  /** A torn or burnt sheet, whose visible edge lies well inside its box: fold lines stop further in. */
+  tornEdge?: boolean;
 };
 
 const PERSPECTIVE = 1100;
+// Shadow falling into the crease, then light catching the other side of the ridge.
+const FOLD_COLORS = ['rgba(90,70,45,0)', 'rgba(90,70,45,0.07)', 'rgba(90,70,45,0.18)', 'rgba(255,255,255,0.32)', 'rgba(255,255,255,0)'];
+const FOLD_STOPS = [0, 0.38, 0.5, 0.6, 1];
 
 /** Lift slowly to upright, fall open faster, land and bounce once. */
 function openHinge(from: number, bounce: number) {
@@ -54,11 +61,16 @@ function openHinge(from: number, bounce: number) {
   );
 }
 
-export default function ChithiUnfold({ play, width, backColor, renderPaper, onDone, initialHeight = 0, fit = 1 }: Props) {
+export default function ChithiUnfold({ play, width, backColor, renderPaper, onDone, initialHeight = 0, fit = 1, tornEdge = false }: Props) {
   const [height, setHeight] = useState(initialHeight);
   // Already measured: the envelope put the packet right here, so no drop or fade-in.
   const handed = initialHeight > 0;
   const [done, setDone] = useState(!play);
+  // Kept after the animation ends, so the last of the sound is not cut off.
+  const [sounded, setSounded] = useState(play);
+  useEffect(() => {
+    if (play) setSounded(true);
+  }, [play]);
 
   const ry = useSharedValue(-180); // right column: -180 folded over the left, 0 open
   const rx = useSharedValue(180); // bottom row: 180 folded up over the top, 0 open
@@ -97,6 +109,9 @@ export default function ChithiUnfold({ play, width, backColor, renderPaper, onDo
   const H = height;
   const hw = W / 2;
   const hh = H / 2;
+  // Fold lines stay on the paper: short of its edges, and below the strip of tape at the top.
+  const side = tornEdge ? Math.round(W * 0.075) : 6;
+  const edge = { side, top: Math.max(side, 18), bottom: side };
 
   // The packet (a quarter) lands in the middle, a little askew and tipped back; it straightens and slides
   // to where the open sheet lies as each half opens.
@@ -130,7 +145,9 @@ export default function ChithiUnfold({ play, width, backColor, renderPaper, onDo
         style={[styles.final, open ? styles.shown : finalStyle]}
         onLayout={(e: LayoutChangeEvent) => setHeight(Math.ceil(e.nativeEvent.layout.height))}>
         {renderPaper()}
+        <FoldMarks edge={edge} />
       </Animated.View>
+      {sounded ? <ChithiSound name="unfold" play={H > 0} /> : null}
       {!open && H > 0 ? (
       <Animated.View style={[{ position: 'absolute', left: 0, top: 0, width: W, height: H, transformOrigin: 'top' }, fitStyle]}>
       <Animated.View style={[{ width: W, height: H }, sheetStyle]}>
@@ -152,7 +169,7 @@ export default function ChithiUnfold({ play, width, backColor, renderPaper, onDo
             <Quarter {...q} col={1} row={1} angle={rx} axis="x" />
           </Animated.View>
         </Animated.View>
-        <Creases ry={ry} rx={rx} W={W} H={H} />
+        <Creases ry={ry} rx={rx} W={W} H={H} edge={edge} />
         <LayeredEdges ry={ry} rx={rx} hw={hw} hh={hh} />
       </Animated.View>
       </Animated.View>
@@ -222,21 +239,44 @@ function CastShadow({ angle, side, w, h }: { angle: SharedValue<number>; side: '
   );
 }
 
-/** Fold lines pressed into the paper: seen while a flap is lifted, gone once it lies flat. */
-function Creases({ ry, rx, W, H }: { ry: SharedValue<number>; rx: SharedValue<number>; W: number; H: number }) {
+type Edge = { side: number; top: number; bottom: number };
+// A fold is faintest where it meets the edge of the sheet.
+const FOLD_ENDS = [0.08, 0.18, 0.3, 0.44, 0.58, 0.72, 0.84, 0.94].map((o) => ({ o, size: 5 }));
+const FOLD_RUN = [...FOLD_ENDS, { o: 1, size: 0 }, ...[...FOLD_ENDS].reverse()];
+
+/** What the folding leaves behind: a soft ridge down the middle and across it, dividing the sheet in four. */
+function FoldMarks({ edge }: { edge: Edge }) {
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      <View style={[styles.foldDown, { top: edge.top, bottom: edge.bottom }]}>
+        {FOLD_RUN.map((r, i) => (
+          <LinearGradient key={i} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} colors={FOLD_COLORS} locations={FOLD_STOPS} style={[{ opacity: r.o }, r.size ? { height: r.size } : styles.fill]} />
+        ))}
+      </View>
+      <View style={[styles.foldAcross, { left: edge.side, right: edge.side }]}>
+        {FOLD_RUN.map((r, i) => (
+          <LinearGradient key={i} start={{ x: 0.5, y: 0 }} end={{ x: 0.5, y: 1 }} colors={FOLD_COLORS} locations={FOLD_STOPS} style={[{ opacity: r.o }, r.size ? { width: r.size } : styles.fill]} />
+        ))}
+      </View>
+    </View>
+  );
+}
+
+/** Lines seen while a flap is lifted. */
+function Creases({ ry, rx, W, H, edge }: { ry: SharedValue<number>; rx: SharedValue<number>; W: number; H: number; edge: Edge }) {
   const v = useAnimatedStyle(() => ({ opacity: interpolate(Math.abs(ry.value), [0, 50], [0, 0.55], 'clamp') * (Math.abs(rx.value) < 90 ? 1 : 0) }));
   // Across the right half only once it has swung open (drawn full width earlier, it stuck out beside the folded packet),
   // and not at all while the bottom half is still folded up.
   const h = useAnimatedStyle(() => ({
     opacity: Math.abs(rx.value) > 150 ? 0 : interpolate(Math.abs(rx.value), [0, 50], [0, 0.55], 'clamp'),
-    width: Math.abs(ry.value) < 90 ? W : W / 2,
+    width: Math.abs(ry.value) < 90 ? W - 2 * edge.side : W / 2 - edge.side,
   }));
   return (
     <>
-      <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: W / 2 - 1, top: 0, width: 2, height: H }, v]}>
+      <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: W / 2 - 1, top: edge.top, width: 2, height: H - edge.top - edge.bottom }, v]}>
         <LinearGradient start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} colors={['rgba(255,255,255,0.6)', 'rgba(90,70,45,0.45)']} style={StyleSheet.absoluteFill} />
       </Animated.View>
-      <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: H / 2 - 1, left: 0, height: 2 }, h]}>
+      <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: H / 2 - 1, left: edge.side, height: 2 }, h]}>
         <LinearGradient start={{ x: 0.5, y: 0 }} end={{ x: 0.5, y: 1 }} colors={['rgba(255,255,255,0.6)', 'rgba(90,70,45,0.45)']} style={StyleSheet.absoluteFill} />
       </Animated.View>
     </>
@@ -264,6 +304,9 @@ function LayeredEdges({ ry, rx, hw, hh }: { ry: SharedValue<number>; rx: SharedV
 const styles = StyleSheet.create({
   final: { zIndex: 2, transformOrigin: 'top' },
   shown: { opacity: 1, transform: [{ scale: 1 }] },
+  foldDown: { position: 'absolute', left: '50%', marginLeft: -4, width: 8 },
+  foldAcross: { position: 'absolute', top: '50%', marginTop: -4, height: 8, flexDirection: 'row' },
+  fill: { flex: 1 },
   layer: { position: 'absolute', top: 0, bottom: 0, width: 1, backgroundColor: 'rgba(90,70,45,0.35)' },
   layerH: { position: 'absolute', left: 0, right: 0, height: 1, backgroundColor: 'rgba(90,70,45,0.35)' },
 });
