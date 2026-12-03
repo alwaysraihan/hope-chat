@@ -182,20 +182,26 @@ const ChirkutScreen: React.FC<{ navigation: any; route: any; asTab?: boolean }> 
 
   // A note opens on its own screen (branded card, Save / Share, gift, report).
   const show = (n: Chirkut, accept = false) => {
-    if (!n.read && token) {
+    // Only the first time: an unread letter is met in its envelope (not when going straight to accept a gift).
+    // It stays unread until the envelope is opened, so backing out keeps it sealed.
+    const sealed = !n.read && !accept;
+    if (!n.read && !sealed && token) {
       setItems((prev) => prev.map((p) => (p.id === n.id ? { ...p, read: true } : p)));
       setUnread((u) => Math.max(0, u - 1));
       openChirkut(token, n.id).catch(() => undefined);
     }
-    // Every time a letter is opened it starts in its envelope again, read or not (not when going straight to accept a gift).
-    navigation.navigate('ChirkutNote', { note: { ...n, read: true }, link, accept, sealed: !accept });
+    navigation.navigate('ChirkutNote', { note: sealed ? n : { ...n, read: true }, link, accept, sealed });
   };
   const startAccept = (n: Chirkut) => show(n, true);
 
   // The note screen reports back: removed (delete / report / block) or a new gift status.
   useEffect(() => {
-    const sub = DeviceEventEmitter.addListener(CHITHI_CHANGED_EVENT, (e: { id: number; removed?: boolean; gift?: { status: string } }) => {
+    const sub = DeviceEventEmitter.addListener(CHITHI_CHANGED_EVENT, (e: { id: number; removed?: boolean; opened?: boolean; gift?: { status: string } }) => {
       if (e.removed) setItems((prev) => prev.filter((p) => p.id !== e.id));
+      else if (e.opened) {
+        setItems((prev) => prev.map((p) => (p.id === e.id ? { ...p, read: true } : p)));
+        setUnread((u) => Math.max(0, u - 1));
+      }
       else if (e.gift) setItems((prev) => prev.map((p) => (p.id === e.id && p.gift ? { ...p, gift: { ...p.gift, status: e.gift!.status } } : p)));
     });
     return () => sub.remove();

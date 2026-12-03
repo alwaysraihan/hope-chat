@@ -109,7 +109,7 @@ const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
   const shortLink = link ? link.replace(/^https?:\/\/(www\.)?/, '') : 'hopenity.com';
 
   const [note, setNote] = useState<Chirkut | null>(route?.params?.note ?? null);
-  // A চিঠি is met sealed in its cover, every time, and opens like a real letter.
+  // An unread চিঠি arrives sealed in its cover and opens like a real letter.
   const [sealed, setSealed] = useState<boolean>(route?.params?.sealed === true);
   /** Set when the envelope has just been opened: the letter then unfolds from four parts. */
   const [unfolding, setUnfolding] = useState(false);
@@ -399,6 +399,12 @@ const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
                 hint={lang === 'bn' ? 'খুলতে খামটি ওপরে টানো, অথবা ছুঁয়ে দাও' : 'Swipe up or tap to open'}
                 getTarget={findSpot}
                 onOpened={() => {
+                  // Read only now that it is out of its envelope (a letter fetched by id is already marked).
+                  if (!note.read && token) {
+                    openChirkut(token, note.id).catch(() => undefined);
+                    setNote((cur) => (cur ? { ...cur, read: true } : cur));
+                    DeviceEventEmitter.emit(CHITHI_CHANGED_EVENT, { id: note.id, opened: true });
+                  }
                   setHoldEnvelope(true);
                   setUnfolding(true);
                   setSealed(false);
