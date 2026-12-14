@@ -6,10 +6,10 @@
  * Limitation: no forward secrecy — key is deterministic. A proper implementation
  * would rotate the key on every membership change via server-stored per-member-encrypted keys.
  */
-import { xchacha20poly1305 } from '@noble/ciphers/chacha';
-import { hkdf } from '@noble/hashes/hkdf';
-import { sha256 } from '@noble/hashes/sha2';
-import { randomBytes } from '@noble/hashes/utils';
+import { xchacha20poly1305 } from '@noble/ciphers/chacha.js';
+import { hkdf } from '@noble/hashes/hkdf.js';
+import { sha256 } from '@noble/hashes/sha2.js';
+import { randomBytes } from '@noble/hashes/utils.js';
 import { normalizeChatUserId } from '../../utils/chatUserId';
 
 const WIRE_PREFIX = 'HCG1:';

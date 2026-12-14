@@ -1,5 +1,4 @@
 import { useCallback, useRef } from 'react';
-import { InteractionManager } from 'react-native';
 import { useRoomContext } from '@livekit/react-native';
 import { useRoute } from '@react-navigation/native';
 import { sendCallHangup } from '../services/livekit/callHangupBus';
@@ -82,7 +81,8 @@ export function useGracefulRoomLeave({ safePop, beforeLeave }: Options) {
           ]);
         }
         await new Promise<void>(resolve => {
-          InteractionManager.runAfterInteractions(() => resolve());
+          // InteractionManager was removed in RN 0.89; requestIdleCallback is the replacement.
+          requestIdleCallback(() => resolve());
         });
         await room?.disconnect().catch(e => {
           console.warn('[LiveKit] room.disconnect', e);

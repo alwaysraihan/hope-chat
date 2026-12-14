@@ -32,7 +32,7 @@
  * and the network, but not against an attacker with the unlocked device.
  */
 import { ed25519, x25519 } from '@noble/curves/ed25519.js';
-import { randomBytes } from '@noble/hashes/utils';
+import { randomBytes } from '@noble/hashes/utils.js';
 import { createMMKV, type MMKV } from 'react-native-mmkv';
 
 let _store: MMKV | null = null;

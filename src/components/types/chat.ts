@@ -70,7 +70,8 @@ export type BookingCardStatus =
   /** Ended by a participant — read-only history. */
   | 'CLOSED';
 
-export interface ExtendedMessage extends IMessage {
+// gifted-chat 3.6 added its own `reactions` shape; ours (ReactionItem[]) replaces it.
+export interface ExtendedMessage extends Omit<IMessage, 'reactions'> {
   /** Synthetic full-width welcome card at top of thread (Hopenity UX). */
   threadIntro?: {
     peerName: string;

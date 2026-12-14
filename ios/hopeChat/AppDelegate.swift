@@ -13,10 +13,6 @@ import FirebaseCore
 
 @main
 class AppDelegate: UIResponder, UIApplicationDelegate, PKPushRegistryDelegate {
-  var window: UIWindow?
-
-  var reactNativeDelegate: ReactNativeDelegate?
-  var reactNativeFactory: RCTReactNativeFactory?
   var voipRegistry: PKPushRegistry?
 
   /**
@@ -50,20 +46,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate, PKPushRegistryDelegate {
       FirebaseApp.configure()
     }
     LivekitReactNative.setup()
-    let delegate = ReactNativeDelegate()
-    let factory = RCTReactNativeFactory(delegate: delegate)
-    delegate.dependencyProvider = RCTAppDependencyProvider()
-
-    reactNativeDelegate = delegate
-    reactNativeFactory = factory
-
-    window = UIWindow(frame: UIScreen.main.bounds)
-
-    factory.startReactNative(
-      withModuleName: "hopeChat",
-      in: window,
-      launchOptions: launchOptions
-    )
+    // The window and React Native itself start in SceneDelegate (UIScene life
+    // cycle, required for apps built with the iOS 27 SDK).
 
     // Register for VoIP push credentials as early as possible — a call can
     // arrive before the JS bridge is up, so this cannot wait for the RN side
@@ -141,12 +125,11 @@ class AppDelegate: UIResponder, UIApplicationDelegate, PKPushRegistryDelegate {
 }
 
 class ReactNativeDelegate: RCTDefaultReactNativeFactoryDelegate {
+  var window: UIWindow?
+  var reactNativeFactory: RCTReactNativeFactory?
+
   @objc func customizeRootView(_ rootView: RCTRootView) {
     RNBootSplash.initWithStoryboard("BootSplash", rootView: rootView)
-  }
-
-  override func sourceURL(for bridge: RCTBridge) -> URL? {
-    self.bundleURL()
   }
 
   override func bundleURL() -> URL? {

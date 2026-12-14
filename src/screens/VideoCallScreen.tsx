@@ -1779,7 +1779,7 @@ const styles = StyleSheet.create({
     position: 'relative',
   },
   mainVideoLayer: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: '#000',
   },
   mainVideoFill: {

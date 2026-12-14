@@ -536,7 +536,7 @@ const stylesFunc = (colorss: AppColors) =>
       shadowOffset: { width: 0, height: 2 },
     },
     addCenter: {
-      ...StyleSheet.absoluteFillObject,
+      ...StyleSheet.absoluteFill,
       alignItems: 'center',
       justifyContent: 'center',
     },
@@ -551,7 +551,7 @@ const stylesFunc = (colorss: AppColors) =>
       borderColor: 'rgba(255,255,255,0.45)',
     },
     cover: {
-      ...StyleSheet.absoluteFillObject,
+      ...StyleSheet.absoluteFill,
     },
     coverFall: {
       backgroundColor: colorss.primary,

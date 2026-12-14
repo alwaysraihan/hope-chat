@@ -608,7 +608,7 @@ const StoryViewerScreen: React.FC<Props> = ({ navigation, route }) => {
       >
         <View style={styles.confirmBackdrop}>
           <Pressable
-            style={StyleSheet.absoluteFillObject}
+            style={StyleSheet.absoluteFill}
             onPress={() => {
               setDeleteConfirmOpen(false);
               setInteracting(false);
@@ -723,7 +723,7 @@ const StoryViewerScreen: React.FC<Props> = ({ navigation, route }) => {
             <LinearGradient
               colors={['transparent', 'rgba(0,0,0,0.55)', 'rgba(0,0,0,0.88)']}
               locations={[0, 0.35, 1]}
-              style={StyleSheet.absoluteFillObject}
+              style={StyleSheet.absoluteFill}
               pointerEvents="none"
             />
             {showReactions ? (
@@ -827,7 +827,7 @@ const StoryViewerScreen: React.FC<Props> = ({ navigation, route }) => {
           <LinearGradient
             colors={['transparent', 'rgba(0,0,0,0.55)', 'rgba(0,0,0,0.88)']}
             locations={[0, 0.35, 1]}
-            style={StyleSheet.absoluteFillObject}
+            style={StyleSheet.absoluteFill}
             pointerEvents="none"
           />
           <Eye size={18} color="#fff" />
@@ -848,7 +848,7 @@ const StoryViewerScreen: React.FC<Props> = ({ navigation, route }) => {
       >
         <View style={styles.sheetBackdrop}>
           <Pressable
-            style={StyleSheet.absoluteFillObject}
+            style={StyleSheet.absoluteFill}
             onPress={() => {
               setViewersOpen(false);
               setInteracting(false);
@@ -957,7 +957,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   barDone: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: '#fff',
   },
   barGrowing: {
@@ -1001,7 +1001,7 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   touchRow: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     flexDirection: 'row',
   },
   hitSide: { flex: 1 },
@@ -1167,7 +1167,7 @@ const styles = StyleSheet.create({
     backgroundColor: colorss.primary,
   },
   floaterLayer: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     zIndex: 50,
   },
   floaterEmoji: {

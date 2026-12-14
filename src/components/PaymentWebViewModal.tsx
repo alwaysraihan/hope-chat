@@ -145,7 +145,7 @@ const s = StyleSheet.create({
   webviewWrap: { flex: 1 },
   webview: { flex: 1 },
   loader: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colorss.white,

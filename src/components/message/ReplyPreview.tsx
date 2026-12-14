@@ -229,7 +229,7 @@ const styles = StyleSheet.create({
     height: 48,
   },
   videoPlayDot: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     justifyContent: 'center',
     alignItems: 'center',
     backgroundColor: 'rgba(0,0,0,0.35)',

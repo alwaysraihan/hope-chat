@@ -409,7 +409,7 @@ export default function Reaction({
       >
         <Animated.View style={[styles.backdrop]}>
           <Pressable
-            style={StyleSheet.absoluteFillObject}
+            style={StyleSheet.absoluteFill}
             onPress={() => closeTray()}
           />
         </Animated.View>
@@ -560,7 +560,7 @@ const styles = StyleSheet.create({
   wrapperWithReaction: { marginBottom: 24 },
 
   backdrop: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(0,0,0,0.55)',
   },
 

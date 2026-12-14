@@ -1,6 +1,6 @@
 module.exports = {
 
-  preset: 'react-native',
+  preset: '@react-native/jest-preset',
 
   setupFiles: ['<rootDir>/jest.setup.js'],
 
@@ -22,7 +22,7 @@ module.exports = {
 
   transformIgnorePatterns: [
 
-    'node_modules/(?!(@react-native|react-native|@react-navigation|@reduxjs|immer)/)',
+    'node_modules/(?!(@react-native|react-native|@react-navigation|@reduxjs|immer|@noble)/)',
 
   ],
 

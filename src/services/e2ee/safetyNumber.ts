@@ -17,7 +17,7 @@
  * what a MITM looks like. It is also what a reinstall looks like, so it cannot
  * simply be an error — but it must be SHOWN, never swallowed.
  */
-import { sha256 } from '@noble/hashes/sha2';
+import { sha256 } from '@noble/hashes/sha2.js';
 
 import { b64, identityPublicKey, unb64 } from './identity';
 import { createMMKV, type MMKV } from 'react-native-mmkv';

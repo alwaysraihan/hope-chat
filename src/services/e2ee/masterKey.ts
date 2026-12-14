@@ -29,9 +29,9 @@
  * forgotten passphrase is not the end of the user's history. Both wrappings
  * protect the same key; either one opens it.
  */
-import { argon2id } from '@noble/hashes/argon2';
-import { xchacha20poly1305 } from '@noble/ciphers/chacha';
-import { randomBytes } from '@noble/hashes/utils';
+import { argon2id } from '@noble/hashes/argon2.js';
+import { xchacha20poly1305 } from '@noble/ciphers/chacha.js';
+import { randomBytes } from '@noble/hashes/utils.js';
 
 import { API_BASE_URL } from '../../config/env';
 import { b64, unb64 } from './identity';

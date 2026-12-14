@@ -25,10 +25,10 @@
  * This replaces `deriveGroupMessageKey`, whose key came from the group id and
  * the member list — both public, both known to the server.
  */
-import { xchacha20poly1305 } from '@noble/ciphers/chacha';
-import { hmac } from '@noble/hashes/hmac';
-import { sha256 } from '@noble/hashes/sha2';
-import { randomBytes } from '@noble/hashes/utils';
+import { xchacha20poly1305 } from '@noble/ciphers/chacha.js';
+import { hmac } from '@noble/hashes/hmac.js';
+import { sha256 } from '@noble/hashes/sha2.js';
+import { randomBytes } from '@noble/hashes/utils.js';
 import { createMMKV, type MMKV } from 'react-native-mmkv';
 
 import { b64, unb64 } from './identity';

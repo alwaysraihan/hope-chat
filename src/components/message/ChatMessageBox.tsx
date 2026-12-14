@@ -1070,7 +1070,7 @@ const styles = StyleSheet.create({
     backgroundColor: colorss.backgroundDeep,
   },
   overlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(0,0,0,0.42)',
     borderRadius: 14,
     justifyContent: 'center',
@@ -1084,7 +1084,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0.3,
   },
   videoPlayOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     justifyContent: 'center',
     alignItems: 'center',
     borderRadius: 14,

@@ -437,7 +437,7 @@ const cFunc = (colorss: AppColors) =>
     sendVideoText: { fontSize: 13, fontWeight: '700', color: colorss.white },
 
     cardOverlay: {
-      ...StyleSheet.absoluteFillObject,
+      ...StyleSheet.absoluteFill,
       backgroundColor: 'rgba(255,255,255,0.6)',
       borderRadius: 14,
       alignItems: 'center',
