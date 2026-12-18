@@ -38,11 +38,14 @@ export default function ReactionsScreen({ navigation, route }: Props) {
 
   const save = (patch: { reactionEmojiPalette?: string[]; quickReaction?: string }) =>
     conversationId ? setConvAppearance(conversationId, patch) : setChatAppearance(patch);
-  const changePalette = (next: string[]) => { setPalette(next); save({ reactionEmojiPalette: next }); };
-  const changeQuick = (e: string) => { setQuick(e); save({ quickReaction: e }); };
+  // Edits stay a draft until Save, so going back leaves the old set alone.
   const reset = () => {
-    changePalette([...DEFAULT_REACTION_PALETTE.slice(0, SLOT_COUNT)]);
-    changeQuick(DEFAULT_QUICK_REACTION);
+    setPalette([...DEFAULT_REACTION_PALETTE.slice(0, SLOT_COUNT)]);
+    setQuick(DEFAULT_QUICK_REACTION);
+  };
+  const onSave = () => {
+    save({ reactionEmojiPalette: palette, quickReaction: quick });
+    navigation.goBack();
   };
 
   const showReactors = !!p.messageId && !!(p.chatId ?? conversationId);
@@ -56,10 +59,10 @@ export default function ReactionsScreen({ navigation, route }: Props) {
       ) : (
         <>
           <View style={{ flex: 1 }}>
-            <QuickReactionsEditor palette={palette} quickReaction={quick} onPaletteChange={changePalette} onQuickChange={changeQuick} onReset={reset} />
+            <QuickReactionsEditor palette={palette} quickReaction={quick} onPaletteChange={setPalette} onQuickChange={setQuick} onReset={reset} />
           </View>
           <View style={{ padding: 16, paddingBottom: Math.max(insets.bottom, 12) + 8, backgroundColor: c.cardBg, borderTopWidth: 0.5, borderTopColor: c.hairline }}>
-            <Button title="Save" onPress={() => navigation.goBack()} />
+            <Button title="Save" onPress={onSave} />
           </View>
         </>
       )}

@@ -349,7 +349,7 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
         styles.container,
         {
           paddingBottom: Math.max(10, bottomPadding),
-          backgroundColor: colors.glass,
+          backgroundColor: colors.cardBg,
           borderTopWidth: StyleSheet.hairlineWidth,
           borderTopColor: colors.hairline,
         },
@@ -433,7 +433,7 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
             ]}
             placeholderTextColor={colors.textTertiary}
             multiline
-            placeholder="Message"
+            placeholder={props.textInputProps?.placeholder ?? 'Message'}
             onContentSizeChange={e => {
               const contentHeight =
                 e?.nativeEvent?.contentSize?.height ?? MIN_COMPOSER_HEIGHT;

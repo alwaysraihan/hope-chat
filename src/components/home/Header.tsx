@@ -2,6 +2,7 @@ import React from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { ChevronDown, SquarePen } from 'lucide-react-native';
 import { useColors } from '../../context/ThemeContext';
+import HopeCharacter from '../hope/HopeCharacter';
 import { Avatar, Chip, IconButton, LargeTitleHeader, SearchField } from '../../ui';
 
 export type HeaderChip = { key: string; label: string; active: boolean; onPress: () => void };
@@ -13,10 +14,12 @@ type HeaderProps = {
   onSwitchInbox?: () => void;
   switchAvatar?: { uri?: string | null; name?: string };
   chips: HeaderChip[];
+  /** Opens Hope, the AI agent that sits at the end of the search bar. */
+  onHope?: () => void;
 };
 
 /** HopeChat 2.0 Chats header: large title, inbox switcher, new chat, search, filter chips. */
-const Header = ({ onSearch, onNewChat, onSwitchInbox, switchAvatar, chips }: HeaderProps) => {
+const Header = ({ onSearch, onNewChat, onSwitchInbox, switchAvatar, chips, onHope }: HeaderProps) => {
   const c = useColors();
   return (
     <LargeTitleHeader
@@ -38,7 +41,19 @@ const Header = ({ onSearch, onNewChat, onSwitchInbox, switchAvatar, chips }: Hea
         </>
       }
     >
-      <SearchField placeholder="Search messages and people" onPress={onSearch} />
+      <View>
+        <SearchField placeholder="Search messages and people" onPress={onSearch} />
+        {onHope ? (
+          <Pressable
+            onPress={onHope}
+            accessibilityRole="button"
+            accessibilityLabel="Hope, your personal AI agent. Coming soon"
+            style={({ pressed }) => ({ position: 'absolute', right: 16, top: -2, width: 48, height: 44, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}
+          >
+            <HopeCharacter size={28} tiny />
+          </Pressable>
+        ) : null}
+      </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 16, paddingBottom: 8 }}>
         {chips.map(ch => (
           <Chip key={ch.key} label={ch.label} active={ch.active} onPress={ch.onPress} />

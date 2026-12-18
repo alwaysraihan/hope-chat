@@ -1,3 +1,4 @@
+import { Avatar } from '../../ui';
 import React, { useMemo } from 'react';
 import VerifiedBadge from '../VerifiedBadge';
 import { StyleSheet, TouchableOpacity, View, Text } from 'react-native';
@@ -29,17 +30,6 @@ interface MessageHeaderProps {
   isVerified?: boolean;
 }
 
-function initialsFromName(name: string): string {
-  const t = name.trim();
-  if (!t) return '?';
-  const parts = t.split(/\s+/).filter(Boolean);
-  if (parts.length >= 2) {
-    return (
-      (parts[0][0] ?? '') + (parts[parts.length - 1][0] ?? '')
-    ).toUpperCase();
-  }
-  return t.charAt(0).toUpperCase();
-}
 
 const MessageHeader: React.FC<MessageHeaderProps> = ({
   onProfilePress,
@@ -70,6 +60,8 @@ const MessageHeader: React.FC<MessageHeaderProps> = ({
     <View style={styles.container}>
       <TouchableOpacity
         onPress={onBackPress}
+        accessibilityRole="button"
+        accessibilityLabel="Back"
         hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
       >
         <ChevronLeft color={colors.primary} size={26} />
@@ -79,11 +71,7 @@ const MessageHeader: React.FC<MessageHeaderProps> = ({
         {avatarUri ? (
           <FastImage source={{ uri: avatarUri }} style={styles.avatar} />
         ) : (
-          <View style={styles.avatarPlaceholder}>
-            <Text style={styles.avatarInitials}>
-              {initialsFromName(name)}
-            </Text>
-          </View>
+          <Avatar name={name} size={38} />
         )}
         <View style={styles.nameBlock}>
           <View style={styles.nameRow}>
@@ -110,9 +98,11 @@ const MessageHeader: React.FC<MessageHeaderProps> = ({
       </TouchableOpacity>
 
       <View style={styles.actions}>
-        {callActions.map(({ Icon, onPress }, index) => (
+        {callActions.map(({ Icon, label, onPress }, index) => (
           <TouchableOpacity
             key={index}
+            accessibilityRole="button"
+            accessibilityLabel={label}
             onPress={onPress}
             style={styles.actionBtn}
           >
@@ -120,7 +110,7 @@ const MessageHeader: React.FC<MessageHeaderProps> = ({
           </TouchableOpacity>
         ))}
         {onMorePress && (
-          <TouchableOpacity onPress={onMorePress} style={styles.actionBtn}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="More options" onPress={onMorePress} style={styles.actionBtn}>
             <MoreVertical size={18} color={colors.textPrimary} />
           </TouchableOpacity>
         )}
@@ -134,7 +124,7 @@ export default React.memo(MessageHeader);
 const stylesFor = (colors: ReturnType<typeof useColors>) =>
   StyleSheet.create({
     container: {
-      backgroundColor: colors.glass,
+      backgroundColor: colors.cardBg,
       borderBottomWidth: StyleSheet.hairlineWidth,
       borderBottomColor: colors.hairline,
       paddingVertical: 10,
@@ -153,19 +143,6 @@ const stylesFor = (colors: ReturnType<typeof useColors>) =>
       height: 38,
       width: 38,
       borderRadius: 19,
-    },
-    avatarPlaceholder: {
-      height: 38,
-      width: 38,
-      borderRadius: 19,
-      backgroundColor: colors.primary,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    avatarInitials: {
-      fontSize: 14,
-      fontWeight: '700',
-      color: colors.white,
     },
     nameBlock: {
       gap: 1,

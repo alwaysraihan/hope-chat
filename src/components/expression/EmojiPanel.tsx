@@ -30,7 +30,7 @@ type Section = { name: string; items: { e: string; label: string }[] };
 export default function EmojiPanel({ onPick, height = 300, hideTone, noRecents }: Props) {
   const c = useColors();
   const [q, setQ] = useState('');
-  const [cat, setCat] = useState(1);
+  const [cat, setCat] = useState(0); // the list opens at the top, so mark the first tab
   const [tone, setTone] = useState(() => getExpressionPrefs().skinTone);
   const [recents, setRecents] = useState(() => getExpressionPrefs().recents);
 
@@ -134,7 +134,7 @@ export default function EmojiPanel({ onPick, height = 300, hideTone, noRecents }
               <View style={{ flexDirection: 'row', paddingHorizontal: 8 }}>
                 {item.items!.map((it: Section['items'][number], i: number) => (
                   <Pressable key={`${it.e}-${i}`} onPress={() => pick(it.e)} accessibilityRole="button" accessibilityLabel={`${it.e} ${it.label}`} style={{ flex: 1 / COLS, height: 44, alignItems: 'center', justifyContent: 'center' }}>
-                    <Text style={{ fontSize: 26 }}>{it.e}</Text>
+                    <Text style={{ fontSize: 26, lineHeight: 34, minWidth: 38, textAlign: 'center' }}>{it.e}</Text>
                   </Pressable>
                 ))}
                 {item.items!.length < COLS ? <View style={{ flex: (COLS - item.items!.length) / COLS }} /> : null}

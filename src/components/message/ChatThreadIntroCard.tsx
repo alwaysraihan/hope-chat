@@ -2,7 +2,7 @@ import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import FastImage from '@d11/react-native-fast-image';
 
-import { IC_PROFILE } from '../../assets';
+import { Avatar } from '../../ui';
 import { colorss } from '../../theme';
 import { useAppTheme } from '../../context/ThemeContext';
 
@@ -31,7 +31,7 @@ export default function ChatThreadIntroCard({
         {avatarUrl ? (
           <FastImage source={{ uri: avatarUrl }} style={styles.avatar} />
         ) : (
-          <FastImage source={IC_PROFILE} style={styles.avatar} />
+          <Avatar name={peerName} size={88} />
         )}
       </View>
 

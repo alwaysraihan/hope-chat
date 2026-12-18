@@ -579,7 +579,7 @@ function VideoCallGate({
   if (cs !== ConnectionState.Connected && !(reconnecting && everConnected)) {
     return (
       <SafeAreaView style={styles.overlay} edges={['top']}>
-        <CallHeader name={displayName} avatarUrl={peerAvatarUrl} status={phaseLabel(phase)}>
+        <CallHeader name={displayName} avatarUrl={peerAvatarUrl} status={reconnecting ? undefined : phaseLabel(phase)}>
           {reconnecting ? <ReconnectingPill /> : null}
         </CallHeader>
         <View style={styles.connectingEnd}>

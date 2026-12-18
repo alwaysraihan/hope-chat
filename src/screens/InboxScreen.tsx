@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AccessibilityInfo,
   AppState,
   View,
   Text,
@@ -24,6 +25,8 @@ import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useFocusEffect } from '@react-navigation/native';
 
 import { InboxProvider, useInbox } from '../context/InboxContext';
+import { RequestCard, SentRequestNote, REQUEST_MESSAGE_LIMIT, confirmDeleteRequest } from '../components/message/RequestCard';
+import SendPop from '../components/message/SendPop';
 import WordEffectOverlay from '../components/WordEffectOverlay';
 import { clearChatNotification } from '../services/notifications/messageNotification';
 import { clearCallCancelled } from '../services/incomingCall/navigateIncomingCall';
@@ -106,8 +109,8 @@ const LIST_PROPS = {
 type Props = NativeStackScreenProps<RootStackNavigatorParamList, 'Inbox'>;
 
 const InboxScreenInner: React.FC<
-  Props & { conversation: ConversationSummary }
-> = ({ navigation, route, conversation }) => {
+  Props & { conversation: ConversationSummary; onRequestAccepted: () => void }
+> = ({ navigation, route, conversation, onRequestAccepted }) => {
   const colorss = useColors();
   const acceptStyles = useMemo(() => StyleSheet.create({
     banner: {
@@ -123,14 +126,6 @@ const InboxScreenInner: React.FC<
       color: '#92400e',
       lineHeight: 18,
     },
-    acceptBtn: {
-      alignSelf: 'flex-start' as const,
-      backgroundColor: colorss.primary,
-      paddingHorizontal: 18,
-      paddingVertical: 8,
-      borderRadius: 8,
-    },
-    acceptLabel: { color: '#fff', fontWeight: '600' as const, fontSize: 14 },
     pageBanner: {
       paddingHorizontal: 14,
       paddingVertical: 7,
@@ -284,7 +279,7 @@ const InboxScreenInner: React.FC<
     if (!token || acceptBusy) return;
     setAcceptBusy(true);
     try {
-      const { ok, message } = await acceptHopenityChatRequest(conversation.id, token);
+      const { ok, message } = await acceptHopenityChatRequest(conversation.id, token, { preferV2: !conversation.isV1Chat });
       if (!ok) {
         Dialog.alert(
           'Could not accept',
@@ -292,21 +287,15 @@ const InboxScreenInner: React.FC<
         );
         return;
       }
-      setNeedsAcceptance(false);
-      setConversations(prev =>
-        prev.map(c =>
-          c.id === conversation.id ? { ...c, needsAcceptance: false } : c,
-        ),
-      );
-      await reloadConversations();
+      onRequestAccepted();
     } finally {
       setAcceptBusy(false);
     }
   }, [
     acceptBusy,
     conversation.id,
-    reloadConversations,
-    setConversations,
+    conversation.isV1Chat,
+    onRequestAccepted,
     token,
   ]);
 
@@ -635,6 +624,27 @@ const InboxScreenInner: React.FC<
     messagesContainerRef: messageContainerRef,
   };
 
+  // The server lets the sender write a few messages before the other side accepts.
+  const sentCount = useMemo(() => {
+    if (!isSentRequest) return 0;
+    const me = normalizeChatUserId(user?._id) || 'me';
+    return (messages as ExtendedMessage[]).filter(m => !m.failed && !m.system && normalizeChatUserId((m as any).user?._id) === me).length;
+  }, [isSentRequest, messages, user?._id]);
+  const sentRequestLocked = isSentRequest && sentCount >= REQUEST_MESSAGE_LIMIT;
+
+  const handleDeleteRequest = useCallback(() => {
+    confirmDeleteRequest({
+      chatId: conversation.id,
+      name: conversation.name,
+      v2: !conversation.isV1Chat,
+      token,
+      onDeleted: () => {
+        void reloadConversations();
+        navigation.goBack();
+      },
+    });
+  }, [conversation.id, conversation.name, conversation.isV1Chat, token, reloadConversations, navigation]);
+
   const renderInputToolbar = useCallback(
     (p: unknown) => (
       <>
@@ -646,10 +656,22 @@ const InboxScreenInner: React.FC<
             onDismiss={() => setPendingShare(null)}
           />
         ) : null}
-        <CustomInputToolbar {...(p as object)} shopChat={isShopChat(conversation)} shopId={(conversation as any).shopId ?? conversation.peerUserId ?? undefined} />
+        {needsAcceptance ? (
+          <RequestCard
+            name={conversation.name}
+            busy={acceptBusy}
+            onAccept={handleAcceptRequest}
+            onDelete={handleDeleteRequest}
+            onBlock={() => navigation.navigate('BlockedUser', { chatId: conversation.id, peerName: conversation.name, isBlocked: false, useV2: !conversation.isV1Chat })}
+          />
+        ) : isSentRequest && sentCount > 0 ? (
+          <SentRequestNote name={conversation.name} left={Math.max(0, REQUEST_MESSAGE_LIMIT - sentCount)} />
+        ) : null}
+        {/* At the limit the server refuses more messages, so the note replaces the composer. */}
+        {sentRequestLocked ? null : <CustomInputToolbar {...(p as object)} shopChat={isShopChat(conversation)} shopId={(conversation as any).shopId ?? conversation.peerUserId ?? undefined} />}
       </>
     ),
-    [pendingShare, sharingPost, sendPendingShare, conversation],
+    [pendingShare, sharingPost, sendPendingShare, conversation, needsAcceptance, acceptBusy, handleAcceptRequest, handleDeleteRequest, isSentRequest, sentCount, sentRequestLocked, navigation],
   );
 
   const renderTime = useCallback((props: TimeProps<IMessage>) => {
@@ -759,6 +781,7 @@ const InboxScreenInner: React.FC<
       }
       const position: 'left' | 'right' = isOwn ? 'right' : 'left';
       return (
+        <SendPop active={isOwn && !!ext.pending}>
         <ChatMessageBox
           {...props}
           position={position}
@@ -781,6 +804,7 @@ const InboxScreenInner: React.FC<
             });
           }}
         />
+        </SendPop>
       );
     },
     [
@@ -922,7 +946,12 @@ const InboxScreenInner: React.FC<
             });
           }
         }}
-        onBackPress={() => navigation.navigate('BottomTab', { screen: 'Home' })}
+        onBackPress={() => {
+          // Opened from the requests list: go back to it, not to Chats.
+          const routes = navigation.getState()?.routes ?? [];
+          if (routes[routes.length - 2]?.name === 'MessageRequests') navigation.goBack();
+          else navigation.navigate('BottomTab', { screen: 'Home' });
+        }}
         // Calls are blocked on REQUESTED conversations (both directions) —
         // the chat must be accepted before voice/video calls are allowed.
         // Booking callers (the person who booked) also cannot initiate calls —
@@ -1104,45 +1133,6 @@ const InboxScreenInner: React.FC<
       )}
 
       {(() => {
-        // Incoming request: recipient sees Accept banner, input is locked.
-        const requestBanner = needsAcceptance ? (
-          <View style={acceptStyles.banner}>
-            <Text style={acceptStyles.bannerText}>
-              Accept this request to reply. The sender will not be notified
-              until you reply.
-            </Text>
-            <TouchableOpacity
-              style={acceptStyles.acceptBtn}
-              onPress={handleAcceptRequest}
-              disabled={acceptBusy}
-            >
-              {acceptBusy ? (
-                <ActivityIndicator color="#fff" />
-              ) : (
-                <Text style={acceptStyles.acceptLabel}>Accept</Text>
-              )}
-            </TouchableOpacity>
-          </View>
-        ) : null;
-
-        // Outgoing request: sender already sent 1 message.  Lock the input
-        // until the other person accepts — prevents spam and matches the
-        // "single intro message" pattern (like Instagram DM requests).
-        const sentCount = messages.filter(m => {
-          const uid = normalizeChatUserId((m as any).user?._id);
-          return uid === (normalizeChatUserId(user?._id) || 'me');
-        }).length;
-        const sentRequestLocked = isSentRequest && sentCount >= 1;
-
-        const sentRequestBanner = sentRequestLocked ? (
-          <View style={acceptStyles.banner}>
-            <Text style={acceptStyles.bannerText}>
-              ✉️ Your message has been sent.{'\n'}
-              You can send more once {conversation.name || 'they'} accepts the request.
-            </Text>
-          </View>
-        ) : null;
-
         const messagingRestrictedBanner = !bookingMessagingEnabled ? (
           <View style={acceptStyles.banner}>
             <Text style={acceptStyles.bannerText}>
@@ -1153,7 +1143,7 @@ const InboxScreenInner: React.FC<
           </View>
         ) : null;
 
-        const inputLocked = needsAcceptance || sentRequestLocked || !bookingMessagingEnabled;
+        const inputLocked = sentRequestLocked || !bookingMessagingEnabled;
 
         const mainChat = (
           <GiftedChat
@@ -1175,14 +1165,14 @@ const InboxScreenInner: React.FC<
               onChangeText: setText,
               editable: !inputLocked,
               placeholder: needsAcceptance
-                ? 'Accept the request above to reply…'
+                ? 'Reply to accept…'
                 : sentRequestLocked
-                  ? 'Waiting for acceptance…'
+                  ? 'Waiting for them to accept…'
                   : !bookingMessagingEnabled
                     ? bookingClosed
                       ? 'This booking has ended…'
                       : 'Messaging restricted for this booking…'
-                    : 'Type here…',
+                    : 'Message',
             }}
             messages={messages as unknown as IMessage[]}
             // ALWAYS pass text. This used to be a conditional spread —
@@ -1282,22 +1272,18 @@ const InboxScreenInner: React.FC<
         return chatWallpaperSource ? (
           <ImageBackground
             source={chatWallpaperSource}
-            style={{ flex: 1, backgroundColor: colorss.background }}
+            style={{ flex: 1, backgroundColor: colorss.cardBg }}
             imageStyle={{ opacity: 0.4 }}
           >
             <View
               style={{ flex: 1, backgroundColor: 'rgba(255,255,255,0.02)' }}
             >
-              {requestBanner}
-              {sentRequestBanner}
               {messagingRestrictedBanner}
               {chatHost}
             </View>
           </ImageBackground>
         ) : (
-          <View style={{ flex: 1, backgroundColor: colorss.background }}>
-            {requestBanner}
-            {sentRequestBanner}
+          <View style={{ flex: 1, backgroundColor: colorss.cardBg }}>
             {messagingRestrictedBanner}
             {chatHost}
           </View>
@@ -1377,8 +1363,18 @@ const InboxScreenInner: React.FC<
 const InboxGate: React.FC<Props> = props => {
   const colorss = useColors();
   const insets = useSafeAreaInsets();
-  const { conversations, listLoading } = useChats();
+  const { conversations, listLoading, setConversations, reloadConversations } = useChats();
   const id = props.route.params.conversationId;
+  // Accepted from this screen. The thread may be open from a seed that never enters
+  // the list until the reload lands, so the flag is cleared here too.
+  const [acceptedId, setAcceptedId] = useState<string | null>(null);
+  const onRequestAccepted = useCallback(() => {
+    setAcceptedId(String(id));
+    setConversations(prev => prev.map(c => (c.id === id ? { ...c, needsAcceptance: false } : c)));
+    // No toast: it would cover the composer. The card leaving and the call buttons say it.
+    AccessibilityInfo.announceForAccessibility('Request accepted. You can chat now.');
+    void reloadConversations();
+  }, [id, setConversations, reloadConversations]);
   const seed = props.route.params.seedConversation;
 
   /**
@@ -1391,7 +1387,7 @@ const InboxGate: React.FC<Props> = props => {
    * that exists perfectly well. A params-derived stub lets the thread mount
    * immediately; the real row replaces it as soon as the list arrives.
    */
-  const conv = useMemo(() => {
+  const baseConv = useMemo(() => {
     const found = conversations.find(c => c.id === id);
     if (found) return found;
     if (seed?.id === id) {
@@ -1417,6 +1413,11 @@ const InboxGate: React.FC<Props> = props => {
     props.route.params.avatarUrl,
     props.route.params.isGroupBooking,
   ]);
+
+  const conv = useMemo(
+    () => (baseConv && baseConv.needsAcceptance && acceptedId === String(id) ? { ...baseConv, needsAcceptance: false } : baseConv),
+    [baseConv, acceptedId, id],
+  );
 
   // The intro card used to claim "You're friends on Hopenity" for anyone with a
   // peer id — including strangers you'd only sent a message request to.
@@ -1526,8 +1527,10 @@ const InboxGate: React.FC<Props> = props => {
       isGroup={!!conv.isGroup}
       isV1Chat={!!conv.isV1Chat}
       remoteReactionPalette={conv.remoteReactionPalette ?? null}
+      needsAcceptance={!!conv.needsAcceptance}
+      onRequestAccepted={onRequestAccepted}
     >
-      <InboxScreenInner {...props} conversation={conv} />
+      <InboxScreenInner {...props} conversation={conv} onRequestAccepted={onRequestAccepted} />
     </InboxProvider>
   );
 };

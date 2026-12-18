@@ -505,7 +505,7 @@ function AudioCallGate({
   if (cs !== ConnectionState.Connected && !(cs === ConnectionState.Reconnecting && everConnected)) {
     return (
       <SafeAreaView style={styles.shell} edges={['top']}>
-        <CallHeader name={displayName} avatarUrl={peerAvatarUrl} status={phaseLabel(phase)}>
+        <CallHeader name={displayName} avatarUrl={peerAvatarUrl} status={cs === ConnectionState.Reconnecting ? undefined : phaseLabel(phase)}>
           {cs === ConnectionState.Reconnecting ? <ReconnectingPill /> : null}
         </CallHeader>
         <CallControlsBar>

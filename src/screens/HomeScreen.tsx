@@ -1,3 +1,4 @@
+import HopeSheet from '../components/hope/HopeSheet';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   DeviceEventEmitter,
@@ -1007,6 +1008,7 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
     [openFriendChat, styles.friendName, styles.friendRow, colorss.surface],
   );
 
+  const [hopeOpen, setHopeOpen] = useState(false);
   const chips: HeaderChip[] = TABS.filter(
     tab =>
       // A page has no friends of its own, and no message-request queue.
@@ -1038,7 +1040,9 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
           name: activePage ? activePage.name : profile?.displayName,
         }}
         chips={chips}
+        onHope={() => setHopeOpen(true)}
       />
+      <HopeSheet visible={hopeOpen} userId={String(profile?.userId ?? '')} onClose={() => setHopeOpen(false)} />
       <View style={styles.container}>
         {activeFilter === 'friends' ? (
           <FlatList<HopenityFriend>

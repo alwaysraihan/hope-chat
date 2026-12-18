@@ -53,6 +53,7 @@ import {
   editHopenityChatMessage,
   fetchHopenityChatMessages,
   formatChatTime,
+  acceptHopenityChatRequest,
   markHopenityChatRead,
   reactToMessage,
   fetchMessageReactions,
@@ -312,6 +313,10 @@ interface InboxProviderProps {
   isV1Chat?: boolean;
   /** Optional server-provided reaction set for this thread. */
   remoteReactionPalette?: string[] | null;
+  /** An incoming message request the user has not accepted yet. Replying accepts it. */
+  needsAcceptance?: boolean;
+  /** Called once the request is accepted on the server because the user replied. */
+  onRequestAccepted?: () => void;
 }
 
 /** Human text for a refused send; the server's own wording when it gives one. */
@@ -334,6 +339,8 @@ export function InboxProvider({
   isGroup = false,
   isV1Chat = false,
   remoteReactionPalette = null,
+  needsAcceptance = false,
+  onRequestAccepted,
 }: InboxProviderProps) {
   // v2 endpoint is needed for groups AND for v2-native DMs (no conversationKey).
   // v1-native DMs (have conversationKey) use v1 endpoints.
@@ -580,6 +587,10 @@ export function InboxProvider({
   const bumpRefresh = useCallback(() => setRefreshTrigger(n => n + 1), []);
 
   const { setConversations } = useChats();
+  const needsAcceptanceRef = useRef(needsAcceptance);
+  needsAcceptanceRef.current = needsAcceptance;
+  const onRequestAcceptedRef = useRef(onRequestAccepted);
+  onRequestAcceptedRef.current = onRequestAccepted;
 
   // Bumped when appearance prefs change (Quick reactions / Theme screens), so
   // the palette and quick reaction below are re-read without reopening the chat.
@@ -1166,7 +1177,7 @@ export function InboxProvider({
         writeThreadMessagesCache(_conversationId, mergedAsc);
         // Route by generation: v2-native DMs must hit the v2 read endpoint or a
         // colliding v1 chat id gets marked read instead (shared numeric id space).
-        markHopenityChatRead(_conversationId, token, isGroup, useV2Messages).catch(() => undefined);
+        if (!needsAcceptanceRef.current) markHopenityChatRead(_conversationId, token, isGroup, useV2Messages).catch(() => undefined);
       } catch (err) {
         console.error('[InboxProvider] load chat messages error:', err);
       }
@@ -1180,6 +1191,33 @@ export function InboxProvider({
     // handled by the retro-decrypt pass + fresh polls / loadEarlier).
   }, [_conversationId, token, threadIntroPeer, useV2Messages, isGroup]);
 
+  // ─── Replying to a message request accepts it ─────────────────────────────
+  // The server refuses a reply until the request is accepted, so every send path
+  // (text, voice, media) awaits this first. Single-flight: quick double sends
+  // share one accept call.
+  const acceptFlightRef = useRef<Promise<boolean> | null>(null);
+  const ensureRequestAccepted = useCallback((): Promise<boolean> => {
+    if (!needsAcceptanceRef.current) return Promise.resolve(true);
+    if (!_conversationId || !token) return Promise.resolve(false);
+    if (!acceptFlightRef.current) {
+      acceptFlightRef.current = acceptHopenityChatRequest(_conversationId, token, { preferV2: useV2Messages })
+        .then(({ ok, message }) => {
+          if (!ok) {
+            Toast.error(message ?? 'Could not accept this request. Try again.');
+            return false;
+          }
+          needsAcceptanceRef.current = false;
+          onRequestAcceptedRef.current?.();
+          markReadRef.current();
+          return true;
+        })
+        .finally(() => {
+          acceptFlightRef.current = null;
+        });
+    }
+    return acceptFlightRef.current;
+  }, [_conversationId, token, useV2Messages]);
+
   // ─── Read receipts while the chat is open ─────────────────────────────────
   // The chat used to be marked read only once, on open. Anything that arrived
   // while the user was looking at it stayed unread on the server, so the row
@@ -1187,6 +1225,8 @@ export function InboxProvider({
   const markReadRef = useRef<() => void>(() => undefined);
   markReadRef.current = () => {
     if (!_conversationId || !token) return;
+    // A request stays private: no read receipt until the user accepts or replies.
+    if (needsAcceptanceRef.current) return;
     markHopenityChatRead(_conversationId, token, isGroup, useV2Messages).catch(() => undefined);
     DeviceEventEmitter.emit(CHAT_READ_LOCALLY_EVENT, _conversationId);
   };
@@ -1319,7 +1359,10 @@ export function InboxProvider({
             ? mergeLocalCallLogsFromCache(_conversationId, mapped)
             : mapped;
         } else {
-          nextAsc = [...mapped, ...allMessages];
+          // The same page can arrive twice (a fast double scroll, or a poll in
+          // between), so never add a message that is already in the thread.
+          const known = new Set(allMessages.map(m => String(m._id)));
+          nextAsc = [...mapped.filter(m => !known.has(String(m._id))), ...allMessages];
         }
 
         setAllMessages(nextAsc);
@@ -1884,6 +1927,10 @@ export function InboxProvider({
       if (!_conversationId || !token) return;
           const plain = String(stamped.text ?? '');
           void (async () => {
+          if (!(await ensureRequestAccepted())) {
+            updateMessage(stamped._id, { pending: false, failed: true });
+            return;
+          }
           const replyToId = await resolveReplyToId(replyToIdIn);
           let wire = plain;
           if (shouldEncryptOutgoingMessages() && plain.length > 0) {
@@ -2158,7 +2205,7 @@ export function InboxProvider({
 
       if (_conversationId && token) {
         try {
-          const remoteUri = await uploadChatMedia(audioPath, 'voice', token);
+          const remoteUri = (await ensureRequestAccepted()) ? await uploadChatMedia(audioPath, 'voice', token) : null;
           if (remoteUri) {
             // Stay `pending` until the server ack so the thread poll can still
             // recognise this bubble as the echo of the sent message.
@@ -2286,7 +2333,7 @@ export function InboxProvider({
 
       if (_conversationId && token) {
         try {
-          const remoteUri = await uploadChatMedia(localUri, mediaType, token);
+          const remoteUri = (await ensureRequestAccepted()) ? await uploadChatMedia(localUri, mediaType, token) : null;
           if (remoteUri) {
             // Stay `pending` until the server ack so the thread poll can still
             // recognise this bubble as the echo of the sent message.
