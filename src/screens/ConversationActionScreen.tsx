@@ -2,31 +2,46 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   StyleSheet,
   Text,
-  TouchableOpacity,
   View,
-  Alert,
-  ActivityIndicator,
+  ScrollView,
 } from 'react-native';
 import {
   Archive,
+  ArrowDownToLine,
+  MessageCircleWarning,
+  ShieldCheck,
+  Type as TypeIcon,
+  ThumbsUp,
+  Users,
+  AtSign,
   Ban,
   Bell,
   BellOff,
   CircleCheck,
   Clock,
+  EyeOff,
   Flag,
-  XCircle,
+  Image as ImageIcon,
+  KeyRound,
+  Lock,
   LogOut,
-  LucidePin,
-  MessageSquareOff,
+  Search,
   MessageSquare,
+  MessageSquareOff,
+  Palette,
+  Phone,
+  Pin,
   PinOff,
-  Tag,
+  Smile,
+  Timer,
   Trash,
   Unlock,
+  User,
   UserPlus,
+  Video,
+  XCircle,
 } from 'lucide-react-native';
-import Animated from 'react-native-reanimated';
+import { Avatar, Group, NavHeader, Row, SectionLabel } from '../ui';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 
 import { useColors } from '../hooks/useColors';
@@ -40,6 +55,8 @@ import {
 } from '../services/userSettingsService';
 import { deleteConversationForMe, fetchHopenityChatDirectory } from '../services/chatService';
 import PromptModal from '../components/PromptModal';
+import QuickActions from '../components/chatinfo/QuickActions';
+import BlockReportSheet from '../components/chatinfo/BlockReportSheet';
 import {
   closeBooking,
   reportBooking,
@@ -63,24 +80,16 @@ import { useAppSelector as useSel } from '../hooks/redux';
 import { selectHopenityProfile } from '../redux/features/auth/authSlice';
 import { reportUserFlow } from '../services/reportAbuse';
 
+import { Dialog } from '../components/AppDialog';
+import { isChatLocked } from '../services/v2/chatLock';
 type Props = NativeStackScreenProps<RootStackNavigatorParamList, 'ConversationAction'>;
 
 const ConversationActionScreen: React.FC<Props> = ({ navigation, route }) => {
   const colorss = useColors();
   const styles = useMemo(() => StyleSheet.create({
-    sheet: {
-      backgroundColor: colorss.cardBg, paddingVertical: 20,
-      borderTopLeftRadius: 32, borderTopRightRadius: 32, paddingBottom: 36,
-    },
-    handle: { width: 80, height: 4, backgroundColor: colorss.border, borderRadius: 2, alignSelf: 'center', marginBottom: 12 },
-    chatName: { fontSize: 14, fontWeight: '600', color: colorss.textSecondary, textAlign: 'center', marginBottom: 8, paddingHorizontal: 20 },
-    body: { gap: 4, paddingHorizontal: 20 },
-    row: {
-      flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 12,
-      borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colorss.border,
-    },
-    label: { color: colorss.textPrimary, fontSize: 16, fontWeight: '500' },
-    labelDanger: { color: colorss.error },
+    sheet: { flex: 1, backgroundColor: colorss.background },
+    name: { fontSize: 22, fontWeight: '800', letterSpacing: -0.4, color: colorss.textPrimary, marginTop: 10 },
+    sub: { fontSize: 14, color: colorss.textSecondary, marginTop: 2 },
   }), [colorss]);
 
   const {
@@ -108,6 +117,7 @@ const ConversationActionScreen: React.FC<Props> = ({ navigation, route }) => {
   );
   const cancelPending = bookingCancelStatus === 'REQUESTED';
   const [prompt, setPrompt] = useState<'cancel' | 'report' | null>(null);
+  const [blockSheet, setBlockSheet] = useState(false);
   const [muted, setMuted] = useState(initialMuted);
   const [pinned, setPinned] = useState(initialPinned);
   const [messagingEnabled, setMessagingEnabled] = useState(initialMessagingEnabled);
@@ -186,13 +196,13 @@ const ConversationActionScreen: React.FC<Props> = ({ navigation, route }) => {
       setConversations(prev =>
         prev.map(c => c.id === conversationId ? { ...c, isMuted: !next } : c),
       );
-      Alert.alert('Error', 'Could not update mute. Try again.');
+      Dialog.alert('Error', 'Could not update mute. Try again.');
     }
   };
 
   const handleArchive = () => {
     if (!token) return;
-    Alert.alert('Archive chat', `Archive your conversation with ${conversationName}?`, [
+    Dialog.alert('Archive chat', `Archive your conversation with ${conversationName}?`, [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Archive',
@@ -220,7 +230,7 @@ const ConversationActionScreen: React.FC<Props> = ({ navigation, route }) => {
 
   const handleLeave = () => {
     if (!token) return;
-    Alert.alert('Leave group', `Leave "${conversationName}"? You won't be able to receive messages from this group.`, [
+    Dialog.alert('Leave group', `Leave "${conversationName}"? You won't be able to receive messages from this group.`, [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Leave',
@@ -233,7 +243,7 @@ const ConversationActionScreen: React.FC<Props> = ({ navigation, route }) => {
             removeConversationLocally();
             navigation.navigate('BottomTab', { screen: 'Home' });
           } else {
-            Alert.alert('Error', 'Could not leave the group. Try again.');
+            Dialog.alert('Error', 'Could not leave the group. Try again.');
           }
         },
       },
@@ -249,7 +259,7 @@ const ConversationActionScreen: React.FC<Props> = ({ navigation, route }) => {
     if (ok) {
       setMessagingEnabled(next);
     } else {
-      Alert.alert('Error', 'Could not update messaging settings. Try again.');
+      Dialog.alert('Error', 'Could not update messaging settings. Try again.');
     }
   };
 
@@ -259,7 +269,7 @@ const ConversationActionScreen: React.FC<Props> = ({ navigation, route }) => {
    */
   const handleCloseBooking = () => {
     if (!token || !bookingId) return;
-    Alert.alert(
+    Dialog.alert(
       'End this booking?',
       'The conversation becomes read-only history and the booking is no longer active. This cannot be undone.',
       [
@@ -273,10 +283,10 @@ const ConversationActionScreen: React.FC<Props> = ({ navigation, route }) => {
             setBusy(null);
             if (res.ok) {
               setBookingClosed(true);
-              Alert.alert('Booking ended', 'This chat is now read-only history.');
+              Dialog.alert('Booking ended', 'This chat is now read-only history.');
               navigation.goBack();
             } else {
-              Alert.alert('Error', res.message ?? 'Could not end the booking.');
+              Dialog.alert('Error', res.message ?? 'Could not end the booking.');
             }
           },
         },
@@ -309,7 +319,7 @@ const ConversationActionScreen: React.FC<Props> = ({ navigation, route }) => {
       prompt === 'cancel'
         ? 'An admin will review your cancellation request.'
         : 'Thanks — an admin will look into this.';
-    Alert.alert(
+    Dialog.alert(
       res.ok ? (prompt === 'cancel' ? 'Request sent' : 'Report submitted') : 'Error',
       res.message ?? (res.ok ? fallback : 'Something went wrong. Please try again.'),
     );
@@ -326,7 +336,7 @@ const ConversationActionScreen: React.FC<Props> = ({ navigation, route }) => {
 
   const handleDelete = () => {
     if (!token) return;
-    Alert.alert(
+    Dialog.alert(
       'Delete chat',
       `Delete your conversation with ${conversationName}? This cannot be undone.`,
       [
@@ -345,155 +355,34 @@ const ConversationActionScreen: React.FC<Props> = ({ navigation, route }) => {
     );
   };
 
-  type Action = {
-    id: string;
-    title: string;
-    icon: React.ReactNode;
-    onPress: () => void;
-    destructive?: boolean;
-    show?: boolean;
+  const peer = conversations.find(c => String(c.id) === String(conversationId));
+  const peerUserId = route.params.peerUserId ?? peer?.peerUserId ?? undefined;
+  const avatarUrl = (peer as any)?.avatarUrl ?? null;
+
+  const tile = (Icon: React.ComponentType<any>, _bg: string) => <Icon size={18} color="#fff" />;
+  const run = (id: string, fn: () => void) => () => { if (busy === null) fn(); };
+
+  const callParams = {
+    displayName: conversationName,
+    avatarUrl,
+    conversationId,
+    peerUserId,
+    callDirection: 'outgoing' as const,
+    isGroupCall: !!isGroup,
   };
 
-  const actions: Action[] = [
-    {
-      id: 'pin',
-      title: pinned ? 'Unpin chat' : 'Pin chat',
-      icon: busy === 'pin'
-        ? <ActivityIndicator size="small" color={colorss.primary} />
-        : pinned
-        ? <PinOff size={22} color={colorss.primary} />
-        : <LucidePin size={22} color={colorss.primary} />,
-      onPress: handlePin,
-    },
-    {
-      id: 'archive',
-      title: 'Archive',
-      icon: busy === 'archive'
-        ? <ActivityIndicator size="small" color={colorss.primary} />
-        : <Archive size={22} color={colorss.primary} />,
-      onPress: handleArchive,
-    },
-    {
-      id: 'mute',
-      title: muted ? 'Unmute' : 'Mute',
-      icon: busy === 'mute'
-        ? <ActivityIndicator size="small" color={colorss.primary} />
-        : muted
-        ? <Bell size={22} color={colorss.primary} />
-        : <BellOff size={22} color={colorss.primary} />,
-      onPress: handleMute,
-    },
-    {
-      id: 'nicknames',
-      title: 'Nicknames',
-      icon: <Tag size={22} color={colorss.primary} />,
-      onPress: () => navigation.navigate('Nicknames', { conversationId }),
-      show: !isGroup,
-    },
-    {
-      id: 'add-members',
-      title: 'Add members',
-      icon: <UserPlus size={22} color={colorss.primary} />,
-      onPress: handleAddMembers,
-      show: !!isGroup,
-    },
-    {
-      id: 'leave',
-      title: 'Leave group',
-      icon: busy === 'leave'
-        ? <ActivityIndicator size="small" color={colorss.error} />
-        : <LogOut size={22} color={colorss.error} />,
-      onPress: handleLeave,
-      destructive: true,
-      show: !!isGroup,
-    },
-    {
-      id: 'messaging',
-      title: messagingEnabled ? 'Disable messaging' : 'Enable messaging',
-      icon: busy === 'messaging'
-        ? <ActivityIndicator size="small" color={colorss.primary} />
-        : messagingEnabled
-          ? <MessageSquareOff size={22} color={colorss.primary} />
-          : <MessageSquare size={22} color={colorss.primary} />,
-      onPress: handleToggleMessaging,
-      show: !!bookingId && isBookingCallee && !bookingClosed,
-    },
-    {
-      id: 'close-booking',
-      title: 'End this booking',
-      icon: busy === 'close'
-        ? <ActivityIndicator size="small" color={colorss.error} />
-        : <CircleCheck size={22} color={colorss.error} />,
-      onPress: handleCloseBooking,
-      destructive: true,
-      show: !!bookingId && !bookingClosed,
-    },
-    {
-      id: 'cancel-pending',
-      title: 'Cancellation requested — awaiting admin review',
-      icon: <Clock size={22} color={colorss.textSecondary} />,
-      onPress: () => {},
-      show: !!bookingId && cancelPending,
-    },
-    {
-      id: 'cancel-booking',
-      title: 'Request cancellation',
-      icon: busy === 'cancel'
-        ? <ActivityIndicator size="small" color={colorss.primary} />
-        : <XCircle size={22} color={colorss.primary} />,
-      onPress: handleRequestCancellation,
-      show: !!bookingId && !bookingClosed && !cancelPending,
-    },
-    {
-      id: 'report-booking',
-      title: 'Report this booking',
-      icon: busy === 'report'
-        ? <ActivityIndicator size="small" color={colorss.primary} />
-        : <Flag size={22} color={colorss.primary} />,
-      onPress: handleReportBooking,
-      show: !!bookingId,
-    },
-    {
-      id: 'report-user',
-      title: `Report ${conversationName}`,
-      icon: <Flag size={22} color={colorss.error} />,
-      onPress: () => {
-        const peer = conversations.find(c => String(c.id) === String(conversationId));
-        reportUserFlow({
-          token,
-          userId: route.params.peerUserId ?? peer?.peerUserId ?? null,
-          name: conversationName,
-          chatId: conversationId,
-          useV2: useV2Block,
-          onBlocked: () => setIsBlocked(true),
-        });
-      },
-      destructive: true,
-      show: !isGroup,
-    },
-    {
-      id: 'block',
-      title: isBlocked ? `Unblock ${conversationName}` : `Block ${conversationName}`,
-      icon: isBlocked
-        ? <Unlock size={22} color={colorss.error} />
-        : <Ban size={22} color={colorss.error} />,
-      onPress: handleBlock,
-      destructive: true,
-      show: !isGroup,
-    },
-    {
-      id: 'delete',
-      title: 'Delete chat',
-      icon: busy === 'delete'
-        ? <ActivityIndicator size="small" color={colorss.error} />
-        : <Trash size={22} color={colorss.error} />,
-      onPress: handleDelete,
-      destructive: true,
-    },
-  ].filter(a => a.show !== false);
+  const quick: { id: string; label: string; icon: React.ReactNode; onPress: () => void; show?: boolean }[] = [
+    { id: 'audio', label: 'Audio', icon: <Phone size={22} color={colorss.primary} />, onPress: () => navigation.navigate('AudioCall', callParams) },
+    { id: 'video', label: 'Video', icon: <Video size={22} color={colorss.primary} />, onPress: () => navigation.navigate('VideoCall', callParams) },
+    { id: 'profile', label: isGroup ? 'Members' : 'Profile', icon: <User size={22} color={colorss.primary} />, onPress: () => {
+        if (isGroup) navigation.navigate('GroupInfo', { groupId: conversationId, conversationId });
+        else navigation.navigate('Profile', { userId: conversationId, peerUserId });
+      } },
+    { id: 'mute', label: muted ? 'Unmute' : 'Mute', icon: muted ? <Bell size={22} color={colorss.primary} /> : <BellOff size={22} color={colorss.primary} />, onPress: run('mute', handleMute) },
+  ];
 
   return (
-    <Animated.View style={styles.sheet}>
+    <View style={styles.sheet}>
       <PromptModal
         visible={prompt !== null}
         title={prompt === 'cancel' ? 'Request cancellation' : 'Report this booking'}
@@ -509,27 +398,101 @@ const ConversationActionScreen: React.FC<Props> = ({ navigation, route }) => {
         onCancel={() => setPrompt(null)}
         onSubmit={submitPrompt}
       />
-      <View style={styles.handle} />
-      <Text style={styles.chatName} numberOfLines={1}>{conversationName}</Text>
-      <View style={styles.body}>
-        {actions.map(action => (
-          <TouchableOpacity
-            key={action.id}
-            style={styles.row}
-            onPress={action.onPress}
-            disabled={busy !== null}
-            activeOpacity={0.7}
-          >
-            {action.icon}
-            <Text style={[styles.label, action.destructive && styles.labelDanger]}>
-              {action.title}
-            </Text>
-          </TouchableOpacity>
-        ))}
-      </View>
-    </Animated.View>
+      <BlockReportSheet
+        visible={blockSheet}
+        name={conversationName}
+        isBlocked={isBlocked}
+        onClose={() => setBlockSheet(false)}
+        onBlock={() => {
+          setBlockSheet(false);
+          handleBlock();
+        }}
+        onReport={() => {
+          setBlockSheet(false);
+          reportUserFlow({
+            token, userId: peerUserId ?? null, name: conversationName, chatId: conversationId,
+            useV2: useV2Block, onBlocked: () => setIsBlocked(true),
+          });
+        }}
+      />
+      <NavHeader title="" onBack={() => navigation.goBack()} />
+      <ScrollView contentContainerStyle={{ paddingBottom: 36 }} showsVerticalScrollIndicator={false}>
+        <View style={{ alignItems: 'center', paddingHorizontal: 20 }}>
+          <Avatar uri={avatarUrl} name={conversationName} size={88} />
+          <Text style={styles.name} numberOfLines={1}>{conversationName}</Text>
+          {isGroup ? <Text style={styles.sub}>Group</Text> : null}
+          {/* Neutral security line only: no end-to-end promises. */}
+          <Text style={styles.sub}>Messages are encrypted</Text>
+        </View>
+        <QuickActions items={quick} />
+
+        <SectionLabel>Customise</SectionLabel>
+        <Group>
+          <Row first icon={tile(Palette, '')} iconBg={colorss.primary} title="Theme" onPress={() => navigation.navigate('Theme', { conversationId })} />
+          <Row icon={tile(Smile, '')} iconBg={colorss.warning} title="Word effects" onPress={() => navigation.navigate('WordEffects')} />
+          {!isGroup ? <Row icon={tile(ThumbsUp, '')} iconBg="#FFC83D" title="Quick reaction" onPress={() => navigation.navigate('Reactions', { conversationId })} /> : null}
+          {!isGroup ? <Row icon={tile(AtSign, '')} iconBg="#7C5CFF" title="Nicknames" onPress={() => navigation.navigate('Nicknames', { conversationId })} /> : null}
+          {isGroup ? <Row icon={tile(UserPlus, '')} iconBg="#7C5CFF" title="Add members" onPress={handleAddMembers} /> : null}
+        </Group>
+
+        <SectionLabel>In this chat</SectionLabel>
+        <Group>
+          <Row first icon={tile(ImageIcon, '')} iconBg={colorss.success} title="Photos, files and links" onPress={() => navigation.navigate('MediaTab', { screen: 'Media' })} />
+          <Row icon={tile(Pin, '')} iconBg="#0A84FF" title="Pinned messages" onPress={() => navigation.navigate('PinnedMessages', { chatId: String(conversationId), kind: isGroup ? 'GROUP' : 'DM', canUnpin: true })} />
+          <Row icon={tile(Search, '')} iconBg="#8E8E99" title="Search in chat" onPress={() => navigation.navigate('ChatSearch', { chatId: String(conversationId), chatName: conversationName })} />
+          <Row icon={tile(Lock, '')} iconBg="#1FB37A" title="Lock chat" onPress={() => isChatLocked(String(conversationId)) ? navigation.navigate('ChatLockSettings', { chatId: String(conversationId), chatName: conversationName }) : navigation.navigate('ChatLockIntro', { chatId: String(conversationId), chatName: conversationName })} />
+          <Row icon={tile(EyeOff, '')} iconBg="#636366" title="Hide chat" onPress={() => navigation.navigate('HiddenChatsIntro', { chatId: String(conversationId), chatName: conversationName })} />
+          {!isGroup ? <Row icon={tile(Users, '')} iconBg="#0A84FF" title={`Create group with ${conversationName.split(' ')[0]}`} onPress={() => (peerUserId ? navigation.navigate('GroupSetup', { selectedUserIds: [peerUserId], selectedNames: [conversationName] }) : navigation.navigate('NewGroup'))} /> : null}
+          <Row icon={tile(ArrowDownToLine, '')} iconBg={colorss.success} title="Auto-save photos" onPress={() => navigation.navigate('AutoSavePhotos')} />
+          <Row icon={pinned ? tile(PinOff, '') : tile(Pin, '')} iconBg="#8E8E99" title={pinned ? 'Unpin chat' : 'Pin chat'} onPress={run('pin', handlePin)} />
+          <Row icon={tile(Archive, '')} iconBg="#8E8E99" title="Archive" onPress={run('archive', handleArchive)} />
+        </Group>
+
+        {bookingId ? (
+          <>
+            <SectionLabel>Booking</SectionLabel>
+            <Group>
+              {isBookingCallee && !bookingClosed ? (
+                <Row first icon={messagingEnabled ? tile(MessageSquareOff, '') : tile(MessageSquare, '')} iconBg={colorss.primary}
+                  title={messagingEnabled ? 'Disable messaging' : 'Enable messaging'} onPress={run('messaging', handleToggleMessaging)} />
+              ) : null}
+              {cancelPending && !bookingClosed ? (
+                <Row icon={tile(Clock, '')} iconBg="#8E8E99" title="Cancellation requested" subtitle="Awaiting admin review" />
+              ) : null}
+              {!bookingClosed && !cancelPending ? (
+                <Row icon={tile(XCircle, '')} iconBg={colorss.primary} title="Request cancellation" onPress={run('cancel', handleRequestCancellation)} />
+              ) : null}
+              <Row icon={tile(Flag, '')} iconBg={colorss.primary} title="Report this booking" onPress={run('report', handleReportBooking)} />
+              {!bookingClosed ? (
+                <Row icon={tile(CircleCheck, '')} iconBg={colorss.error} title="End this booking" destructive onPress={run('close', handleCloseBooking)} />
+              ) : null}
+            </Group>
+          </>
+        ) : null}
+
+        <SectionLabel>Privacy & safety</SectionLabel>
+        <Group>
+          <Row first icon={tile(Timer, '')} iconBg="#3A3A44" title="Disappearing messages" onPress={() => navigation.navigate('DisappearingMessages', { conversationId })} />
+          <Row icon={tile(KeyRound, '')} iconBg={colorss.success} title="Verify encryption" onPress={() => navigation.navigate('SafetyNumber', { peerUserId, peerName: conversationName })} />
+          {!isGroup ? <Row icon={tile(ShieldCheck, '')} iconBg="#0A84FF" title="Message permissions" onPress={() => navigation.navigate('MessagePermissions')} /> : null}
+          {!isGroup ? <Row icon={tile(TypeIcon, '')} iconBg="#8E8E99" title="Typing indicator" onPress={() => navigation.navigate('TypingIndicator')} /> : null}
+          {!isGroup ? <Row icon={tile(EyeOff, '')} iconBg="#8E8E99" title="Restrict" onPress={() => navigation.navigate('RestrictUser', { conversationId, peerName: conversationName, peerUserId })} /> : null}
+          {!isGroup ? (
+            <Row icon={isBlocked ? tile(Unlock, '') : tile(Ban, '')} iconBg={colorss.error} destructive
+              title={isBlocked ? `Unblock ${conversationName}` : `Block ${conversationName}`} onPress={run('block', () => setBlockSheet(true))} />
+          ) : null}
+          {!isGroup ? (
+            <Row icon={tile(Flag, '')} iconBg={colorss.error} destructive title="Report"
+              onPress={run('reportUser', () => setBlockSheet(true))}
+              />
+          ) : null}
+          {!isGroup ? <Row icon={tile(MessageCircleWarning, '')} iconBg="#8E8E99" title="Report a problem" onPress={() => navigation.navigate('ReportProblem')} /> : null}
+          {isGroup ? <Row icon={tile(LogOut, '')} iconBg={colorss.error} destructive title="Leave group" onPress={run('leave', handleLeave)} /> : null}
+          <Row icon={tile(Trash, '')} iconBg={colorss.error} destructive title="Delete chat" onPress={run('delete', handleDelete)} />
+        </Group>
+      </ScrollView>
+    </View>
   );
 };
 
 export default ConversationActionScreen;
-

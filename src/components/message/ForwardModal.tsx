@@ -52,11 +52,11 @@ const ForwardModal: React.FC<Props> = ({ message, onClose }) => {
           backgroundColor: 'rgba(0,0,0,0.45)',
         },
         sheet: {
-          borderTopLeftRadius: 20,
-          borderTopRightRadius: 20,
+          borderTopLeftRadius: 24,
+          borderTopRightRadius: 24,
           maxHeight: '82%',
           paddingTop: 8,
-          backgroundColor: colorss.surface,
+          backgroundColor: colorss.cardBg,
         },
         handle: {
           width: 36,
@@ -73,7 +73,7 @@ const ForwardModal: React.FC<Props> = ({ message, onClose }) => {
           paddingHorizontal: spacing.xl,
           paddingVertical: 14,
           borderBottomWidth: StyleSheet.hairlineWidth,
-          borderBottomColor: colorss.border,
+          borderBottomColor: colorss.hairline,
         },
         title: {
           fontSize: 16,
@@ -88,8 +88,8 @@ const ForwardModal: React.FC<Props> = ({ message, onClose }) => {
           paddingVertical: 8,
           borderRadius: radius.md,
           borderWidth: 1,
-          backgroundColor: colorss.bubbleIn,
-          borderColor: colorss.border,
+          backgroundColor: colorss.surface,
+          borderColor: colorss.hairline,
         },
         previewText: {
           fontSize: 13,
@@ -113,7 +113,7 @@ const ForwardModal: React.FC<Props> = ({ message, onClose }) => {
           marginVertical: 2,
         },
         itemSelected: {
-          backgroundColor: `${colorss.primary}15`,
+          backgroundColor: colorss.primaryTint,
         },
         avatar: {
           width: 46,
@@ -136,6 +136,18 @@ const ForwardModal: React.FC<Props> = ({ message, onClose }) => {
           fontWeight: fonts.medium,
           color: colorss.textPrimary,
         },
+        sendBtn: {
+          marginHorizontal: spacing.xl,
+          marginTop: 8,
+          marginBottom: 8,
+          height: 48,
+          borderRadius: 24,
+          alignItems: 'center',
+          justifyContent: 'center',
+          backgroundColor: colorss.primary,
+        },
+        sendBtnOff: { backgroundColor: colorss.surface2 },
+        sendBtnText: { color: '#fff', fontSize: 16, fontWeight: '700' },
         checkCircle: {
           width: 24,
           height: 24,
@@ -282,6 +294,16 @@ const ForwardModal: React.FC<Props> = ({ message, onClose }) => {
             contentContainerStyle={{ paddingBottom: 16, paddingTop: 8 }}
             showsVerticalScrollIndicator={false}
           />
+          <TouchableOpacity
+            style={[styles.sendBtn, (selected.size === 0 || sent) && styles.sendBtnOff]}
+            onPress={handleSend}
+            disabled={selected.size === 0 || sending || sent}
+            activeOpacity={0.85}
+          >
+            <Text style={styles.sendBtnText}>
+              {sent ? 'Sent' : selected.size > 0 ? `Send (${selected.size})` : 'Select chats'}
+            </Text>
+          </TouchableOpacity>
         </SafeAreaView>
       </View>
     </Modal>

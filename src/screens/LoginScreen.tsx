@@ -3,22 +3,18 @@ import { useColors } from '../hooks/useColors';
 import {
   View,
   Text,
-  TouchableOpacity,
   StyleSheet,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
   Image,
-  ActivityIndicator,
-  Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useFocusEffect } from '@react-navigation/native';
-import FastImage from '@d11/react-native-fast-image';
 
 import { AppColors } from '../context/ThemeContext';
-import hopenityLogo from '../assets/hopenity.png';
+import { Avatar, Button } from '../ui';
 import { useAppDispatch } from '../hooks/redux';
 import { setHopenitySession } from '../redux/features/auth/authSlice';
 import {
@@ -48,6 +44,7 @@ import {
   onAuthDeepLink,
 } from '../services/authDeepLink';
 
+import { Dialog } from '../components/AppDialog';
 type Props = NativeStackScreenProps<Record<string, undefined>, 'Login'>;
 
 const LoginScreen: React.FC<Props> = ({ navigation }) => {
@@ -169,11 +166,11 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
     try {
       const probe = await validateHopeChatAccessToken(normalized.token);
       if (probe === 'unauthorized') {
-        Alert.alert(t.session_expired_title, t.session_expired_body);
+        Dialog.alert(t.session_expired_title, t.session_expired_body);
         return;
       }
       if (probe === 'unavailable') {
-        Alert.alert(t.no_internet_title, t.no_internet_body);
+        Dialog.alert(t.no_internet_title, t.no_internet_body);
         return;
       }
 
@@ -195,97 +192,89 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
           contentContainerStyle={styles.content}
           keyboardShouldPersistTaps="handled"
         >
-          <View style={styles.logoWrapper}>
-            <Image source={hopenityLogo} style={styles.logo} />
+          <View style={styles.hero}>
+            <View style={styles.logoWrapper}>
+              <Image
+                source={require('../assets/hopechat-official.png')}
+                style={styles.logo}
+                accessibilityIgnoresInvertColors
+                accessible={false}
+              />
+            </View>
+            <Text style={styles.title} accessibilityRole="header">{t.app_name}</Text>
+            <Text style={styles.subtitle}>{t.login_subtitle}</Text>
           </View>
 
-          <Text style={styles.title}>{t.app_name}</Text>
-          <Text style={styles.subtitle}>{t.login_subtitle}</Text>
-
-          {canContinueWithShare ? (
-            <View style={styles.card}>
-              {avatar ? (
-                <FastImage source={{ uri: avatar }} style={styles.profile} />
-              ) : (
-                <View style={styles.profilePlaceholder}>
-                  <Text style={styles.profileInitial}>
-                    {name.trim().charAt(0).toUpperCase()}
-                  </Text>
+          <View style={styles.bottom}>
+            {canContinueWithShare ? (
+              <>
+                <View style={styles.accountCard}>
+                  <Avatar uri={avatar} name={name} size={48} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.profileName} numberOfLines={1}>{name}</Text>
+                    <Text style={styles.cardBody}>{t.signed_in_on_phone}</Text>
+                  </View>
                 </View>
-              )}
-              <Text style={styles.profileName}>{name}</Text>
-              <TouchableOpacity
-                onPress={onContinue}
-                style={[
-                  styles.primaryBtn,
-                  continueBusy ? styles.primaryBtnDisabled : null,
-                ]}
-                activeOpacity={0.88}
-                disabled={continueBusy}
-              >
-                {continueBusy ? (
-                  <ActivityIndicator color={colorss.white} />
+                <Button
+                  title={`${t.continue_as} ${name}`}
+                  onPress={onContinue}
+                  loading={continueBusy}
+                />
+                <Button
+                  title={t.refresh_session}
+                  variant="plain"
+                  size="md"
+                  onPress={peekSession}
+                  disabled={continueBusy}
+                  style={styles.gap}
+                />
+              </>
+            ) : (
+              <>
+                <View style={styles.accountCard}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.cardTitle}>{t.sign_in_required}</Text>
+                    <Text style={styles.cardBody}>{t.sign_in_instructions}</Text>
+                  </View>
+                </View>
+                {canOpenPartner === false ? (
+                  <Button title={t.install_from_store} onPress={() => openPlayStore()} />
                 ) : (
-                  <Text style={styles.primaryBtnText}>{t.continue_as} {name}</Text>
+                  <>
+                    <Button
+                      title={t.open_hopenity}
+                      onPress={() =>
+                        openHopenityForAuthRequest().then(() =>
+                          setTimeout(peekSession, 1200),
+                        )
+                      }
+                    />
+                    <Button
+                      title={t.get_from_store}
+                      variant="secondary"
+                      onPress={() => openPlayStore()}
+                      style={styles.gap}
+                    />
+                  </>
                 )}
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={peekSession}
-                style={styles.secondary}
-                disabled={continueBusy}
-              >
-                <Text style={styles.secondaryText}>{t.refresh_session}</Text>
-              </TouchableOpacity>
-            </View>
-          ) : (
-            <View style={styles.card}>
-              <Text style={styles.cardTitle}>{t.sign_in_required}</Text>
-              <Text style={styles.cardBody}>{t.sign_in_instructions}</Text>
-              {canOpenPartner === false ? (
-                <TouchableOpacity
-                  onPress={() => openPlayStore()}
-                  style={styles.primaryBtn}
-                  activeOpacity={0.88}
-                >
-                  <Text style={styles.primaryBtnText}>{t.install_from_store}</Text>
-                </TouchableOpacity>
-              ) : (
-                <>
-                  <TouchableOpacity
-                    onPress={() =>
-                      openHopenityForAuthRequest().then(() =>
-                        setTimeout(peekSession, 1200),
-                      )
-                    }
-                    style={styles.primaryBtn}
-                    activeOpacity={0.88}
-                  >
-                    <Text style={styles.primaryBtnText}>{t.open_hopenity}</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    onPress={() => openPlayStore()}
-                    style={styles.outlineBtn}
-                  >
-                    <Text style={styles.outlineBtnText}>{t.get_from_store}
-                    </Text>
-                  </TouchableOpacity>
-                </>
-              )}
-              <TouchableOpacity
-                onPress={peekSession}
-                style={styles.secondary}
-              >
-                <Text style={styles.secondaryText}>{t.refresh_session}</Text>
-              </TouchableOpacity>
-            </View>
-          )}
+                <Button
+                  title={t.refresh_session}
+                  variant="plain"
+                  size="md"
+                  onPress={peekSession}
+                  style={styles.gap}
+                />
+              </>
+            )}
 
-          <TouchableOpacity
-            onPress={() => navigation.navigate('EmailLogin')}
-            style={styles.secondaryBtn}
-          >
-            <Text style={styles.secondaryText}>{t.login_with_email}</Text>
-          </TouchableOpacity>
+            <Button
+              title={t.login_with_email}
+              variant="plain"
+              size="md"
+              onPress={() => navigation.navigate('EmailLogin')}
+              style={styles.gap}
+            />
+          </View>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -297,136 +286,68 @@ export default LoginScreen;
 const stylesFunc = (colorss: AppColors) => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: colorss.background,
+    backgroundColor: colorss.cardBg,
   },
   content: {
     flexGrow: 1,
-    paddingHorizontal: 24,
-    paddingTop: 48,
-    paddingBottom: 32,
+    paddingHorizontal: 20,
+    paddingBottom: 24,
+  },
+  hero: {
+    alignItems: 'center',
+    paddingTop: 64,
+    paddingHorizontal: 10,
+    flex: 1,
   },
   logoWrapper: {
-    alignItems: 'center',
-    marginBottom: 24,
+    width: 84,
+    height: 84,
+    borderRadius: 26,
+    shadowColor: colorss.primary,
+    shadowOpacity: 0.35,
+    shadowRadius: 20,
+    shadowOffset: { width: 0, height: 12 },
   },
-  logo: {
-    width: 88,
-    height: 88,
-    resizeMode: 'contain',
-    borderRadius: 9999,
-  },
+  logo: { width: 84, height: 84, borderRadius: 26 },
   title: {
-    fontSize: 26,
+    fontSize: 32,
     fontWeight: '800',
-    textAlign: 'center',
+    letterSpacing: -1,
     color: colorss.textPrimary,
-    marginBottom: 8,
+    marginTop: 22,
   },
   subtitle: {
-    fontSize: 14,
-    lineHeight: 20,
+    fontSize: 15.5,
+    lineHeight: 22,
     color: colorss.textSecondary,
     textAlign: 'center',
-    marginBottom: 24,
+    marginTop: 6,
   },
-  mono: {
-    // fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
-    fontSize: 12,
-  },
-  card: {
-    backgroundColor: colorss.background,
-    borderRadius: 16,
-    padding: 20,
+  bottom: { paddingTop: 32 },
+  accountCard: {
+    flexDirection: 'row',
     alignItems: 'center',
-    borderWidth: 1,
-    borderColor: colorss.primary,
-  },
-  profile: {
-    width: 92,
-    height: 92,
-    borderRadius: 46,
-  },
-  profilePlaceholder: {
-    width: 92,
-    height: 92,
-    borderRadius: 46,
-    backgroundColor: colorss.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  profileInitial: {
-    color: colorss.white,
-    fontSize: 36,
-    fontWeight: '800',
+    gap: 12,
+    backgroundColor: colorss.surface,
+    borderRadius: 22,
+    padding: 14,
+    marginBottom: 12,
   },
   profileName: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: colorss.textPrimary,
-    marginTop: 4,
-    marginBottom: 14,
-    textAlign: 'center',
-  },
-  primaryBtn: {
-    backgroundColor: colorss.primary,
-    borderRadius: 50,
-    paddingVertical: 14,
-    paddingHorizontal: 24,
-    alignItems: 'center',
-    alignSelf: 'stretch',
-  },
-  primaryBtnDisabled: {
-    opacity: 0.65,
-  },
-  primaryBtnText: {
-    color: '#FFFFFF',
     fontSize: 16,
     fontWeight: '700',
+    color: colorss.textPrimary,
   },
-  outlineBtn: {
-    marginTop: 12,
-    borderRadius: 50,
-    borderWidth: 1,
-    borderColor: colorss.primary,
-    paddingVertical: 12,
-    paddingHorizontal: 20,
-    alignSelf: 'stretch',
-    alignItems: 'center',
-  },
-  outlineBtnText: {
-    color: colorss.primary,
-    fontSize: 15,
-    fontWeight: '700',
-  },
-  secondary: {
-    marginTop: 14,
-    padding: 10,
-  },
-  secondaryBtn: {
-    marginTop: 20,
-    borderRadius: 50,
-    borderWidth: 1,
-    borderColor: colorss.primary,
-    paddingVertical: 14,
-    alignItems: 'center',
-    alignSelf: 'stretch',
-  },
-  secondaryText: {
-    color: colorss.primary,
-    fontWeight: '700',
-  },
+  gap: { marginTop: 10 },
   cardTitle: {
-    fontSize: 18,
+    fontSize: 17,
     fontWeight: '800',
     color: colorss.textPrimary,
-    marginBottom: 8,
-    alignSelf: 'flex-start',
+    marginBottom: 4,
   },
   cardBody: {
-    fontSize: 14,
+    fontSize: 13,
     color: colorss.textSecondary,
-    lineHeight: 20,
-    marginBottom: 16,
-    alignSelf: 'stretch',
+    lineHeight: 19,
   },
 });

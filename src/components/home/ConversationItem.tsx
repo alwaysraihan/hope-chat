@@ -1,11 +1,27 @@
 import React, { useMemo } from 'react';
+import { View, Text, Pressable } from 'react-native';
 import VerifiedBadge from '../VerifiedBadge';
-import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
-import { colors, radius, fonts, spacing } from '../../theme';
-import { useColors } from '../../hooks/useColors';
-import FastImage from '@d11/react-native-fast-image';
-import { Pin } from 'lucide-react-native';
+import { BellOff, Pin, Phone, PhoneMissed, Video, Image as ImageIcon, Mic, Headphones, FileText, Heart, Droplet, Utensils, Package, Reply, Ban, CalendarCheck } from 'lucide-react-native';
+import { splitPreviewIcon, type PreviewIconKey } from './previewIcon';
+import { useColors } from '../../context/ThemeContext';
+import { Avatar, CountBadge } from '../../ui';
 
+const ICONS: Record<PreviewIconKey, React.ComponentType<any>> = {
+  voice: Mic,
+  audio: Headphones,
+  call: Phone,
+  callMissed: PhoneMissed,
+  video: Video,
+  photo: ImageIcon,
+  post: FileText,
+  donation: Heart,
+  blood: Droplet,
+  food: Utensils,
+  package: Package,
+  reply: Reply,
+  deleted: Ban,
+  booking: CalendarCheck,
+};
 
 type Item = {
   id: string;
@@ -18,192 +34,98 @@ type Item = {
   isUnread?: boolean;
   avatarUrl?: string | null;
   pinned?: boolean;
+  muted?: boolean;
   /** Peer presence (DMs only — undefined for groups). */
   isOnline?: boolean;
   /** Verified Hopenity peer (DMs only) — renders the badge after the name. */
   peerIsVerified?: boolean;
 };
 
+/** HopeChat 2.0 conversation row (prototype `.cv`). */
 const ConversationItem = ({
   item,
   onPress,
   onLongPress,
+  avatarNode,
+  nameSuffix,
+  previewIconNode,
 }: {
   item: Item;
   onPress?: () => void;
   onLongPress?: () => void;
+  /** Replaces the avatar (e.g. the official account tile). */
+  avatarNode?: React.ReactNode;
+  nameSuffix?: React.ReactNode;
+  /** Replaces the inline preview icon (e.g. the quiet envelope on a sealed Chithi row). */
+  previewIconNode?: React.ReactNode;
 }) => {
-  const colorss = useColors();
-  const styles = useMemo(() => StyleSheet.create({
-    container: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      paddingHorizontal: spacing.xl,
-      paddingVertical: spacing.sm,
-      gap: spacing.md,
-    },
-    avatarWrap: {
-      position: 'relative',
-    },
-    avatar: {
-      width: 52,
-      height: 52,
-      borderRadius: radius.full,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    onlineDot: {
-      position: 'absolute',
-      // Bottom-right of the circle, overlapping the edge slightly.
-      bottom: 1,
-      right: 1,
-      width: 14,
-      height: 14,
-      borderRadius: 7,
-      backgroundColor: colors.online,
-      borderWidth: 2,
-      borderColor: colorss.background,
-    },
-    avatarInitialWrap: {
-      backgroundColor: colorss.primary,
-    },
-    avatarInitial: {
-      color: '#FFFFFF',
-      fontSize: 18,
-      fontWeight: fonts.bold,
-    },
-    body: {
-      flex: 1,
-      minWidth: 0,
-    },
-    topRow: {
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      alignItems: 'center',
-      marginBottom: 3,
-    },
-    nameWrap: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      flex: 1,
-      marginRight: spacing.sm,
-    },
-    name: {
-      fontSize: 15,
-      fontWeight: fonts.semibold,
-      color: colorss.textPrimary,
-      // Shrink around the badge instead of pushing it off the row.
-      flexShrink: 1,
-    },
-    metaRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 4,
-    },
-    pinIcon: {
-      opacity: 0.6,
-    },
-    time: {
-      fontSize: 11,
-      color: colorss.textSecondary,
-    },
-    preview: {
-      fontSize: 13,
-      color: colorss.textSecondary,
-    },
-    previewUnread: {
-      color: colorss.textPrimary,
-      fontWeight: fonts.medium,
-    },
-    typingText: {
-      color: colors.purpleLight,
-      fontStyle: 'italic',
-      fontSize: 13,
-    },
-    badge: {
-      backgroundColor: colorss.primary,
-      minWidth: 20,
-      height: 20,
-      borderRadius: radius.full,
-      alignItems: 'center',
-      justifyContent: 'center',
-      paddingHorizontal: 5,
-    },
-    badgeText: {
-      color: '#FFFFFF',
-      fontSize: 10,
-      fontWeight: fonts.bold,
-    },
-  }), [colorss]);
-
+  const c = useColors();
+  const unread = item.unreadCount > 0;
+  const bold = unread || item.isUnread;
+  const split = useMemo(() => splitPreviewIcon(item.preview), [item.preview]);
+  const PIcon = split.icon ? ICONS[split.icon] : null;
+  const previewColor = item.isTyping ? c.primaryStrong : bold ? c.textPrimary : c.textSecondary;
+  const label = `${item.name}, ${item.isTyping ? 'typing' : split.prefix + split.text}${unread ? `, ${item.unreadCount} unread` : ''}, ${item.time}`;
   return (
-    <TouchableOpacity
-      style={styles.container}
+    <Pressable
       onPress={onPress}
-      activeOpacity={0.7}
       onLongPress={onLongPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      style={({ pressed }) => ({
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 12,
+        paddingHorizontal: 16,
+        paddingVertical: 8,
+        backgroundColor: pressed ? c.surface : 'transparent',
+      })}
     >
-      <View style={styles.avatarWrap}>
-        {item.avatarUrl ? (
-          <FastImage source={{ uri: item.avatarUrl }} style={styles.avatar} />
-        ) : (
-          <View style={[styles.avatar, styles.avatarInitialWrap]}>
-            <Text style={styles.avatarInitial}>
-              {(item.name ?? '?').trim().charAt(0).toUpperCase() || '?'}
-            </Text>
-          </View>
-        )}
-        {item.isOnline === true ? <View style={styles.onlineDot} /> : null}
-      </View>
+      {avatarNode ?? <Avatar uri={item.avatarUrl} name={item.name} size={54} online={item.isOnline === true} />}
 
-      <View style={styles.body}>
-        <View style={styles.topRow}>
-          <View style={styles.nameWrap}>
-            <Text style={styles.name} numberOfLines={1}>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
+          <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center' }}>
+            <Text style={{ fontSize: 16, fontWeight: '600', color: c.textPrimary, flexShrink: 1 }} numberOfLines={1}>
               {item.name}
             </Text>
             {item.peerIsVerified ? <VerifiedBadge size={14} /> : null}
+            {nameSuffix}
           </View>
-          <View style={styles.metaRow}>
-            {item.pinned && (
-              <Pin size={12} color={colorss.textSecondary} style={styles.pinIcon} />
-            )}
-            <Text style={styles.time}>{item.time}</Text>
-          </View>
+          <Text style={{ fontSize: 12.5, color: bold ? c.primaryStrong : c.textSecondary, fontWeight: bold ? '600' : '400' }}>{item.time}</Text>
         </View>
-        <Text
-          style={[styles.preview, item.isUnread && styles.previewUnread]}
-          numberOfLines={1}
-        >
-          {item.isTyping ? (
-            <Text style={styles.typingText}>Typing...</Text>
-          ) : (
-            item.preview
-          )}
-        </Text>
-      </View>
-
-      {item.unreadCount > 0 && (
-        <View style={styles.badge}>
-          <Text style={styles.badgeText}>
-            {item.unreadCount > 9 ? '9+' : item.unreadCount}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 }}>
+          {!item.isTyping && split.prefix && (previewIconNode || PIcon) ? (
+            <Text style={{ fontSize: 14, color: previewColor }}>{split.prefix.trim()}</Text>
+          ) : null}
+          {item.isTyping ? null : previewIconNode ?? (PIcon ? <PIcon size={15} color={previewColor} strokeWidth={2} /> : null)}
+          <Text
+            style={{
+              flex: 1,
+              minWidth: 0,
+              fontSize: 14,
+              color: previewColor,
+              fontWeight: item.isTyping ? '500' : bold ? '600' : '400',
+            }}
+            numberOfLines={1}
+          >
+            {item.isTyping ? 'typing…' : split.text}
           </Text>
+          {item.muted ? <BellOff size={16} color={c.textTertiary} /> : null}
+          {item.pinned ? <Pin size={16} color={c.textTertiary} /> : null}
+          <CountBadge count={item.unreadCount} muted={item.muted} />
         </View>
-      )}
-    </TouchableOpacity>
+      </View>
+    </Pressable>
   );
 };
 
 // The list re-renders whenever the directory refreshes (every poll / socket
-// nudge). Rows only need to repaint when their own data changed — the
-// press handlers are recreated each render but close over the same item.
+// nudge). Rows only need to repaint when their own data changed.
 function sameItem(a: Item, b: Item): boolean {
   const ka = Object.keys(a) as Array<keyof Item>;
   if (ka.length !== Object.keys(b).length) return false;
   return ka.every(k => a[k] === b[k]);
 }
 
-export default React.memo(
-  ConversationItem,
-  (prev, next) => sameItem(prev.item, next.item),
-);
+export default React.memo(ConversationItem, (prev, next) => sameItem(prev.item, next.item));

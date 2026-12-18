@@ -15,7 +15,6 @@ import {
   ScrollView,
   ActivityIndicator,
   Platform,
-  Alert,
   BackHandler,
   ToastAndroid,
   NativeModules,
@@ -70,7 +69,18 @@ import {
 
 import FastImage from '@d11/react-native-fast-image';
 
-import { colorss } from '../theme';
+import CallButton, { CALL_RED } from '../components/call/CallButton';
+import CallHeader from '../components/call/CallHeader';
+import CallControlsBar from '../components/call/CallControlsBar';
+import ReconnectingPill from '../components/call/ReconnectingPill';
+import CallFailedView from '../components/call/CallFailedView';
+import CallPermissionView from '../components/call/CallPermissionView';
+import {
+  deriveCallPhase,
+  phaseLabel,
+  timerLine,
+  isPermissionFailure,
+} from '../components/call/callPhase';
 import { RootStackNavigatorParamList } from '../types/navigators';
 import { selectHopenityProfile } from '../redux/features/auth/authSlice';
 import { normalizeChatUserId } from '../utils/chatUserId';
@@ -121,6 +131,7 @@ import { leaveGroupCall, notifyGroupCall } from '../services/groupService';
 import { Toast } from '../components/Toast';
 import { navigationRef } from '../navigation/navigationRef';
 
+import { Dialog } from '../components/AppDialog';
 type Props = NativeStackScreenProps<RootStackNavigatorParamList, 'VideoCall'>;
 
 /**
@@ -335,6 +346,8 @@ function VideoCallGate({
     };
   }, [room]);
 
+  // LiveKit gave up (connect or reconnect timed out): say so in plain words.
+  const [failed, setFailed] = useState(false);
   const remotes = useRemoteParticipants();
   const countRef = useRef(0);
   const csRef = useRef(cs);
@@ -511,12 +524,7 @@ function VideoCallGate({
     if (cs !== ConnectionState.Connecting) return;
     const t = setTimeout(() => {
       if (csRef.current !== ConnectionState.Connecting) return;
-      try {
-        if (Platform.OS === 'android') {
-          ToastAndroid.show('Could not connect', ToastAndroid.LONG);
-        }
-      } catch { /* */ }
-      void leaveRef.current();
+      setFailed(true);
     }, 30_000);
     return () => clearTimeout(t);
   }, [cs]);
@@ -527,8 +535,7 @@ function VideoCallGate({
   useEffect(() => {
     if (cs !== ConnectionState.Reconnecting) return;
     const t = setTimeout(() => {
-      // Connection lost — end silently, same reasoning as above.
-      void leaveRef.current();
+      setFailed(true);
     }, 45_000);
     return () => clearTimeout(t);
   }, [cs]);
@@ -537,45 +544,61 @@ function VideoCallGate({
     navigation.dispatch(StackActions.push('BottomTab'));
   }, [navigation]);
 
-  if (cs !== ConnectionState.Connected) {
-    const label =
-      cs === ConnectionState.Connecting
-        ? 'Calling…'
-        : cs === ConnectionState.Reconnecting
-        ? 'Reconnecting… call may resume'
-        : cs === ConnectionState.Disconnected
-        ? 'Call ended'
-        : 'Connecting…';
+  useEffect(() => {
+    if (cs === ConnectionState.Connected) setFailed(false);
+  }, [cs]);
+  const callAgain = useCallback(() => {
+    try {
+      beginCallTransition();
+      navigation.replace('VideoCall', { ...(routeParams ?? {}) });
+    } catch (e) {
+      if (__DEV__) console.warn('[VideoCall] call again', e);
+    }
+  }, [navigation, routeParams]);
 
+  const everConnected = !!connectedAtMsRef.current;
+  const reconnecting = cs === ConnectionState.Reconnecting;
+  const phase = deriveCallPhase({
+    connection: cs,
+    outgoing,
+    peerRinging: peerIsRinging,
+    hasRemote: remotes.length > 0,
+  });
+
+  if (failed) {
+    return (
+      <CallFailedView
+        name={displayName}
+        avatarUrl={peerAvatarUrl}
+        onCallAgain={callAgain}
+        onClose={() => void leaveCall()}
+      />
+    );
+  }
+
+  if (cs !== ConnectionState.Connected && !(reconnecting && everConnected)) {
     return (
       <SafeAreaView style={styles.overlay} edges={['top']}>
-        <View style={styles.connectingFull}>
-          {peerAvatarUrl ? (
-            <FastImage
-              source={{ uri: peerAvatarUrl }}
-              style={styles.peerAvatarLarge}
-              resizeMode={FastImage.resizeMode.cover}
+        <CallHeader name={displayName} avatarUrl={peerAvatarUrl} status={phaseLabel(phase)}>
+          {reconnecting ? <ReconnectingPill /> : null}
+        </CallHeader>
+        <View style={styles.connectingEnd}>
+          <CallControlsBar>
+            <CallButton
+              icon={c => <PhoneOff size={26} color={c} />}
+              label="End"
+              tone="end"
+              accessibilityLabel="End call"
+              onPress={() => {
+                // The room may already be torn down (post-remote-hangup): always leave the screen too.
+                if (cs === ConnectionState.Disconnected) {
+                  safePop();
+                } else {
+                  void leaveCall();
+                }
+              }}
             />
-          ) : null}
-          <ActivityIndicator color={'white'} size="large" />
-          <Text style={styles.connectOverlayText}>{label}</Text>
-          <TouchableOpacity
-            style={styles.endBtn}
-            accessibilityRole="button"
-            accessibilityLabel="End call"
-            onPress={() => {
-              // The room may already be torn down (e.g. this is the post-remote-hangup
-              // "Call ended" screen), in which case leaveCall() is a guarded no-op —
-              // never let that leave the tap dead. Always attempt to leave the screen too.
-              if (cs === ConnectionState.Disconnected) {
-                safePop();
-              } else {
-                void leaveCall();
-              }
-            }}
-          >
-            <PhoneOff size={26} color={'white'} />
-          </TouchableOpacity>
+          </CallControlsBar>
         </View>
       </SafeAreaView>
     );
@@ -592,6 +615,7 @@ function VideoCallGate({
       onMinimize={onMinimize}
       onAddPeople={onAddPeople}
       waitingLabel={waitingLabel}
+      reconnecting={reconnecting}
     />
   ) : (
     <VideoStage
@@ -604,6 +628,7 @@ function VideoCallGate({
       onMinimize={onMinimize}
       onAddPeople={onAddPeople}
       waitingLabel={waitingLabel}
+      reconnecting={reconnecting}
     />
   );
 }
@@ -617,6 +642,7 @@ function AndroidConnectedCallStage({
   onMinimize,
   onAddPeople,
   waitingLabel,
+  reconnecting,
 }: {
   navigation: Props['navigation'];
   safePop: () => void;
@@ -627,6 +653,7 @@ function AndroidConnectedCallStage({
   onMinimize: () => void;
   onAddPeople?: () => void;
   waitingLabel?: string;
+  reconnecting?: boolean;
 }) {
   const room = useRoomContext();
   const { localParticipant, isMicrophoneEnabled } = useLocalParticipant();
@@ -638,7 +665,7 @@ function AndroidConnectedCallStage({
   const { hint, detail } = useLiveKitConnectionHints(room);
   const remotes = useRemoteParticipants();
   const isRinging = remotes.length === 0;
-  const timer = useCallTimer(!isRinging);
+  const timer = useCallTimer(!isRinging && !reconnecting);
 
   useEffect(() => {
     if (!audio.autoSwitchMessage) return;
@@ -710,7 +737,7 @@ function AndroidConnectedCallStage({
     );
 
   const showAndroidVideoNotice = useCallback(() => {
-    Alert.alert(
+    Dialog.alert(
       'Video unavailable',
       'Android video rendering is temporarily disabled in this build because the native WebRTC video surface is crashing after join. Audio calls stay connected.',
     );
@@ -853,6 +880,7 @@ function VideoStage({
   onMinimize,
   onAddPeople,
   waitingLabel,
+  reconnecting,
 }: {
   safePop: () => void;
   displayName: string;
@@ -863,6 +891,7 @@ function VideoStage({
   onMinimize: () => void;
   onAddPeople?: () => void;
   waitingLabel?: string;
+  reconnecting?: boolean;
 }) {
   const room = useRoomContext();
   const {
@@ -929,7 +958,7 @@ function VideoStage({
   const { hint, detail } = useLiveKitConnectionHints(room);
   const remotes = useRemoteParticipants();
   const isRinging = remotes.length === 0;
-  const videoTimer = useCallTimer(!isRinging);
+  const videoTimer = useCallTimer(!isRinging && !reconnecting);
 
   const leaveCall = useGracefulRoomLeave({
     safePop,
@@ -1001,7 +1030,7 @@ function VideoStage({
         // Cancelling the "Start recording or casting?" prompt is not an error.
         if (/NotAllowedError|Permission denied|cancel/i.test(msg)) return;
         console.warn('[VideoCall] screen share', err);
-        Alert.alert(
+        Dialog.alert(
           'Screen share',
           'Screen sharing could not start. Please try again.',
         );
@@ -1021,15 +1050,15 @@ function VideoStage({
     [audio],
   );
   const videoActiveKind = audio.activeId;
-  const videoActiveAudioIcon =
+  const videoActiveAudioIcon = (c: string) =>
     videoActiveKind === 'bluetooth' ? (
-      <Bluetooth size={22} color={'white'} />
+      <Bluetooth size={26} color={c} />
     ) : videoActiveKind === 'wired' ? (
-      <Headphones size={22} color={'white'} />
+      <Headphones size={26} color={c} />
     ) : videoActiveKind === 'earpiece' ? (
-      <Phone size={22} color={'white'} />
+      <Phone size={26} color={c} />
     ) : (
-      <Volume2 size={22} color={'white'} />
+      <Volume2 size={26} color={c} />
     );
 
   const [mainIsLocal, setMainIsLocal] = useState(false);
@@ -1395,7 +1424,14 @@ function VideoStage({
           )}
           <View style={styles.titleCol}>
             <Text style={styles.topName}>{displayName}</Text>
-            {hint !== 'ok' && hint !== 'disconnected' ? (
+            {reconnecting ? (
+              <>
+                {videoTimer ? (
+                  <Text style={styles.timerText}>{timerLine('reconnecting', videoTimer)}</Text>
+                ) : null}
+                <ReconnectingPill />
+              </>
+            ) : hint !== 'ok' && hint !== 'disconnected' ? (
               <Text style={styles.netHint} numberOfLines={2}>
                 {detail || 'Working on connection…'}
               </Text>
@@ -1445,94 +1481,83 @@ function VideoStage({
             </View>
           ) : null}
           <View style={styles.controlsRow}>
-            <TouchableOpacity
-              style={[
-                styles.ctrlBtn,
-                videoActiveKind === 'earpiece' ? styles.ctrlBtnDim : null,
-              ]}
+            <CallButton
+              icon={videoActiveAudioIcon}
+              label="Audio"
+              active={videoActiveKind !== 'earpiece'}
               onPress={openAudioPicker}
-              accessibilityRole="button"
               accessibilityLabel="Choose audio output"
-            >
-              {videoActiveAudioIcon}
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[
-                styles.ctrlBtn,
-                !isMicrophoneEnabled ? styles.ctrlBtnDim : null,
-              ]}
+            />
+            <CallButton
+              icon={c =>
+                isMicrophoneEnabled ? (
+                  <Mic size={26} color={c} />
+                ) : (
+                  <MicOff size={26} color={c} />
+                )
+              }
+              label="Mute"
+              active={!isMicrophoneEnabled}
               onPress={toggleMic}
-            >
-              {isMicrophoneEnabled ? (
-                <Mic size={22} color={'white'} />
-              ) : (
-                <MicOff size={22} color={'white'} />
-              )}
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[
-                styles.ctrlBtn,
-                !isCameraEnabled ? styles.ctrlBtnDim : null,
-              ]}
+              accessibilityLabel="Mute microphone"
+            />
+            <CallButton
+              icon={c =>
+                isCameraEnabled ? (
+                  <Video size={26} color={c} />
+                ) : (
+                  <VideoOff size={26} color={c} />
+                )
+              }
+              label="Camera"
+              active={!isCameraEnabled}
               onPress={toggleCam}
-            >
-              {isCameraEnabled ? (
-                <Video size={22} color={'white'} />
-              ) : (
-                <VideoOff size={22} color={'white'} />
-              )}
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={styles.ctrlBtn}
+              accessibilityLabel="Camera"
+            />
+            <CallButton
+              icon={c => <Phone size={26} color={c} />}
+              label="Voice"
               onPress={onSwitchToAudio}
-              accessibilityRole="button"
               accessibilityLabel="Switch to voice call"
-            >
-              <Phone size={22} color={'white'} />
-            </TouchableOpacity>
+            />
             {isCameraEnabled &&
             (Platform.OS === 'ios' ||
               (Platform.OS === 'android' &&
                 liveKitAndroidPublishVideoEnabled())) ? (
-              <TouchableOpacity
-                style={styles.ctrlBtn}
+              <CallButton
+                icon={c => <SwitchCamera size={26} color={c} />}
+                label="Flip"
                 onPress={() => {
                   flipCamera().catch(() => undefined);
                 }}
-                accessibilityRole="button"
                 accessibilityLabel="Switch camera"
-              >
-                <SwitchCamera size={22} color={'white'} />
-              </TouchableOpacity>
+              />
             ) : null}
             {showTorch ? (
-              <TouchableOpacity
-                style={[styles.ctrlBtn, torchOn ? styles.ctrlHighlight : null]}
+              <CallButton
+                icon={c =>
+                  torchOn ? (
+                    <Flashlight size={26} color={c} />
+                  ) : (
+                    <FlashlightOff size={26} color={c} />
+                  )
+                }
+                label="Torch"
+                active={torchOn}
                 onPress={() => {
                   toggleTorch().catch(() => undefined);
                 }}
-                accessibilityRole="button"
                 accessibilityLabel={torchOn ? 'Turn off flashlight' : 'Turn on flashlight'}
-              >
-                {torchOn ? (
-                  <Flashlight size={22} color={'white'} />
-                ) : (
-                  <FlashlightOff size={22} color={'white'} />
-                )}
-              </TouchableOpacity>
+              />
             ) : null}
             {SCREEN_SHARE_SUPPORTED ? (
-              <TouchableOpacity
-                style={[
-                  styles.ctrlBtn,
-                  isScreenShareEnabled ? styles.ctrlHighlight : null,
-                ]}
+              <CallButton
+                icon={c => <MonitorUp size={26} color={c} />}
+                label="Share"
+                active={isScreenShareEnabled}
                 onPress={toggleScreenShare}
-                accessibilityRole="button"
                 accessibilityLabel={isScreenShareEnabled ? 'Stop sharing screen' : 'Share screen'}
-              >
-                <MonitorUp size={22} color={'white'} />
-              </TouchableOpacity>
+              />
             ) : null}
             {Platform.OS === 'ios' && SCREEN_SHARE_SUPPORTED ? (
               <View style={styles.hiddenPicker} pointerEvents="none">
@@ -1542,9 +1567,12 @@ function VideoStage({
           </View>
 
           <View style={styles.bottomBar}>
-            <TouchableOpacity style={styles.endBtn} onPress={onEnd}>
-              <PhoneOff size={26} color={'white'} />
-            </TouchableOpacity>
+            <CallButton
+              icon={c => <PhoneOff size={26} color={c} />}
+              label="End"
+              tone="end"
+              onPress={onEnd}
+            />
           </View>
         </View>
       </View>
@@ -1563,6 +1591,8 @@ const VideoCallScreen: React.FC<Props> = ({ navigation, route }) => {
   // AddPeopleModal state lives outside LiveKitRoom so render errors in the modal
   // cannot propagate into the LiveKit error boundary and kill the video call.
   const [addPeopleVisible, setAddPeopleVisible] = useState(false);
+  // OS blocked the camera or microphone: explain and offer Settings instead of an alert.
+  const [permBlocked, setPermBlocked] = useState(false);
 
   const rawSafePop = useSafeSingleNavigationPop(navigation as never, route.key);
   // Suppress safePop when we're intentionally swapping call screens (mode switch / call handover).
@@ -1618,7 +1648,7 @@ const VideoCallScreen: React.FC<Props> = ({ navigation, route }) => {
         await AudioSession.startAudioSession();
       } catch (e) {
         console.error('[VideoCall] AudioSession', e);
-        Alert.alert(
+        Dialog.alert(
           'Audio',
           e instanceof Error
             ? e.message
@@ -1696,6 +1726,10 @@ const VideoCallScreen: React.FC<Props> = ({ navigation, route }) => {
           onEncryptionError={onEncryptionError}
           onMediaDeviceFailure={failure => {
             console.warn('[VideoCall] media device', failure);
+            if (isPermissionFailure(failure)) {
+              setPermBlocked(true);
+              return;
+            }
             forceEndCallWithAlert(
               'Camera or microphone',
               typeof failure === 'string'
@@ -1745,6 +1779,15 @@ const VideoCallScreen: React.FC<Props> = ({ navigation, route }) => {
         </SafeAreaView>
       )}
     </View>
+
+    {permBlocked ? (
+      <CallPermissionView
+        peerName={calleeName}
+        kind="video"
+        avatarUrl={route.params?.avatarUrl}
+        onNotNow={safePop}
+      />
+    ) : null}
 
     {/* AddPeopleModal rendered outside LiveKitRoom to avoid error-boundary interference */}
     <AddPeopleModal
@@ -1807,7 +1850,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 8,
     gap: 10,
-    backgroundColor: 'rgba(0,0,0,0.35)',
+    backgroundColor: 'rgba(0,0,0,0.3)',
+    paddingTop: 12,
   },
   bottomStackAbs: {
     position: 'absolute',
@@ -1834,14 +1878,17 @@ const styles = StyleSheet.create({
   pipWrap: {
     position: 'absolute',
     right: 12,
-    width: 120,
+    width: 108,
     height: 160,
-    borderRadius: 12,
+    borderRadius: 20,
     overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.35)',
     backgroundColor: '#000',
     zIndex: 20,
+    shadowColor: '#000',
+    shadowOpacity: 0.4,
+    shadowRadius: 15,
+    shadowOffset: { width: 0, height: 10 },
+    elevation: 10,
   },
   pipVideo: {
     width: '100%',
@@ -1866,15 +1913,6 @@ const styles = StyleSheet.create({
   peerAvatarTopEmpty: {
     width: 38,
     height: 38,
-  },
-  peerAvatarLarge: {
-    width: 112,
-    height: 112,
-    borderRadius: 56,
-    marginBottom: 8,
-    backgroundColor: 'rgba(255,255,255,0.1)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.2)',
   },
   peerAvatarRinging: {
     width: 120,
@@ -1911,7 +1949,7 @@ const styles = StyleSheet.create({
   },
   topName: {
     color: 'white',
-    fontSize: 16,
+    fontSize: 19,
     fontWeight: '700',
   },
   netHint: {
@@ -1923,8 +1961,8 @@ const styles = StyleSheet.create({
   },
   timerText: {
     color: 'rgba(255,255,255,0.75)',
-    fontSize: 13,
-    letterSpacing: 0.5,
+    fontSize: 14,
+    fontVariant: ['tabular-nums'],
   },
   controlsRow: {
     flexDirection: 'row',
@@ -1932,21 +1970,21 @@ const styles = StyleSheet.create({
     // instead of running off both edges.
     flexWrap: 'wrap',
     justifyContent: 'center',
-    columnGap: 14,
-    rowGap: 12,
+    columnGap: 12,
+    rowGap: 14,
     paddingVertical: 10,
     paddingHorizontal: 8,
   },
   ctrlBtn: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    backgroundColor: 'rgba(255,255,255,0.22)',
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: 'rgba(255,255,255,0.18)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   ctrlBtnDim: {
-    backgroundColor: 'rgba(255,59,48,0.55)',
+    backgroundColor: 'rgba(255,255,255,0.32)',
   },
   ctrlHighlight: {
     backgroundColor: 'rgba(59,130,246,0.75)',
@@ -1985,7 +2023,7 @@ const styles = StyleSheet.create({
     width: 64,
     height: 64,
     borderRadius: 32,
-    backgroundColor: colorss.error,
+    backgroundColor: CALL_RED,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -2090,18 +2128,5 @@ const styles = StyleSheet.create({
     color: 'white',
     fontWeight: '700',
   },
-  connectingFull: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 24,
-    gap: 20,
-    backgroundColor: '#0a0a0a',
-  },
-  connectOverlayText: {
-    color: 'rgba(255,255,255,0.88)',
-    fontSize: 17,
-    fontWeight: '600',
-    textAlign: 'center',
-  },
+  connectingEnd: { flex: 1, justifyContent: 'flex-end' },
 });

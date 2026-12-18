@@ -18,6 +18,7 @@ import { X, Pause, Play, Send, Mic } from 'lucide-react-native';
 
 import { checkMicrophonePermission } from '../../utils/permissions';
 import { colorss } from '../../theme';
+import { useColors } from '../../context/ThemeContext';
 
 //  Types 
 
@@ -32,7 +33,13 @@ const MIN_DURATION = 2;
 
 //  Component 
 
+const WAVE_BARS = 32;
+// Decorative waveform: no metering API is wired, so heights follow the clock.
+const waveHeight = (i: number, t: number) =>
+  6 + Math.abs(Math.sin((i + 1) * 1.7 + t * 2.3)) * 20;
+
 const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ onRecordingComplete, onCancel }) => {
+  const colors = useColors();
   const [isRecording, setIsRecording] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
   const [recordingTime, setRecordingTime] = useState(0);
@@ -171,7 +178,7 @@ const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ onRecordingComplete, onCa
   //  Render
   return (
     <Animated.View
-      style={[styles.container, { opacity: fadeAnim, transform: [{ translateY: slideAnim }] }]}
+      style={[styles.container, { backgroundColor: colors.cardBg, opacity: fadeAnim, transform: [{ translateY: slideAnim }] }]}
     >
       {/* Timer + status */}
       <View style={styles.statusRow}>
@@ -181,11 +188,30 @@ const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ onRecordingComplete, onCa
             { transform: [{ scale: pulseAnim }], opacity: isPaused ? 0.4 : pulseOpacity },
           ]}
         />
-        <Text style={styles.timer}>{formatTime(recordingTime)}</Text>
+        <Text style={[styles.timer, { color: colors.textPrimary }]}>{formatTime(recordingTime)}</Text>
         <Text style={[styles.statusLabel, !readyToSend && styles.statusWarning]}>
           {isPaused ? 'Paused' : readyToSend ? 'Recording…' : `Min ${MIN_DURATION}s`}
         </Text>
       </View>
+
+      {/* Waveform */}
+      <View style={styles.wave}>
+        {Array.from({ length: WAVE_BARS }, (_, i) => (
+          <View
+            key={i}
+            style={{
+              width: 3,
+              borderRadius: 2,
+              height: isPaused ? 6 : waveHeight(i, recordingTime),
+              backgroundColor: colors.primary,
+              opacity: isPaused ? 0.4 : 1,
+            }}
+          />
+        ))}
+      </View>
+      <Text style={[styles.hint, { color: colors.textTertiary }]}>
+        Tap ✕ to cancel
+      </Text>
 
       {/* Controls */}
       <View style={styles.controls}>
@@ -225,7 +251,7 @@ export default React.memo(VoiceRecorder);
 const styles = StyleSheet.create({
   container: {
     backgroundColor: colorss.white,
-    borderRadius: 20,
+    borderRadius: 24,
     paddingHorizontal: 20,
     paddingVertical: 14,
     marginHorizontal: 8,
@@ -263,6 +289,14 @@ const styles = StyleSheet.create({
   statusWarning: {
     color: '#F59E0B',
   },
+  wave: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    height: 28,
+    paddingHorizontal: 4,
+  },
+  hint: { fontSize: 12.5, textAlign: 'center', marginTop: -6 },
   controls: {
     flexDirection: 'row',
     alignItems: 'center',

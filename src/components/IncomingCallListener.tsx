@@ -1042,7 +1042,7 @@ const IncomingCallListener = () => {
 
     RNCallKeep.setup({
       ios: {
-        appName: 'Hope Chat',
+        appName: 'HopeChat',
         supportsVideo: true,
         includesCallsInRecents: true,
       },

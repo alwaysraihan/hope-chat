@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { EyeOff, RotateCcw, Shield } from 'lucide-react-native';
 import FastImage from '@d11/react-native-fast-image';
@@ -13,6 +13,7 @@ import { selectAuthToken } from '../redux/features/auth/authSlice';
 import { getConversationRestrict, patchConversationRestrict } from '../services/userSettingsService';
 import { IC_PROFILE } from '../assets';
 
+import { Dialog } from '../components/AppDialog';
 type Props = NativeStackScreenProps<RootStackNavigatorParamList, 'RestrictUser'>;
 
 const RESTRICT_ITEMS = [
@@ -65,13 +66,13 @@ const RestrictUserScreen: React.FC<Props> = ({ navigation, route }) => {
     setBusy(false);
     if (ok) {
       setRestricted(next);
-      Alert.alert(
+      Dialog.alert(
         next ? 'Restricted' : 'Unrestricted',
         next ? `${firstName} has been restricted.` : `${firstName} has been unrestricted.`,
         [{ text: 'OK', onPress: () => navigation.goBack() }],
       );
     } else {
-      Alert.alert('Error', 'Could not update. Please try again.');
+      Dialog.alert('Error', 'Could not update. Please try again.');
     }
   };
 

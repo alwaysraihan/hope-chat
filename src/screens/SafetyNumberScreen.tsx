@@ -3,99 +3,106 @@
  *
  * X3DH authenticates a peer against the identity key the SERVER handed you. A
  * malicious or compromised server can hand you its own key instead, sit in the
- * middle, and every signature still verifies, because you are checking the
- * attacker's key against the attacker's key.
- *
- * Comparing this number out of band — read it aloud, or compare in person — is
- * the only thing that closes that hole. Without it the man-in-the-middle
- * protection is theoretical, which is why Signal and WhatsApp both surface it.
+ * middle, and every signature still verifies. Comparing this number out of
+ * band (aloud, or in person) is the only thing that closes that hole.
  */
 import React, { useMemo } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRoute } from '@react-navigation/native';
+import { ScrollView, Text, View } from 'react-native';
+import Svg, { Rect } from 'react-native-svg';
+import { useNavigation, useRoute } from '@react-navigation/native';
 
-import { useAppTheme } from '../context/ThemeContext';
+import { useColors } from '../hooks/useColors';
+import { NavHeader } from '../ui';
 import { knownPeerIdentity, safetyNumber } from '../services/e2ee/safetyNumber';
 
 type Params = { peerUserId?: string; peerName?: string };
 
+const N = 21; // modules per side
+
+/**
+ * Decorative code derived from the digits: the same number always draws the
+ * same pattern, so a mismatch is also visible at a glance. It is NOT a
+ * scannable QR code (no encoder is bundled yet).
+ */
+function pattern(digits: string): boolean[] {
+  const d = digits.replace(/\D/g, '');
+  let seed = 0;
+  for (let i = 0; i < d.length; i++) seed = (seed * 31 + d.charCodeAt(i)) >>> 0;
+  const out: boolean[] = [];
+  for (let i = 0; i < N * N; i++) {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    out.push((seed >>> 16) % 2 === 0);
+  }
+  const finder = (ox: number, oy: number) => {
+    for (let y = 0; y < 7; y++) for (let x = 0; x < 7; x++) {
+      const edge = x === 0 || y === 0 || x === 6 || y === 6;
+      const core = x >= 2 && x <= 4 && y >= 2 && y <= 4;
+      out[(oy + y) * N + ox + x] = edge || core;
+    }
+  };
+  finder(0, 0); finder(N - 7, 0); finder(0, N - 7);
+  return out;
+}
+
 export const SafetyNumberScreen: React.FC = () => {
-  const insets = useSafeAreaInsets();
-  const { colors } = useAppTheme();
+  const c = useColors();
+  const navigation = useNavigation();
   const route = useRoute();
   const { peerUserId, peerName } = (route.params ?? {}) as Params;
 
   const identityKey = peerUserId ? knownPeerIdentity(peerUserId) : null;
-  const number = useMemo(
-    () => (identityKey ? safetyNumber(identityKey) : ''),
-    [identityKey],
-  );
-
-  const s = styles(colors);
+  const number = useMemo(() => (identityKey ? safetyNumber(identityKey) : ''), [identityKey]);
+  const groups = useMemo(() => {
+    const digits = number.replace(/\D/g, '');
+    const g = digits.match(/.{1,5}/g) ?? [];
+    const rows: string[] = [];
+    for (let i = 0; i < g.length; i += 3) rows.push(g.slice(i, i + 3).join(' '));
+    return rows;
+  }, [number]);
+  const cells = useMemo(() => pattern(number), [number]);
   const who = peerName?.trim() || 'this contact';
 
   return (
-    <ScrollView
-      style={[s.wrap, { paddingTop: insets.top + 24, backgroundColor: colors.background }]}
-      contentContainerStyle={s.content}>
-      <Text style={s.title}>Verify security code</Text>
-
-      {number ? (
-        <>
-          <Text style={s.body}>
-            Compare this code with {who} — read it aloud on a call, or check it
-            side by side in person. If both codes match, nobody is intercepting
-            your messages.
-          </Text>
-          <View style={s.codeBox}>
-            <Text style={s.code} selectable>
-              {number}
+    <View style={{ flex: 1, backgroundColor: c.background }}>
+      <NavHeader title="Verify encryption" onBack={() => navigation.goBack()} />
+      <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
+        {number ? (
+          <>
+            <View style={{ marginHorizontal: 14, marginTop: 8, borderRadius: 24, backgroundColor: c.cardBg, padding: 20, alignItems: 'center' }}>
+              <View style={{ padding: 10, borderRadius: 18, backgroundColor: '#fff' }}>
+                <Svg width={160} height={160} viewBox={`0 0 ${N} ${N}`}>
+                  {cells.map((on, i) => on ? (
+                    <Rect key={i} x={i % N} y={Math.floor(i / N)} width={1} height={1} fill="#14141A" />
+                  ) : null)}
+                </Svg>
+              </View>
+              <View style={{ marginTop: 16 }} accessibilityLabel="Security code">
+                {groups.map((row, i) => (
+                  <Text
+                    key={i}
+                    selectable
+                    style={{ fontSize: 18, lineHeight: 31, fontWeight: '600', letterSpacing: 1.5, color: c.textPrimary, textAlign: 'center', fontVariant: ['tabular-nums'] }}
+                  >
+                    {row}
+                  </Text>
+                ))}
+              </View>
+            </View>
+            <Text style={{ paddingHorizontal: 24, paddingTop: 14, fontSize: 14, lineHeight: 21, color: c.textSecondary, textAlign: 'center' }}>
+              If these numbers match on {who}'s phone, the keys on your two phones are the right ones. Read them aloud on a call, or compare side by side in person.
             </Text>
-          </View>
-          <Text style={s.body}>
-            If the codes do NOT match, someone may be intercepting this
-            conversation. Stop sending anything sensitive and contact {who}
-            through another channel.
+            <Text style={{ paddingHorizontal: 24, paddingTop: 12, fontSize: 13, lineHeight: 19, color: c.textSecondary, textAlign: 'center' }}>
+              If they do NOT match, someone may be intercepting this conversation. Stop sending anything sensitive and contact {who} another way. The code also changes if {who} reinstalls the app or switches phone, so check again when it does.
+            </Text>
+          </>
+        ) : (
+          <Text style={{ padding: 24, fontSize: 14, lineHeight: 21, color: c.textSecondary }}>
+            No security code yet. It appears once {who} has sent or received an encrypted message on this device.
           </Text>
-          <Text style={s.note}>
-            This code changes if {who} reinstalls the app or switches phone. That
-            is normal — but it looks identical to interception, so it is worth
-            checking again when it does.
-          </Text>
-        </>
-      ) : (
-        <Text style={s.body}>
-          No security code yet. It appears once {who} has sent or received an
-          encrypted message on this device.
-        </Text>
-      )}
-    </ScrollView>
+        )}
+      </ScrollView>
+    </View>
   );
 };
-
-const styles = (c: any) =>
-  StyleSheet.create({
-    wrap: { flex: 1 },
-    content: { padding: 24, gap: 16 },
-    title: { fontSize: 22, fontWeight: '700', color: c.textPrimary },
-    body: { fontSize: 14, lineHeight: 21, color: c.textSecondary },
-    note: { fontSize: 13, lineHeight: 19, color: c.textSecondary, opacity: 0.85 },
-    codeBox: {
-      backgroundColor: c.cardBg,
-      borderRadius: 12,
-      padding: 20,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: c.border,
-    },
-    code: {
-      fontSize: 17,
-      lineHeight: 28,
-      letterSpacing: 2,
-      fontWeight: '600',
-      color: c.textPrimary,
-      textAlign: 'center',
-    },
-  });
 
 export default SafetyNumberScreen;

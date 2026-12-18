@@ -32,7 +32,8 @@ import {
 } from '../services/livekit/activeCallStatusBus';
 import { OPEN_ACTIVE_CALL_EVENT } from '../services/livekit/pendingCallScreenOpen';
 import { getActiveCall } from '../services/livekit/activeCallRegistry';
-import { colorss } from '../theme';
+import { useColors } from '../context/ThemeContext';
+import { CALL_RED } from './call/CallButton';
 
 const CALL_SCREEN_NAMES = new Set(['VideoCall', 'AudioCall']);
 
@@ -57,6 +58,7 @@ function statusLabel(status: ActiveCallStatusPayload['status'], elapsed: string)
 
 const CallStatusBanner: React.FC = () => {
   const insets = useSafeAreaInsets();
+  const colors = useColors();
   const [call, setCall] = useState<ActiveCallStatusPayload | null>(null);
   const [onCallScreen, setOnCallScreen] = useState(false);
   const [elapsedSec, setElapsedSec] = useState(0);
@@ -128,7 +130,10 @@ const CallStatusBanner: React.FC = () => {
     <TouchableOpacity
       activeOpacity={0.85}
       onPress={onPress}
-      style={[styles.bar, { paddingTop: insets.top + 8 }]}
+      style={[
+        styles.bar,
+        { paddingTop: insets.top + 8, backgroundColor: colors.success },
+      ]}
       accessibilityRole="button"
       accessibilityLabel={`Return to call with ${call.peerName}`}
     >
@@ -161,7 +166,6 @@ const styles = StyleSheet.create({
     right: 0,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: colorss.primary,
     paddingBottom: 8,
     paddingHorizontal: 14,
     zIndex: 9998,
@@ -176,7 +180,7 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(0,0,0,0.2)',
+    backgroundColor: CALL_RED,
   },
 });
 

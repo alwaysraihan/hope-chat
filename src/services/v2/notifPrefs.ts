@@ -1,0 +1,33 @@
+import { createMMKV, type MMKV } from 'react-native-mmkv';
+
+/**
+ * HopeChat 2.0 notification preferences that chatPrefs.ts does not hold yet.
+ * Stored on the device only (no backend field exists for these).
+ */
+let _store: MMKV | null = null;
+function store(): MMKV {
+  if (!_store) _store = createMMKV({ id: 'hopechat-notif-v2' });
+  return _store;
+}
+
+const K_PREVIEWS = 'lock_screen_previews_v1';
+
+/** What a banner says while previews are off. */
+export const PRIVATE_PREVIEW_TEXT = 'New message';
+
+/** Previews on the lock screen are OFF unless the person turns them on. */
+export function getLockScreenPreviews(): boolean {
+  try {
+    return store().getBoolean(K_PREVIEWS) === true;
+  } catch {
+    return false;
+  }
+}
+
+export function setLockScreenPreviews(v: boolean): void {
+  try {
+    store().set(K_PREVIEWS, v);
+  } catch {
+    /* ignore */
+  }
+}

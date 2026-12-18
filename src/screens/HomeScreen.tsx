@@ -5,21 +5,30 @@ import {
   Text,
   Image,
   FlatList,
-  ScrollView,
   StyleSheet,
-  Alert,
   RefreshControl,
   ActivityIndicator,
-  TouchableOpacity,
+  Pressable,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { IC_PROFILE } from '../assets';
-import Header from '../components/home/Header';
+import Header, { type HeaderChip } from '../components/home/Header';
 import StoryItem from '../components/home/StoryItem';
 import ConversationItem from '../components/home/ConversationItem';
-import SearchBar from '../components/home/SearchBar';
-import { colors, spacing, fonts } from '../theme';
-import { useColors } from '../hooks/useColors';
+import PageSwitcherModal from '../components/home/PageSwitcherModal';
+import ChithiCard from '../components/home/ChithiCard';
+import { useSealedChithi } from '../components/home/useSealedChithi';
+import type { Chirkut } from '../services/chirkutService';
+import { OfficialAvatar, OfficialBadge } from '../components/official/OfficialAvatar';
+import { getOfficialAccount } from '../services/v2/officialAccount';
+import { V2_MOCKS_ENABLED } from '../services/v2/mockFlag';
+import { Avatar } from '../ui';
+import { Lock } from 'lucide-react-native';
+import { useShakeToReveal } from '../components/privacy/useShakeToReveal';
+import { isChatHidden, isChatInMainList, isChatLocked, isChatUnlocked, lockedChatIds, usePrivacyVersion } from '../services/v2/chatLock';
+import { useOpenChat } from '../components/privacy/useOpenChat';
+import { useSponsoredAd } from '../components/ads/useSponsoredAd';
+import { placeSponsored, type Ad } from '../services/v2/ads';
+import { spacing } from '../theme';
+import { useColors } from '../context/ThemeContext';
 import { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import {
   BottomTabNavigatorParamList,
@@ -58,6 +67,7 @@ import {
 } from '../services/peerDeepLink';
 import { getOrCreatePeerChat } from '../services/chatService';
 
+import { Dialog } from '../components/AppDialog';
 type Props = CompositeScreenProps<
   BottomTabScreenProps<BottomTabNavigatorParamList, 'Home'>,
   NativeStackScreenProps<RootStackNavigatorParamList, 'Search'>
@@ -81,9 +91,35 @@ const TABS: ChatTab[] = [
   { key: 'friends', label: 'Friends', kind: 'filter' },
 ];
 
+/** A sealed Chithi letter placed among the chats by time. */
+type ListRow = ConversationSummary | { chithi: Chirkut } | { ad: Ad };
+
+/**
+ * Letters join the chat rows in time order. Pinned chats stay on top; chats
+ * keep their own order and each letter slots in before the first older chat.
+ */
+function withSealedLetters(chats: ConversationSummary[], letters: Chirkut[]): ListRow[] {
+  if (letters.length === 0) return chats;
+  const queue = letters
+    .map(n => ({ chithi: n, at: new Date(n.createdAt).getTime() || 0 }))
+    .sort((a, b) => b.at - a.at);
+  const out: ListRow[] = [];
+  let i = 0;
+  for (const chat of chats) {
+    if (!chat.pinned) {
+      while (i < queue.length && queue[i].at > (chat.sortAt ?? 0)) out.push({ chithi: queue[i++].chithi });
+    }
+    out.push(chat);
+  }
+  while (i < queue.length) out.push({ chithi: queue[i++].chithi });
+  return out;
+}
+
 const HomeScreen: React.FC<Props> = ({ navigation }) => {
   const colorss = useColors();
   const t = useT();
+  const official = useMemo(() => getOfficialAccount(), []);
+  const [switcherOpen, setSwitcherOpen] = useState(false);
   const dispatch = useAppDispatch();
   const giftedChatUser = useAppSelector(s => s.auth.giftedChatUser);
   const token = useAppSelector(s => s.auth.token);
@@ -96,15 +132,34 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
     [giftedChatUser, profile],
   );
 
+  const privacyVersion = usePrivacyVersion();
+  useShakeToReveal(navigation);
   const {
-    conversations,
+    conversations: allConversations,
     reloadConversations,
     listLoading,
     loadingMoreConversations,
     loadMoreConversations,
     pendingRequestCount,
   } = useChats();
+  // Hidden chats and locked chats that opted out of the main list never show here.
+  const conversations = useMemo(
+    () => allConversations.filter(c => !isChatHidden(c.id) && isChatInMainList(String(c.id))),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [allConversations, privacyVersion],
+  );
+  const lockedCount = useMemo(
+    () => lockedChatIds().length,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [privacyVersion],
+  );
+  const sp = useSponsoredAd({
+    onOpen: ad => navigation.navigate('ClickToChatAd', { ad }),
+    onPrefs: () => navigation.navigate('AdPreferences'),
+  });
   const activePage = useAppSelector(state => state.auth.activePage);
+  // Sealed Chithi letters sit in the list as ordinary rows (opened with a tap).
+  const { letters: sealedLetters, link: chithiLink } = useSealedChithi(token, activePage ? activePage.id : null);
   // চিরকুট is its own tab now; keep its badge fresh whenever the chat list shows.
   useFocusEffect(
     React.useCallback(() => {
@@ -306,22 +361,8 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
    * badge = add) or falls through to creating a new one. */
   const myRing = useMemo(() => storyRings.find(isMyRing), [storyRings, isMyRing]);
 
-  const navigateInbox = useCallback(
-    (item: ConversationSummary) => {
-      navigation.navigate('Inbox', {
-        conversationId: item.id,
-        displayName: item.name,
-        avatarUrl: item.avatarUrl ?? undefined,
-        liveKitRoom: resolveLiveKitRoomName({
-          conversationId: item.id,
-          peerUserId: item.peerUserId,
-          localUserId,
-          isGroup: item.isGroup,
-        }),
-      });
-    },
-    [navigation, localUserId],
-  );
+  // Locked chats go through the unlock screen first (useOpenChat).
+  const navigateInbox = useOpenChat(navigation as any);
 
   // Open or create a 1-to-1 chat for a hopechat://peer/{userId} deep link.
   // For existing conversations: navigate immediately with the real conversationId.
@@ -432,7 +473,7 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
   const openStoryViewerFor = useCallback(
     (ringId: string) => {
       if (storyRings.length === 0) {
-        Alert.alert(t.stories_title, t.no_stories_chats);
+        Dialog.alert(t.stories_title, t.no_stories_chats);
         return;
       }
       setStoryFeedRings(storyRings);
@@ -549,9 +590,26 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
   }, [myStoryTile, openCreateStory, myRing, activePeers, navigateInbox, friendsRings, openStoryViewerFor]);
 
   const renderConversation = useCallback(
-    ({ item }: { item: ConversationSummary }) => (
+    ({ item }: { item: ListRow }) =>
+      'chithi' in item ? (
+        <ChithiCard
+          note={item.chithi}
+          onPress={() => navigation.navigate('ChirkutNote', { note: item.chithi, link: chithiLink, sealed: true })}
+        />
+      ) : 'ad' in item ? (
+        sp.row
+      ) : (
       <ConversationItem
-        item={{ ...item, pinned: !!item.pinned }}
+        item={
+          isChatLocked(item.id) && !isChatUnlocked(String(item.id))
+            ? { ...item, pinned: !!item.pinned, preview: 'Locked chat', unreadCount: 0, isUnread: false, isTyping: false }
+            : { ...item, pinned: !!item.pinned }
+        }
+        previewIconNode={
+          isChatLocked(item.id) && !isChatUnlocked(String(item.id)) ? (
+            <Lock size={14} color={colorss.textSecondary} />
+          ) : undefined
+        }
         onPress={() => navigateInbox(item)}
         onLongPress={() =>
           navigation.navigate('ConversationAction', {
@@ -566,12 +624,13 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
         }
       />
     ),
-    [navigation, navigateInbox],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [navigation, navigateInbox, chithiLink, sp.row, colorss, privacyVersion],
   );
 
   const unreadChatCount = useMemo(
-    () => conversations.filter(c => (c.unreadCount ?? 0) > 0).length,
-    [conversations],
+    () => conversations.filter(c => (c.unreadCount ?? 0) > 0).length + sealedLetters.length,
+    [conversations, sealedLetters.length],
   );
 
   // Switching into page mode hides the Friends tab; don't strand the user on
@@ -580,16 +639,20 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
     if (activePage && activeFilter === 'friends') setActiveFilter('all');
   }, [activePage, activeFilter]);
 
-  const filteredConversations = useMemo(() => {
+  const filteredConversations = useMemo<ListRow[]>(() => {
     switch (activeFilter) {
       case 'unread':
-        return conversations.filter(c => (c.unreadCount ?? 0) > 0);
+        return withSealedLetters(conversations.filter(c => (c.unreadCount ?? 0) > 0), sealedLetters);
       case 'groups':
         return conversations.filter(c => !!c.isGroup);
-      default:
-        return conversations;
+      default: {
+        const rows = withSealedLetters(conversations, sealedLetters);
+        // One sponsored row, only on the plain "All" list.
+        if (!sp.ad) return rows;
+        return placeSponsored(rows as any[], sp.ad).map(p => (p.kind === 'ad' ? { ad: p.ad } : p.row)) as ListRow[];
+      }
     }
-  }, [activeFilter, conversations]);
+  }, [activeFilter, conversations, sealedLetters, sp.ad]);
 
   const FRIENDS_PAGE_SIZE = 30;
 
@@ -708,7 +771,7 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 12,
-      paddingHorizontal: 20,
+      paddingHorizontal: 16,
       paddingVertical: 8,
     },
     friendAvatar: {
@@ -738,11 +801,11 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
       // `white` resolves to #0A0A0A in dark mode (a near-black surface tone,
       // not true black) — the page itself should be pure black there, same
       // as the bottom nav, so use the actual background token.
-      backgroundColor: colorss.background,
+      backgroundColor: colorss.white,
     },
     container: {
       flex: 1,
-      backgroundColor: colorss.background,
+      backgroundColor: colorss.white,
     },
     // Styled to match ConversationItem so it reads as the first chat row,
     // not a banner bolted above the list.
@@ -779,7 +842,7 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
     },
     bookingTitle: {
       fontSize: 15,
-      fontWeight: fonts.semibold,
+      fontWeight: '600',
       color: colorss.textPrimary,
       marginBottom: 3,
     },
@@ -829,7 +892,7 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
     },
     sectionLabel: {
       fontSize: 14,
-      fontWeight: fonts.semibold,
+      fontWeight: '600',
       color: colorss.textPrimary,
       letterSpacing: 0.08 * 11,
     },
@@ -842,7 +905,7 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
       paddingTop: 40,
     },
     emptyText: {
-      color: colors.textMuted,
+      color: colorss.textSecondary,
       fontSize: 14,
     },
     requestBadge: {
@@ -886,78 +949,33 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
           </View>
         ) : null}
 
-        {/* ── Filter tabs ── */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.filterRow}
-        >
-          {TABS.filter(
-            tab =>
-              // A page has no friends of its own — the list would be the
-              // operator's personal friends, which is not what page mode means.
-              !(activePage && tab.key === 'friends') &&
-              // Pages have no message-request queue: anything sent to or from a
-              // page goes straight to the inbox, so this tab is always empty in
-              // page mode and only invites people to look for messages that are
-              // not there.
-              !(activePage && tab.key === 'requests'),
-          ).map(tab => {
-            const selected = tab.kind === 'filter' && activeFilter === tab.key;
-            const badge =
-              tab.key === 'requests'
-                ? pendingRequestCount
-                : tab.key === 'unread'
-                  ? unreadChatCount
-                  : 0;
-            return (
-              <TouchableOpacity
-                key={tab.key}
-                onPress={() => {
-                  if (tab.kind === 'route') {
-                    navigation.navigate(
-                      tab.key === 'booking' ? 'MyBookings' : 'MessageRequests',
-                    );
-                    return;
-                  }
-                  setActiveFilter(tab.key);
-                }}
-                style={[styles.filterChip, selected && styles.filterChipOn]}
-                activeOpacity={0.8}
-                accessibilityRole="button"
-                accessibilityState={{ selected }}
-              >
-                <Text
-                  style={[
-                    styles.filterChipText,
-                    selected && styles.filterChipTextOn,
-                  ]}
-                >
-                  {tab.label}
-                </Text>
-                {badge > 0 ? (
-                  <View
-                    style={[
-                      styles.chipBadge,
-                      selected && styles.chipBadgeOnSelected,
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.chipBadgeText,
-                        selected && styles.chipBadgeTextOnSelected,
-                      ]}
-                    >
-                      {badge > 99 ? '99+' : badge}
-                    </Text>
-                  </View>
-                ) : null}
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
-
-
+        {lockedCount > 0 ? (
+          <ConversationItem
+            item={{ id: 'locked-folder', name: 'Locked chats', preview: `${lockedCount} locked`, time: '', unreadCount: 0 }}
+            avatarNode={
+              <View style={{ width: 54, height: 54, borderRadius: 27, backgroundColor: colorss.surface, alignItems: 'center', justifyContent: 'center' }}>
+                <Lock size={22} color={colorss.textSecondary} />
+              </View>
+            }
+            onPress={() => navigation.navigate('ChatLockedChats')}
+          />
+        ) : null}
+        {/* Pinned official HopeChat account (mock adapter) */}
+        {V2_MOCKS_ENABLED && !activePage && activeFilter === 'all' ? (
+          <ConversationItem
+            item={{
+              id: official.id,
+              name: official.name,
+              preview: official.lastPreview,
+              time: official.lastTime,
+              unreadCount: official.unread,
+              pinned: true,
+            }}
+            avatarNode={<OfficialAvatar size={54} />}
+            nameSuffix={<OfficialBadge />}
+            onPress={() => navigation.navigate('OfficialChat')}
+          />
+        ) : null}
       </>
     ),
     [
@@ -965,55 +983,69 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
       combinedStripItems,
       activeFilter,
       navigation,
-      pendingRequestCount,
-      unreadChatCount,
       showStoryStrips,
       styles,
+      official,
+      lockedCount,
+      colorss,
     ],
   );
 
 
   const renderFriend = useCallback(
     ({ item }: { item: HopenityFriend }) => (
-      <TouchableOpacity
-        style={styles.friendRow}
+      <Pressable
+        style={({ pressed }) => [styles.friendRow, pressed && { backgroundColor: colorss.surface }]}
         onPress={() => openFriendChat(item)}
-        activeOpacity={0.7}
       >
-        {item.avatarUrl ? (
-          <FastImage
-            source={{ uri: item.avatarUrl }}
-            style={styles.friendAvatar}
-          />
-        ) : (
-          <View style={styles.friendAvatar}>
-            <Text style={styles.friendInitial}>
-              {item.name.trim().charAt(0).toUpperCase() || '?'}
-            </Text>
-          </View>
-        )}
+        <Avatar uri={item.avatarUrl} name={item.name} size={48} />
         <Text style={styles.friendName} numberOfLines={1}>
           {item.name}
         </Text>
-      </TouchableOpacity>
+      </Pressable>
     ),
-    [openFriendChat, styles.friendAvatar, styles.friendInitial, styles.friendName, styles.friendRow],
+    [openFriendChat, styles.friendName, styles.friendRow, colorss.surface],
   );
 
+  const chips: HeaderChip[] = TABS.filter(
+    tab =>
+      // A page has no friends of its own, and no message-request queue.
+      !(activePage && (tab.key === 'friends' || tab.key === 'requests')),
+  ).map(tab => {
+    const n = tab.key === 'requests' ? pendingRequestCount : tab.key === 'unread' ? unreadChatCount : 0;
+    return {
+      key: tab.key,
+      label: n > 0 ? `${tab.label} · ${n}` : tab.label,
+      active: tab.kind === 'filter' && activeFilter === tab.key,
+      onPress: () => {
+        if (tab.kind === 'route') {
+          navigation.navigate(tab.key === 'booking' ? 'MyBookings' : 'MessageRequests');
+          return;
+        }
+        setActiveFilter(tab.key);
+      },
+    };
+  });
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
+    <View style={styles.safeArea}>
       <Header
-        onChirkut={() => navigation.navigate('Chirkut', activePage ? { pageId: activePage.id } : undefined)}
-        onNewGroup={() => navigation.navigate('NewGroup')}
+        onSearch={() => navigation.navigate('Search')}
+        onNewChat={() => navigation.navigate('NewChat')}
+        onSwitchInbox={() => setSwitcherOpen(true)}
+        switchAvatar={{
+          uri: activePage ? activePage.image : profile?.avatarUrl,
+          name: activePage ? activePage.name : profile?.displayName,
+        }}
+        chips={chips}
       />
-      <SearchBar onSearchPress={() => navigation.navigate('Search')} />
       <View style={styles.container}>
         {activeFilter === 'friends' ? (
           <FlatList<HopenityFriend>
             data={friends}
             renderItem={renderFriend}
             keyExtractor={item => `friend_${item.userId}`}
+            contentInsetAdjustmentBehavior="automatic"
             ListHeaderComponent={ListHeader}
             showsVerticalScrollIndicator={false}
             contentContainerStyle={styles.listContent}
@@ -1031,7 +1063,7 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
                   style={styles.friendsFooter}
                   color={colorss.primary}
                 />
-              ) : null
+              ) : undefined
             }
             ListEmptyComponent={
               <View style={styles.emptyState}>
@@ -1042,10 +1074,11 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
             }
           />
         ) : (
-          <FlatList<ConversationSummary>
+          <FlatList<ListRow>
             data={filteredConversations}
             renderItem={renderConversation}
-            keyExtractor={item => String(item.id)}
+            keyExtractor={item => ('chithi' in item ? `chithi_${item.chithi.id}` : 'ad' in item ? `ad_${item.ad.adId}` : String(item.id))}
+            contentInsetAdjustmentBehavior="automatic"
             initialNumToRender={12}
             windowSize={9}
             ListHeaderComponent={ListHeader}
@@ -1065,7 +1098,7 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
                   style={styles.friendsFooter}
                   color={colorss.primary}
                 />
-              ) : null
+              ) : undefined
             }
             ListEmptyComponent={
               <View style={styles.emptyState}>
@@ -1079,7 +1112,9 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
           />
         )}
       </View>
-    </SafeAreaView>
+      <PageSwitcherModal visible={switcherOpen} onClose={() => setSwitcherOpen(false)} />
+      {sp.sheets}
+    </View>
   );
 };
 

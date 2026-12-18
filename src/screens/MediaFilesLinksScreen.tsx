@@ -1,128 +1,68 @@
-import React, { useState } from 'react';
-import {
-  FlatList,
-  Image,
-  StyleSheet,
-  TouchableOpacity,
-  Dimensions,
-  View,
-  Text,
-} from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import BackHeader from '../components/BackHeader';
+import React, { useMemo, useState } from 'react';
+import { Dimensions, Image, Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
 import ImageViewing from 'react-native-image-viewing';
-import { colorss } from '../theme';
+import { Image as ImageIcon } from 'lucide-react-native';
 import { IC_PROFILE } from '../assets';
+import { useColors } from '../hooks/useColors';
+import { getSharedPhotos } from '../services/v2/chatInfo';
 
-const SCREEN_WIDTH = Dimensions.get('window').width;
-const GAP = 6;
-const ITEM_SIZE = (SCREEN_WIDTH - GAP * 4) / 3;
+const GAP = 2;
+const COLS = 3;
+const ITEM = (Dimensions.get('window').width - GAP * (COLS - 1)) / COLS;
 
-const DATA = Array.from({ length: 12 }).map((_, i) => ({
-  id: String(i),
-  image: IC_PROFILE,
-  unique: `img-${i}`,
-}));
-
-const MediaFilesLinksScreen = ({ navigation }: { navigation: any }) => {
+const MediaFilesLinksScreen = (_props: { navigation?: any }) => {
+  const c = useColors();
   const [visible, setVisible] = useState(false);
   const [imageIndex, setImageIndex] = useState(0);
+  const photos = useMemo(() => getSharedPhotos(), []);
 
-  const images = DATA.map(item => ({
-    uri: Image.resolveAssetSource(item.image).uri,
-  }));
+  // One section per month, rows of 3 (tight grid, 2px gutters).
+  const sections = useMemo(() => {
+    const byMonth = new Map<string, typeof photos>();
+    photos.forEach(p => byMonth.set(p.month, [...(byMonth.get(p.month) ?? []), p]));
+    return [...byMonth.entries()].map(([title, items]) => {
+      const rows: (typeof photos)[] = [];
+      for (let i = 0; i < items.length; i += COLS) rows.push(items.slice(i, i + COLS));
+      return { title, data: rows };
+    });
+  }, [photos]);
 
-  const openImage = (index: number) => {
-    setImageIndex(index);
-    setVisible(true);
-  };
-
-  const renderItem = ({ index, item }: { index: number; item: any }) => (
-    <TouchableOpacity
-      activeOpacity={0.8}
-      onPress={() => openImage(index)}
-      style={styles.gridItem}
-    >
-      <Image source={item.image} style={styles.image} />
-    </TouchableOpacity>
-  );
+  const images = photos.map(p => ({ uri: p.uri ?? Image.resolveAssetSource(IC_PROFILE)?.uri ?? "" }));
 
   return (
-    <SafeAreaView style={styles.screen}>
-      <BackHeader title="Media, files and links" navigation={navigation} />
-
-      <View
-        style={{ flexDirection: 'row', margin: 16, gap: 8, marginBottom: 10 }}
-      >
-        {['Shared by', 'Photos', 'Videos'].map(item => (
-          <View
-            key={item}
-            style={{
-              backgroundColor: colorss.surface,
-              paddingHorizontal: 16,
-              height: 40,
-              justifyContent: 'center',
-              alignItems: 'center',
-              borderRadius: 999,
-              borderWidth: 1,
-              borderColor: colorss.primary,
-            }}
-          >
-            <Text style={{ color: colorss.textPrimary }}>{item}</Text>
-          </View>
-        ))}
-      </View>
-
-      <FlatList
-        data={DATA}
-        keyExtractor={item => item.id}
-        numColumns={3}
-        renderItem={renderItem}
-        contentContainerStyle={styles.list}
-        columnWrapperStyle={styles.column}
+    <View style={{ flex: 1, backgroundColor: c.background }}>
+      <SectionList
+        sections={sections}
+        keyExtractor={(row, i) => row[0]?.id ?? String(i)}
+        stickySectionHeadersEnabled={false}
         showsVerticalScrollIndicator={false}
+        renderSectionHeader={({ section }) => (
+          <Text style={[styles.month, { color: c.textPrimary }]}>{section.title}</Text>
+        )}
+        renderItem={({ item: row }) => (
+          <View style={{ flexDirection: 'row', gap: GAP, marginBottom: GAP }}>
+            {row.map(p => (
+              <Pressable
+                key={p.id}
+                onPress={() => { setImageIndex(photos.findIndex(x => x.id === p.id)); setVisible(true); }}
+                style={{ width: ITEM, height: ITEM, backgroundColor: c.surface2, alignItems: 'center', justifyContent: 'center' }}
+              >
+                {p.uri
+                  ? <Image source={{ uri: p.uri }} style={{ width: '100%', height: '100%' }} />
+                  : <ImageIcon size={22} color={c.textTertiary} />}
+              </Pressable>
+            ))}
+          </View>
+        )}
+        ListEmptyComponent={<Text style={{ color: c.textSecondary, textAlign: 'center', marginTop: 60 }}>No photos yet</Text>}
       />
-
-      <ImageViewing
-        key={imageIndex}
-        images={images}
-        imageIndex={imageIndex}
-        visible={visible}
-        onRequestClose={() => setVisible(false)}
-      />
-    </SafeAreaView>
+      <ImageViewing key={imageIndex} images={images} imageIndex={imageIndex} visible={visible} onRequestClose={() => setVisible(false)} />
+    </View>
   );
 };
 
 export default MediaFilesLinksScreen;
 
 const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-    backgroundColor: colorss.background,
-  },
-
-  list: {
-    paddingHorizontal: GAP,
-    paddingTop: 10,
-    gap: GAP,
-  },
-
-  column: {
-    gap: GAP,
-  },
-
-  gridItem: {
-    width: ITEM_SIZE,
-    height: ITEM_SIZE,
-    borderRadius: 10,
-    overflow: 'hidden',
-    backgroundColor: colorss.surface,
-  },
-
-  image: {
-    width: '100%',
-    height: '100%',
-    resizeMode: 'cover',
-  },
+  month: { fontWeight: '700', fontSize: 15, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 8 },
 });

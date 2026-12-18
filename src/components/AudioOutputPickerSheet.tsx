@@ -134,8 +134,8 @@ const styles = StyleSheet.create({
   },
   sheet: {
     backgroundColor: '#181826',
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
     paddingHorizontal: 16,
     paddingTop: 14,
     paddingBottom: 28,

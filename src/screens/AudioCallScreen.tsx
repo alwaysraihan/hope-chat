@@ -11,7 +11,6 @@ import {
   StyleSheet,
   TouchableOpacity,
   ActivityIndicator,
-  Alert,
   BackHandler,
   Platform,
   ToastAndroid,
@@ -31,6 +30,19 @@ import {
 } from 'lucide-react-native';
 import { useCallAudio, type AudioOutputKind } from '../hooks/useCallAudio';
 import AudioOutputPickerSheet from '../components/AudioOutputPickerSheet';
+import CallButton, { CALL_RED } from '../components/call/CallButton';
+import CallBackdrop from '../components/call/CallBackdrop';
+import CallHeader from '../components/call/CallHeader';
+import CallControlsBar from '../components/call/CallControlsBar';
+import ReconnectingPill from '../components/call/ReconnectingPill';
+import CallFailedView from '../components/call/CallFailedView';
+import CallPermissionView from '../components/call/CallPermissionView';
+import {
+  deriveCallPhase,
+  phaseLabel,
+  timerLine,
+  isPermissionFailure,
+} from '../components/call/callPhase';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { StackActions } from '@react-navigation/native';
 import { useAppSelector } from '../hooks/redux';
@@ -49,10 +61,7 @@ import {
 import { ConnectionState } from 'livekit-client';
 import { useLiveKitConnectionHints } from '../hooks/useLiveKitConnectionHints';
 
-import { colorss } from '../theme';
 import { RootStackNavigatorParamList } from '../types/navigators';
-import FastImage from '@d11/react-native-fast-image';
-import { IC_PROFILE } from '../assets';
 import { selectHopenityProfile } from '../redux/features/auth/authSlice';
 import { normalizeChatUserId } from '../utils/chatUserId';
 import { CallRoomErrorBoundary } from '../components/CallRoomErrorBoundary';
@@ -95,6 +104,7 @@ import { AddPeopleModal } from '../components/AddPeopleModal';
 import { Toast } from '../components/Toast';
 import { navigationRef } from '../navigation/navigationRef';
 
+import { Dialog } from '../components/AppDialog';
 type Props = NativeStackScreenProps<RootStackNavigatorParamList, 'AudioCall'>;
 
 // AddPeopleModal is now in src/components/AddPeopleModal.tsx
@@ -266,6 +276,8 @@ function AudioCallGate({
     }
   }, [room, navigation, routeParams, displayName, peerAvatarUrl]);
 
+  // LiveKit gave up (connect or reconnect timed out): say so in plain words.
+  const [failed, setFailed] = useState(false);
   const remotes = useRemoteParticipants();
   const countRef = useRef(0);
   const csRef = useRef(cs);
@@ -439,12 +451,7 @@ function AudioCallGate({
     if (cs !== ConnectionState.Connecting) return;
     const t = setTimeout(() => {
       if (csRef.current !== ConnectionState.Connecting) return;
-      try {
-        if (Platform.OS === 'android') {
-          ToastAndroid.show('Could not connect', ToastAndroid.LONG);
-        }
-      } catch { /* */ }
-      void leaveRef.current();
+      setFailed(true);
     }, 30_000);
     return () => clearTimeout(t);
   }, [cs]);
@@ -455,8 +462,7 @@ function AudioCallGate({
   useEffect(() => {
     if (cs !== ConnectionState.Reconnecting) return;
     const t = setTimeout(() => {
-      // Connection lost — end silently, same reasoning as above.
-      void leaveRef.current();
+      setFailed(true);
     }, 45_000);
     return () => clearTimeout(t);
   }, [cs]);
@@ -465,46 +471,60 @@ function AudioCallGate({
     navigation.dispatch(StackActions.push('BottomTab'));
   }, [navigation]);
 
-  if (cs !== ConnectionState.Connected) {
-    const label =
-      cs === ConnectionState.Connecting
-        ? 'Calling…'
-        : cs === ConnectionState.Reconnecting
-        ? 'Reconnecting… call may resume'
-        : cs === ConnectionState.Disconnected
-        ? 'Call ended'
-        : 'Connecting…';
+  useEffect(() => {
+    if (cs === ConnectionState.Connected) setFailed(false);
+  }, [cs]);
+  const callAgain = useCallback(() => {
+    try {
+      beginCallTransition();
+      navigation.replace('AudioCall', { ...(routeParams ?? {}) });
+    } catch (e) {
+      if (__DEV__) console.warn('[AudioCall] call again', e);
+    }
+  }, [navigation, routeParams]);
 
+  const everConnected = !!connectedAtMsRef.current;
+  const phase = deriveCallPhase({
+    connection: cs,
+    outgoing,
+    peerRinging: peerIsRinging,
+    hasRemote: remotes.length > 0,
+  });
+
+  if (failed) {
+    return (
+      <CallFailedView
+        name={displayName}
+        avatarUrl={peerAvatarUrl}
+        onCallAgain={callAgain}
+        onClose={() => void leaveCall()}
+      />
+    );
+  }
+
+  if (cs !== ConnectionState.Connected && !(cs === ConnectionState.Reconnecting && everConnected)) {
     return (
       <SafeAreaView style={styles.shell} edges={['top']}>
-        <View style={styles.connectingFull}>
-          {peerAvatarUrl ? (
-            <FastImage
-              source={{ uri: peerAvatarUrl }}
-              style={styles.connectingAvatar}
-              resizeMode={FastImage.resizeMode.cover}
-            />
-          ) : null}
-          <ActivityIndicator color={'white'} size="large" />
-          <Text style={styles.connectOverlayText}>{label}</Text>
-          <TouchableOpacity
-            style={styles.endBtn}
-            accessibilityRole="button"
+        <CallHeader name={displayName} avatarUrl={peerAvatarUrl} status={phaseLabel(phase)}>
+          {cs === ConnectionState.Reconnecting ? <ReconnectingPill /> : null}
+        </CallHeader>
+        <CallControlsBar>
+          <CallButton
+            icon={c => <PhoneOff size={26} color={c} />}
+            label="End"
+            tone="end"
             accessibilityLabel="End call"
             onPress={() => {
-              // The room may already be torn down (e.g. this is the post-remote-hangup
-              // "Call ended" screen), in which case leaveCall() is a guarded no-op —
-              // never let that leave the tap dead. Always attempt to leave the screen too.
+              // The room may already be torn down (post-remote-hangup), where
+              // leaveCall() is a guarded no-op: always leave the screen too.
               if (cs === ConnectionState.Disconnected) {
                 safePop();
               } else {
                 void leaveCall();
               }
             }}
-          >
-            <PhoneOff size={26} color={'white'} />
-          </TouchableOpacity>
-        </View>
+          />
+        </CallControlsBar>
       </SafeAreaView>
     );
   }
@@ -521,6 +541,7 @@ function AudioCallGate({
       liveKitRoom={routeParams?.liveKitRoom ?? ''}
       isOutgoing={outgoing}
       peerIsRinging={peerIsRinging}
+      reconnecting={cs === ConnectionState.Reconnecting}
     />
   );
 }
@@ -536,6 +557,7 @@ function AudioStage({
   liveKitRoom: _liveKitRoom,
   isOutgoing,
   peerIsRinging,
+  reconnecting,
 }: {
   safePop: () => void;
   displayName: string;
@@ -547,6 +569,7 @@ function AudioStage({
   liveKitRoom?: string;
   isOutgoing?: boolean;
   peerIsRinging?: boolean;
+  reconnecting?: boolean;
 }) {
   const room = useRoomContext();
   const participants = useParticipants();
@@ -563,7 +586,14 @@ function AudioStage({
   const [autoSwitchBanner, setAutoSwitchBanner] = useState<string | null>(null);
 
   const { hint, detail } = useLiveKitConnectionHints(room);
-  const timer = useCallTimer(!isRinging);
+  // Pauses (keeps the elapsed time) while reconnecting; blank until someone answers.
+  const timer = useCallTimer(!isRinging && !reconnecting);
+  const phase = deriveCallPhase({
+    connection: reconnecting ? 'reconnecting' : 'connected',
+    outgoing: !!isOutgoing,
+    peerRinging: !!peerIsRinging,
+    hasRemote: !isRinging,
+  });
 
   const leaveCall = useGracefulRoomLeave({
     safePop,
@@ -616,15 +646,15 @@ function AudioStage({
   );
 
   const activeKind = audio.activeId;
-  const activeIcon =
+  const activeIcon = (c: string) =>
     activeKind === 'bluetooth' ? (
-      <Bluetooth size={22} color={'white'} />
+      <Bluetooth size={26} color={c} />
     ) : activeKind === 'wired' ? (
-      <Headphones size={22} color={'white'} />
+      <Headphones size={26} color={c} />
     ) : activeKind === 'speaker' ? (
-      <Volume2 size={22} color={'white'} />
+      <Volume2 size={26} color={c} />
     ) : (
-      <PhoneIcon size={22} color={'white'} />
+      <PhoneIcon size={26} color={c} />
     );
   const activeLabel =
     activeKind === 'bluetooth'
@@ -643,6 +673,7 @@ function AudioStage({
             onPress={onMinimize}
             accessibilityRole="button"
             accessibilityLabel="Go to chat list"
+            style={styles.minimize}
           >
             <ChevronLeft size={28} color={'white'} />
           </TouchableOpacity>
@@ -652,8 +683,11 @@ function AudioStage({
       </View>
 
       <View style={styles.userInfo}>
-        {isGroupCall ? (
-          // Multi-participant: show avatar bubbles with names below each
+        <CallHeader
+          name={displayName}
+          avatarUrl={peerAvatarUrl}
+          avatarSlot={
+            isGroupCall ? (
           <View style={styles.groupParticipants}>
             {/* Local participant ("You") always first */}
             <View style={styles.participantItem}>
@@ -685,22 +719,22 @@ function AudioStage({
               </View>
             )}
           </View>
-        ) : (
-          <FastImage
-            source={peerAvatarUrl ? { uri: peerAvatarUrl } : IC_PROFILE}
-            style={styles.avatar}
-          />
-        )}
-        <Text style={styles.name}>{displayName}</Text>
-        <Text style={styles.status}>
-          {hint === 'reconnecting' || hint === 'poor_network'
-            ? detail || 'Adjusting for your network…'
-            : isRinging
-            ? (isOutgoing && !peerIsRinging ? 'Calling…' : 'Ringing…')
-            : isGroupCall
-            ? `${remotes.length + 1} participants · ${timer || 'Connected'}`
-            : timer || 'Connected'}
-        </Text>
+            ) : undefined
+          }
+          status={
+            reconnecting
+              ? timerLine(phase, timer)
+              : hint === 'poor_network'
+              ? detail || 'Adjusting for your network…'
+              : isRinging
+              ? phaseLabel(phase)
+              : isGroupCall
+              ? `${remotes.length + 1} participants · ${timer || 'Connected'}`
+              : timer || 'Connected'
+          }
+        >
+          {reconnecting ? <ReconnectingPill /> : null}
+        </CallHeader>
       </View>
 
       {autoSwitchBanner ? (
@@ -709,78 +743,54 @@ function AudioStage({
         </View>
       ) : null}
 
-      <View style={styles.actions}>
-        <View style={styles.actionItem}>
-          <TouchableOpacity
-            style={[
-              styles.actionBtn,
-              activeKind === 'speaker' ||
-              activeKind === 'bluetooth' ||
-              activeKind === 'wired'
-                ? styles.actionBtnDim
-                : null,
-            ]}
-            onPress={openAudioPicker}
-            accessibilityRole="button"
-            accessibilityLabel={`Audio output, currently ${activeLabel}. Tap to choose another.`}
-          >
-            {activeIcon}
-          </TouchableOpacity>
-          <Text style={styles.actionLabel} numberOfLines={1}>
-            {activeLabel}
-          </Text>
-        </View>
-        <View style={styles.actionItem}>
-          <TouchableOpacity
-            style={styles.actionBtn}
-            onPress={onSwitchToVideo}
-            accessibilityRole="button"
-            accessibilityLabel="Switch to video call"
-            disabled={isRinging}
-          >
-            <VideoIcon
-              size={22}
-              color={isRinging ? 'rgba(255,255,255,0.4)' : 'white'}
-            />
-          </TouchableOpacity>
-          <Text style={styles.actionLabel}>Video</Text>
-        </View>
-        <View style={styles.actionItem}>
-          <TouchableOpacity
-            style={[
-              styles.actionBtn,
-              !isMicrophoneEnabled ? styles.actionBtnDim : null,
-            ]}
-            onPress={toggleMic}
-          >
-            {isMicrophoneEnabled ? (
-              <Mic size={22} color={'white'} />
+      <CallControlsBar>
+        <CallButton
+          icon={activeIcon}
+          label={activeLabel}
+          active={
+            activeKind === 'speaker' ||
+            activeKind === 'bluetooth' ||
+            activeKind === 'wired'
+          }
+          onPress={openAudioPicker}
+          accessibilityLabel={`Audio output, currently ${activeLabel}. Tap to choose another.`}
+        />
+        <CallButton
+          icon={c => <VideoIcon size={26} color={c} />}
+          label="Video"
+          onPress={onSwitchToVideo}
+          disabled={isRinging}
+          accessibilityLabel="Switch to video call"
+        />
+        <CallButton
+          icon={c =>
+            isMicrophoneEnabled ? (
+              <Mic size={26} color={c} />
             ) : (
-              <MicOff size={22} color={'white'} />
-            )}
-          </TouchableOpacity>
-          <Text style={styles.actionLabel}>Mute</Text>
-        </View>
+              <MicOff size={26} color={c} />
+            )
+          }
+          label="Mute"
+          active={!isMicrophoneEnabled}
+          onPress={toggleMic}
+          accessibilityLabel="Mute microphone"
+        />
         {onAddPeople && !isRinging && (
-          <View style={styles.actionItem}>
-            <TouchableOpacity
-              style={styles.actionBtn}
-              onPress={onAddPeople}
-              accessibilityRole="button"
-              accessibilityLabel="Add people to call"
-            >
-              <UserPlus size={22} color={'white'} />
-            </TouchableOpacity>
-            <Text style={styles.actionLabel}>Add</Text>
-          </View>
+          <CallButton
+            icon={c => <UserPlus size={26} color={c} />}
+            label="Add"
+            onPress={onAddPeople}
+            accessibilityLabel="Add people to call"
+          />
         )}
-        <View style={styles.actionItem}>
-          <TouchableOpacity style={styles.endBtn} onPress={onEnd}>
-            <PhoneOff size={22} color={'white'} />
-          </TouchableOpacity>
-          <Text style={styles.actionLabel}>End</Text>
-        </View>
-      </View>
+        <CallButton
+          icon={c => <PhoneOff size={26} color={c} />}
+          label="End"
+          tone="end"
+          onPress={onEnd}
+          accessibilityLabel="End call"
+        />
+      </CallControlsBar>
 
       <AudioOutputPickerSheet
         visible={audioPickerOpen}
@@ -797,6 +807,8 @@ const AudioCallScreen: React.FC<Props> = ({ navigation, route }) => {
   // any render error inside it cannot propagate into the LiveKit error boundary
   // and falsely show "Voice call error" to the user.
   const [addPeopleVisible, setAddPeopleVisible] = useState(false);
+  // OS blocked the microphone: explain and offer Settings instead of an alert.
+  const [micBlocked, setMicBlocked] = useState(false);
 
   const rawSafePop = useSafeSingleNavigationPop(navigation as never, route.key);
   // Suppress safePop when we're intentionally swapping call screens (mode switch / call handover).
@@ -855,7 +867,7 @@ const AudioCallScreen: React.FC<Props> = ({ navigation, route }) => {
         await AudioSession.startAudioSession();
       } catch (e) {
         console.error('[AudioCall] AudioSession', e);
-        Alert.alert(
+        Dialog.alert(
           'Audio',
           e instanceof Error
             ? e.message
@@ -887,6 +899,7 @@ const AudioCallScreen: React.FC<Props> = ({ navigation, route }) => {
 
   return (
     <SafeAreaView style={styles.outer}>
+      <CallBackdrop avatarUrl={route.params?.avatarUrl} />
       <View style={styles.container}>
         {loading ? (
           <View style={styles.centerWrap}>
@@ -921,6 +934,10 @@ const AudioCallScreen: React.FC<Props> = ({ navigation, route }) => {
             onEncryptionError={onEncryptionError}
             onMediaDeviceFailure={failure => {
               console.warn('[AudioCall] media device', failure);
+              if (isPermissionFailure(failure)) {
+                setMicBlocked(true);
+                return;
+              }
               forceEndCallWithAlert(
                 'Microphone',
                 typeof failure === 'string'
@@ -968,6 +985,15 @@ const AudioCallScreen: React.FC<Props> = ({ navigation, route }) => {
 
       {/* AddPeopleModal renders OUTSIDE LiveKitRoom so its render errors never
           propagate into CallRoomErrorBoundary and falsely kill the voice call. */}
+      {micBlocked ? (
+        <CallPermissionView
+          peerName={calleeName}
+          kind="audio"
+          avatarUrl={route.params?.avatarUrl}
+          onNotNow={safePop}
+        />
+      ) : null}
+
       <AddPeopleModal
         visible={addPeopleVisible}
         onClose={() => setAddPeopleVisible(false)}
@@ -985,13 +1011,15 @@ export default AudioCallScreen;
 const styles = StyleSheet.create({
   outer: {
     flex: 1,
-    backgroundColor: colorss.primaryDark,
+    backgroundColor: '#14141A',
   },
   container: {
     flex: 1,
     paddingHorizontal: 20,
     paddingBottom: 30,
-    backgroundColor: colorss.primaryDark,
+  },
+  bgDim: {
+    backgroundColor: 'rgba(0,0,0,0.45)',
   },
   shell: {
     flex: 1,
@@ -1008,66 +1036,22 @@ const styles = StyleSheet.create({
     marginTop: 40,
     flexGrow: 1,
   },
-  avatar: {
-    width: 110,
-    height: 110,
-    borderRadius: 55,
-    backgroundColor: colorss.primary,
-  },
-  name: {
-    color: 'white',
-    fontSize: 24,
-    fontWeight: '700',
-    marginTop: 16,
-  },
   status: {
-    color: 'rgba(255,255,255,0.65)',
-    marginTop: 6,
-    fontSize: 15,
+    color: 'rgba(255,255,255,0.85)',
+    marginTop: 4,
+    fontSize: 17,
+    fontVariant: ['tabular-nums'],
     textAlign: 'center',
     paddingHorizontal: 20,
   },
-  actions: {
-    flexDirection: 'row',
-    // Wrap rather than overflow on narrow phones / large font scales.
-    flexWrap: 'wrap',
-    rowGap: 16,
-    justifyContent: 'space-around',
-    marginBottom: 40,
-    marginHorizontal: 12,
-  },
-  actionItem: {
-    alignItems: 'center',
-    gap: 8,
-  },
-  actionBtn: {
-    width: 58,
-    height: 58,
-    borderRadius: 29,
-    backgroundColor: 'rgba(255,255,255,0.2)',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  actionBtnDim: {
-    backgroundColor: 'rgba(255,59,48,0.55)',
-  },
+  minimize: { minWidth: 44, minHeight: 44, justifyContent: 'center' },
   endBtn: {
     width: 64,
     height: 64,
     borderRadius: 32,
-    backgroundColor: colorss.error,
+    backgroundColor: CALL_RED,
     justifyContent: 'center',
     alignItems: 'center',
-  },
-  actionLabel: {
-    color: 'rgba(255,255,255,0.7)',
-    fontSize: 11,
-  },
-  timerText: {
-    color: 'rgba(255,255,255,0.75)',
-    fontSize: 15,
-    marginTop: 4,
-    letterSpacing: 0.5,
   },
   centerWrap: {
     flex: 1,
@@ -1083,7 +1067,7 @@ const styles = StyleSheet.create({
     flex: 1,
     padding: 22,
     justifyContent: 'center',
-    backgroundColor: colorss.primaryDark,
+    backgroundColor: 'transparent',
   },
   missingTitle: {
     color: 'white',
@@ -1107,27 +1091,6 @@ const styles = StyleSheet.create({
   backGhostText: {
     color: 'white',
     fontWeight: '700',
-  },
-  connectingFull: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 24,
-    gap: 20,
-  },
-  connectingAvatar: {
-    width: 112,
-    height: 112,
-    borderRadius: 56,
-    backgroundColor: 'rgba(255,255,255,0.1)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.2)',
-  },
-  connectOverlayText: {
-    color: 'rgba(255,255,255,0.88)',
-    fontSize: 17,
-    fontWeight: '600',
-    textAlign: 'center',
   },
   groupParticipants: {
     flexDirection: 'row',

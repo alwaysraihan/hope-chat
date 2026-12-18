@@ -72,7 +72,7 @@ const MessageHeader: React.FC<MessageHeaderProps> = ({
         onPress={onBackPress}
         hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
       >
-        <ChevronLeft color={colors.textPrimary} size={22} />
+        <ChevronLeft color={colors.primary} size={26} />
       </TouchableOpacity>
 
       <TouchableOpacity onPress={onProfilePress} style={styles.profile}>
@@ -96,7 +96,13 @@ const MessageHeader: React.FC<MessageHeaderProps> = ({
             ) : null}
           </View>
           {status ? (
-            <Text style={styles.status} numberOfLines={1}>
+            <Text
+              style={[
+                styles.status,
+                /^(active|online)/i.test(status) && styles.statusActive,
+              ]}
+              numberOfLines={1}
+            >
               {status}
             </Text>
           ) : null}
@@ -110,7 +116,7 @@ const MessageHeader: React.FC<MessageHeaderProps> = ({
             onPress={onPress}
             style={styles.actionBtn}
           >
-            <Icon size={18} color={colors.textPrimary} />
+            <Icon size={19} color={colors.textPrimary} />
           </TouchableOpacity>
         ))}
         {onMorePress && (
@@ -128,9 +134,9 @@ export default React.memo(MessageHeader);
 const stylesFor = (colors: ReturnType<typeof useColors>) =>
   StyleSheet.create({
     container: {
-      backgroundColor: colors.surface,
+      backgroundColor: colors.glass,
       borderBottomWidth: StyleSheet.hairlineWidth,
-      borderBottomColor: colors.border,
+      borderBottomColor: colors.hairline,
       paddingVertical: 10,
       paddingHorizontal: 14,
       flexDirection: 'row',
@@ -147,16 +153,12 @@ const stylesFor = (colors: ReturnType<typeof useColors>) =>
       height: 38,
       width: 38,
       borderRadius: 19,
-      borderWidth: 1.5,
-      borderColor: colors.border,
     },
     avatarPlaceholder: {
       height: 38,
       width: 38,
       borderRadius: 19,
-      borderWidth: 1.5,
-      borderColor: colors.border,
-      backgroundColor: colors.primaryLight,
+      backgroundColor: colors.primary,
       alignItems: 'center',
       justifyContent: 'center',
     },
@@ -178,9 +180,8 @@ const stylesFor = (colors: ReturnType<typeof useColors>) =>
       marginTop: 1,
     },
     name: {
-      fontSize: 15,
+      fontSize: 16,
       fontWeight: '700',
-      letterSpacing: 0.1,
       color: colors.textPrimary,
     },
     // Long names shrink around the badge rather than pushing it out of the row.
@@ -189,7 +190,10 @@ const stylesFor = (colors: ReturnType<typeof useColors>) =>
     },
     status: {
       color: colors.textSecondary,
-      fontSize: 12,
+      fontSize: 12.5,
+    },
+    statusActive: {
+      color: colors.success,
     },
     actions: {
       flexDirection: 'row',
@@ -197,8 +201,11 @@ const stylesFor = (colors: ReturnType<typeof useColors>) =>
       gap: 4,
     },
     actionBtn: {
-      padding: 7,
-      backgroundColor: colors.border,
-      borderRadius: 20,
+      width: 38,
+      height: 38,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.surface,
+      borderRadius: 19,
     },
   });

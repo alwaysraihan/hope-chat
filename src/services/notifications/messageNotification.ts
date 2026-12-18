@@ -5,6 +5,7 @@ import notifee, {
 
 import { decryptNotificationBody } from './decryptNotificationBody';
 import { hopenityPostIdFromContent } from '../chatMessagePreview';
+import { getLockScreenPreviews, PRIVATE_PREVIEW_TEXT } from '../v2/notifPrefs';
 
 export const MESSAGE_CHANNEL_ID = 'hopechat_messages_v1';
 
@@ -216,9 +217,13 @@ export async function displayMessagingNotification(
       pick(data, 'message_preview', 'body', 'message', 'content') ||
       'You have a new message';
   // Hopenity's post-share wire format is JSON — never show that in a banner.
-  const messageText = hopenityPostIdFromContent(rawMessageText)
+  const visibleText = hopenityPostIdFromContent(rawMessageText)
     ? '📝 Shared a post'
     : rawMessageText;
+  // HopeChat 2.0: previews are OFF by default, so a glance at the lock screen
+  // shows "New message" instead of the words (Settings > Notifications).
+  const messageText =
+    isDonationRequest || getLockScreenPreviews() ? visibleText : PRIVATE_PREVIEW_TEXT;
 
   /**
    * Collapsed row text. Android shows only title + body when the notification is

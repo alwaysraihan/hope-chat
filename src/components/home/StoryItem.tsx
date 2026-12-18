@@ -6,11 +6,11 @@ import { useColors } from '../../context/ThemeContext';
 import FastImage from '@d11/react-native-fast-image';
 
 // Messenger-style circle: photo, a thin gap in the page colour, then the ring.
-const IMG_W = 58;
+const IMG_W = 52;
 const IMG_H = IMG_W;
 const IMG_R = IMG_W / 2;
-const RING_GAP = 2.5;
-const RING_BORDER = 2.5;
+const RING_GAP = 2;
+const RING_BORDER = 2;
 const RING_W = IMG_W + (RING_GAP + RING_BORDER) * 2;
 const RING_H = RING_W;
 const RING_R = RING_W / 2;
@@ -18,8 +18,8 @@ const RING_R = RING_W / 2;
 const COL_W = RING_W + 8;
 
 // Same ring as Hopenity's circle stories, so a story looks the same in both apps.
-const UNSEEN_GRADIENT = ['#F72585', '#D946A8', '#F59E0B'];
-const SEEN_GRADIENT = ['#BDBDBD', '#D1D1D1', '#BDBDBD'];
+const UNSEEN_GRADIENT = ['#FF4E8C', '#FF4E8C', '#FF7AA8'];
+const SEEN_GRADIENT = ['#D9D9E0', '#D9D9E0', '#D9D9E0'];
 
 type StoryLike = {
   isAdd?: boolean;

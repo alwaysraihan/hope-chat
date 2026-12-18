@@ -1,0 +1,102 @@
+import React, { useState } from 'react';
+import { Text, View } from 'react-native';
+import { Pin as PinIcon, Users } from 'lucide-react-native';
+import { useColors } from '../../hooks/useColors';
+import { Group, Row, SectionLabel, type } from '../../ui';
+import { Toast } from '../Toast';
+import { RadioMark } from './Choice';
+import { GroupSheet, SheetButtons, SheetTitle } from './GroupSheet';
+import { PIN_DURATIONS, pinMessage, type PinDuration, type PinScope } from '../../services/v2/pinnedMessages';
+
+export type PinTarget = { messageId: string; text: string; senderName: string };
+type Props = {
+  visible: boolean;
+  chatId: string;
+  /** DM lets the person choose "just me"; a group is always for everyone. */
+  isGroup: boolean;
+  /** false = pinning limited to admins and the viewer is not one (grppindenied). */
+  canPin?: boolean;
+  /** Names the admins to ask, e.g. "Ask Rafi or Sadia". */
+  adminNames?: string[];
+  peerName?: string;
+  message: PinTarget | null;
+  onClose: () => void;
+  /** Called after a successful pin so the thread refreshes its banner. */
+  onPinned?: () => void;
+  onManage?: () => void;
+};
+
+/** grppin, grppingroup, grppindenied, grppinlimit in one sheet. */
+export function PinSheet({ visible, chatId, isGroup, canPin = true, adminNames = [], peerName, message, onClose, onPinned, onManage }: Props) {
+  const c = useColors();
+  const [scope, setScope] = useState<PinScope>('EVERYONE');
+  const [duration, setDuration] = useState<PinDuration>('7d');
+  const [limit, setLimit] = useState(false);
+  const [busy, setBusy] = useState(false);
+  if (!message) return null;
+  const close = () => { setLimit(false); onClose(); };
+
+  const submit = async (replaceOldest = false) => {
+    setBusy(true);
+    const r = await pinMessage(chatId, message, { scope: isGroup ? 'EVERYONE' : scope, duration, replaceOldest, canPin });
+    setBusy(false);
+    if (r.ok) {
+      Toast.success(`Pinned ${scope === 'SELF' && !isGroup ? 'for you' : 'for everyone'} · ${PIN_DURATIONS.find(d => d.id === duration)?.label}`);
+      onPinned?.();
+      close();
+    } else if (r.reason === 'limit') setLimit(true);
+    else if (r.reason === 'denied') Toast.error('Only admins can pin here');
+    else Toast.error('Pinning is not available yet');
+  };
+
+  if (!canPin) {
+    return (
+      <GroupSheet visible={visible} onClose={close}>
+        <View style={{ alignItems: 'center', paddingHorizontal: 24 }}>
+          <PinIcon size={26} color={c.textPrimary} />
+          <Text style={[type.headline, { color: c.textPrimary, marginTop: 12 }]}>Only admins can pin here</Text>
+          <Text style={[type.sub, { color: c.textSecondary, marginTop: 4, textAlign: 'center' }]}>
+            {adminNames.length ? `Ask ${adminNames.slice(0, 2).join(' or ')} to pin this message.` : 'Ask an admin to pin this message.'} You can still copy or forward it.
+          </Text>
+        </View>
+        <SheetButtons primary={{ title: 'OK', onPress: close }} />
+      </GroupSheet>
+    );
+  }
+  if (limit) {
+    return (
+      <GroupSheet visible={visible} onClose={close}>
+        <SheetTitle title="You have 5 pins already" body="Pinning this will unpin the oldest one." />
+        <SheetButtons primary={{ title: 'Pin and replace oldest', onPress: () => submit(true), loading: busy }} secondary={{ title: 'Manage pinned messages', onPress: () => { close(); onManage?.(); } }} />
+      </GroupSheet>
+    );
+  }
+  return (
+    <GroupSheet visible={visible} onClose={close}>
+      <SheetTitle title="Pin message" />
+      <View style={{ marginHorizontal: 22, marginBottom: 6, padding: 12, borderRadius: 14, backgroundColor: c.cardBg }}>
+        <Text style={[type.caption, { color: c.primaryStrong, fontWeight: '700' }]}>{message.senderName}</Text>
+        <Text style={[type.sub, { color: c.textPrimary }]} numberOfLines={2}>{message.text}</Text>
+      </View>
+      {isGroup ? (
+        <View style={{ flexDirection: 'row', gap: 10, marginHorizontal: 22, marginTop: 6 }}>
+          <Users size={18} color={c.textSecondary} />
+          <Text style={[type.sub, { color: c.textSecondary, flex: 1 }]}>Pinned for everyone in the group. They see that you pinned it.</Text>
+        </View>
+      ) : (
+        <>
+          <SectionLabel>Who sees it</SectionLabel>
+          <Group>
+            <Row first title="For everyone" subtitle={`${peerName ?? 'They'} sees it pinned too`} chevron={false} onPress={() => setScope('EVERYONE')} right={<RadioMark on={scope === 'EVERYONE'} />} />
+            <Row title="Just me" subtitle={`Only you. ${peerName ?? 'They'} is not told`} chevron={false} onPress={() => setScope('SELF')} right={<RadioMark on={scope === 'SELF'} />} />
+          </Group>
+        </>
+      )}
+      <SectionLabel>Keep it pinned for</SectionLabel>
+      <Group>
+        {PIN_DURATIONS.map((d, i) => <Row key={d.id} first={i === 0} title={d.label} chevron={false} onPress={() => setDuration(d.id)} right={<RadioMark on={duration === d.id} />} />)}
+      </Group>
+      <SheetButtons primary={{ title: isGroup || scope === 'EVERYONE' ? 'Pin for everyone' : 'Pin for me', onPress: () => submit(), loading: busy }} secondary={{ title: 'Cancel', onPress: close }} />
+    </GroupSheet>
+  );
+}

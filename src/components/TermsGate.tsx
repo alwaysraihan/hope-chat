@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
-import { Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Linking, Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { createMMKV } from 'react-native-mmkv';
 import { ShieldCheck } from 'lucide-react-native';
 import { useAppTheme } from '../context/ThemeContext';
+import { Button } from '../ui';
 
 /**
  * Terms agreement (EULA) before anyone can chat. App Review guideline 1.2:
@@ -28,14 +29,14 @@ function accepted(): boolean {
 
 const RULES = [
   'Zero tolerance: no harassment, bullying, hate speech, threats, sexual content involving minors, nudity, violence, scams or spam.',
-  'Anyone who posts objectionable content or abuses other people is removed from Hope Chat and Hopenity.',
+  'Anyone who posts objectionable content or abuses other people is removed from HopeChat and Hopenity.',
   'You can report any message or person (long-press a message, or open the chat options) and block anyone at any time.',
   'Our team reviews every report within 24 hours, removes the content and removes the account responsible.',
 ];
 
 export default function TermsGate() {
   const [ok, setOk] = useState(accepted);
-  const { colors, isDark } = useAppTheme();
+  const { colors } = useAppTheme();
   const insets = useSafeAreaInsets();
   if (ok) return null;
 
@@ -50,14 +51,14 @@ export default function TermsGate() {
 
   return (
     <Modal visible animationType="fade" presentationStyle="fullScreen" onRequestClose={() => undefined}>
-      <View style={[s.root, { backgroundColor: colors.background, paddingTop: insets.top + 24, paddingBottom: insets.bottom + 16 }]}>
+      <View style={[s.root, { backgroundColor: colors.cardBg, paddingTop: insets.top + 24, paddingBottom: insets.bottom + 16 }]}>
         <ScrollView contentContainerStyle={s.body} showsVerticalScrollIndicator={false}>
-          <View style={[s.badge, { backgroundColor: isDark ? 'rgba(255,78,140,0.16)' : '#FFEFF5' }]}>
+          <View style={[s.badge, { backgroundColor: colors.primaryTint }]}>
             <ShieldCheck size={30} color={colors.primary} />
           </View>
           <Text style={[s.title, { color: colors.textPrimary }]}>Before you start</Text>
           <Text style={[s.lead, { color: colors.textSecondary }]}>
-            Hope Chat is for kind, respectful conversations. To use it you must agree to the Hopenity Terms of Use (EULA) and
+            HopeChat is for kind, respectful conversations. To use it you must agree to the Hopenity Terms of Use (EULA) and
             Community Guidelines:
           </Text>
           {RULES.map(r => (
@@ -76,9 +77,7 @@ export default function TermsGate() {
             </Text>
           </View>
         </ScrollView>
-        <Pressable onPress={agree} style={[s.btn, { backgroundColor: colors.primary }]} accessibilityRole="button">
-          <Text style={s.btnText}>I agree</Text>
-        </Pressable>
+        <Button title="I agree" onPress={agree} style={s.btn} />
         <Text style={[s.fine, { color: colors.textSecondary }]}>
           By tapping I agree you accept the Terms of Use and Community Guidelines.
         </Text>
@@ -99,7 +98,6 @@ const s = StyleSheet.create({
   links: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 },
   link: { fontSize: 15, fontWeight: '700', textDecorationLine: 'underline' },
   sep: { fontSize: 15 },
-  btn: { height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', maxWidth: 560, width: '100%', alignSelf: 'center' },
-  btnText: { color: '#FFFFFF', fontSize: 17, fontWeight: '800' },
+  btn: { maxWidth: 560, width: '100%', alignSelf: 'center' },
   fine: { fontSize: 12, textAlign: 'center', marginTop: 10 },
 });

@@ -140,7 +140,7 @@ const styles = StyleSheet.create({
   imgPlaceholder: { backgroundColor: '#ddd' },
   info: { padding: 10, gap: 3 },
   title: { fontSize: 13, fontWeight: '600', lineHeight: 18 },
-  price: { fontSize: 14, fontWeight: '700', color: colorss.primary },
+  price: { fontSize: 14, fontWeight: '700', color: colorss.primaryStrong },
   viewBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -149,7 +149,7 @@ const styles = StyleSheet.create({
     marginTop: 6,
     paddingVertical: 8,
     borderRadius: 8,
-    backgroundColor: colorss.primary,
+    backgroundColor: colorss.primaryStrong,
   },
   viewBtnText: { fontSize: 12.5, fontWeight: '700', color: '#fff' },
   cta: { fontSize: 10.5, textAlign: 'center', marginTop: 4 },

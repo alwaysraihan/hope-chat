@@ -12,7 +12,7 @@ import { fonts, radius, spacing } from '../theme';
 import { useT } from '../hooks/useT';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { RootStackNavigatorParamList } from '../types/navigators';
-import { ArrowLeft, EllipsisVertical, X } from 'lucide-react-native';
+import { ChevronLeft, EllipsisVertical, X } from 'lucide-react-native';
 import FastImage from '@d11/react-native-fast-image';
 import type { ConversationSummary } from '../context/ChatsContext';
 import { useChats } from '../context/ChatsContext';
@@ -72,7 +72,7 @@ const ArchiveScreen: React.FC<Props> = ({ navigation }) => {
           style={styles.headerLeft}
           onPress={() => navigation.goBack()}
         >
-          <ArrowLeft size={22} color={colors.textPrimary} />
+          <ChevronLeft size={26} color={colors.textPrimary} />
           <Text style={styles.headerTitle}>{t.archive}</Text>
         </TouchableOpacity>
 
@@ -175,8 +175,8 @@ const stylesFunc = (colorss: AppColors) =>
     },
 
     headerTitle: {
-      fontSize: 18,
-      fontWeight: '600',
+      fontSize: 17,
+      fontWeight: '700',
       color: colorss.textPrimary,
     },
 
@@ -219,7 +219,7 @@ const stylesFunc = (colorss: AppColors) =>
       borderRadius: radius.full,
     },
     avatarPh: {
-      backgroundColor: colorss.border,
+      backgroundColor: colorss.surface2,
     },
 
     onlineDot: {
@@ -241,8 +241,8 @@ const stylesFunc = (colorss: AppColors) =>
     },
 
     name: {
-      fontSize: 15,
-      fontWeight: fonts.semibold,
+      fontSize: 16,
+      fontWeight: '600',
       color: colorss.textPrimary,
     },
 
@@ -283,7 +283,7 @@ const stylesFunc = (colorss: AppColors) =>
 
     closeBtn: {
       padding: 6,
-      backgroundColor: colorss.backgroundDeep,
+      backgroundColor: colorss.surface,
       borderRadius: 99,
     },
   });

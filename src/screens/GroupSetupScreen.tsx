@@ -1,22 +1,12 @@
-import React, { useMemo, useState } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  TextInput,
-  TouchableOpacity,
-  ActivityIndicator,
-  Alert,
-} from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import React, { useState } from 'react';
+import { View, Text, TextInput, Pressable, ScrollView, Image } from 'react-native';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
+import { NavHeader, Button } from '../ui';
 import { useColors } from '../hooks/useColors';
-import FastImage from '@d11/react-native-fast-image';
 import { Camera } from 'lucide-react-native';
 import { launchImageLibrary } from 'react-native-image-picker';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 
-import BackHeader from '../components/BackHeader';
-import { IC_PROFILE } from '../assets';
 import { RootStackNavigatorParamList } from '../types/navigators';
 import { useAppSelector } from '../hooks/redux';
 import { selectAuthToken } from '../redux/features/auth/authSlice';
@@ -24,6 +14,7 @@ import { createGroup, uploadGroupPhoto } from '../services/groupService';
 import { useChats } from '../context/ChatsContext';
 import type { ConversationSummary } from '../context/ChatsContext';
 
+import { Dialog } from '../components/AppDialog';
 type Props = NativeStackScreenProps<RootStackNavigatorParamList, 'GroupSetup'>;
 
 const GroupSetupScreen: React.FC<Props> = ({ navigation, route }) => {
@@ -35,24 +26,6 @@ const GroupSetupScreen: React.FC<Props> = ({ navigation, route }) => {
   const [groupName, setGroupName] = useState('');
   const [photoUri, setPhotoUri] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-
-  const styles = useMemo(() => StyleSheet.create({
-    safe: { flex: 1, backgroundColor: colorss.background },
-    content: { flex: 1, alignItems: 'center', paddingHorizontal: 24, paddingTop: 32 },
-    photoPicker: { width: 96, height: 96, borderRadius: 48, marginBottom: 28 },
-    photoImg: { width: 96, height: 96, borderRadius: 48, backgroundColor: colorss.backgroundDeep },
-    cameraOverlay: {
-      position: 'absolute', right: 0, bottom: 0,
-      width: 30, height: 30, borderRadius: 15,
-      backgroundColor: colorss.accent, justifyContent: 'center', alignItems: 'center',
-    },
-    nameRow: { width: '100%', borderBottomWidth: 1, borderBottomColor: colorss.border, marginBottom: 16 },
-    nameInput: { fontSize: 18, color: colorss.textPrimary, paddingVertical: 10, fontWeight: '500' },
-    memberPreview: { color: colorss.textSecondary, fontSize: 13, textAlign: 'center', marginBottom: 40 },
-    createBtn: { width: '100%', backgroundColor: colorss.accent, borderRadius: 12, paddingVertical: 14, alignItems: 'center' },
-    createBtnBusy: { opacity: 0.6 },
-    createText: { color: colorss.white, fontWeight: '700', fontSize: 16 },
-  }), [colorss]);
 
   const handlePickPhoto = async () => {
     const res = await launchImageLibrary({
@@ -66,7 +39,7 @@ const GroupSetupScreen: React.FC<Props> = ({ navigation, route }) => {
   const handleCreate = async () => {
     const name = groupName.trim();
     if (!name) {
-      Alert.alert('Group name required', 'Please enter a name for the group.');
+      Dialog.alert('Group name required', 'Please enter a name for the group.');
       return;
     }
     if (!token) return;
@@ -83,7 +56,7 @@ const GroupSetupScreen: React.FC<Props> = ({ navigation, route }) => {
         token,
       );
       if (!result) {
-        Alert.alert('Error', 'Could not create the group. Please try again.');
+        Dialog.alert('Error', 'Could not create the group. Please try again.');
         return;
       }
 
@@ -134,27 +107,27 @@ const GroupSetupScreen: React.FC<Props> = ({ navigation, route }) => {
     (selectedNames.length > 3 ? ` +${selectedNames.length - 3} more` : '');
 
   return (
-    <SafeAreaView style={styles.safe}>
-      <BackHeader title="New Group" navigation={navigation} />
+    <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: colorss.background }}>
+      <NavHeader title="New group" subtitle="Step 2 of 2" onBack={() => navigation.goBack()} />
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 40 }}>
+        <View style={{ alignItems: 'center', paddingTop: 8, paddingBottom: 18 }}>
+          <Pressable onPress={handlePickPhoto} accessibilityRole="button" accessibilityLabel="Add photo">
+            <View style={{ width: 96, height: 96, borderRadius: 48, backgroundColor: colorss.cardBg, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
+              {photoUri
+                ? <Image source={{ uri: photoUri }} style={{ width: 96, height: 96 }} />
+                : <Camera size={34} color={colorss.primary} />}
+            </View>
+          </Pressable>
+          <Text onPress={handlePickPhoto} style={{ color: colorss.primary, fontWeight: '600', marginTop: 8, fontSize: 14.5 }}>
+            {photoUri ? 'Change photo' : 'Add photo'}
+          </Text>
+        </View>
 
-      <View style={styles.content}>
-        {/* Photo picker */}
-        <TouchableOpacity style={styles.photoPicker} onPress={handlePickPhoto}>
-          <FastImage
-            source={photoUri ? { uri: photoUri } : IC_PROFILE}
-            style={styles.photoImg}
-            resizeMode={FastImage.resizeMode.cover}
-          />
-          <View style={styles.cameraOverlay}>
-            <Camera size={20} color={colorss.white} />
-          </View>
-        </TouchableOpacity>
-
-        {/* Group name */}
-        <View style={styles.nameRow}>
+        <View style={{ marginHorizontal: 14, backgroundColor: colorss.cardBg, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 10, borderWidth: 1.5, borderColor: colorss.primary }}>
+          <Text style={{ fontSize: 12, fontWeight: '600', color: colorss.textSecondary }}>Group name</Text>
           <TextInput
-            style={styles.nameInput}
-            placeholder="Group name"
+            style={{ fontSize: 18, color: colorss.textPrimary, paddingVertical: 4, fontWeight: '500' }}
+            placeholder="Picnic squad"
             placeholderTextColor={colorss.placeholder}
             value={groupName}
             onChangeText={setGroupName}
@@ -163,23 +136,17 @@ const GroupSetupScreen: React.FC<Props> = ({ navigation, route }) => {
           />
         </View>
 
-        {/* Members preview */}
-        <Text style={styles.memberPreview}>{preview}</Text>
+        <Text style={{ color: colorss.textSecondary, fontSize: 13, textAlign: 'center', marginTop: 14, paddingHorizontal: 24 }}>{preview}</Text>
 
-        {/* Create button */}
-        <TouchableOpacity
-          style={[styles.createBtn, busy && styles.createBtnBusy]}
+        <Button
+          title={`Create group · ${selectedUserIds.length + 1} people`}
           onPress={handleCreate}
+          loading={busy}
           disabled={busy}
-        >
-          {busy ? (
-            <ActivityIndicator color={colorss.white} />
-          ) : (
-            <Text style={styles.createText}>Create Group</Text>
-          )}
-        </TouchableOpacity>
-      </View>
-    </SafeAreaView>
+          style={{ marginHorizontal: 14, marginTop: 24 }}
+        />
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 };
 

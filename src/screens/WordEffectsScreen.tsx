@@ -1,102 +1,40 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
-import {
-  Alert,
-  FlatList,
-  Keyboard,
-  Modal,
-  Platform,
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { FlatList, Keyboard, Modal, Pressable, Switch, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { Trash2 } from 'lucide-react-native';
-import BackHeader from '../components/BackHeader';
+import { NavHeader, Group, Row, SectionLabel, Button } from '../ui';
 import { useColors } from '../hooks/useColors';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { RootStackNavigatorParamList } from '../types/navigators';
-import {
-  addWordEffect,
-  getWordEffects,
-  removeWordEffect,
-  type WordEffect,
-} from '../services/chatPrefs';
-
-const EMOJI_GRID = [
-  '❤️','😂','😮','😢','😡','👍','👎','🔥','🎉','💯',
-  '😍','🥰','😘','😊','😁','😆','🤣','😅','🤩','🥳',
-  '😎','🤔','🤯','😳','🤭','🫡','🫠','😴','🤗','🫶',
-  '👏','🙏','✌️','🤞','👌','🤌','💪','🫂','💋','❤️‍🔥',
-  '💔','💘','💝','💖','💗','💓','✨','⭐','🌟','💫',
-  '🎊','🎈','🎁','🏆','👑','💎','🦋','🌈','🌸','🌺',
-  '😈','👻','💀','🤡','👾','🤖','🐶','🐱','🐻','🐼',
-  '🍕','🍔','🎂','🍰','🧁','🍭','☕','🍻','🥂','🎶',
-];
+import { addWordEffect, getWordEffects, removeWordEffect, type WordEffect } from '../services/chatPrefs';
+import { WORD_PRESETS, getExpressionPrefs, setExpressionPrefs, type WordPreset } from '../services/v2/expression';
+import { EmojiRainPreview, WordEffectPreview } from '../components/expression/WordEffectParts';
+import EmojiPanel from '../components/expression/EmojiPanel';
+import { Dialog } from '../components/AppDialog';
 
 type Props = NativeStackScreenProps<RootStackNavigatorParamList, 'WordEffects'>;
 
+const QUICK = ['🎂', '🎈', '❤️', '🔥', '🌸'];
+
 const WordEffectsScreen: React.FC<Props> = ({ navigation }) => {
-  const colorss = useColors();
+  const c = useColors();
   const [effects, setEffects] = useState<WordEffect[]>(() => getWordEffects());
+  const [prefs, setPrefs] = useState(() => getExpressionPrefs());
   const [wordInput, setWordInput] = useState('');
   const [selectedEmoji, setSelectedEmoji] = useState('🎉');
-  const [showEmojiPicker, setShowEmojiPicker] = useState(false);
-  const wordInputRef = useRef<TextInput>(null);
+  const [showPicker, setShowPicker] = useState(false);
+  const [replay, setReplay] = useState(0);
+  const [playing, setPlaying] = useState<WordPreset | null>(null);
+  const wordRef = useRef<React.ComponentRef<typeof TextInput>>(null);
 
-  const styles = useMemo(() => StyleSheet.create({
-    screen: { flex: 1, backgroundColor: colorss.background },
-    desc: { color: colorss.textSecondary, fontSize: 13, lineHeight: 19, marginHorizontal: 16, marginTop: 12, marginBottom: 4 },
-    list: { flex: 1 },
-    emptyWrap: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32, paddingTop: 80 },
-    emptyText: { color: colorss.textSecondary, textAlign: 'center', lineHeight: 20 },
-    effectRow: {
-      flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 12, gap: 12,
-      borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colorss.border,
-    },
-    effectEmoji: { fontSize: 26, width: 36, textAlign: 'center' },
-    effectWord: { flex: 1, fontSize: 15, color: colorss.textPrimary, fontWeight: '500' },
-    deleteBtn: { padding: 6 },
-    addRow: {
-      flexDirection: 'row', alignItems: 'center', gap: 10,
-      padding: 12, paddingBottom: Platform.OS === 'ios' ? 28 : 12,
-      borderTopWidth: 1, borderTopColor: colorss.border,
-      backgroundColor: colorss.cardBg,
-    },
-    emojiPickerBtn: {
-      width: 44, height: 44, borderRadius: 22,
-      backgroundColor: colorss.surface, alignItems: 'center', justifyContent: 'center',
-      borderWidth: 1.5, borderColor: colorss.border,
-    },
-    selectedEmojiText: { fontSize: 24 },
-    wordInput: {
-      flex: 1, height: 42, backgroundColor: colorss.surface,
-      borderRadius: 21, paddingHorizontal: 16, fontSize: 15, color: colorss.textPrimary,
-    },
-    addBtn: {
-      backgroundColor: colorss.accent, borderRadius: 21,
-      paddingHorizontal: 16, height: 42, justifyContent: 'center', alignItems: 'center',
-    },
-    addBtnText: { color: colorss.white, fontWeight: '700', fontSize: 14 },
-    pickerOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
-    pickerSheet: {
-      backgroundColor: colorss.cardBg, borderTopLeftRadius: 24, borderTopRightRadius: 24,
-      paddingBottom: 32, maxHeight: '60%',
-    },
-    pickerHandle: { width: 40, height: 4, backgroundColor: colorss.border, borderRadius: 2, alignSelf: 'center', marginTop: 12, marginBottom: 8 },
-    pickerTitle: { fontSize: 15, fontWeight: '700', color: colorss.textPrimary, textAlign: 'center', marginBottom: 8 },
-    emojiGridItem: { width: '12.5%', aspectRatio: 1, alignItems: 'center', justifyContent: 'center' },
-    emojiGridText: { fontSize: 26 },
-  }), [colorss]);
+  const patch = (p: Partial<typeof prefs>) => setPrefs(setExpressionPrefs(p));
+  const togglePreset = (id: string, on: boolean) => patch({ wordEffectsOff: on ? prefs.wordEffectsOff.filter(x => x !== id) : [...prefs.wordEffectsOff, id] });
 
   const handleAdd = useCallback(() => {
     const word = wordInput.trim();
-    if (!word) { Alert.alert('Enter a word', 'Type a word or phrase to pair with the emoji.'); return; }
+    if (!word) { Dialog.alert('Enter a word', 'Type a word or phrase to pair with the emoji.'); return; }
     if (effects.some(e => e.word.toLowerCase() === word.toLowerCase())) {
-      Alert.alert('Already exists', `"${word}" already has an effect. Delete it first to change the emoji.`);
+      Dialog.alert('Already exists', `"${word}" already has an effect. Delete it first to change the emoji.`);
       return;
     }
     addWordEffect({ word, emoji: selectedEmoji });
@@ -105,87 +43,94 @@ const WordEffectsScreen: React.FC<Props> = ({ navigation }) => {
     Keyboard.dismiss();
   }, [wordInput, selectedEmoji, effects]);
 
-  const handleDelete = useCallback((word: string) => {
-    removeWordEffect(word);
-    setEffects(getWordEffects());
-  }, []);
+  const confirmDelete = useCallback((word: string) => { removeWordEffect(word); setEffects(getWordEffects()); }, []);
+  const pickEmoji = (e: string) => { setSelectedEmoji(e); setReplay(r => r + 1); };
+  const quick = QUICK.includes(selectedEmoji) ? QUICK : [selectedEmoji, ...QUICK.slice(0, 4)];
+  const chip = useMemo(() => ({ width: 52, height: 52, borderRadius: 16, backgroundColor: c.cardBg, alignItems: 'center' as const, justifyContent: 'center' as const, borderWidth: 2.5 }), [c]);
 
   return (
-    <SafeAreaView style={styles.screen}>
-      <BackHeader title="Word effects" navigation={navigation} />
-      <Text style={styles.desc}>
-        Pair words with emojis. When one of these words is sent in a chat, the
-        emoji animation plays for both you and the other person.
-      </Text>
-
+    <View style={{ flex: 1, backgroundColor: c.background }}>
+      <NavHeader title="Word effects" onBack={() => navigation.goBack()} />
       <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
         <FlatList
-          style={styles.list}
           data={effects}
           keyExtractor={item => item.word}
-          ListEmptyComponent={
-            <View style={styles.emptyWrap}>
-              <Text style={styles.emptyText}>No word effects yet.{'\n'}Add a word and pick an emoji below.</Text>
-            </View>
+          keyboardShouldPersistTaps="handled"
+          ListHeaderComponent={
+            <>
+              <Group style={{ marginTop: 6 }}>
+                <Row first title="Play word effects" subtitle="New messages only. Plays once, never repeats." toggle={{ value: prefs.wordEffectsEnabled, onChange: v => patch({ wordEffectsEnabled: v }) }} />
+              </Group>
+              <SectionLabel>Words</SectionLabel>
+              <Group>
+                {WORD_PRESETS.map((p, i) => {
+                  const on = !prefs.wordEffectsOff.includes(p.id);
+                  return (
+                    <View key={p.id} style={{ flexDirection: 'row', alignItems: 'center', minHeight: 64, paddingLeft: 14, borderTopWidth: i ? 0.5 : 0, borderTopColor: c.hairline, opacity: prefs.wordEffectsEnabled ? 1 : 0.5 }}>
+                      <Pressable onPress={() => setPlaying(p)} accessibilityRole="button" accessibilityLabel={`Preview ${p.title}. ${p.blurb}`} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 64 }}>
+                        <Text style={{ fontSize: 26, width: 36, textAlign: 'center' }}>{p.emoji}</Text>
+                        <View style={{ flex: 1 }}>
+                          <Text style={{ color: c.textPrimary, fontSize: 15.5, fontWeight: '500' }}>{p.title}</Text>
+                          <Text style={{ color: c.textSecondary, fontSize: 13 }}>{p.blurb}</Text>
+                        </View>
+                      </Pressable>
+                      <View style={{ paddingHorizontal: 14 }}>
+                        <Switch value={on} onValueChange={v => togglePreset(p.id, v)} disabled={!prefs.wordEffectsEnabled} accessibilityLabel={p.title} trackColor={{ true: c.primaryStrong, false: c.surface2 }} />
+                      </View>
+                    </View>
+                  );
+                })}
+              </Group>
+              <Text style={{ color: c.textSecondary, fontSize: 13, lineHeight: 18, paddingHorizontal: 20, paddingTop: 10 }}>
+                <Text style={{ fontWeight: '700' }}>Reduce Motion:</Text>{' if your phone has it on, every effect here becomes a still frame with a soft glow instead. Nothing moves, and you still see which effect was sent.'}
+              </Text>
+              <SectionLabel>Add your own word</SectionLabel>
+              <EmojiRainPreview emoji={selectedEmoji} word={wordInput.trim()} replay={replay} />
+              <Text style={{ color: c.textSecondary, fontSize: 13, lineHeight: 19, marginHorizontal: 24, marginTop: 10 }}>
+                Pick a word and an emoji. When either of you sends that word, the emoji rains down once.
+              </Text>
+              <View style={{ marginHorizontal: 14, marginTop: 8, backgroundColor: c.cardBg, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 10 }}>
+                <Text style={{ fontSize: 12, color: c.textSecondary, fontWeight: '600' }}>Word or phrase</Text>
+                <TextInput ref={wordRef} style={{ fontSize: 17, color: c.textPrimary, paddingVertical: 4, minHeight: 44 }} placeholder="birthday" placeholderTextColor={c.placeholder} value={wordInput} onChangeText={setWordInput} returnKeyType="done" onSubmitEditing={handleAdd} maxLength={40} accessibilityLabel="Word or phrase" />
+              </View>
+              <View style={{ flexDirection: 'row', gap: 8, paddingHorizontal: 20, marginTop: 12 }}>
+                {quick.map(e => (
+                  <Pressable key={e} onPress={() => pickEmoji(e)} accessibilityRole="button" accessibilityLabel={`Use ${e}${e === selectedEmoji ? ', selected' : ''}`} accessibilityState={{ selected: e === selectedEmoji }} style={[chip, { borderColor: e === selectedEmoji ? c.primaryStrong : 'transparent' }]}>
+                    <Text style={{ fontSize: 26 }}>{e}</Text>
+                  </Pressable>
+                ))}
+                <Pressable onPress={() => { Keyboard.dismiss(); setShowPicker(true); }} accessibilityRole="button" accessibilityLabel="More emojis" style={[chip, { borderColor: 'transparent' }]}>
+                  <Text style={{ fontSize: 22, color: c.textSecondary }}>+</Text>
+                </Pressable>
+              </View>
+              <Button title="Add effect" onPress={handleAdd} style={{ marginHorizontal: 14, marginTop: 16 }} />
+              <SectionLabel>Your effects</SectionLabel>
+              {effects.length === 0 ? <Text style={{ color: c.textSecondary, fontSize: 13, textAlign: 'center', marginHorizontal: 24 }}>No word effects yet.</Text> : null}
+            </>
           }
-          renderItem={({ item }) => (
-            <View style={styles.effectRow}>
-              <Text style={styles.effectEmoji}>{item.emoji}</Text>
-              <Text style={styles.effectWord}>{item.word}</Text>
-              <TouchableOpacity style={styles.deleteBtn} onPress={() => handleDelete(item.word)}>
-                <Trash2 size={18} color={colorss.error} />
-              </TouchableOpacity>
-            </View>
+          renderItem={({ item, index }) => (
+            <Group style={{ borderRadius: 0, overflow: 'hidden' }}>
+              <Row first={index === 0} title={item.word} subtitle={item.emoji} right={
+                <TouchableOpacity style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }} onPress={() => confirmDelete(item.word)} accessibilityRole="button" accessibilityLabel={`Delete ${item.word}`}>
+                  <Trash2 size={18} color={c.error} />
+                </TouchableOpacity>
+              } />
+            </Group>
           )}
+          contentContainerStyle={{ paddingBottom: 40 }}
         />
-
-        <View style={styles.addRow}>
-          <TouchableOpacity style={styles.emojiPickerBtn} onPress={() => { Keyboard.dismiss(); setShowEmojiPicker(true); }}>
-            <Text style={styles.selectedEmojiText}>{selectedEmoji}</Text>
-          </TouchableOpacity>
-          <TextInput
-            ref={wordInputRef}
-            style={styles.wordInput}
-            placeholder="Word or phrase…"
-            placeholderTextColor={colorss.placeholder}
-            value={wordInput}
-            onChangeText={setWordInput}
-            returnKeyType="done"
-            onSubmitEditing={handleAdd}
-            maxLength={40}
-          />
-          <TouchableOpacity style={styles.addBtn} onPress={handleAdd}>
-            <Text style={styles.addBtnText}>Add</Text>
-          </TouchableOpacity>
-        </View>
       </KeyboardAvoidingView>
 
-      <Modal visible={showEmojiPicker} transparent animationType="slide" onRequestClose={() => setShowEmojiPicker(false)}>
-        <Pressable style={styles.pickerOverlay} onPress={() => setShowEmojiPicker(false)}>
-          <View style={styles.pickerSheet}>
-            <View style={styles.pickerHandle} />
-            <Text style={styles.pickerTitle}>Pick an emoji</Text>
-            <FlatList
-              data={EMOJI_GRID}
-              numColumns={8}
-              keyExtractor={(_, i) => String(i)}
-              renderItem={({ item }) => (
-                <TouchableOpacity
-                  style={styles.emojiGridItem}
-                  onPress={() => {
-                    setSelectedEmoji(item);
-                    setShowEmojiPicker(false);
-                    setTimeout(() => wordInputRef.current?.focus(), 150);
-                  }}
-                >
-                  <Text style={styles.emojiGridText}>{item}</Text>
-                </TouchableOpacity>
-              )}
-            />
-          </View>
+      <Modal visible={showPicker} transparent animationType="slide" onRequestClose={() => setShowPicker(false)}>
+        <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' }} onPress={() => setShowPicker(false)} accessibilityRole="button" accessibilityLabel="Close emoji picker">
+          <Pressable onPress={e => e.stopPropagation?.()} accessible={false} style={{ backgroundColor: c.cardBg, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingTop: 14, paddingBottom: 24 }}>
+            <Text style={{ fontSize: 17, fontWeight: '700', color: c.textPrimary, textAlign: 'center', marginBottom: 10 }} accessibilityRole="header">Pick an emoji</Text>
+            <EmojiPanel hideTone height={380} onPick={e => { pickEmoji(e); setShowPicker(false); setTimeout(() => wordRef.current?.focus(), 150); }} />
+          </Pressable>
         </Pressable>
       </Modal>
-    </SafeAreaView>
+      <WordEffectPreview preset={playing} visible={!!playing} onClose={() => setPlaying(null)} onTurnOff={id => togglePreset(id, false)} />
+    </View>
   );
 };
 

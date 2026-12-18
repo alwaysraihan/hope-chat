@@ -7,7 +7,6 @@ import {
   ScrollView,
   TextInput,
   ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
@@ -19,6 +18,7 @@ import { selectAuthToken } from '../redux/features/auth/authSlice';
 import { submitReport } from '../services/userSettingsService';
 import { AppColors, useAppTheme } from '../context/ThemeContext';
 
+import { Dialog } from '../components/AppDialog';
 const CATEGORIES = [
   'App crash or technical issue',
   'Message not sending',
@@ -48,7 +48,7 @@ const ReportProblemScreen = ({ navigation }: { navigation: any }) => {
 
   const handleSubmit = async () => {
     if (!description.trim()) {
-      Alert.alert(
+      Dialog.alert(
         'Description required',
         'Please describe the issue before submitting.',
       );
@@ -63,13 +63,13 @@ const ReportProblemScreen = ({ navigation }: { navigation: any }) => {
     });
     setSubmitting(false);
     if (ok) {
-      Alert.alert(
+      Dialog.alert(
         'Report submitted',
         'Thank you for your feedback. Our team will review your report.',
         [{ text: 'OK', onPress: () => navigation.goBack() }],
       );
     } else {
-      Alert.alert(
+      Dialog.alert(
         'Submission failed',
         'Could not send your report. Please check your connection and try again.',
       );

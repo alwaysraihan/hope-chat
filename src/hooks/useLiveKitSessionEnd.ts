@@ -1,5 +1,5 @@
 import { useCallback, useRef } from 'react';
-import { Alert, Platform, ToastAndroid } from 'react-native';
+import { Platform, ToastAndroid } from 'react-native';
 import type { DisconnectReason } from 'livekit-client';
 
 import { describeDisconnectReason } from '../utils/liveKitDisconnectReason';
@@ -7,6 +7,7 @@ import type { DisconnectUiAction } from '../utils/liveKitDisconnectReason';
 import { shortErrorMessage, stringifyUnknownError } from '../utils/liveKitErrorFormat';
 import { shouldDismissCallScreenOnLiveKitError } from '../utils/liveKitErrorPolicy';
 
+import { Dialog } from '../components/AppDialog';
 type Options = {
   /** Label for logs / alerts, e.g. `Video call` */
   callLabel: string;
@@ -67,7 +68,7 @@ export function useLiveKitSessionEnd({ callLabel, safePop }: Options) {
         endOnce(() => {
           if (ui.showAlert) {
             try {
-              Alert.alert(ui.title, ui.body);
+              Dialog.alert(ui.title, ui.body);
             } catch {
               /* */
             }
@@ -134,7 +135,7 @@ export function useLiveKitSessionEnd({ callLabel, safePop }: Options) {
         }
         endOnce(() => {
           try {
-            Alert.alert(
+            Dialog.alert(
               callLabel,
               'Encryption could not be established. The call will end.',
             );
@@ -157,7 +158,7 @@ export function useLiveKitSessionEnd({ callLabel, safePop }: Options) {
     (title: string, body: string) => {
       endOnce(() => {
         try {
-          Alert.alert(title, body);
+          Dialog.alert(title, body);
         } catch {
           /* */
         }

@@ -1,39 +1,67 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+/**
+ * Story composer: a port of Hopenity's CreateStoryScreen (Home/CreateStory), with its pieces under
+ * src/components/story/create. Opens on the camera screen (system camera, no live viewfinder in HopeChat), then a
+ * photo / video / collage / text story with text, stickers, drawing, an interactive sticker and music.
+ *
+ * HopeChat's data flow is kept: the story is posted here (POST /api/v1/stories with the auth token from redux), then
+ * emitStoryPosted() hands the new ring to the rails and the screen closes. Left out: Flick ("share a Flick to
+ * story"), Hopenity's background upload service and client-side compression, Circle visibility.
+ */
+import { BottomSheetModalProvider } from '@gorhom/bottom-sheet';
+import { useIsFocused, useFocusEffect } from '@react-navigation/native';
+import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import React, { type ComponentRef, useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
-  Animated,
-  FlatList,
-  Modal,
+  Keyboard,
   Platform,
+  Pressable,
   ScrollView,
+  StatusBar,
   StyleSheet,
   Text,
   TextInput,
-  TouchableOpacity,
+  type TextStyle,
+  useWindowDimensions,
   View,
 } from 'react-native';
+import { launchImageLibrary } from 'react-native-image-picker';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Video, { type VideoRef } from 'react-native-video';
+import { captureRef } from 'react-native-view-shot';
+import { MAX_COLLAGE_PHOTOS } from '../components/story/create/collageLayouts';
 import {
-  SafeAreaView,
-  useSafeAreaInsets,
-} from 'react-native-safe-area-context';
+  StoryCollageEditor,
+  StorySinglePhotoEditor,
+  type CollagePhoto,
+  type StoryCollageHandle,
+} from '../components/story/create/StoryCollageComposer';
+import { StoryCamera, type StoryMode } from '../components/story/create/StoryCamera';
 import {
-  Camera,
-  ChevronDown,
-  Globe,
-  Image as ImageIcon,
-  Music2,
-  Type,
-  Users,
-  X,
-} from 'lucide-react-native';
-import FastImage from '@d11/react-native-fast-image';
-import { launchImageLibrary, launchCamera } from 'react-native-image-picker';
-import Video from 'react-native-video';
-import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-
-import { colorss } from '../theme';
-import { RootStackNavigatorParamList } from '../types/navigators';
+  DestinationBar,
+  GlassButton,
+  MusicChip,
+  STORY_PINK,
+  type StoryVisibility,
+} from '../components/story/create/StoryChrome';
+import { DrawTools, TextEditor } from '../components/story/create/overlay/EditorTools';
+import { StickerSheet } from '../components/story/create/overlay/StickerSheet';
+import { OverlayBin, StoryOverlayLayer } from '../components/story/create/overlay/StoryOverlayLayer';
+import {
+  useStoryOverlays,
+  type Overlay,
+  type OverlayContent,
+} from '../components/story/create/overlay/useStoryOverlays';
+import {
+  EditableInteractive,
+  finishedInteractive,
+  newInteractive,
+} from '../components/story/shared/InteractiveSticker';
+import { MusicPickerSheet } from '../components/story/shared/MusicPickerSheet';
+import { StoryIcon } from '../components/story/shared/StoryIcon';
+import { useAppTheme } from '../context/ThemeContext';
+import type { StoryRing, StorySlide } from '../data/storyFeedCache';
 import { useAppSelector } from '../hooks/redux';
 import { useT } from '../hooks/useT';
 import {
@@ -41,16 +69,21 @@ import {
   selectAuthToken,
   selectHopenityProfile,
 } from '../redux/features/auth/authSlice';
-import { API_BASE_URL } from '../config/env';
-import { AppColors, useAppTheme } from '../context/ThemeContext';
-import type { StoryRing } from '../data/storyFeedCache';
 import { emitStoryPosted } from '../services/story/storyEvents';
+import {
+  createStory,
+  DEFAULT_MUSIC_IMAGE,
+  fetchMusicList,
+  fetchStoryInteractiveEnabled,
+  mapMusicItemToDisplay,
+  type StoryInteractive,
+} from '../services/story/storyHopenityApi';
+import type { RootStackNavigatorParamList } from '../types/navigators';
 
+import { Dialog } from '../components/AppDialog';
 type Props = NativeStackScreenProps<RootStackNavigatorParamList, 'CreateStory'>;
 
-// --- Constants ----------------------------------------------------------------
-
-const BG_OPTIONS: Array<{ bgColor: string; textColor: string }> = [
+const STORY_BACKGROUND_OPTIONS: Array<{ bgColor: string; textColor: string }> = [
   { bgColor: '#0084FF', textColor: 'white' },
   { bgColor: '#00C2FF', textColor: 'white' },
   { bgColor: '#74B9FF', textColor: 'white' },
@@ -81,1116 +114,855 @@ const BG_OPTIONS: Array<{ bgColor: string; textColor: string }> = [
   { bgColor: '#B2BEC3', textColor: 'black' },
   { bgColor: '#DFE6E9', textColor: 'black' },
 ];
+const MAX_STORY_VIDEO_DURATION_SECONDS = 120;
 
-type TabType = 'gallery' | 'photo' | 'text';
-type Visibility = 'PUBLIC' | 'FRIENDS';
+type TextFont = 'classic' | 'bold' | 'hand' | 'mono' | 'bangla';
 
-type MediaPick = {
-  uri: string;
+/** Fonts of a text story. Anything but Classic is posted as a picture, so viewers see the same letters. */
+const TEXT_FONTS: Array<{ key: TextFont; label: string }> = [
+  { key: 'classic', label: 'Classic' },
+  { key: 'bold', label: 'Bold' },
+  { key: 'hand', label: 'Hand' },
+  { key: 'mono', label: 'Mono' },
+  { key: 'bangla', label: 'বাংলা' },
+];
+
+function textFontStyle(font: TextFont, text: string): TextStyle {
+  switch (font) {
+    case 'bold':
+      return { fontWeight: '900' };
+    case 'hand':
+      // Caveat has no Bangla letters; Galada is the app's Bangla hand.
+      return { fontFamily: /[\u0980-\u09FF]/.test(text) ? 'Galada-Regular' : 'Caveat-Regular', fontWeight: 'normal', fontSize: 36, lineHeight: 50 };
+    case 'mono':
+      return { fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace', fontSize: 26 };
+    case 'bangla':
+      return { fontFamily: 'Atma-SemiBold', fontWeight: 'normal', fontSize: 32, lineHeight: 48 };
+    default:
+      return {};
+  }
+}
+
+type CreateStoryMedia = {
+  path: string;
+  originalPath?: string;
   type: 'image' | 'video';
   mimeType?: string;
   fileName?: string;
+  fileSize?: number;
 };
 
-type MusicTrack = {
-  id: number | string;
-  title: string;
+type MusicDisplay = {
+  id?: number | string;
   audio: string;
-  cover?: string;
-  timeFrame?: string;
+  title: string;
+  cover: string;
+  timeFrame: string;
+  duration?: number;
 };
 
-// --- API helpers --------------------------------------------------------------
-
-async function fetchMusicTracks(
-  token: string,
-  search?: string,
-  offset = 0,
-  limit = 20,
-): Promise<{ tracks: MusicTrack[]; hasMore: boolean }> {
-  const base = API_BASE_URL.replace(/\/+$/, '');
-  const endpoints = [
-    '/api/v1/music/list',
-    '/api/v1/music/tracks',
-    '/api/v1/music',
-  ];
-  const params = new URLSearchParams({
-    limit: String(limit),
-    offset: String(offset),
-  });
-  if (search?.trim()) params.set('search', search.trim());
-
-  for (const ep of endpoints) {
-    try {
-      const res = await fetch(`${base}${ep}?${params}`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (!res.ok) continue;
-      const json = await res.json();
-      const raw: any[] =
-        json?.responseObject?.music ??
-        json?.responseObject?.tracks ??
-        json?.responseObject ??
-        json?.data ??
-        [];
-      if (!Array.isArray(raw)) continue;
-      const tracks: MusicTrack[] = raw
-        .filter((m: any) => m?.audio || m?.audio_url)
-        .map((m: any) => ({
-          id: m.id ?? m._id ?? String(Math.random()),
-          title: m.title ?? m.name ?? 'Unknown track',
-          audio: m.audio ?? m.audio_url ?? '',
-          cover: m.cover ?? m.cover_image ?? m.thumbnail ?? '',
-          timeFrame: m.timeFrame ?? m.duration_label ?? '',
-        }));
-      return { tracks, hasMore: json?.hasMore ?? tracks.length >= limit };
-    } catch {
-      continue;
-    }
+/** Parse timeFrame "M:SS" or "M:SS" to seconds (like web) */
+function parseTimeFrameToSeconds(tf: string): number | undefined {
+  if (!tf || typeof tf !== 'string') return undefined;
+  const parts = tf.trim().split(':');
+  if (parts.length === 2) {
+    const m = parseInt(parts[0], 10);
+    const s = parseInt(parts[1], 10);
+    if (!isNaN(m) && !isNaN(s)) return m * 60 + s;
   }
-  return { tracks: [], hasMore: false };
+  const n = parseInt(tf, 10);
+  return !isNaN(n) ? n : undefined;
 }
 
-async function uploadStory(
-  payload: {
-    type: 'TEXT' | 'PHOTO' | 'VIDEO';
-    content?: string;
-    backgroundColor?: string;
-    uri?: string;
-    mimeType?: string;
-    fileName?: string;
-    musicId?: string | number;
-    pageId?: string | number | null;
-    visibility: Visibility;
-  },
-  token: string,
-): Promise<boolean> {
-  try {
-    const base = API_BASE_URL.replace(/\/+$/, '');
-    const privacy = payload.visibility === 'PUBLIC' ? 'PUBLIC' : 'FRIENDS_ONLY';
-
-    if (payload.type === 'TEXT') {
-      const body: Record<string, string> = {
-        type: 'TEXT',
-        privacy,
-        content: payload.content ?? '',
-        background_color: payload.backgroundColor ?? '#0084FF',
-      };
-      if (payload.musicId != null) body.musicId = String(payload.musicId);
-      if (payload.pageId != null) body.pageId = String(payload.pageId);
-      const res = await fetch(`${base}/api/v1/stories`, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${token}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(body),
-      });
-      return res.ok;
-    }
-
-    const form = new FormData();
-    form.append('type', payload.type);
-    form.append('privacy', privacy);
-    if (payload.musicId != null)
-      form.append('musicId', String(payload.musicId));
-    if (payload.pageId != null) form.append('pageId', String(payload.pageId));
-    form.append('media', {
-      uri: payload.uri,
-      type:
-        payload.mimeType ??
-        (payload.type === 'VIDEO' ? 'video/mp4' : 'image/jpeg'),
-      name: payload.fileName ?? `story_${Date.now()}`,
-    } as any);
-    const res = await fetch(`${base}/api/v1/stories`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}` },
-      body: form,
-    });
-    return res.ok;
-  } catch {
-    return false;
-  }
+function normalizePickedFileName(fileName?: string | null, fallbackPrefix = 'story'): string {
+  const normalized = typeof fileName === 'string' ? fileName.trim() : '';
+  if (normalized.length > 0) return normalized;
+  return `${fallbackPrefix}_${Date.now()}`;
 }
-
-// --- Music Sheet Modal --------------------------------------------------------
-
-function MusicSheet({
-  visible,
-  token,
-  selected,
-  onSelect,
-  onRemove,
-  onClose,
-}: {
-  visible: boolean;
-  token: string;
-  selected: MusicTrack | null;
-  onSelect: (track: MusicTrack) => void;
-  onRemove: () => void;
-  onClose: () => void;
-}) {
-  const t = useT();
-  const insets = useSafeAreaInsets();
-  const slideAnim = useRef(new Animated.Value(0)).current;
-  const [search, setSearch] = useState('');
-  const [tracks, setTracks] = useState<MusicTrack[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [hasMore, setHasMore] = useState(true);
-  const offsetRef = useRef(0);
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const { colors } = useAppTheme();
-
-  const mStyles = mStylesFunc(colors);
-
-  useEffect(() => {
-    if (visible) {
-      Animated.spring(slideAnim, {
-        toValue: 1,
-        useNativeDriver: true,
-        tension: 80,
-        friction: 10,
-      }).start();
-      loadTracks(false, '');
-    } else {
-      Animated.timing(slideAnim, {
-        toValue: 0,
-        duration: 200,
-        useNativeDriver: true,
-      }).start();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visible]);
-
-  const loadTracks = useCallback(
-    async (append: boolean, q: string) => {
-      if (append && !hasMore) return;
-      const offset = append ? offsetRef.current : 0;
-      if (append) setLoadingMore(true);
-      else setLoading(true);
-      const { tracks: t, hasMore: more } = await fetchMusicTracks(
-        token,
-        q,
-        offset,
-      );
-      setHasMore(more);
-      offsetRef.current = append ? offset + t.length : t.length;
-      setTracks(prev => (append ? [...prev, ...t] : t));
-      setLoading(false);
-      setLoadingMore(false);
-    },
-    [token, hasMore],
-  );
-
-  useEffect(() => {
-    if (!visible) return;
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-    debounceRef.current = setTimeout(() => {
-      offsetRef.current = 0;
-      setHasMore(true);
-      loadTracks(false, search);
-    }, 300);
-    return () => {
-      if (debounceRef.current) clearTimeout(debounceRef.current);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [search, visible]);
-
-  const sheetTranslateY = slideAnim.interpolate({
-    inputRange: [0, 1],
-    outputRange: [600, 0],
-  });
-
-  return (
-    <Modal
-      visible={visible}
-      transparent
-      animationType="none"
-      onRequestClose={onClose}
-    >
-      <View style={mStyles.overlay}>
-        <TouchableOpacity style={StyleSheet.absoluteFill} onPress={onClose} />
-        <Animated.View
-          style={[
-            mStyles.sheet,
-            {
-              paddingBottom: insets.bottom + 8,
-              transform: [{ translateY: sheetTranslateY }],
-            },
-          ]}
-        >
-          {/* Sheet header */}
-          <View style={mStyles.sheetHandle} />
-          <View style={mStyles.sheetHeader}>
-            <Text style={mStyles.sheetTitle}>{t.select_music}</Text>
-            <TouchableOpacity onPress={onClose}>
-              <X size={22} color={colorss.textSecondary} />
-            </TouchableOpacity>
-          </View>
-
-          {/* Search */}
-          <View style={mStyles.searchRow}>
-            <TextInput
-              value={search}
-              onChangeText={setSearch}
-              placeholder={t.search_music}
-              placeholderTextColor={colorss.placeholder}
-              style={mStyles.searchInput}
-              returnKeyType="search"
-            />
-            {search.length > 0 && (
-              <TouchableOpacity
-                onPress={() => setSearch('')}
-                style={{ padding: 4 }}
-              >
-                <X size={16} color={colorss.placeholder} />
-              </TouchableOpacity>
-            )}
-          </View>
-
-          {/* Track list */}
-          {loading ? (
-            <View style={mStyles.loadingWrap}>
-              <ActivityIndicator color={colorss.primary} />
-            </View>
-          ) : (
-            <FlatList
-              data={tracks}
-              keyExtractor={item => String(item.id)}
-              showsVerticalScrollIndicator={false}
-              contentContainerStyle={{ paddingBottom: 16 }}
-              ListEmptyComponent={
-                <View style={mStyles.loadingWrap}>
-                  <Text style={{ color: colorss.textSecondary }}>
-                    {t.no_music}
-                  </Text>
-                </View>
-              }
-              ListFooterComponent={
-                loadingMore ? (
-                  <ActivityIndicator
-                    color={colorss.primary}
-                    style={{ marginVertical: 12 }}
-                  />
-                ) : null
-              }
-              onEndReachedThreshold={0.3}
-              onEndReached={() => {
-                if (hasMore) loadTracks(true, search);
-              }}
-              renderItem={({ item }) => {
-                const isSelected = selected?.id === item.id;
-                return (
-                  <TouchableOpacity
-                    style={[
-                      mStyles.trackRow,
-                      isSelected && mStyles.trackRowSelected,
-                    ]}
-                    onPress={() => {
-                      onSelect(item);
-                      onClose();
-                    }}
-                    activeOpacity={0.75}
-                  >
-                    {item.cover ? (
-                      <FastImage
-                        source={{ uri: item.cover }}
-                        style={mStyles.trackCover}
-                      />
-                    ) : (
-                      <View
-                        style={[mStyles.trackCover, mStyles.trackCoverFall]}
-                      >
-                        <Music2 size={18} color={colorss.primary} />
-                      </View>
-                    )}
-                    <View style={{ flex: 1 }}>
-                      <Text style={mStyles.trackTitle} numberOfLines={1}>
-                        {item.title}
-                      </Text>
-                      {item.timeFrame ? (
-                        <Text style={mStyles.trackDuration}>
-                          {item.timeFrame}
-                        </Text>
-                      ) : null}
-                    </View>
-                    {isSelected && (
-                      <View style={mStyles.selectedDot}>
-                        <Text
-                          style={{
-                            color: '#fff',
-                            fontSize: 10,
-                            fontWeight: '700',
-                          }}
-                        >
-                          ✓
-                        </Text>
-                      </View>
-                    )}
-                  </TouchableOpacity>
-                );
-              }}
-            />
-          )}
-
-          {/* Remove button if something is selected */}
-          {selected && (
-            <TouchableOpacity
-              style={mStyles.removeMusic}
-              onPress={() => {
-                onRemove();
-                onClose();
-              }}
-            >
-              <Text style={mStyles.removeMusicText}>{t.remove_music}</Text>
-            </TouchableOpacity>
-          )}
-        </Animated.View>
-      </View>
-    </Modal>
-  );
-}
-
-// --- Screen -------------------------------------------------------------------
-
 const CreateStoryScreen: React.FC<Props> = ({ navigation }) => {
   const t = useT();
+  const insets = useSafeAreaInsets();
   const token = useAppSelector(selectAuthToken);
   const profile = useAppSelector(selectHopenityProfile);
   const activePage = useAppSelector(selectActivePage);
-  const authorName =
-    activePage?.name ?? profile?.displayName ?? 'Your story';
-  const authorAvatar = activePage?.image ?? profile?.avatarUrl ?? null;
-  const { colors } = useAppTheme();
-  const styles = stylesFunc(colors);
-  const [activeTab, setActiveTab] = useState<TabType>('gallery');
-  const [media, setMedia] = useState<MediaPick | null>(null);
-  const [bgMode, setBgMode] = useState(false);
-  const [currentBg, setCurrentBg] = useState(BG_OPTIONS[0]);
-  const [caption, setCaption] = useState('');
-  const [visibility, setVisibility] = useState<Visibility>('PUBLIC');
-  const [selectedMusic, setSelectedMusic] = useState<MusicTrack | null>(null);
-  const [musicSheetOpen, setMusicSheetOpen] = useState(false);
+  const { isDark } = useAppTheme();
+  const isPageMode = !!activePage;
+  const pageId = activePage?.id ?? null;
+
+  // HopeChat's profile does not carry the private flag: every account may post publicly.
+  const isPrivateProfile = false;
+  const userImage = activePage?.image ?? profile?.avatarUrl ?? undefined;
+  const [media, setMedia] = useState<CreateStoryMedia | null>(null);
+  // Several photos picked at once: arranged in the collage composer, then posted as ONE photo.
+  const [collage, setCollage] = useState<CollagePhoto[] | null>(null);
+  const collageRef = useRef<StoryCollageHandle>(null);
+  // The row of collage layouts stays tucked behind its button on the right.
+  const [layoutsOpen, setLayoutsOpen] = useState(false);
+  const [videoIsPortrait, setVideoIsPortrait] = useState(true);
+  // One photo: drag / zoom it; what is framed is saved when posting.
+  const singlePhotoRef = useRef<StoryCollageHandle>(null);
+  const [previewArea, setPreviewArea] = useState<{ w: number; h: number } | null>(null);
   const [uploading, setUploading] = useState(false);
-  const [videoPaused, setVideoPaused] = useState(false);
-
-  const hasMedia = !!media;
-  const canPost = hasMedia || (bgMode && caption.trim().length > 0);
-
-  // -- Pickers --
-
-  const handleGallery = useCallback(async () => {
-    const res = await launchImageLibrary({
-      mediaType: 'mixed',
-      selectionLimit: 1,
-      includeExtra: true,
+  const [backgroundMode, setBackgroundMode] = useState(false);
+  const [currentBackgroundColor, setCurrentBackgroundColor] = useState<{
+    bgColor: string;
+    textColor: string;
+  } | null>(null);
+  const [isVideoPreviewPaused, setIsVideoPreviewPaused] = useState(false);
+  const [caption, setCaption] = useState('');
+  const [textFont, setTextFont] = useState<TextFont>('classic');
+  // Preparing the picture takes a moment; a second tap on send in that time must not post twice.
+  const sendingRef = useRef(false);
+  // Stickers, text and drawing on top of the story, and the tool that is open.
+  const overlays = useStoryOverlays();
+  const [stickersOpen, setStickersOpen] = useState(false);
+  // The poll / question / Chithi card. It is not drawn into the picture: viewers tap it.
+  const [interactive, setInteractive] = useState<StoryInteractive | null>(null);
+  const [stageHeight, setStageHeight] = useState(0);
+  const [interactiveAllowed, setInteractiveAllowed] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    void fetchStoryInteractiveEnabled().then(on => {
+      if (alive) setInteractiveAllowed(on);
     });
-    if (res.didCancel || !res.assets?.[0]?.uri) return;
-    const asset = res.assets[0];
-    setMedia({
-      uri: asset.uri!,
-      type: asset.type?.startsWith('video/') ? 'video' : 'image',
-      mimeType: asset.type,
-      fileName: asset.fileName ?? undefined,
-    });
-    setBgMode(false);
+    return () => {
+      alive = false;
+    };
   }, []);
+  const [textEditing, setTextEditing] = useState<{ item?: Overlay } | null>(null);
+  const [drawing, setDrawing] = useState<{ color: string; width: number } | null>(null);
+  const textCanvasRef = useRef<ComponentRef<typeof View>>(null);
+  const { height: screenHeight } = useWindowDimensions();
+  const canPost =
+    !!media ||
+    !!collage ||
+    (backgroundMode && (caption.trim().length > 0 || overlays.hasAny || !!finishedInteractive(interactive)));
+  const [visibility, setVisibility] = useState<StoryVisibility>(isPrivateProfile ? 'FRIENDS' : 'PUBLIC');
+  const [selectedMusic, setSelectedMusic] = useState<MusicDisplay | null>(null);
 
-  const handleCamera = useCallback(async () => {
-    const res = await launchCamera({ mediaType: 'photo', saveToPhotos: false });
-    if (res.didCancel || !res.assets?.[0]?.uri) return;
-    const asset = res.assets[0];
-    setMedia({
-      uri: asset.uri!,
-      type: 'image',
-      mimeType: asset.type,
-      fileName: asset.fileName ?? undefined,
-    });
-    setBgMode(false);
-  }, []);
+  const previewUri = media?.path ?? '';
 
-  const handleTabAction = useCallback(
-    (tab: TabType) => {
-      setActiveTab(tab);
-      if (tab === 'gallery') handleGallery();
-      else if (tab === 'photo') handleCamera();
-      else {
-        setBgMode(true);
-        setMedia(null);
-        if (!currentBg) setCurrentBg(BG_OPTIONS[0]);
-      }
+  useEffect(() => {
+    setIsVideoPreviewPaused(media?.type === 'video' ? false : true);
+  }, [media?.path, media?.type]);
+
+  const [musicOpen, setMusicOpen] = useState(false);
+  const openMusicSheet = useCallback(() => setMusicOpen(true), []);
+
+  // A photo story with no music gets a random track from the admin's pinned trending list (never the rest of the
+  // library). The person can change or remove it with the music button.
+  const autoPickTrending = useCallback(async () => {
+    try {
+      const res = await fetchMusicList({ limit: 15, offset: 0 }, token ?? null);
+      const raw = (((res as any)?.responseObject?.music ?? (res as any)?.responseObject ?? []) as any[]).filter(
+        m => (m.audio || m.audio_url) && m.trending_rank != null && Number(m.trending_rank) > 0,
+      );
+      if (!raw.length) return;
+      const m = raw[Math.floor(Math.random() * raw.length)];
+      const d = mapMusicItemToDisplay(m, DEFAULT_MUSIC_IMAGE);
+      const duration = typeof m.duration === 'number' ? m.duration : parseTimeFrameToSeconds(d.timeFrame);
+      setSelectedMusic(cur => cur ?? { ...d, id: m.id, duration });
+    } catch {
+      // no music is fine
+    }
+  }, [token]);
+
+  // Like Facebook: the chosen track plays (looping) while you compose and edit the story. It stops when you post,
+  // remove the music or leave the screen. On a video story the track replaces the video's own sound, pauses with it
+  // and restarts when it loops.
+  const isScreenFocused = useIsFocused();
+  // White icons over the camera while this screen is in front.
+  useFocusEffect(
+    useCallback(() => {
+      StatusBar.setBarStyle('light-content');
+      return () => StatusBar.setBarStyle(isDark ? 'light-content' : 'dark-content');
+    }, [isDark]),
+  );
+  const composerAudio = selectedMusic?.audio ? String(selectedMusic.audio) : null;
+  const composerAudioRef = useRef<VideoRef>(null);
+  const shouldPlayComposerMusic =
+    !!composerAudio &&
+    isScreenFocused &&
+    !musicOpen &&
+    (!!collage || media?.type === 'image' || backgroundMode || (media?.type === 'video' && !isVideoPreviewPaused));
+
+  const handleCapture = useCallback(
+    (path: string) => {
+      overlays.clear();
+      setCollage(null);
+      setMedia({
+        path,
+        originalPath: path,
+        type: 'image',
+        mimeType: 'image/jpeg',
+        fileName: `story_${Date.now()}.jpg`,
+      });
+      void autoPickTrending();
     },
-    [handleGallery, handleCamera, currentBg],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [autoPickTrending, overlays.clear],
   );
 
-  const handleRemoveMedia = useCallback(() => {
+  const handleGallery = useCallback(
+    async (mediaType: 'mixed' | 'photo' = 'mixed') => {
+      try {
+        const response = await launchImageLibrary({
+          mediaType,
+          selectionLimit: MAX_COLLAGE_PHOTOS,
+          includeExtra: true,
+          // A sheet keeps the picker below the status bar, which is light here.
+          presentationStyle: 'pageSheet',
+        });
+        if (response.didCancel) return;
+
+        const assets = response.assets ?? [];
+        const photos = assets.filter(a => a.uri && !a.type?.startsWith('video/'));
+        if (assets.length > 1) {
+          if (photos.length < 2) {
+            Dialog.alert('Pick photos', 'To make a collage, choose two or more photos. Videos are posted one at a time.');
+            return;
+          }
+          if (photos.length < assets.length)
+            Dialog.alert('Photos only', 'Videos were left out: a collage is made from photos.');
+          overlays.clear();
+          setMedia(null);
+          setBackgroundMode(false);
+          setLayoutsOpen(false);
+          setCollage(photos.map(a => ({ uri: a.uri as string, width: a.width, height: a.height })));
+          void autoPickTrending();
+          return;
+        }
+
+        const item = assets[0];
+        if (!item?.uri) return;
+
+        const isVideo = item.type?.startsWith('video/') ?? false;
+        const durationSeconds = typeof item.duration === 'number' ? item.duration : 0;
+        if (isVideo && durationSeconds > MAX_STORY_VIDEO_DURATION_SECONDS) {
+          Dialog.alert('Video too long', 'Story videos can be up to 2 minutes long.');
+          return;
+        }
+
+        const nextMedia: CreateStoryMedia = {
+          path: item.uri,
+          originalPath: item.uri,
+          type: isVideo ? 'video' : 'image',
+          mimeType: item.type,
+          fileName: normalizePickedFileName(item.fileName, isVideo ? 'story_video' : 'story_image'),
+          fileSize: typeof item.fileSize === 'number' ? item.fileSize : undefined,
+        };
+
+        overlays.clear();
+        setCollage(null);
+        setBackgroundMode(false);
+        setMedia(nextMedia);
+        if (!isVideo) void autoPickTrending();
+      } catch {
+        // User cancelled
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [autoPickTrending, overlays.clear],
+  );
+
+  const handleRemove = useCallback(() => {
+    setIsVideoPreviewPaused(false);
+    setCollage(null);
     setMedia(null);
-    setActiveTab('gallery');
   }, []);
 
-  // -- Share --
+  const stopComposerPlayback = useCallback(() => {
+    setIsVideoPreviewPaused(true);
+  }, []);
 
-  const handleShare = useCallback(async () => {
-    if (!token) {
-      Alert.alert('Sign in required');
-      return;
-    }
-    setUploading(true);
-    let ok = false;
-
-    if (bgMode && caption.trim()) {
-      ok = await uploadStory(
-        {
-          type: 'TEXT',
-          content: caption.trim(),
-          backgroundColor: currentBg.bgColor,
-          musicId: selectedMusic?.id,
-          pageId: activePage?.id,
-          visibility,
-        },
-        token,
-      );
-    } else if (media) {
-      ok = await uploadStory(
-        {
-          type: media.type === 'video' ? 'VIDEO' : 'PHOTO',
-          uri: media.uri,
-          mimeType: media.mimeType,
-          fileName: media.fileName,
-          musicId: selectedMusic?.id,
-          pageId: activePage?.id,
-          visibility,
-        },
-        token,
-      );
-    }
-    setUploading(false);
-    if (ok) {
-      // No success alert — the story appearing bordered in "My Story"
-      // immediately (below) is the confirmation; a blocking dialog the user
-      // has to dismiss just to get back to the app was the worse UX here.
-      //
-      // Built from data already on hand rather than waiting on the feed
-      // listing endpoint, which (like the delete path) can lag a few seconds
-      // behind a fresh write — without this the new story wouldn't show up
-      // until that endpoint caught up.
-      const isPage = !!activePage;
-      const authorId = isPage ? String(activePage!.id) : String(profile?.userId ?? '');
-      const isText = bgMode && caption.trim().length > 0;
+  /** The story as the rails show it until the feed catches up (HopeChat's emitStoryPosted handoff). */
+  const announcePosted = useCallback(
+    (serverStory: any, slide: Omit<StorySlide, 'id' | 'expiresAt' | 'isViewed'>) => {
+      const authorId = isPageMode ? String(activePage!.id) : String(profile?.userId ?? '');
+      const story = serverStory?.story ?? serverStory;
       const ring: StoryRing = {
-        id: `${isPage ? 'page' : 'user'}_${authorId || Date.now()}`,
-        name: authorName,
-        avatarUri: authorAvatar ?? undefined,
-        isPage,
+        id: `${isPageMode ? 'page' : 'user'}_${authorId || Date.now()}`,
+        name: activePage?.name ?? profile?.displayName ?? 'Your story',
+        avatarUri: userImage ?? undefined,
+        isPage: isPageMode,
         authorId: authorId || undefined,
         authorPublicId: authorId || undefined,
-        isVerified: !isPage && !!profile?.isVerified,
+        isVerified: !isPageMode && !!profile?.isVerified,
         slides: [
-          isText
-            ? {
-                id: `local_${Date.now()}`,
-                uri: '',
-                type: 'text',
-                text: caption.trim(),
-                backgroundColor: currentBg.bgColor,
-                durationMs: 5000,
-                expiresAt: new Date(Date.now() + 24 * 60 * 60_000).toISOString(),
-                isViewed: false,
-              }
-            : {
-                id: `local_${Date.now()}`,
-                uri: media?.uri ?? '',
-                type: media?.type === 'video' ? 'video' : 'image',
-                durationMs: media?.type === 'video' ? 15000 : 5000,
-                expiresAt: new Date(Date.now() + 24 * 60 * 60_000).toISOString(),
-                isViewed: false,
-              },
+          {
+            ...slide,
+            id: story?.id != null ? String(story.id) : `local_${Date.now()}`,
+            expiresAt: new Date(Date.now() + 24 * 60 * 60_000).toISOString(),
+            isViewed: false,
+            createdAt: new Date().toISOString(),
+            musicUrl: selectedMusic?.audio ?? null,
+            music: selectedMusic
+              ? { id: selectedMusic.id, title: selectedMusic.title, audio_url: selectedMusic.audio }
+              : null,
+            interactive: finishedInteractive(interactive),
+          },
         ],
       };
       emitStoryPosted(ring);
-      navigation.goBack();
-    } else {
-      Alert.alert(t.failed, t.story_failed);
+    },
+    [activePage, interactive, isPageMode, profile, selectedMusic, userImage],
+  );
+
+  const shareStory = useCallback(async () => {
+    const authToken = token;
+    if (!authToken) {
+      Dialog.alert('Sign in required', 'Please sign in to create a story.');
+      return;
     }
+    const musicFields = {
+      ...(selectedMusic?.id != null && { musicId: selectedMusic.id }),
+      ...(selectedMusic?.audio && selectedMusic?.id == null && { musicUrl: selectedMusic.audio }),
+    };
+
+    // For TEXT stories. With stickers or drawing on it, a text story is posted as the picture of it (below).
+    if (backgroundMode && !overlays.hasAny && textFont === 'classic' && caption.trim().length > 0) {
+      const bg = currentBackgroundColor?.bgColor ?? '#0084FF';
+      const res = await createStory(
+        {
+          type: 'TEXT',
+          content: caption.trim(),
+          backgroundColor: bg,
+          visibility,
+          interactive: finishedInteractive(interactive),
+          ...musicFields,
+          ...(selectedMusic?.duration != null &&
+            selectedMusic.duration > 0 && { duration: selectedMusic.duration * 1000 }),
+          ...(pageId != null ? { pageId } : {}),
+        },
+        authToken,
+      );
+      if (!res.success) {
+        Dialog.alert(t.failed, t.story_failed);
+        return;
+      }
+      announcePosted(res.responseObject, {
+        uri: '',
+        type: 'text',
+        text: caption.trim(),
+        backgroundColor: bg,
+        durationMs: 5000,
+      });
+      stopComposerPlayback();
+      navigation.goBack();
+      return;
+    }
+
+    let shareMedia = media;
+    if (backgroundMode) {
+      Keyboard.dismiss();
+      const uri = await captureRef(textCanvasRef, {
+        format: 'jpg',
+        quality: 0.92,
+        result: 'tmpfile',
+      }).catch(() => null);
+      if (!uri) {
+        Dialog.alert('Story', 'Could not prepare your story. Please try again.');
+        return;
+      }
+      shareMedia = {
+        path: uri,
+        originalPath: uri,
+        type: 'image',
+        mimeType: 'image/jpeg',
+        fileName: `story_text_${Date.now()}.jpg`,
+      };
+    } else if (!collage && media?.type === 'image' && singlePhotoRef.current) {
+      // The photo as framed (moved / zoomed). If that fails, the original photo still goes up.
+      const framed = await singlePhotoRef.current.capture().catch(() => null);
+      if (!framed && overlays.hasAny) {
+        Dialog.alert('Story', 'Could not add your stickers to the photo. Please try again.');
+        return;
+      }
+      if (framed) {
+        shareMedia = {
+          ...media,
+          path: framed,
+          originalPath: framed,
+          mimeType: 'image/jpeg',
+          fileName: `story_${Date.now()}.jpg`,
+        };
+      }
+    }
+    if (collage) {
+      const uri = await collageRef.current?.capture().catch(() => null);
+      if (!uri) {
+        Dialog.alert('Story', 'Could not prepare your layout. Please try again.');
+        return;
+      }
+      shareMedia = {
+        path: uri,
+        originalPath: uri,
+        type: 'image',
+        mimeType: 'image/jpeg',
+        fileName: `story_collage_${Date.now()}.jpg`,
+      };
+    }
+    if (!shareMedia) return;
+    const rawPath = (shareMedia.path ?? '').trim();
+    if (!rawPath) {
+      Dialog.alert('Error', 'No media to share');
+      return;
+    }
+
+    const res = await createStory(
+      {
+        type: shareMedia.type === 'video' ? 'VIDEO' : 'PHOTO',
+        path: rawPath,
+        mimeType: shareMedia.mimeType,
+        fileName: shareMedia.fileName,
+        visibility,
+        interactive: finishedInteractive(interactive),
+        ...musicFields,
+        ...(shareMedia.type === 'image' &&
+          selectedMusic?.duration != null &&
+          selectedMusic.duration > 0 && { duration: selectedMusic.duration * 1000 }),
+        ...(pageId != null ? { pageId } : {}),
+      },
+      authToken,
+    );
+    if (!res.success) {
+      Dialog.alert(t.failed, t.story_failed);
+      return;
+    }
+    const localUri = /^[a-z][a-z0-9+.-]*:/i.test(rawPath) ? rawPath : `file://${rawPath}`;
+    announcePosted(res.responseObject, {
+      uri: localUri,
+      thumbUri: shareMedia.type === 'video' ? null : localUri,
+      type: shareMedia.type === 'video' ? 'video' : 'image',
+      durationMs: shareMedia.type === 'video' ? 15000 : 5000,
+    });
+    stopComposerPlayback();
+    navigation.goBack();
   }, [
     token,
-    bgMode,
-    caption,
-    currentBg,
     selectedMusic,
+    backgroundMode,
+    overlays.hasAny,
+    textFont,
+    caption,
+    currentBackgroundColor,
     visibility,
-    media,
-    activePage,
-    profile,
-    authorName,
-    authorAvatar,
+    interactive,
+    pageId,
+    announcePosted,
+    stopComposerPlayback,
     navigation,
+    media,
+    collage,
     t.failed,
     t.story_failed,
   ]);
 
+  const handleShare = useCallback(async () => {
+    if (sendingRef.current) return;
+    sendingRef.current = true;
+    setUploading(true);
+    try {
+      await shareStory();
+    } finally {
+      sendingRef.current = false;
+      setUploading(false);
+    }
+  }, [shareStory]);
+
+  const handleClose = useCallback(() => {
+    stopComposerPlayback();
+    navigation.goBack();
+  }, [navigation, stopComposerPlayback]);
+
+  // The cross goes back to the camera.
+  const handleDiscard = useCallback(() => {
+    handleRemove();
+    setBackgroundMode(false);
+    setDrawing(null);
+    setTextFont('classic');
+    overlays.clear();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [handleRemove, overlays.clear]);
+
+  const handleOverlayTap = useCallback((item: Overlay) => {
+    if (item.kind === 'text') setTextEditing({ item });
+  }, []);
+
+  const handleTextDone = useCallback(
+    (content: OverlayContent | null) => {
+      const id = textEditing?.item?.id;
+      if (id && content) overlays.update(id, content);
+      else if (id) overlays.remove(id);
+      else if (content) overlays.add(content);
+      setTextEditing(null);
+    },
+    [textEditing, overlays],
+  );
+
+  const handleMode = useCallback(
+    (mode: StoryMode) => {
+      if (mode === 'text') {
+        setBackgroundMode(true);
+        setCurrentBackgroundColor(c => c ?? { bgColor: '#0084FF', textColor: 'white' });
+      } else if (mode === 'collage') void handleGallery('photo');
+      else if (mode === 'music') openMusicSheet();
+    },
+    [handleGallery, openMusicSheet],
+  );
+
+  const inCamera = !media && !collage && !backgroundMode;
+  // Back at the camera, the next story starts without the last one's card.
+  useEffect(() => {
+    if (inCamera) setInteractive(null);
+  }, [inCamera]);
+  // Overlays are drawn into the picture, so they are offered where there is a picture to draw into.
+  const canDecorate = !!collage || media?.type === 'image' || backgroundMode;
+  const overlayLayer = (
+    <StoryOverlayLayer
+      overlays={overlays}
+      binLine={screenHeight - insets.bottom - 160}
+      drawing={drawing}
+      onTap={handleOverlayTap}
+    />
+  );
+  const textColor = currentBackgroundColor?.textColor ?? 'white';
+  const musicChip = selectedMusic ? (
+    <MusicChip title={selectedMusic.title} onPress={openMusicSheet} onRemove={() => setSelectedMusic(null)} />
+  ) : null;
+
   return (
-    <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
-      {/* -- Header ------------------------------------------- */}
-      <View style={styles.header}>
-        <TouchableOpacity
-          onPress={() => navigation.goBack()}
-          style={styles.headerBtn}
-        >
-          <X size={26} color={colorss.textPrimary} />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>{t.create_story}</Text>
-        <View style={styles.headerRight}>
-          {canPost && (
-            <>
-              {/* Privacy chip */}
-              <TouchableOpacity
-                style={styles.privacyChip}
-                onPress={() =>
-                  setVisibility(v => (v === 'PUBLIC' ? 'FRIENDS' : 'PUBLIC'))
-                }
-              >
-                {visibility === 'PUBLIC' ? (
-                  <Globe size={13} color={colorss.primary} />
-                ) : (
-                  <Users size={13} color={colorss.primary} />
-                )}
-                <Text style={styles.privacyChipText}>
-                  {visibility === 'PUBLIC' ? t.public : t.friends}
-                </Text>
-                <ChevronDown size={11} color={colorss.primary} />
-              </TouchableOpacity>
-
-              {/* Post button */}
-              <TouchableOpacity
-                style={[styles.postBtn, uploading && { opacity: 0.6 }]}
-                onPress={handleShare}
-                disabled={uploading}
-              >
-                {uploading ? (
-                  <ActivityIndicator size="small" color="#fff" />
-                ) : (
-                  <Text style={styles.postBtnText}>{t.post}</Text>
-                )}
-              </TouchableOpacity>
-            </>
-          )}
-          {!canPost && <View style={{ width: 80 }} />}
-        </View>
-      </View>
-
-      {/* -- Main preview area --------------------------------- */}
-      <View style={styles.preview}>
-        {hasMedia && media ? (
-          // Media preview (image or video)
-          <View style={StyleSheet.absoluteFill}>
-            {media.type === 'video' ? (
-              <Video
-                source={{ uri: media.uri }}
-                style={StyleSheet.absoluteFill}
-                resizeMode="contain"
-                paused={videoPaused}
-                repeat
-              />
-            ) : (
-              <FastImage
-                source={{ uri: media.uri }}
-                style={StyleSheet.absoluteFill}
-                resizeMode={FastImage.resizeMode.contain}
-              />
-            )}
-
-            {/* Remove media */}
-            <TouchableOpacity
-              style={styles.removeBtn}
-              onPress={handleRemoveMedia}
-            >
-              <X size={18} color="#fff" />
-            </TouchableOpacity>
-
-            {/* Video play/pause */}
-            {media.type === 'video' && (
-              <TouchableOpacity
-                style={styles.playBtn}
-                onPress={() => setVideoPaused(p => !p)}
-              >
-                <Text
-                  style={{ color: '#fff', fontSize: 13, fontWeight: '600' }}
-                >
-                  {videoPaused ? '▶ Play' : '⏸ Pause'}
-                </Text>
-              </TouchableOpacity>
-            )}
-
-            {/* Add music overlay button */}
-            <TouchableOpacity
-              style={styles.musicOverlay}
-              onPress={() => setMusicSheetOpen(true)}
-            >
-              <Music2 size={18} color="#fff" />
-              <Text style={styles.musicOverlayText} numberOfLines={1}>
-                {selectedMusic?.title ?? t.select_music}
-              </Text>
-              {selectedMusic && (
-                <TouchableOpacity
-                  onPress={() => setSelectedMusic(null)}
-                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                >
-                  <X size={16} color="#fff" />
-                </TouchableOpacity>
-              )}
-            </TouchableOpacity>
-          </View>
-        ) : bgMode ? (
-          // Text story on background color
-          <View
-            style={[
-              StyleSheet.absoluteFill,
-              { backgroundColor: currentBg.bgColor },
-            ]}
-          >
-            {/* Music overlay for text story */}
-            <TouchableOpacity
-              style={[styles.musicOverlay, { top: 16, bottom: undefined }]}
-              onPress={() => setMusicSheetOpen(true)}
-            >
-              <Music2 size={18} color="#fff" />
-              <Text style={styles.musicOverlayText} numberOfLines={1}>
-                {selectedMusic?.title ?? t.select_music}
-              </Text>
-              {selectedMusic && (
-                <TouchableOpacity
-                  onPress={() => setSelectedMusic(null)}
-                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                >
-                  <X size={16} color="#fff" />
-                </TouchableOpacity>
-              )}
-            </TouchableOpacity>
-
-            {/* Text input centred */}
-            <View style={styles.textInputWrap}>
-              <TextInput
-                value={caption}
-                onChangeText={setCaption}
-                placeholder={t.write_something}
-                placeholderTextColor={currentBg.textColor + '80'}
-                multiline
-                style={[styles.textInput, { color: currentBg.textColor }]}
-                autoFocus
-              />
-            </View>
-
-            {/* Color strip */}
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.colorStrip}
-              style={styles.colorStripScroll}
-            >
-              {BG_OPTIONS.map(opt => (
-                <TouchableOpacity
-                  key={opt.bgColor}
-                  style={[
-                    styles.colorDot,
-                    { backgroundColor: opt.bgColor },
-                    currentBg.bgColor === opt.bgColor && styles.colorDotActive,
-                  ]}
-                  onPress={() => setCurrentBg(opt)}
-                />
-              ))}
-            </ScrollView>
-          </View>
-        ) : (
-          // Empty state - profile + prompt
-          <View style={styles.emptyPreview}>
-            {authorAvatar ? (
-              <FastImage
-                source={{ uri: authorAvatar }}
-                style={styles.profileAvatar}
-              />
-            ) : (
-              <View style={[styles.profileAvatar, styles.profileAvatarFall]}>
-                <Text style={styles.profileAvatarChr}>
-                  {authorName.trim().charAt(0).toUpperCase()}
-                </Text>
-              </View>
-            )}
-            <Text style={styles.profileName}>{authorName}</Text>
-            <Text style={styles.profileSub}>
-              {activePage ? 'Posting as this page' : 'Posting as yourself'}
-            </Text>
-            <Text style={styles.profilePrompt}>{t.get_started_hint}</Text>
-          </View>
-        )}
-      </View>
-
-      {/* -- Bottom tab bar ------------------------------------ */}
-      <View style={styles.bottomTabs}>
-        <TouchableOpacity
-          style={[styles.tabItem, bgMode && styles.tabItemActive]}
-          onPress={() => {
-            setBgMode(true);
-            setMedia(null);
-            setActiveTab('text');
-          }}
-        >
-          <View
-            style={[
-              styles.tabIconWrap,
-              bgMode && { backgroundColor: currentBg.bgColor },
-            ]}
-          >
-            <Text
-              style={[styles.tabAa, bgMode && { color: currentBg.textColor }]}
-            >
-              Aa
-            </Text>
-          </View>
-          <Text style={[styles.tabLabel, bgMode && { color: colorss.primary }]}>
-            {t.tab_background}
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={[
-            styles.tabItem,
-            activeTab === 'gallery' && !bgMode && styles.tabItemActive,
-          ]}
-          onPress={() => {
-            setBgMode(false);
-            handleTabAction('gallery');
-          }}
-        >
-          <View style={styles.tabIconWrap}>
-            <ImageIcon
-              size={22}
-              color={
-                activeTab === 'gallery' && !bgMode
-                  ? colorss.primary
-                  : colorss.textSecondary
-              }
-            />
-          </View>
-          <Text
-            style={[
-              styles.tabLabel,
-              activeTab === 'gallery' && !bgMode && { color: colorss.primary },
-            ]}
-          >
-            {t.tab_gallery}
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={[
-            styles.tabItem,
-            activeTab === 'photo' && !bgMode && styles.tabItemActive,
-          ]}
-          onPress={() => {
-            setBgMode(false);
-            handleTabAction('photo');
-          }}
-        >
-          <View style={styles.tabIconWrap}>
-            <Camera
-              size={22}
-              color={
-                activeTab === 'photo' && !bgMode
-                  ? colorss.primary
-                  : colorss.textSecondary
-              }
-            />
-          </View>
-          <Text
-            style={[
-              styles.tabLabel,
-              activeTab === 'photo' && !bgMode && { color: colorss.primary },
-            ]}
-          >
-            {t.tab_photo}
-          </Text>
-        </TouchableOpacity>
-      </View>
-
-      {/* -- Music sheet --------------------------------------- */}
-      {token && (
-        <MusicSheet
-          visible={musicSheetOpen}
-          token={token}
-          selected={selectedMusic}
-          onSelect={setSelectedMusic}
-          onRemove={() => setSelectedMusic(null)}
-          onClose={() => setMusicSheetOpen(false)}
+    <BottomSheetModalProvider>
+    <View style={[styles.container, { paddingTop: insets.top, paddingBottom: insets.bottom + 8 }]}>
+      {composerAudio ? (
+        <Video
+          ref={composerAudioRef}
+          source={{ uri: composerAudio }}
+          style={styles.hiddenAudio}
+          paused={!shouldPlayComposerMusic}
+          repeat
+          ignoreSilentSwitch="ignore"
+          playInBackground={false}
+          playWhenInactive={false}
+          // Beside a video the track must not take the audio focus, or Android pauses the video.
+          disableFocus={media?.type === 'video'}
+          onError={() => undefined}
         />
-      )}
-    </SafeAreaView>
+      ) : null}
+
+      <KeyboardAvoidingView behavior="padding" enabled={backgroundMode} style={styles.fill}>
+        <View style={styles.stage} onLayout={e => setStageHeight(e.nativeEvent.layout.height)}>
+          {inCamera ? (
+            <StoryCamera
+              active={isScreenFocused}
+              onClose={handleClose}
+              onCapture={handleCapture}
+              onOpenLibrary={() => void handleGallery()}
+              onMode={handleMode}
+            >
+              {musicChip}
+            </StoryCamera>
+          ) : collage || media ? (
+            <View
+              style={styles.fill}
+              onLayout={e => setPreviewArea({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
+            >
+              {collage ? (
+                previewArea ? (
+                  <StoryCollageEditor
+                    ref={collageRef}
+                    photos={collage}
+                    areaWidth={previewArea.w}
+                    areaHeight={previewArea.h}
+                    showLayouts={layoutsOpen}
+                  >
+                    {overlayLayer}
+                  </StoryCollageEditor>
+                ) : null
+              ) : media?.type === 'image' && previewUri ? (
+                previewArea ? (
+                  <StorySinglePhotoEditor
+                    ref={singlePhotoRef}
+                    uri={previewUri}
+                    areaWidth={previewArea.w}
+                    areaHeight={previewArea.h}
+                  >
+                    {overlayLayer}
+                  </StorySinglePhotoEditor>
+                ) : null
+              ) : media?.type === 'video' && previewUri ? (
+                <>
+                  {/* Portrait video fills the width edge to edge (no side bars); a landscape one stays whole. */}
+                  <Video
+                    source={{ uri: previewUri }}
+                    style={styles.fill}
+                    resizeMode={videoIsPortrait ? 'cover' : 'contain'}
+                    onLoad={(e: any) => {
+                      const ns = e?.naturalSize;
+                      if (ns?.width && ns?.height) {
+                        const portrait = ns.orientation === 'portrait' || ns.height > ns.width;
+                        setVideoIsPortrait(portrait);
+                      }
+                    }}
+                    paused={isVideoPreviewPaused}
+                    repeat
+                    muted={!!composerAudio}
+                    ignoreSilentSwitch="ignore"
+                    onEnd={() => composerAudioRef.current?.seek(0)}
+                  />
+                  <Pressable
+                    style={styles.videoControl}
+                    onPress={() => setIsVideoPreviewPaused(prev => !prev)}
+                    accessibilityRole="button"
+                  >
+                    <StoryIcon name={isVideoPreviewPaused ? 'play' : 'pause'} size={18} color="white" />
+                    <Text style={styles.videoControlText}>{isVideoPreviewPaused ? 'Play' : 'Pause'}</Text>
+                  </Pressable>
+                </>
+              ) : (
+                <View style={styles.loading}>
+                  <ActivityIndicator size="large" color={STORY_PINK} />
+                  <Text style={styles.loadingText}>Preview unavailable</Text>
+                </View>
+              )}
+            </View>
+          ) : (
+            <View style={[styles.fill, { backgroundColor: currentBackgroundColor?.bgColor ?? '#0084FF' }]}>
+              <View
+                ref={textCanvasRef}
+                collapsable={false}
+                style={[styles.textStage, { backgroundColor: currentBackgroundColor?.bgColor ?? '#0084FF' }]}
+              >
+                <TextInput
+                  placeholder={overlays.hasAny ? '' : 'Write something for your story...'}
+                  placeholderTextColor={textColor === 'white' ? 'rgba(255,255,255,0.6)' : 'rgba(0,0,0,0.45)'}
+                  value={caption}
+                  onChangeText={setCaption}
+                  multiline
+                  autoFocus
+                  style={[styles.textInput, { color: textColor }, textFontStyle(textFont, caption)]}
+                  testID="story-text-input"
+                />
+                {overlayLayer}
+              </View>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                keyboardShouldPersistTaps="always"
+                style={styles.fontStripWrap}
+                contentContainerStyle={styles.fontStrip}
+              >
+                {TEXT_FONTS.map(font => {
+                  const on = font.key === textFont;
+                  return (
+                    <Pressable
+                      key={font.key}
+                      onPress={() => setTextFont(font.key)}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: on }}
+                      hitSlop={5}
+                      style={[styles.fontPill, on && styles.fontPillOn]}
+                    >
+                      <Text style={[styles.fontPillText, on && styles.fontPillTextOn]}>{font.label}</Text>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                keyboardShouldPersistTaps="always"
+                style={styles.colorStripWrap}
+                contentContainerStyle={styles.colorStrip}
+              >
+                {STORY_BACKGROUND_OPTIONS.map((opt, idx) => (
+                  <Pressable
+                    key={`${opt.bgColor}-${idx}`}
+                    onPress={() => setCurrentBackgroundColor(opt)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Background ${idx + 1}`}
+                    style={[
+                      styles.colorDot,
+                      { backgroundColor: opt.bgColor },
+                      currentBackgroundColor?.bgColor === opt.bgColor && styles.colorDotOn,
+                    ]}
+                  />
+                ))}
+              </ScrollView>
+            </View>
+          )}
+
+          {!inCamera && drawing ? (
+            <DrawTools
+              color={drawing.color}
+              width={drawing.width}
+              canUndo={overlays.strokes.length > 0}
+              onColor={color => setDrawing(d => d && { ...d, color })}
+              onWidth={width => setDrawing(d => d && { ...d, width })}
+              onUndo={overlays.undoStroke}
+              onDone={() => setDrawing(null)}
+            />
+          ) : !inCamera ? (
+            <>
+              <View style={styles.closeSpot}>
+                <GlassButton icon="close" label="Discard" onPress={handleDiscard} />
+              </View>
+              <View style={styles.toolStack}>
+                {canDecorate ? (
+                  <>
+                    <GlassButton icon="Aa" label="Add text" onPress={() => setTextEditing({})} />
+                    <GlassButton
+                      icon="happy-outline"
+                      label="Add stickers"
+                      onPress={() => {
+                        Keyboard.dismiss();
+                        setStickersOpen(true);
+                      }}
+                    />
+                  </>
+                ) : null}
+                <GlassButton icon="musical-notes" label="Add music" onPress={openMusicSheet} />
+                {canDecorate ? (
+                  <GlassButton
+                    icon="brush"
+                    label="Draw"
+                    onPress={() => {
+                      Keyboard.dismiss();
+                      setDrawing({ color: '#FFFFFF', width: 9 });
+                    }}
+                  />
+                ) : null}
+                {collage ? (
+                  <>
+                    <GlassButton
+                      icon="grid-outline"
+                      label="Layouts"
+                      active={layoutsOpen}
+                      onPress={() => setLayoutsOpen(open => !open)}
+                    />
+                    <GlassButton
+                      icon="images-outline"
+                      label="Choose other photos"
+                      onPress={() => void handleGallery('photo')}
+                    />
+                  </>
+                ) : null}
+              </View>
+              {musicChip ? (
+                <View style={styles.musicSpot} pointerEvents="box-none">
+                  {musicChip}
+                </View>
+              ) : null}
+              <OverlayBin overlays={overlays} />
+              {interactive && stageHeight && !drawing ? (
+                <EditableInteractive
+                  key={interactive.type}
+                  value={interactive}
+                  height={stageHeight}
+                  onChange={setInteractive}
+                  onRemove={() => setInteractive(null)}
+                />
+              ) : null}
+            </>
+          ) : null}
+        </View>
+
+        {!inCamera ? (
+          <DestinationBar
+            visibility={isPrivateProfile && visibility === 'PUBLIC' ? 'FRIENDS' : visibility}
+            onChange={setVisibility}
+            friendsOnly={isPrivateProfile}
+            allowCircle={false}
+            avatar={typeof userImage === 'string' ? userImage : undefined}
+            canSend={canPost}
+            sending={uploading}
+            onSend={handleShare}
+          />
+        ) : null}
+      </KeyboardAvoidingView>
+
+      <StickerSheet
+        visible={stickersOpen}
+        onClose={() => setStickersOpen(false)}
+        onPick={overlays.add}
+        interactive={interactiveAllowed ? (isPageMode ? ['POLL', 'QUESTION'] : ['POLL', 'QUESTION', 'CHITHI']) : []}
+        onInteractive={type => setInteractive(newInteractive(type))}
+        onMusic={openMusicSheet}
+      />
+      {textEditing ? (
+        <TextEditor initial={textEditing.item?.kind === 'text' ? textEditing.item : undefined} onDone={handleTextDone} />
+      ) : null}
+
+      <MusicPickerSheet
+        visible={musicOpen}
+        onClose={() => setMusicOpen(false)}
+        selectedId={selectedMusic?.id ?? null}
+        selectedAudioUrl={selectedMusic?.audio ?? null}
+        onSelect={track => {
+          setSelectedMusic({
+            id: track.id,
+            audio: track.audioUrl,
+            title: track.title,
+            cover: track.cover ?? DEFAULT_MUSIC_IMAGE,
+            timeFrame: track.timeFrame ?? '',
+            duration: track.duration,
+          });
+          setMusicOpen(false);
+        }}
+      />
+    </View>
+    </BottomSheetModalProvider>
   );
 };
 
 export default CreateStoryScreen;
 
-// --- Styles -------------------------------------------------------------------
-
-const stylesFunc = (colorss: AppColors) =>
-  StyleSheet.create({
-    safe: { flex: 1, backgroundColor: colorss.background },
-
-    header: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      paddingHorizontal: 14,
-      paddingVertical: 10,
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderBottomColor: colorss.border,
-    },
-    headerBtn: { padding: 4 },
-    headerTitle: {
-      fontSize: 17,
-      fontWeight: '700',
-      color: colorss.textPrimary,
-    },
-    headerRight: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-
-    privacyChip: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 4,
-      borderWidth: 1.5,
-      borderColor: colorss.primary,
-      borderRadius: 20,
-      paddingHorizontal: 10,
-      paddingVertical: 5,
-      backgroundColor: `${colorss.primary}10`,
-    },
-    privacyChipText: {
-      fontSize: 12,
-      fontWeight: '700',
-      color: colorss.primary,
-    },
-
-    postBtn: {
-      backgroundColor: colorss.primary,
-      borderRadius: 20,
-      paddingHorizontal: 16,
-      paddingVertical: 7,
-      minWidth: 56,
-      alignItems: 'center',
-    },
-    postBtnText: { color: '#fff', fontWeight: '700', fontSize: 14 },
-
-    // -- Preview ----------------------------------------------------------------
-    preview: {
-      flex: 1,
-      backgroundColor: '#111',
-      overflow: 'hidden',
-    },
-
-    removeBtn: {
-      position: 'absolute',
-      top: 14,
-      right: 14,
-      backgroundColor: 'rgba(0,0,0,0.5)',
-      borderRadius: 20,
-      width: 34,
-      height: 34,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    playBtn: {
-      position: 'absolute',
-      right: 14,
-      bottom: 24,
-      backgroundColor: 'rgba(0,0,0,0.55)',
-      borderRadius: 20,
-      paddingHorizontal: 14,
-      paddingVertical: 8,
-      flexDirection: 'row',
-      alignItems: 'center',
-    },
-
-    musicOverlay: {
-      position: 'absolute',
-      bottom: 24,
-      left: 16,
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 6,
-      backgroundColor: 'rgba(0,0,0,0.52)',
-      borderRadius: 24,
-      paddingHorizontal: 14,
-      paddingVertical: 9,
-      maxWidth: '70%',
-    },
-    musicOverlayText: {
-      flex: 1,
-      color: '#fff',
-      fontWeight: '600',
-      fontSize: 13,
-    },
-
-    // -- Text story -------------------------------------------------------------
-    textInputWrap: {
-      flex: 1,
-      justifyContent: 'center',
-      paddingHorizontal: 28,
-    },
-    textInput: {
-      fontSize: 22,
-      textAlign: 'center',
-      minHeight: 80,
-    },
-    colorStripScroll: {
-      flexGrow: 0,
-      marginBottom: 12,
-    },
-    colorStrip: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      paddingHorizontal: 14,
-      paddingVertical: 10,
-      gap: 8,
-    },
-    colorDot: { width: 34, height: 34, borderRadius: 17 },
-    colorDotActive: { borderWidth: 3, borderColor: '#fff' },
-
-    // -- Empty state ------------------------------------------------------------
-    emptyPreview: {
-      flex: 1,
-      justifyContent: 'center',
-      alignItems: 'center',
-      gap: 10,
-      backgroundColor: colorss.backgroundDeep,
-    },
-    profileAvatar: { width: 72, height: 72, borderRadius: 36 },
-    profileAvatarFall: {
-      backgroundColor: colorss.primary,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    profileAvatarChr: { color: '#fff', fontSize: 28, fontWeight: '700' },
-    profileName: {
-      fontSize: 17,
-      fontWeight: '700',
-      color: colorss.textPrimary,
-    },
-    profileSub: {
-      fontSize: 12,
-      color: colorss.textSecondary,
-      marginTop: 2,
-      marginBottom: 4,
-    },
-    profilePrompt: { fontSize: 13, color: colorss.textSecondary },
-
-    // -- Bottom tabs ------------------------------------------------------------
-    bottomTabs: {
-      flexDirection: 'row',
-      backgroundColor: colorss.white,
-      borderTopWidth: StyleSheet.hairlineWidth,
-      borderTopColor: colorss.border,
-      paddingBottom: Platform.OS === 'ios' ? 20 : 12,
-      paddingTop: 10,
-    },
-    tabItem: { flex: 1, alignItems: 'center', gap: 4 },
-    tabItemActive: {},
-    tabIconWrap: {
-      width: 40,
-      height: 40,
-      borderRadius: 10,
-      backgroundColor: colorss.background,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    tabAa: { fontSize: 17, fontWeight: '700', color: colorss.textSecondary },
-    tabLabel: { fontSize: 11, fontWeight: '600', color: colorss.textSecondary },
-  });
-
-// Music sheet styles
-const mStylesFunc = (colorss: AppColors) =>
-  StyleSheet.create({
-    overlay: {
-      flex: 1,
-      backgroundColor: 'rgba(0,0,0,0.45)',
-      justifyContent: 'flex-end',
-    },
-    sheet: {
-      backgroundColor: colorss.white,
-      borderTopLeftRadius: 24,
-      borderTopRightRadius: 24,
-      maxHeight: '75%',
-      paddingTop: 8,
-    },
-    sheetHandle: {
-      width: 40,
-      height: 4,
-      backgroundColor: colorss.border,
-      borderRadius: 2,
-      alignSelf: 'center',
-      marginBottom: 12,
-    },
-    sheetHeader: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      paddingHorizontal: 16,
-      paddingBottom: 12,
-    },
-    sheetTitle: { fontSize: 16, fontWeight: '700', color: colorss.textPrimary },
-    searchRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      marginHorizontal: 16,
-      marginBottom: 10,
-      backgroundColor: colorss.background,
-      borderRadius: 12,
-      paddingHorizontal: 14,
-      gap: 8,
-    },
-    searchInput: {
-      flex: 1,
-      paddingVertical: 11,
-      fontSize: 15,
-      color: colorss.textPrimary,
-    },
-    loadingWrap: {
-      paddingVertical: 40,
-      alignItems: 'center',
-    },
-    trackRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      paddingHorizontal: 16,
-      paddingVertical: 12,
-      gap: 12,
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderBottomColor: colorss.border,
-    },
-    trackRowSelected: { backgroundColor: `${colorss.primary}0D` },
-    trackCover: { width: 48, height: 48, borderRadius: 8 },
-    trackCoverFall: {
-      backgroundColor: `${colorss.primary}15`,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    trackTitle: { fontSize: 14, fontWeight: '600', color: colorss.textPrimary },
-    trackDuration: { fontSize: 12, color: colorss.textSecondary, marginTop: 2 },
-    selectedDot: {
-      width: 24,
-      height: 24,
-      borderRadius: 12,
-      backgroundColor: colorss.primary,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    removeMusic: {
-      margin: 16,
-      padding: 14,
-      borderRadius: 12,
-      borderWidth: 1,
-      borderColor: colorss.error,
-      alignItems: 'center',
-    },
-    removeMusicText: { color: colorss.error, fontWeight: '700', fontSize: 14 },
-  });
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: '#000000' },
+  hiddenAudio: { position: 'absolute', width: 1, height: 1, opacity: 0 },
+  stage: { flex: 1, borderRadius: 26, overflow: 'hidden', backgroundColor: '#0B0B0F' },
+  fill: { flex: 1 },
+  loading: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 },
+  loadingText: { color: '#FFFFFF', fontSize: 13 },
+  videoControl: {
+    position: 'absolute',
+    right: 16,
+    bottom: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: 'rgba(0,0,0,0.58)',
+    borderRadius: 22,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+  },
+  videoControlText: { color: '#FFFFFF', fontSize: 13, fontWeight: '600' },
+  textStage: { flex: 1, justifyContent: 'center', overflow: 'hidden' },
+  textInput: {
+    maxHeight: '60%',
+    paddingHorizontal: 30,
+    fontSize: 30,
+    lineHeight: 40,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  fontStripWrap: { position: 'absolute', left: 0, right: 0, bottom: 62 },
+  fontStrip: { flexGrow: 1, justifyContent: 'center', gap: 8, paddingHorizontal: 16 },
+  fontPill: { height: 34, paddingHorizontal: 14, borderRadius: 17, justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.22)' },
+  fontPillOn: { backgroundColor: '#FFFFFF' },
+  fontPillText: { color: '#FFFFFF', fontSize: 13.5, fontWeight: '600' },
+  fontPillTextOn: { color: '#0E0F14' },
+  colorStripWrap: { position: 'absolute', left: 0, right: 0, bottom: 14 },
+  colorStrip: { paddingHorizontal: 16, paddingVertical: 4, gap: 10, alignItems: 'center' },
+  colorDot: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.4)',
+  },
+  colorDotOn: { borderWidth: 3, borderColor: '#FFFFFF' },
+  closeSpot: { position: 'absolute', top: 12, left: 14 },
+  toolStack: { position: 'absolute', top: 12, right: 12, gap: 12 },
+  musicSpot: { position: 'absolute', top: 14, left: 62, right: 62, alignItems: 'center' },
+});

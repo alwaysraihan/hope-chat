@@ -134,7 +134,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: 'rgba(20,20,22,0.97)',
-    borderRadius: 16,
+    borderRadius: 22,
     paddingVertical: 12,
     paddingHorizontal: 14,
     gap: 10,
@@ -149,8 +149,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  decline: { backgroundColor: '#E5484D' },
-  accept: { backgroundColor: '#2FA36B' },
+  decline: { backgroundColor: '#FF3B4E' },
+  accept: { backgroundColor: '#1FB37A' },
 });
 
 export default CallWaitingBanner;

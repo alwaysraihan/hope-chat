@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
-import { Dimensions, Animated, Keyboard, Alert } from 'react-native';
+import { Dimensions, Animated, Keyboard } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useIsFocused } from '@react-navigation/native';
 // import { useDispatch, useSelector } from 'react-redux';

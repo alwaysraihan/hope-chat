@@ -7,7 +7,6 @@ import {
   TextInput,
   ScrollView,
   ActivityIndicator,
-  Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppColors } from '../context/ThemeContext';
@@ -27,6 +26,7 @@ import { useChats } from '../context/ChatsContext';
 import { appendGroupSystemMessage } from '../services/offlineCache';
 import { normalizeChatUserId } from '../utils/chatUserId';
 
+import { Dialog } from '../components/AppDialog';
 type Props = NativeStackScreenProps<
   RootStackNavigatorParamList,
   'AddGroupMembers'
@@ -102,7 +102,7 @@ const AddGroupMembersScreen: React.FC<Props> = ({ navigation, route }) => {
       );
     }
     if (failed > 0) {
-      Alert.alert(
+      Dialog.alert(
         'Partial failure',
         `${failed} member(s) could not be added. Try again.`,
       );

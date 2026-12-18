@@ -1,32 +1,18 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   FlatList,
+  Pressable,
   RefreshControl,
+  ScrollView,
   StyleSheet,
   Text,
-  TouchableOpacity,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import {
-  ArrowLeft,
-  Calendar,
-  ChevronRight,
-  Clock,
-  Star,
-  Phone,
-  Check,
-  X,
-  Video,
-} from 'lucide-react-native';
 import { launchImageLibrary } from 'react-native-image-picker';
-import FastImage from '@d11/react-native-fast-image';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 
-import { colorss } from '../theme';
-import { IC_PROFILE } from '../assets';
 import type { RootStackNavigatorParamList } from '../types/navigators';
 import { useAppSelector } from '../hooks/redux';
 import {
@@ -36,10 +22,11 @@ import {
 import { useChats } from '../context/ChatsContext';
 import { openHopenityProfile } from '../services/hopenityLinking';
 import {
-  fetchMyBookings,
+  fetchMyBookingsOrNull,
   confirmBooking,
   rejectBooking,
   completeBooking,
+  isBookingActive,
   type CallBooking,
 } from '../services/premiumCallService';
 import {
@@ -52,404 +39,29 @@ import {
   sendHopenityChatMessage,
 } from '../services/chatService';
 import { currencyForCountry, convertFromUSD } from '../utils/currency';
-import { AppColors, useAppTheme } from '../context/ThemeContext';
+import { useColors, type AppColors } from '../context/ThemeContext';
+import { Avatar, Button, Group, NavHeader, SectionLabel } from '../ui';
+import { StatusChip } from '../components/booking/browse/StatusChip';
+import { NextCallCard } from '../components/booking/browse/NextCallCard';
+import { ReceivedCard, type PeerInfo } from '../components/booking/browse/ReceivedCard';
+import { statusWord, isWishPastDue } from '../components/booking/browse/status';
+import { fmtCountdown, fmtDay, fmtTime, useNow } from '../components/booking/caller/format';
 
-type PeerInfo = { name: string; avatarUrl: string | null };
+import { Dialog } from '../components/AppDialog';
 
 type Props = NativeStackScreenProps<RootStackNavigatorParamList, 'MyBookings'>;
 type Tab = 'booked' | 'received';
+type Sub = 'upcoming' | 'past';
 
-// ─── Helpers ──────────────────────────────────────────────────────────────────
-
-const STATUS_CONFIG: Record<
-  CallBooking['status'],
-  { label: string; color: string; bg: string }
-> = {
-  PENDING: { label: 'Pending', color: '#B45309', bg: '#FEF3C7' },
-  CONFIRMED: {
-    label: 'Confirmed',
-    color: colorss.primary,
-    bg: `${colorss.primary}15`,
-  },
-  IN_CALL: { label: 'In Call', color: '#059669', bg: '#D1FAE5' },
-  COMPLETED: { label: 'Completed', color: '#374151', bg: '#F3F4F6' },
-  CANCELLED: { label: 'Cancelled', color: '#DC2626', bg: '#FEE2E2' },
-  NO_SHOW: { label: 'No Show', color: '#DC2626', bg: '#FEE2E2' },
-  // Ended by a participant — finished, but distinct from a refund.
-  CLOSED: { label: 'Ended', color: '#4B5563', bg: '#F3F4F6' },
-};
-
-function formatDate(iso: string): string {
-  return new Date(iso).toLocaleDateString('en-US', {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-  });
-}
-
-function formatTime(iso: string): string {
-  return new Date(iso).toLocaleTimeString('en-US', {
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: true,
-  });
-}
-
-// ─── BookingCard ──────────────────────────────────────────────────────────────
-
-function BookingCard({
-  booking,
-  role,
-  peerInfo,
-  viewerCurrency,
-  onPress,
-  onPressPeer,
-  isOpening,
-  isAccepting,
-  isRejecting,
-  isUploading,
-  onAccept,
-  onReject,
-  onSendVideo,
-}: {
-  booking: CallBooking;
-  role: Tab;
-  peerInfo?: PeerInfo;
-  viewerCurrency: string;
-  onPress: () => void;
-  onPressPeer: () => void;
-  isOpening: boolean;
-  isAccepting: boolean;
-  isRejecting: boolean;
-  isUploading: boolean;
-  onAccept?: () => void;
-  onReject?: () => void;
-  onSendVideo?: () => void;
-}) {
-  const { colors } = useAppTheme();
-  const c = cFunc(colors);
-  const cfg = STATUS_CONFIG[booking.status];
-  const isWish = booking.isHopeWish;
-  const busy = isOpening || isAccepting || isRejecting || isUploading;
-
-  // Accept/Reject shown to callee for non-wish PENDING bookings
-  const showActions =
-    role === 'received' &&
-    !isWish &&
-    booking.status === 'PENDING' &&
-    !!onAccept &&
-    !!onReject;
-
-  // Send Video shown to callee for Hope Wish PENDING/CONFIRMED
-  const showSendVideo =
-    role === 'received' &&
-    isWish &&
-    (booking.status === 'PENDING' || booking.status === 'CONFIRMED') &&
-    !!onSendVideo;
-
-  return (
-    <TouchableOpacity
-      style={c.card}
-      onPress={onPress}
-      activeOpacity={0.75}
-      disabled={busy}
-    >
-      {/* Icon + type */}
-      <View style={c.cardTop}>
-        <View
-          style={[
-            c.typeIcon,
-            { backgroundColor: isWish ? '#FFF7ED' : `${colorss.primary}12` },
-          ]}
-        >
-          {isWish ? (
-            <Star size={20} color="#F97316" fill="#F97316" />
-          ) : (
-            <Phone size={20} color={colorss.primary} />
-          )}
-        </View>
-        <View style={c.cardMeta}>
-          <Text style={c.cardType}>
-            {isWish ? 'Hope Wish (Video)' : 'Premium Call'}
-          </Text>
-          <Text style={c.cardSub}>
-            {role === 'booked' ? 'You booked' : 'Request received'}
-            {' · '}
-            {isWish ? 'Video message' : `${booking.durationMinutes} min`}
-            {booking.callType === 'group' ? ' · Group' : ''}
-          </Text>
-        </View>
-        <View style={[c.badge, { backgroundColor: cfg.bg }]}>
-          <Text style={[c.badgeText, { color: cfg.color }]}>{cfg.label}</Text>
-        </View>
-      </View>
-
-      {/* Peer — whom you booked / who booked you. Tap opens their Hopenity profile. */}
-      <TouchableOpacity
-        style={c.peerRow}
-        onPress={onPressPeer}
-        activeOpacity={0.7}
-        hitSlop={{ top: 4, bottom: 4 }}
-      >
-        <FastImage
-          source={
-            peerInfo?.avatarUrl ? { uri: peerInfo.avatarUrl } : IC_PROFILE
-          }
-          style={c.peerAvatar}
-          resizeMode={FastImage.resizeMode.cover}
-        />
-        <View style={{ flex: 1 }}>
-          <Text style={c.peerLabel}>
-            {role === 'booked' ? 'Booking with' : 'Booking from'}
-          </Text>
-          <Text style={c.peerName} numberOfLines={1}>
-            {peerInfo?.name || 'Hopenity user'}
-          </Text>
-        </View>
-        <ChevronRight size={16} color={colorss.textSecondary} />
-      </TouchableOpacity>
-
-      {/* Date/time */}
-      <View style={c.infoRow}>
-        <Calendar size={14} color={colorss.textSecondary} />
-        <Text style={c.infoText}>{formatDate(booking.scheduledAt)}</Text>
-        <Clock
-          size={14}
-          color={colorss.textSecondary}
-          style={{ marginLeft: 12 }}
-        />
-        <Text style={c.infoText}>{formatTime(booking.scheduledAt)}</Text>
-      </View>
-
-      {/* Amount */}
-      {booking.totalAmount > 0 && (
-        <View style={c.amountRow}>
-          <Text style={c.amountLabel}>
-            {role === 'booked' ? 'You paid' : 'Your payout'}
-          </Text>
-          <Text style={c.amountVal}>
-            {
-              convertFromUSD(
-                role === 'booked' ? booking.totalAmount : booking.calleePayout,
-                viewerCurrency,
-              ).display
-            }
-          </Text>
-        </View>
-      )}
-
-      {/* Caller note (wish details) on received tab */}
-      {role === 'received' && booking.callerNote ? (
-        <View style={c.noteBox}>
-          <Text style={c.noteText} numberOfLines={2}>
-            {booking.callerNote}
-          </Text>
-        </View>
-      ) : null}
-
-      {/* Accept / Reject buttons for PENDING received calls */}
-      {showActions && (
-        <View style={c.actionsRow}>
-          <TouchableOpacity
-            style={[c.actionBtn, c.rejectBtn]}
-            onPress={onReject}
-            disabled={isRejecting || isAccepting}
-          >
-            {isRejecting ? (
-              <ActivityIndicator size="small" color="#DC2626" />
-            ) : (
-              <>
-                <X size={14} color="#DC2626" />
-                <Text style={c.rejectText}>Decline</Text>
-              </>
-            )}
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[c.actionBtn, c.acceptBtn]}
-            onPress={onAccept}
-            disabled={isAccepting || isRejecting}
-          >
-            {isAccepting ? (
-              <ActivityIndicator size="small" color={colorss.white} />
-            ) : (
-              <>
-                <Check size={14} color={colorss.white} />
-                <Text style={c.acceptText}>Accept</Text>
-              </>
-            )}
-          </TouchableOpacity>
-        </View>
-      )}
-
-      {/* Send Video Response for Hope Wish */}
-      {showSendVideo && (
-        <TouchableOpacity
-          style={c.sendVideoBtn}
-          onPress={onSendVideo}
-          disabled={isUploading}
-        >
-          {isUploading ? (
-            <>
-              <ActivityIndicator size="small" color={colorss.white} />
-              <Text style={c.sendVideoText}>Sending…</Text>
-            </>
-          ) : (
-            <>
-              <Video size={15} color={colorss.white} />
-              <Text style={c.sendVideoText}>Send Video Response</Text>
-            </>
-          )}
-        </TouchableOpacity>
-      )}
-
-      {/* Per-card loading overlay for chat open / upload */}
-      {(isOpening || isUploading) && !showSendVideo && (
-        <View style={c.cardOverlay}>
-          <ActivityIndicator size="small" color={colorss.primary} />
-        </View>
-      )}
-    </TouchableOpacity>
-  );
-}
-
-const cFunc = (colorss: AppColors) =>
-  StyleSheet.create({
-    card: {
-      marginHorizontal: 16,
-      marginBottom: 12,
-      backgroundColor: colorss.white,
-      borderRadius: 14,
-      borderWidth: 1,
-      borderColor: colorss.border,
-      padding: 14,
-      gap: 10,
-    },
-    cardTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
-    typeIcon: {
-      width: 40,
-      height: 40,
-      borderRadius: 12,
-      alignItems: 'center',
-      justifyContent: 'center',
-      flexShrink: 0,
-    },
-    cardMeta: { flex: 1 },
-    cardType: { fontSize: 14, fontWeight: '700', color: colorss.textPrimary },
-    cardSub: { fontSize: 12, color: colorss.textSecondary, marginTop: 2 },
-    badge: {
-      borderRadius: 20,
-      paddingHorizontal: 10,
-      paddingVertical: 4,
-      alignSelf: 'flex-start',
-      flexShrink: 0,
-    },
-    badgeText: { fontSize: 11, fontWeight: '700' },
-    peerRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 10,
-      paddingVertical: 6,
-      paddingHorizontal: 8,
-      backgroundColor: colorss.background,
-      borderRadius: 10,
-    },
-    peerAvatar: {
-      width: 36,
-      height: 36,
-      borderRadius: 18,
-      backgroundColor: colorss.border,
-    },
-    peerLabel: {
-      fontSize: 11,
-      color: colorss.textSecondary,
-      fontWeight: '500',
-    },
-    peerName: {
-      fontSize: 14,
-      color: colorss.textPrimary,
-      fontWeight: '700',
-      marginTop: 1,
-    },
-    infoRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-    infoText: { fontSize: 13, color: colorss.textSecondary },
-    amountRow: {
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      alignItems: 'center',
-      paddingTop: 8,
-      borderTopWidth: StyleSheet.hairlineWidth,
-      borderTopColor: colorss.border,
-    },
-    amountLabel: {
-      fontSize: 12,
-      color: colorss.textSecondary,
-      fontWeight: '500',
-    },
-    amountVal: { fontSize: 15, fontWeight: '800', color: colorss.textPrimary },
-    noteBox: {
-      backgroundColor: colorss.background,
-      borderRadius: 8,
-      padding: 10,
-    },
-    noteText: {
-      fontSize: 12,
-      color: colorss.textSecondary,
-      lineHeight: 17,
-      fontStyle: 'italic',
-    },
-
-    actionsRow: {
-      flexDirection: 'row',
-      gap: 10,
-      paddingTop: 8,
-      borderTopWidth: StyleSheet.hairlineWidth,
-      borderTopColor: colorss.border,
-    },
-    actionBtn: {
-      flex: 1,
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: 6,
-      paddingVertical: 9,
-      borderRadius: 10,
-    },
-    rejectBtn: {
-      borderWidth: 1.5,
-      borderColor: '#DC2626',
-      backgroundColor: '#FFF5F5',
-    },
-    acceptBtn: { backgroundColor: colorss.primary },
-    rejectText: { fontSize: 13, fontWeight: '700', color: '#DC2626' },
-    acceptText: { fontSize: 13, fontWeight: '700', color: colorss.white },
-
-    sendVideoBtn: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: 7,
-      paddingVertical: 10,
-      borderRadius: 10,
-      backgroundColor: '#F97316',
-      marginTop: 2,
-    },
-    sendVideoText: { fontSize: 13, fontWeight: '700', color: colorss.white },
-
-    cardOverlay: {
-      ...StyleSheet.absoluteFill,
-      backgroundColor: 'rgba(255,255,255,0.6)',
-      borderRadius: 14,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-  });
+/** The room opens, and Join turns pink, this long before the start. */
+const ROOM_OPENS_MS = 5 * 60_000;
 
 // ─── Main screen ──────────────────────────────────────────────────────────────
 
 export default function MyBookingsScreen({ navigation }: Props) {
-  const { colors } = useAppTheme();
-  const s = sFunc(colors);
+  const c = useColors();
+  const s = useMemo(() => sFunc(c), [c]);
+  const now = useNow(30_000);
   const insets = useSafeAreaInsets();
   const token = useAppSelector(selectAuthToken);
   const profile = useAppSelector(selectHopenityProfile);
@@ -457,9 +69,11 @@ export default function MyBookingsScreen({ navigation }: Props) {
   const { conversations } = useChats();
 
   const [activeTab, setActiveTab] = useState<Tab>('booked');
+  const [sub, setSub] = useState<Sub>('upcoming');
   const [bookedList, setBookedList] = useState<CallBooking[]>([]);
   const [receivedList, setReceivedList] = useState<CallBooking[]>([]);
   const [loadingBooked, setLoadingBooked] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [loadingReceived, setLoadingReceived] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -478,7 +92,9 @@ export default function MyBookingsScreen({ navigation }: Props) {
   const loadBooked = useCallback(async () => {
     if (!token) return;
     try {
-      const data = await fetchMyBookings('caller', token);
+      const data = await fetchMyBookingsOrNull('caller', token);
+      setLoadFailed(data == null);
+      if (data == null) return;
       setBookedList(
         data.sort(
           (a, b) =>
@@ -486,14 +102,17 @@ export default function MyBookingsScreen({ navigation }: Props) {
             new Date(a.scheduledAt).getTime(),
         ),
       );
-    } catch {}
-    setLoadingBooked(false);
+    } catch {
+      setLoadFailed(true);
+    } finally {
+      setLoadingBooked(false);
+    }
   }, [token]);
 
   const loadReceived = useCallback(async () => {
     if (!token) return;
     try {
-      const data = await fetchMyBookings('callee', token);
+      const data = (await fetchMyBookingsOrNull('callee', token)) ?? [];
       setReceivedList(
         data.sort(
           (a, b) =>
@@ -634,7 +253,7 @@ export default function MyBookingsScreen({ navigation }: Props) {
             ),
           );
         } else {
-          Alert.alert('Error', 'Could not confirm booking. Please try again.');
+          Dialog.alert('Error', 'Could not confirm booking. Please try again.');
         }
       } finally {
         setAcceptingId(null);
@@ -647,7 +266,7 @@ export default function MyBookingsScreen({ navigation }: Props) {
   const handleReject = useCallback(
     async (booking: CallBooking) => {
       if (!token || rejectingId != null) return;
-      Alert.alert(
+      Dialog.alert(
         'Decline Booking',
         'Are you sure you want to decline this booking? The caller will be refunded.',
         [
@@ -666,7 +285,7 @@ export default function MyBookingsScreen({ navigation }: Props) {
                     ),
                   );
                 } else {
-                  Alert.alert(
+                  Dialog.alert(
                     'Error',
                     'Could not decline booking. Please try again.',
                   );
@@ -699,7 +318,7 @@ export default function MyBookingsScreen({ navigation }: Props) {
             // Get/create the chat thread
             const info = await resolveChatInfo(booking, 'received');
             if (!info) {
-              Alert.alert(
+              Dialog.alert(
                 'Error',
                 'Could not find the chat thread. Please try again.',
               );
@@ -709,7 +328,7 @@ export default function MyBookingsScreen({ navigation }: Props) {
             // Upload video to CDN
             const remoteUri = await uploadChatMedia(asset.uri, 'video', token);
             if (!remoteUri) {
-              Alert.alert(
+              Dialog.alert(
                 'Upload Failed',
                 'Could not upload the video. Please try again.',
               );
@@ -748,56 +367,210 @@ export default function MyBookingsScreen({ navigation }: Props) {
   const currentLoading =
     activeTab === 'booked' ? loadingBooked : loadingReceived;
 
+  // Booked tab sections.
+  const upcoming = useMemo(
+    () =>
+      bookedList
+        .filter(b => !b.isHopeWish && isBookingActive(b, now))
+        .sort((a, b) => new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime()),
+    [bookedList, now],
+  );
+  const wishes = useMemo(() => bookedList.filter(b => b.isHopeWish), [bookedList]);
+  const past = useMemo(() => bookedList.filter(b => !b.isHopeWish && !isBookingActive(b, now)), [bookedList, now]);
+  const hero = upcoming.find(b => b.status === 'CONFIRMED' || b.status === 'IN_CALL') ?? null;
+  const later = upcoming.filter(b => b.id !== hero?.id);
+  const wishesActive = wishes.filter(b => (b.status === 'PENDING' || b.status === 'CONFIRMED') && !isWishPastDue(b));
+  const earlier = useMemo(
+    () =>
+      [...past, ...wishes.filter(b => !wishesActive.includes(b))].sort(
+        (x, y) => new Date(y.scheduledAt).getTime() - new Date(x.scheduledAt).getTime(),
+      ),
+    [past, wishes, wishesActive],
+  );
+
+  const rowPress = (b: CallBooking) => {
+    if (b.status === 'PENDING' && !b.isHopeWish) return navigation.navigate('BookingConfirmed', { bookingId: b.id, pending: true });
+    if (b.status === 'NO_SHOW') return navigation.navigate('BookingNoShow', { bookingId: b.id });
+    if (b.status === 'COMPLETED' && !b.isHopeWish) return navigation.navigate('BookingRate', { bookingId: b.id });
+    return openChat(b, 'booked');
+  };
+
+  const bookedRow = (b: CallBooking, k: number) => {
+    const info = getPeerInfo(b.calleeId);
+    const st = statusWord(b, c, viewerCurrency);
+    const when = new Date(b.scheduledAt);
+    const refunded = b.refundedAmount ? convertFromUSD(b.refundedAmount, viewerCurrency).display : null;
+    const day = `${fmtDay(when)}, ${fmtTime(when)}`;
+    const title = info?.name ?? (b.isHopeWish ? 'Creator' : 'Hopenity user');
+    const subText =
+      b.status === 'NO_SHOW' ? `${fmtDay(when)} · ${refunded ?? 'Full amount'} refunded`
+      : b.status === 'CANCELLED' ? `${fmtDay(when)}${refunded ? ` · ${refunded} refunded` : ''}`
+      : b.status === 'COMPLETED' && !b.isHopeWish ? `${fmtDay(when)} · rate this call`
+      : b.isHopeWish && b.status === 'CONFIRMED' ? `Hope Wish · ${isWishPastDue(b) ? 'was due' : 'video due'} ${fmtDay(when)}`
+      : b.isHopeWish ? `Hope Wish · ${fmtDay(when)}`
+      : day;
+    return (
+      <Pressable
+        key={b.id}
+        onPress={() => rowPress(b)}
+        accessibilityRole="button"
+        accessibilityLabel={`${title}. ${subText}. ${st.label}`}
+        style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 12, minHeight: 64, backgroundColor: pressed ? c.surface2 : 'transparent' })}
+      >
+        {k > 0 ? <View style={{ position: 'absolute', top: 0, left: 70, right: 0, height: 0.5, backgroundColor: c.hairline }} /> : null}
+        <Avatar uri={info?.avatarUrl} name={info?.name} size={44} />
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={{ fontSize: 15.5, fontWeight: '700', color: c.textPrimary }} numberOfLines={1}>{title}</Text>
+          <Text style={{ fontSize: 13.5, color: c.textSecondary }} numberOfLines={2}>{subText}</Text>
+          <View style={{ alignSelf: 'flex-start', marginTop: 6 }}>
+            <StatusChip kind={st.kind} label={st.label} />
+          </View>
+        </View>
+      </Pressable>
+    );
+  };
+
+  const heroCard = hero ? (() => {
+    const start = new Date(hero.scheduledAt).getTime();
+    const left = start - now;
+    const live = hero.status === 'IN_CALL' || (hero.status === 'CONFIRMED' && left <= ROOM_OPENS_MS);
+    const peer = getPeerInfo(hero.calleeId);
+    const st = statusWord(hero, c, viewerCurrency);
+    const price = hero.totalAmount > 0 ? ` · ${convertFromUSD(hero.totalAmount, viewerCurrency).display}` : '';
+    return (
+      <NextCallCard
+        name={peer?.name || 'Hopenity user'}
+        uri={peer?.avatarUrl}
+        meta={`Video call · ${hero.durationMinutes} min${price}`}
+        chip={{ kind: st.kind, label: st.label }}
+        when={`${fmtDay(new Date(start))}, ${fmtTime(new Date(start))}`}
+        hint={`${left > 0 ? `Starts in ${fmtCountdown(left)}` : 'Starting now'}. You can join from ${fmtTime(new Date(start - ROOM_OPENS_MS))}.`}
+        joinLabel="Open waiting room"
+        joinEnabled={live}
+        onJoin={() => navigation.navigate('BookingWaitingRoom', { bookingId: hero.id })}
+        onMessage={() => openChat(hero, 'booked')}
+        onChange={() => navigation.navigate('BookingReschedule', { bookingId: hero.id })}
+        onCancel={() => navigation.navigate('BookingCancel', { bookingId: hero.id })}
+      />
+    );
+  })() : null;
+
+  const bookedBody = (
+    <>
+      {sub === 'upcoming' ? (
+        <>
+          {heroCard}
+          {later.length ? (
+            <>
+              <SectionLabel>{hero ? 'Later' : 'Upcoming'}</SectionLabel>
+              <Group>{later.map(bookedRow)}</Group>
+            </>
+          ) : null}
+          {wishesActive.length ? (
+            <>
+              <SectionLabel>Hope Wishes in progress</SectionLabel>
+              <Group>{wishesActive.map(bookedRow)}</Group>
+            </>
+          ) : null}
+          {!hero && !later.length && !wishesActive.length ? emptyBox('No upcoming bookings', 'When you book a call or Hope Wish, it will appear here.') : null}
+        </>
+      ) : earlier.length ? (
+        <>
+          <SectionLabel>Earlier</SectionLabel>
+          <Group>{earlier.map(bookedRow)}</Group>
+        </>
+      ) : (
+        emptyBox('Nothing yet', 'Finished calls and refunds show up here.')
+      )}
+    </>
+  );
+
+  function emptyBox(title: string, body: string) {
+    return (
+      <View style={s.empty}>
+        <Text style={s.emptyTitle}>{title}</Text>
+        <Text style={s.emptySub}>{body}</Text>
+      </View>
+    );
+  }
+
   return (
-    <View style={[s.safe,]}>
-      {/* Nav */}
-      <View style={[s.nav, { paddingTop: insets.top }]}>
-        <TouchableOpacity
-          onPress={() => navigation.goBack()}
-          hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-        >
-          <ArrowLeft size={22} color={colorss.textPrimary} />
-        </TouchableOpacity>
-        <Text style={s.navTitle}>My Bookings</Text>
-        <View style={{ width: 22 }} />
-      </View>
+    <View style={s.safe}>
+      <NavHeader title="My bookings" onBack={() => navigation.goBack()} />
 
-      {/* Tab bar */}
-      <View style={s.tabBar}>
-        {(
-          [
-            { key: 'booked', label: 'Booked', count: bookedList.length },
-            { key: 'received', label: 'Received', count: receivedList.length },
-          ] as { key: Tab; label: string; count: number }[]
-        ).map(({ key, label, count }) => (
-          <TouchableOpacity
-            key={key}
-            style={[s.tab, activeTab === key && s.tabActive]}
-            onPress={() => setActiveTab(key)}
-          >
-            <Text style={[s.tabText, activeTab === key && s.tabTextActive]}>
-              {label}
-              {count > 0 ? ` (${count})` : ''}
-            </Text>
-          </TouchableOpacity>
-        ))}
-      </View>
+      {/* Only people who also take bookings see Booked / Received. */}
+      {receivedList.length > 0 ? (
+        <View style={s.segWrap}>
+          {(
+            [
+              { key: 'booked', label: 'Booked', count: bookedList.length },
+              { key: 'received', label: 'Received', count: receivedList.length },
+            ] as { key: Tab; label: string; count: number }[]
+          ).map(({ key, label, count }) => (
+            <Pressable
+              key={key}
+              style={[s.seg, activeTab === key && s.segOn]}
+              onPress={() => setActiveTab(key)}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: activeTab === key }}
+            >
+              <Text style={[s.segText, activeTab === key && { color: c.textPrimary }]}>
+                {label}
+                {count > 0 ? ` (${count})` : ''}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
 
-      {/* List */}
+      {activeTab === 'booked' ? (
+        <View style={[s.segWrap, { marginHorizontal: 14, marginTop: receivedList.length > 0 ? 0 : 14 }]}>
+          {([['upcoming', 'Upcoming'], ['past', 'Past']] as [Sub, string][]).map(([k, l]) => (
+            <Pressable
+              key={k}
+              style={[s.seg, sub === k && s.segOn]}
+              onPress={() => setSub(k)}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: sub === k }}
+            >
+              <Text style={[s.segText, sub === k && { color: c.textPrimary }]}>{l}</Text>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
+
       {currentLoading ? (
         <View style={s.center}>
-          <ActivityIndicator size="large" color={colorss.primary} />
+          <ActivityIndicator size="large" color={c.primary} />
           <Text style={s.loadingText}>Loading bookings…</Text>
         </View>
+      ) : activeTab === 'booked' ? (
+        <ScrollView
+          contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}
+          showsVerticalScrollIndicator={false}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={c.primary} />}
+        >
+          {loadFailed && !bookedList.length ? (
+            <View style={s.empty}>
+              <Text style={s.emptyTitle}>Couldn’t load your bookings</Text>
+              <Text style={s.emptySub}>Check your connection and try again.</Text>
+              <Button
+                variant="secondary"
+                title="Try again"
+                onPress={() => { setLoadingBooked(true); loadBooked(); }}
+                style={{ marginTop: 14, alignSelf: 'center', minWidth: 160 }}
+              />
+            </View>
+          ) : bookedBody}
+        </ScrollView>
       ) : (
         <FlatList
           data={currentList}
           keyExtractor={item => String(item.id)}
           renderItem={({ item }) => {
-            const peerId =
-              activeTab === 'booked' ? item.calleeId : item.callerId;
+            const peerId = item.callerId;
             return (
-              <BookingCard
+              <ReceivedCard
                 booking={item}
                 role={activeTab}
                 peerInfo={getPeerInfo(peerId)}
@@ -808,48 +581,16 @@ export default function MyBookingsScreen({ navigation }: Props) {
                 isAccepting={acceptingId === item.id}
                 isRejecting={rejectingId === item.id}
                 isUploading={uploadingBookingId === item.id}
-                onAccept={
-                  activeTab === 'received'
-                    ? () => handleAccept(item)
-                    : undefined
-                }
-                onReject={
-                  activeTab === 'received'
-                    ? () => handleReject(item)
-                    : undefined
-                }
-                onSendVideo={
-                  activeTab === 'received'
-                    ? () => handleSendVideoResponse(item)
-                    : undefined
-                }
+                onAccept={() => handleAccept(item)}
+                onReject={() => handleReject(item)}
+                onSendVideo={() => handleSendVideoResponse(item)}
               />
             );
           }}
           contentContainerStyle={s.list}
           showsVerticalScrollIndicator={false}
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={onRefresh}
-              tintColor={colorss.primary}
-            />
-          }
-          ListEmptyComponent={
-            <View style={s.empty}>
-              <Text style={s.emptyIcon}>
-                {activeTab === 'booked' ? '📅' : '📥'}
-              </Text>
-              <Text style={s.emptyTitle}>
-                {activeTab === 'booked' ? 'No bookings yet' : 'No requests yet'}
-              </Text>
-              <Text style={s.emptySub}>
-                {activeTab === 'booked'
-                  ? 'When you book a call or Hope Wish, it will appear here.'
-                  : 'When someone books a call with you, it will appear here.'}
-              </Text>
-            </View>
-          }
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={c.primary} />}
+          ListEmptyComponent={emptyBox('No requests yet', 'When someone books a call with you, it will appear here.')}
         />
       )}
     </View>
@@ -858,61 +599,17 @@ export default function MyBookingsScreen({ navigation }: Props) {
 
 // ─── Styles ───────────────────────────────────────────────────────────────────
 
-const sFunc = (colorss: AppColors) =>
+const sFunc = (c: AppColors) =>
   StyleSheet.create({
-    safe: { flex: 1, backgroundColor: colorss.background },
-
-    nav: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      paddingHorizontal: 16,
-      paddingVertical: 14,
-      backgroundColor: colorss.white,
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderBottomColor: colorss.border,
-    },
-    navTitle: { fontSize: 17, fontWeight: '700', color: colorss.textPrimary },
-
-    tabBar: {
-      flexDirection: 'row',
-      backgroundColor: colorss.white,
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderBottomColor: colorss.border,
-    },
-    tab: { flex: 1, alignItems: 'center', paddingVertical: 14 },
-    tabActive: { borderBottomWidth: 2.5, borderBottomColor: colorss.primary },
-    tabText: { fontSize: 14, fontWeight: '600', color: colorss.textSecondary },
-    tabTextActive: { color: colorss.primary },
-
-    list: { paddingTop: 16, paddingBottom: 40 },
-    center: {
-      flex: 1,
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: 10,
-    },
-    loadingText: { fontSize: 14, color: colorss.textSecondary },
-
-    empty: {
-      flex: 1,
-      alignItems: 'center',
-      justifyContent: 'center',
-      paddingHorizontal: 40,
-      paddingTop: 80,
-      gap: 10,
-    },
-    emptyIcon: { fontSize: 48 },
-    emptyTitle: {
-      fontSize: 16,
-      fontWeight: '700',
-      color: colorss.textPrimary,
-      textAlign: 'center',
-    },
-    emptySub: {
-      fontSize: 13,
-      color: colorss.textSecondary,
-      textAlign: 'center',
-      lineHeight: 19,
-    },
+    safe: { flex: 1, backgroundColor: c.surface },
+    segWrap: { flexDirection: 'row', margin: 14, padding: 3, borderRadius: 12, backgroundColor: c.surface2 },
+    seg: { flex: 1, height: 44, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+    segOn: { backgroundColor: c.cardBg },
+    segText: { fontSize: 14, fontWeight: '600', color: c.textSecondary },
+    list: { paddingTop: 4, paddingBottom: 40 },
+    center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10 },
+    loadingText: { fontSize: 14, color: c.textSecondary },
+    empty: { alignItems: 'center', paddingHorizontal: 40, paddingTop: 70, gap: 10 },
+    emptyTitle: { fontSize: 16, fontWeight: '700', color: c.textPrimary, textAlign: 'center' },
+    emptySub: { fontSize: 13, color: c.textSecondary, textAlign: 'center', lineHeight: 19 },
   });

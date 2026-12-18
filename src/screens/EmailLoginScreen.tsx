@@ -3,19 +3,16 @@ import {
   View,
   Text,
   TextInput,
-  TouchableOpacity,
   StyleSheet,
-  SafeAreaView,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
-  Alert,
-  ActivityIndicator,
 } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { PublicStackNavigatorParamList } from '../types/navigators';
 import { AppColors } from '../context/ThemeContext';
 import { useColors } from '../hooks/useColors';
+import { Button, NavHeader } from '../ui';
 import { useAppDispatch } from '../hooks/redux';
 import { setHopenitySession } from '../redux/features/auth/authSlice';
 import { persistHopenityUser } from '../services/hopenitySharedAuth';
@@ -23,6 +20,7 @@ import { normalizeHopenityPersistedBlob } from '../services/hopenitySessionNorma
 import { API_BASE_URL } from '../config/env';
 import { extractLoginSessionBlob } from '../utils/extractLoginSession';
 
+import { Dialog } from '../components/AppDialog';
 type Props = NativeStackScreenProps<
   PublicStackNavigatorParamList,
   'EmailLogin'
@@ -49,7 +47,7 @@ const EmailLoginScreen: React.FC<Props> = ({ navigation }) => {
     const trimmedPassword = password.trim();
 
     if (!trimmedIdentifier || !trimmedPassword) {
-      Alert.alert(
+      Dialog.alert(
         'Login required',
         'Please enter both email/phone and password.',
       );
@@ -73,7 +71,7 @@ const EmailLoginScreen: React.FC<Props> = ({ navigation }) => {
       } else {
         const cleanPhone = normalizePhone(trimmedIdentifier);
         if (!cleanPhone) {
-          Alert.alert(
+          Dialog.alert(
             'Invalid phone',
             'Enter a valid phone number, for example 01XXXXXXXXX.',
           );
@@ -98,7 +96,7 @@ const EmailLoginScreen: React.FC<Props> = ({ navigation }) => {
           responseData?.message ||
           responseData?.error ||
           'Unable to log in. Please check your credentials.';
-        Alert.alert('Login failed', message);
+        Dialog.alert('Login failed', message);
         return;
       }
 
@@ -120,7 +118,7 @@ const EmailLoginScreen: React.FC<Props> = ({ navigation }) => {
       );
       const blob = normalizeHopenityPersistedBlob(rawBlob);
       if (!blob?.token) {
-        Alert.alert(
+        Dialog.alert(
           'Login failed',
           'No login token was returned by the server.',
         );
@@ -130,7 +128,7 @@ const EmailLoginScreen: React.FC<Props> = ({ navigation }) => {
       persistHopenityUser(blob);
       dispatch(setHopenitySession({ blob }));
     } catch (error: any) {
-      Alert.alert(
+      Dialog.alert(
         'Login error',
         typeof error === 'string'
           ? error
@@ -142,7 +140,8 @@ const EmailLoginScreen: React.FC<Props> = ({ navigation }) => {
   };
 
   return (
-    <SafeAreaView style={styles.container}>
+    <View style={styles.container}>
+      <NavHeader onBack={() => navigation.goBack()} />
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -180,40 +179,19 @@ const EmailLoginScreen: React.FC<Props> = ({ navigation }) => {
             />
           </View>
 
-          <TouchableOpacity
-            style={[
-              styles.primaryBtn,
-              loading ? styles.primaryBtnDisabled : null,
-            ]}
-            activeOpacity={0.88}
-            onPress={handleLogin}
-            disabled={loading}
-          >
-            {loading ? (
-              <ActivityIndicator color="#FFFFFF" />
-            ) : (
-              <Text style={styles.primaryBtnText}>Log in</Text>
-            )}
-          </TouchableOpacity>
+          <Button title="Log in" onPress={handleLogin} loading={loading} />
 
-          {/* <TouchableOpacity
-            style={styles.linkWrapper}
-            onPress={() => navigation.navigate('ForgotPassword')}
-            disabled={loading}
-          >
-            <Text style={styles.linkText}>Forgotten password?</Text>
-          </TouchableOpacity> */}
-
-          <TouchableOpacity
-            style={styles.secondaryBtn}
+          <Button
+            title="Back to Hopenity login"
+            variant="plain"
+            size="md"
             onPress={() => navigation.goBack()}
             disabled={loading}
-          >
-            <Text style={styles.secondaryText}>Back to Hopenity login</Text>
-          </TouchableOpacity>
+            style={{ marginTop: 10 }}
+          />
         </ScrollView>
       </KeyboardAvoidingView>
-    </SafeAreaView>
+    </View>
   );
 };
 
@@ -222,74 +200,37 @@ export default EmailLoginScreen;
 const stylesFunc = (colorss: AppColors) => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: colorss.background,
+    backgroundColor: colorss.cardBg,
   },
   content: {
     flexGrow: 1,
-    paddingHorizontal: 24,
-    paddingTop: 48,
+    paddingHorizontal: 20,
+    paddingTop: 24,
     paddingBottom: 32,
   },
   title: {
-    fontSize: 26,
+    fontSize: 28,
     fontWeight: '800',
+    letterSpacing: -1,
     color: colorss.textPrimary,
     marginBottom: 8,
   },
   subtitle: {
     color: colorss.textSecondary,
-    fontSize: 14,
-    lineHeight: 20,
-    marginBottom: 32,
+    fontSize: 15,
+    lineHeight: 21,
+    marginBottom: 28,
   },
   form: {
-    gap: 16,
-    marginBottom: 24,
+    gap: 12,
+    marginBottom: 20,
   },
   input: {
-    backgroundColor: colorss.background,
-    borderRadius: 14,
+    backgroundColor: colorss.surface,
+    borderRadius: 12,
     paddingHorizontal: 16,
-    paddingVertical: Platform.OS === 'ios' ? 16 : 14,
+    paddingVertical: Platform.OS === 'ios' ? 15 : 12,
     fontSize: 16,
     color: colorss.textPrimary,
-    borderWidth: 1,
-    borderColor: colorss.primary,
-  },
-  primaryBtn: {
-    backgroundColor: colorss.primary,
-    borderRadius: 50,
-    paddingVertical: 16,
-    alignItems: 'center',
-    marginBottom: 16,
-  },
-  primaryBtnDisabled: {
-    opacity: 0.65,
-  },
-  primaryBtnText: {
-    color: '#FFFFFF',
-    fontSize: 16,
-    fontWeight: '700',
-  },
-  linkWrapper: {
-    alignItems: 'center',
-    marginBottom: 16,
-  },
-  linkText: {
-    color: colorss.primary,
-    fontSize: 15,
-    fontWeight: '700',
-  },
-  secondaryBtn: {
-    borderWidth: 1,
-    borderColor: colorss.primary,
-    borderRadius: 50,
-    paddingVertical: 16,
-    alignItems: 'center',
-  },
-  secondaryText: {
-    color: colorss.primary,
-    fontSize: 15,
-    fontWeight: '700',
   },
 });

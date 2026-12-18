@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Share,
   StyleSheet,
   Text,
@@ -10,7 +9,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import FastImage from '@d11/react-native-fast-image';
-import { ArrowLeft, Link, UserPlus, Users } from 'lucide-react-native';
+import { ChevronLeft, Link, UserPlus, Users } from 'lucide-react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 
 import { IC_PROFILE } from '../assets';
@@ -26,6 +25,7 @@ import {
 import { appendGroupSystemMessage } from '../services/offlineCache';
 import { useChats } from '../context/ChatsContext';
 
+import { Dialog } from '../components/AppDialog';
 type Props = NativeStackScreenProps<RootStackNavigatorParamList, 'JoinGroup'>;
 
 export default function JoinGroupScreen({ navigation, route }: Props) {
@@ -51,7 +51,7 @@ export default function JoinGroupScreen({ navigation, route }: Props) {
     setJoining(false);
 
     if (!result) {
-      Alert.alert('Error', 'Could not join the group. The link may be invalid or expired.');
+      Dialog.alert('Error', 'Could not join the group. The link may be invalid or expired.');
       return;
     }
 
@@ -98,7 +98,7 @@ export default function JoinGroupScreen({ navigation, route }: Props) {
   return (
     <SafeAreaView style={styles.safe}>
       <TouchableOpacity style={styles.navBack} onPress={() => navigation.goBack()}>
-        <ArrowLeft size={22} color={colorss.textPrimary} />
+        <ChevronLeft size={26} color={colorss.textPrimary} />
       </TouchableOpacity>
 
       <View style={styles.card}>

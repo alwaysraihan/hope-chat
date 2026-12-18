@@ -1,4 +1,5 @@
-import React, { memo, useCallback } from 'react';
+import React, { memo, useCallback, useEffect, useMemo } from 'react';
+import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -9,16 +10,20 @@ import {
   Link,
   LucideMenu,
   LucideMessageCircle,
-  Users,
-  CalendarCheck,
+  CircleFadingPlus,
+  Video,
 } from 'lucide-react-native';
 import { useLanguage } from '../context/LanguageContext';
-import { useAppTheme, useColors } from '../context/ThemeContext';
+import { useColors } from '../context/ThemeContext';
+import { useChats } from '../context/ChatsContext';
 
-const TAB_LABELS: Record<string, { en: string; bn: string }> = {
+// Prototype press feedback: cubic-bezier(.3,1.6,.5,1) ≈ a light, bouncy spring.
+const PRESS_SPRING = { damping: 14, stiffness: 420, mass: 0.6 };
+
+export const TAB_LABELS: Record<string, { en: string; bn: string }> = {
   Home: { en: 'Chats', bn: 'চ্যাট' },
-  Booking: { en: 'Booking', bn: 'বুকিং' },
-  Story: { en: 'Stories', bn: 'স্টোরি' },
+  Booking: { en: 'Book', bn: 'বুকিং' },
+  Story: { en: 'Story', bn: 'স্টোরি' },
   Notifications: { en: 'Alerts', bn: 'বিজ্ঞপ্তি' },
   Menu: { en: 'Menu', bn: 'মেনু' },
   Media: { en: 'Media', bn: 'মিডিয়া' },
@@ -28,8 +33,8 @@ const TAB_LABELS: Record<string, { en: string; bn: string }> = {
 
 const ICONS: Record<string, React.ComponentType<{ color: string; size: number; strokeWidth?: number }>> = {
   Home: LucideMessageCircle,
-  Booking: CalendarCheck,
-  Story: Users,
+  Booking: Video,
+  Story: CircleFadingPlus,
   Notifications: Bell,
   Menu: LucideMenu,
   Media: Images,
@@ -43,6 +48,8 @@ type TabItemProps = {
   label: string;
   focused: boolean;
   activeColor: string;
+  /** Fill behind the white badge text (darker pink for contrast). */
+  badgeColor: string;
   idleColor: string;
   pillColor: string;
   ringColor: string;
@@ -60,6 +67,7 @@ const TabItem = memo(function TabItem({
   label,
   focused,
   activeColor,
+  badgeColor,
   idleColor,
   pillColor,
   ringColor,
@@ -71,9 +79,23 @@ const TabItem = memo(function TabItem({
 }: TabItemProps) {
   const Icon = ICONS[name];
   const color = focused ? activeColor : idleColor;
+  // All animation runs on the UI thread (Reanimated): no JS work per frame.
+  const press = useSharedValue(1);
+  const on = useSharedValue(focused ? 1 : 0);
+  useEffect(() => {
+    on.value = withTiming(focused ? 1 : 0, { duration: 220 });
+  }, [focused, on]);
+  const pillStyle = useAnimatedStyle(() => ({
+    opacity: on.value,
+    transform: [{ scaleX: 0.7 + 0.3 * on.value }, { scaleY: 0.85 + 0.15 * on.value }],
+  }));
+  const contentStyle = useAnimatedStyle(() => ({ transform: [{ scale: press.value }] }));
+
   return (
     <Pressable
       style={styles.tab}
+      onPressIn={() => { press.value = withSpring(0.86, PRESS_SPRING); }}
+      onPressOut={() => { press.value = withSpring(1, PRESS_SPRING); }}
       onPress={() => onPress(routeKey, name, focused)}
       onLongPress={() => onLongPress(routeKey)}
       hitSlop={{ top: 6, bottom: 6 }}
@@ -82,7 +104,9 @@ const TabItem = memo(function TabItem({
       accessibilityLabel={badge > 0 ? `${label}, ${badge} new` : isNew ? `${label}, new` : label}
       android_ripple={{ color: pillColor, borderless: true, radius: 36 }}
     >
-      <View style={[styles.iconWrap, focused && { backgroundColor: pillColor }]}>
+      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.pill, { backgroundColor: pillColor }, pillStyle]} />
+      <Animated.View style={[styles.tabContent, contentStyle]}>
+      <View style={styles.iconWrap}>
         {Icon ? (
           <Icon
             color={color}
@@ -91,11 +115,11 @@ const TabItem = memo(function TabItem({
           />
         ) : null}
         {isNew ? (
-          <View style={[styles.newTag, { borderColor: ringColor, backgroundColor: activeColor }]}>
+          <View style={[styles.newTag, { borderColor: ringColor, backgroundColor: badgeColor }]}>
             <Text style={styles.newTagText}>NEW</Text>
           </View>
         ) : badge > 0 ? (
-          <View style={[styles.badge, { borderColor: ringColor, backgroundColor: activeColor }]}>
+          <View style={[styles.badge, { borderColor: ringColor, backgroundColor: badgeColor }]}>
             <Text style={styles.badgeText}>{badge > 99 ? '99+' : badge}</Text>
           </View>
         ) : null}
@@ -105,6 +129,7 @@ const TabItem = memo(function TabItem({
           {label}
         </Text>
       ) : null}
+      </Animated.View>
     </Pressable>
   );
 });
@@ -112,8 +137,10 @@ const TabItem = memo(function TabItem({
 const CustomTabBar: React.FC<BottomTabBarProps> = ({ state, navigation }) => {
   const { lang } = useLanguage();
   const colors = useColors();
-  const { isDark } = useAppTheme();
+
   const { bottom } = useSafeAreaInsets();
+  const { conversations } = useChats();
+  const unreadChats = useMemo(() => conversations.filter(c => (c.unreadCount ?? 0) > 0).length, [conversations]);
 
   const onPress = useCallback(
     (key: string, name: string, focused: boolean) => {
@@ -127,21 +154,23 @@ const CustomTabBar: React.FC<BottomTabBarProps> = ({ state, navigation }) => {
     [navigation],
   );
 
-  const background = isDark ? '#000000' : colors.background;
-  const idleColor = isDark ? '#8E8E93' : '#5B5F6B';
-  // Main tabs are icon-only (Messenger); the Media/Files/Links bar keeps words.
-  const withLabels = state.routes.some(r => r.name === 'Media');
-  const pillColor = isDark ? 'rgba(255,78,140,0.18)' : 'rgba(255,78,140,0.12)';
+  // HopeChat 2.0 floating pill (prototype .tb.glass: 14px from the sides,
+  // 62px tall, fully rounded, soft shadow, pink-tint pill behind the active
+  // tab). iOS main tabs use the native Liquid Glass bar instead (see
+  // BottomTabNavigator); this bar serves Android and the Media/Files/Links tabs.
+  const background = colors.glass;
+  const idleColor = colors.textPrimary;
+  const withLabels = true;
+  const pillColor = colors.primaryTint;
 
   return (
+    <View style={{ backgroundColor: colors.background, paddingBottom: Math.max(bottom, 12), paddingTop: 6 }}>
     <View
       style={[
         styles.container,
         {
-          // Home-indicator phones get the inset; older ones keep a small floor.
-          paddingBottom: Math.max(bottom - 12, 6),
           backgroundColor: background,
-          borderTopColor: isDark ? '#1C1C1E' : '#ECECF0',
+          borderColor: colors.glassBorder,
         },
       ]}
     >
@@ -156,10 +185,11 @@ const CustomTabBar: React.FC<BottomTabBarProps> = ({ state, navigation }) => {
             label={label}
             focused={state.index === index}
             activeColor={colors.primary}
+            badgeColor={colors.primaryStrong}
             idleColor={idleColor}
             pillColor={pillColor}
             ringColor={background}
-            badge={0}
+            badge={route.name === 'Home' ? unreadChats : 0}
             isNew={false}
             showLabel={withLabels}
             onPress={onPress}
@@ -168,27 +198,43 @@ const CustomTabBar: React.FC<BottomTabBarProps> = ({ state, navigation }) => {
         );
       })}
     </View>
+    </View>
   );
 };
 
 const styles = StyleSheet.create({
   container: {
     flexDirection: 'row',
-    borderTopWidth: StyleSheet.hairlineWidth,
-    paddingTop: 2,
-    paddingHorizontal: 8,
+    alignItems: 'center',
+    marginHorizontal: 14,
+    height: 62,
+    borderRadius: 31,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 6,
+    shadowColor: '#0E0F14',
+    shadowOpacity: 0.18,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 10,
   },
   tab: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    minHeight: 48,
+    height: 50,
+    borderRadius: 25,
+    marginHorizontal: 2,
   },
-  label: { fontSize: 11, marginTop: 1 },
+  pill: { borderRadius: 25, margin: 1 },
+  tabContent: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  label: { fontSize: 10.5, marginTop: 1, fontWeight: '600' },
   iconWrap: {
-    width: 58,
-    height: 34,
-    borderRadius: 17,
+    width: 44,
+    height: 26,
+    borderRadius: 13,
     alignItems: 'center',
     justifyContent: 'center',
   },

@@ -5,12 +5,11 @@ import {
   StyleSheet,
   TouchableOpacity,
   FlatList,
-  Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppColors } from '../context/ThemeContext';
 import { useColors } from '../hooks/useColors';
-import { ArrowLeft, X } from 'lucide-react-native';
+import { ChevronLeft, X } from 'lucide-react-native';
 import FastImage from '@d11/react-native-fast-image';
 
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -24,6 +23,7 @@ import {
   type SearchHistoryEntry,
 } from '../services/searchHistoryService';
 
+import { Dialog } from '../components/AppDialog';
 type Props = NativeStackScreenProps<RootStackNavigatorParamList, 'EditSearchHistory'>;
 
 const EditSearchHistoryScreen: React.FC<Props> = ({ navigation }) => {
@@ -38,7 +38,7 @@ const EditSearchHistoryScreen: React.FC<Props> = ({ navigation }) => {
   }, []);
 
   const handleClearAll = useCallback(() => {
-    Alert.alert(
+    Dialog.alert(
       'Clear search history',
       'Remove all recent searches?',
       [
@@ -89,7 +89,7 @@ const EditSearchHistoryScreen: React.FC<Props> = ({ navigation }) => {
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
         <TouchableOpacity onPress={() => navigation.goBack()}>
-          <ArrowLeft size={24} color={colorss.textPrimary} />
+          <ChevronLeft size={26} color={colorss.textPrimary} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>{t.edit_search_history}</Text>
       </View>
@@ -125,17 +125,17 @@ const EditSearchHistoryScreen: React.FC<Props> = ({ navigation }) => {
 export default EditSearchHistoryScreen;
 
 const stylesFunc = (colorss: AppColors) => StyleSheet.create({
-  container: { flex: 1, backgroundColor: colorss.surface, paddingHorizontal: 16 },
+  container: { flex: 1, backgroundColor: colorss.background, paddingHorizontal: 16 },
   header: { flexDirection: 'row', alignItems: 'center', paddingTop: 8, marginBottom: 16, gap: 14 },
-  headerTitle: { fontSize: 19, fontWeight: '600', color: colorss.textPrimary },
+  headerTitle: { fontSize: 17, fontWeight: '700', color: colorss.textPrimary },
   infoText: { fontSize: 13, color: colorss.textSecondary, marginBottom: 16, lineHeight: 19 },
   sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
   sectionTitle: { fontSize: 15, fontWeight: '600', color: colorss.textPrimary },
-  clearAll: { fontSize: 14, color: colorss.accent, fontWeight: '600' },
+  clearAll: { fontSize: 14, color: colorss.primary, fontWeight: '600' },
   itemContainer: {
     flexDirection: 'row', justifyContent: 'space-between',
     alignItems: 'center', paddingVertical: 12,
-    borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colorss.border,
+    borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colorss.hairline,
   },
   left: { flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 },
   avatar: { width: 44, height: 44, borderRadius: 22 },
@@ -143,7 +143,7 @@ const stylesFunc = (colorss: AppColors) => StyleSheet.create({
   subtitle: { fontSize: 12, color: colorss.textSecondary, marginTop: 2 },
   closeBtn: {
     width: 32, height: 32, borderRadius: 16,
-    backgroundColor: colorss.backgroundDeep,
+    backgroundColor: colorss.surface,
     justifyContent: 'center', alignItems: 'center',
   },
   empty: { flex: 1, alignItems: 'center', paddingTop: 60 },

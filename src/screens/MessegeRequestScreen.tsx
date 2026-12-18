@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   View,
-  Alert,
   Text,
   StyleSheet,
   TouchableOpacity,
@@ -9,7 +8,7 @@ import {
   FlatList,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ArrowLeft } from 'lucide-react-native';
+import { ChevronLeft } from 'lucide-react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 
 import FastImage from '@d11/react-native-fast-image';
@@ -35,6 +34,7 @@ import { normalizeChatUserId } from '../utils/chatUserId';
 import { resolveLiveKitRoomName } from '../utils/livekitRoomId';
 import { AppColors, useAppTheme } from '../context/ThemeContext';
 
+import { Dialog } from '../components/AppDialog';
 type Props = NativeStackScreenProps<
   RootStackNavigatorParamList,
   'MessageRequests'
@@ -269,7 +269,7 @@ const MessageRequestsScreen: React.FC<Props> = ({ navigation }) => {
         if (ok) {
           await Promise.all([loadRequested(), reloadConversations()]);
         } else {
-          Alert.alert(
+          Dialog.alert(
             'Could not accept',
             message ?? 'The request could not be accepted. Please try again.',
           );
@@ -301,7 +301,7 @@ const MessageRequestsScreen: React.FC<Props> = ({ navigation }) => {
 
   const onRowLongPress = useCallback(
     (row: RequestRowData) => {
-      Alert.alert(row.summary.name, '', [
+      Dialog.alert(row.summary.name, '', [
         ...(row.incoming
           ? [{ text: t.accept, onPress: () => onAccept(row) }]
           : []),
@@ -351,19 +351,19 @@ const MessageRequestsScreen: React.FC<Props> = ({ navigation }) => {
     <SafeAreaView style={styles.safeArea}>
       <View style={styles.navBar}>
         <TouchableOpacity onPress={() => navigation.goBack()}>
-          <ArrowLeft size={22} color={colors.textPrimary} />
+          <ChevronLeft size={26} color={colors.textPrimary} />
         </TouchableOpacity>
 
         <Text style={styles.navTitle}>{t.message_requests}</Text>
 
         <TouchableOpacity
           onPress={() => {
-            Alert.alert(t.message_requests, '', [
+            Dialog.alert(t.message_requests, '', [
               {
                 text: t.delete_all_requests,
                 style: 'destructive',
                 onPress: () => {
-                  Alert.alert(t.delete_all_requests, t.delete_all_confirm, [
+                  Dialog.alert(t.delete_all_requests, t.delete_all_confirm, [
                     { text: t.cancel, style: 'cancel' },
                     {
                       text: t.delete,
@@ -471,18 +471,18 @@ const stylesFunc = (C: AppColors) =>
       paddingHorizontal: 16,
       paddingVertical: 12,
       borderBottomWidth: 1,
-      borderBottomColor: C.border,
+      borderBottomColor: C.hairline,
     },
     navTitle: {
       color: C.textPrimary,
-      fontSize: 18,
-      fontWeight: '600',
+      fontSize: 17,
+      fontWeight: '700',
     },
 
     tabBar: {
       flexDirection: 'row',
       borderBottomWidth: 1,
-      borderBottomColor: C.border,
+      borderBottomColor: C.hairline,
     },
     tab: {
       flex: 1,
@@ -504,14 +504,14 @@ const stylesFunc = (C: AppColors) =>
       left: 16,
       right: 16,
       height: 2.5,
-      backgroundColor: C.textPrimary,
+      backgroundColor: C.primary,
     },
 
     infoBanner: {
       paddingHorizontal: 16,
       paddingVertical: 14,
       borderBottomWidth: 1,
-      borderBottomColor: C.border,
+      borderBottomColor: C.hairline,
     },
     infoText: {
       color: C.textSecondary,
@@ -554,8 +554,8 @@ const stylesFunc = (C: AppColors) =>
 
     acceptPill: {
       paddingHorizontal: 12,
-      paddingVertical: 7,
-      borderRadius: 16,
+      paddingVertical: 8,
+      borderRadius: 18,
       backgroundColor: C.primary,
       minWidth: 72,
       alignItems: 'center',
@@ -566,11 +566,11 @@ const stylesFunc = (C: AppColors) =>
       paddingHorizontal: 12,
       paddingVertical: 7,
       borderRadius: 16,
-      backgroundColor: '#F1F5F9',
+      backgroundColor: C.surface,
       minWidth: 72,
       alignItems: 'center',
     },
-    pendingPillLabel: { color: '#64748B', fontWeight: '600', fontSize: 13 },
+    pendingPillLabel: { color: C.textSecondary, fontWeight: '600', fontSize: 13 },
     avatarInitialWrap: {
       alignItems: 'center',
       justifyContent: 'center',

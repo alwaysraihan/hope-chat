@@ -1,6 +1,7 @@
 import { API_BASE_URL } from '../../config/env';
 import type { StoryRing } from '../../data/storyFeedCache';
 import { isStoryDeletedLocally } from './storyEvents';
+import type { StoryInteractive } from './storyHopenityApi';
 
 /**
  * Mirrors the Hopenity StoryGroup/StoryItem shapes from StoryApi.ts.
@@ -16,6 +17,7 @@ type ApiStoryUser = {
   profile_image?: string | null;
   isPage?: boolean;
   is_verified?: boolean;
+  username?: string | null;
 };
 
 type ApiStoryItem = {
@@ -30,7 +32,24 @@ type ApiStoryItem = {
   is_viewed?: boolean;
   music_url?: string | null;
   duration?: number;
+  createdAt?: string;
+  music?: Record<string, unknown> | null;
+  interactive?: StoryInteractive | null;
+  view_count?: number;
+  reaction_count?: number;
 };
+
+/** Fields the story viewer needs beyond what the rings strip uses (music, sticker, counters, time). */
+function extraSlideFields(s: ApiStoryItem) {
+  return {
+    createdAt: pickStr(s.created_at, s.createdAt) || null,
+    music: s.music && typeof s.music === 'object' ? s.music : null,
+    musicUrl: pickStr(s.music_url) || null,
+    interactive: s.interactive ?? null,
+    viewCount: typeof s.view_count === 'number' ? s.view_count : undefined,
+    reactionCount: typeof s.reaction_count === 'number' ? s.reaction_count : undefined,
+  };
+}
 
 type ApiStoryGroup = {
   user?: ApiStoryUser;
@@ -107,6 +126,7 @@ export async function fetchStoryFeed(token: string | null): Promise<StoryRing[]>
                 : 5000,
               expiresAt: pickStr(s.expires_at) || null,
               isViewed: !!s.is_viewed,
+              ...extraSlideFields(s),
             };
           }
 
@@ -130,6 +150,7 @@ export async function fetchStoryFeed(token: string | null): Promise<StoryRing[]>
               : isVideo ? 15000 : 5000,
             expiresAt: pickStr(s.expires_at) || null,
             isViewed: !!s.is_viewed,
+            ...extraSlideFields(s),
           };
         })
         .filter((s): s is NonNullable<typeof s> => s !== null)
@@ -150,6 +171,7 @@ export async function fetchStoryFeed(token: string | null): Promise<StoryRing[]>
         authorId: authorId || undefined,
         authorPublicId: authorPublicId || undefined,
         isVerified: !!user.is_verified,
+        authorUsername: pickStr(user.username) || undefined,
       });
     }
 

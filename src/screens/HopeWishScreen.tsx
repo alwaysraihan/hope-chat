@@ -22,7 +22,6 @@ import React, {
 } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Modal,
   Pressable,
   ScrollView,
@@ -32,13 +31,12 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import FastImage from '@d11/react-native-fast-image';
-import { ArrowLeft, Calendar, CheckCircle, Clock, Globe, Lock } from 'lucide-react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Calendar, CheckCircle, Clock, Globe, Lock } from 'lucide-react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 
-import { IC_PROFILE } from '../assets';
-import { colorss } from '../theme';
+import { useColors } from '../context/ThemeContext';
+import { NavHeader } from '../ui';
 import type { RootStackNavigatorParamList } from '../types/navigators';
 import { useAppSelector } from '../hooks/redux';
 import { selectAuthToken, selectHopenityProfile } from '../redux/features/auth/authSlice';
@@ -70,6 +68,28 @@ import { Toast } from '../components/Toast';
 import { PaymentWebViewModal } from '../components/PaymentWebViewModal';
 import { DatePickerSheet } from '../components/DatePickerSheet';
 import { currencyForCountry, convertFromUSD } from '../utils/currency';
+import { Avatar, radius } from '../ui';
+
+import { Dialog } from '../components/AppDialog';
+/** 2.0 palette under the old names this screen uses. */
+function usePal() {
+  const c = useColors();
+  return useMemo(
+    () => ({
+      white: c.cardBg,
+      border: c.hairline,
+      textPrimary: c.textPrimary,
+      textSecondary: c.textSecondary,
+      placeholder: c.textTertiary,
+      background: c.surface,
+      backgroundDeep: c.surface2,
+      primary: c.primary,
+      error: c.error,
+    }),
+    [c],
+  );
+}
+type Pal = ReturnType<typeof usePal>;
 
 type Props = NativeStackScreenProps<RootStackNavigatorParamList, 'HopeWish'>;
 
@@ -115,6 +135,8 @@ function Chip({
   leftIcon?: string;
   style?: object;
 }) {
+  const colorss = usePal();
+  const chip = useMemo(() => makeChip(colorss), [colorss]);
   return (
     <TouchableOpacity
       style={[
@@ -131,7 +153,7 @@ function Chip({
   );
 }
 
-const chip = StyleSheet.create({
+const makeChip = (colorss: Pal) => StyleSheet.create({
   base: {
     flexDirection: 'row', alignItems: 'center', gap: 6,
     paddingHorizontal: 14, paddingVertical: 9,
@@ -153,6 +175,8 @@ function DateTimePickerRow({
   value: Date | null;
   onChange: (d: Date) => void;
 }) {
+  const colorss = usePal();
+  const dtp = useMemo(() => makeDtp(colorss), [colorss]);
   const [showPicker, setShowPicker] = useState(false);
   const [tempDate, setTempDate] = useState<Date>(value ?? new Date());
 
@@ -246,7 +270,7 @@ function DateTimePickerRow({
   );
 }
 
-const dtp = StyleSheet.create({
+const makeDtp = (colorss: Pal) => StyleSheet.create({
   row: {
     flexDirection: 'row', alignItems: 'center', gap: 10,
     borderWidth: 1, borderColor: colorss.border, borderRadius: 10,
@@ -279,6 +303,8 @@ const dtp = StyleSheet.create({
 export default function HopeWishScreen({ navigation, route }: Props) {
   const { targetUserId, targetName, targetAvatar } = route.params;
   const insets  = useSafeAreaInsets();
+  const colorss = usePal();
+  const s       = useMemo(() => makeS(colorss), [colorss]);
   const token   = useAppSelector(selectAuthToken);
   const profile = useAppSelector(selectHopenityProfile);
 
@@ -326,7 +352,7 @@ export default function HopeWishScreen({ navigation, route }: Props) {
       .then(data => {
         if (data) setWishPrice(data.hopeWishPrice);
         if (!data || !data.isEnabled || data.hopeWishPrice == null) {
-          Alert.alert(
+          Dialog.alert(
             'Not available',
             `${targetName} is not currently accepting Hope Wish requests.`,
             [{ text: 'OK', onPress: () => navigation.goBack() }],
@@ -435,30 +461,20 @@ export default function HopeWishScreen({ navigation, route }: Props) {
 
   if (loading) {
     return (
-      <SafeAreaView style={s.center}>
+      <View style={s.center}>
         <ActivityIndicator size="large" color={colorss.primary} />
-      </SafeAreaView>
+      </View>
     );
   }
 
   return (
-    <SafeAreaView style={s.safe} edges={['top']}>
-      {/* Nav */}
-      <View style={s.nav}>
-        <TouchableOpacity onPress={() => navigation.goBack()} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}>
-          <ArrowLeft size={22} color={colorss.textPrimary} />
-        </TouchableOpacity>
-        <Text style={s.navTitle}>Hope Wish</Text>
-        <View style={{ width: 22 }} />
-      </View>
+    <View style={s.safe}>
+      <NavHeader title="Hope Wish" onBack={() => navigation.goBack()} />
 
       <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
         {/* Creator card */}
         <View style={s.creatorCard}>
-          <FastImage
-            source={targetAvatar ? { uri: targetAvatar } : IC_PROFILE}
-            style={s.creatorAvatar}
-          />
+          <Avatar uri={targetAvatar} name={targetName} size={52} />
           <View>
             <Text style={s.creatorName}>{targetName}</Text>
             {wishPriceLocal != null && (
@@ -632,6 +648,11 @@ export default function HopeWishScreen({ navigation, route }: Props) {
 
       {/* Confirm & Pay */}
       <View style={[s.footer, { paddingBottom: insets.bottom + 16 }]}>
+        {deliveryAt ? (
+          <Text style={{ textAlign: 'center', fontSize: 12.5, color: colorss.textSecondary, marginBottom: 10 }}>
+            Refunded if not delivered by {deliveryAt.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+          </Text>
+        ) : null}
         <TouchableOpacity
           style={[s.confirmBtn, (!canSubmit || submitting || topping || confirmingPayment) && s.confirmBtnDisabled]}
           onPress={handleSubmit}
@@ -727,15 +748,15 @@ export default function HopeWishScreen({ navigation, route }: Props) {
           </TouchableOpacity>
         </View>
       </Modal>
-    </SafeAreaView>
+    </View>
   );
 }
 
 // ─── Styles ───────────────────────────────────────────────────────────────────
 
-const s = StyleSheet.create({
+const makeS = (colorss: Pal) => StyleSheet.create({
   safe:   { flex: 1, backgroundColor: colorss.background },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colorss.background },
 
   nav: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
@@ -747,8 +768,8 @@ const s = StyleSheet.create({
 
   creatorCard: {
     flexDirection: 'row', alignItems: 'center', gap: 14,
-    padding: 16, margin: 16,
-    backgroundColor: `${colorss.primary}12`, borderRadius: 16,
+    padding: 14, marginHorizontal: 14, marginVertical: 14,
+    backgroundColor: colorss.white, borderRadius: 22,
   },
   creatorAvatar: { width: 56, height: 56, borderRadius: 28, backgroundColor: colorss.backgroundDeep },
   creatorName:   { fontSize: 16, fontWeight: '700', color: colorss.textPrimary },
@@ -780,8 +801,8 @@ const s = StyleSheet.create({
 
   input: {
     marginHorizontal: 16, marginBottom: 4,
-    backgroundColor: colorss.white, borderRadius: 10, borderWidth: 1,
-    borderColor: colorss.border, padding: 13, fontSize: 14, color: colorss.textPrimary,
+    backgroundColor: colorss.white, borderRadius: 14, borderWidth: 0,
+    borderColor: colorss.border, padding: 14, fontSize: 14, color: colorss.textPrimary,
   },
   textArea: { minHeight: 120 },
 
@@ -795,7 +816,7 @@ const s = StyleSheet.create({
   },
   confirmBtn: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
-    backgroundColor: colorss.primary, borderRadius: 12, paddingVertical: 15,
+    backgroundColor: colorss.primary, borderRadius: 27, height: 54,
   },
   confirmBtnDisabled: { opacity: 0.45 },
   confirmBtnText: { color: '#fff', fontSize: 16, fontWeight: '700' },

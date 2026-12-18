@@ -95,8 +95,9 @@ const translations = {
     cancel:                     'Cancel',
 
     // ── Login ──────────────────────────────────────────────────────────────
-    app_name:                   'Hope Chat',
-    login_subtitle:             'Sign in with your Hopenity account.',
+    app_name:                   'HopeChat',
+    login_subtitle:             'Messages and calls for the people you know on Hopenity',
+    signed_in_on_phone:         'Signed in to Hopenity on this phone',
     checking_session:           'Checking Hopenity session…',
     continue_as:                'Continue as',
     refresh_session:            'Refresh session',
@@ -251,8 +252,9 @@ const translations = {
     cancel:                     'বাতিল',
 
     // ── Login ──────────────────────────────────────────────────────────────
-    app_name:                   'Hope Chat',
-    login_subtitle:             'আপনার Hopenity অ্যাকাউন্ট দিয়ে সাইন ইন করুন।',
+    app_name:                   'HopeChat',
+    login_subtitle:             'Hopenity-তে যাদের চেনেন, তাদের সঙ্গে মেসেজ আর কল',
+    signed_in_on_phone:         'এই ফোনে Hopenity-তে সাইন ইন করা আছে',
     checking_session:           'Hopenity সেশন যাচাই হচ্ছে…',
     continue_as:                'যেতে থাকুন',
     refresh_session:            'সেশন রিফ্রেশ',

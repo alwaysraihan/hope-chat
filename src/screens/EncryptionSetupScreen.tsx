@@ -13,7 +13,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   ScrollView,
   StyleSheet,
   Text,
@@ -27,6 +26,7 @@ import { useNavigation } from '@react-navigation/native';
 import { useAppSelector } from '../hooks/redux';
 import { selectAuthToken } from '../redux/features/auth/authSlice';
 import { useAppTheme } from '../context/ThemeContext';
+import { Button } from '../ui';
 import { Toast } from '../components/Toast';
 import {
   createVault,
@@ -41,6 +41,7 @@ import {
   uploadArchiveNow,
 } from '../services/e2ee/archive';
 
+import { Dialog } from '../components/AppDialog';
 type Mode = 'loading' | 'setup' | 'unlock' | 'recovery' | 'show-code';
 
 const MIN_PASSPHRASE = 8;
@@ -140,8 +141,8 @@ export const EncryptionSetupScreen: React.FC = () => {
 
   if (mode === 'loading') {
     return (
-      <View style={[s.center, { backgroundColor: colors.background }]}>
-        <ActivityIndicator color={colors.accent} />
+      <View style={[s.center, { backgroundColor: colors.cardBg }]}>
+        <ActivityIndicator color={colors.primary} />
       </View>
     );
   }
@@ -149,7 +150,7 @@ export const EncryptionSetupScreen: React.FC = () => {
   if (mode === 'show-code') {
     return (
       <ScrollView
-        style={[s.wrap, { paddingTop: insets.top + 24, backgroundColor: colors.background }]}
+        style={[s.wrap, { paddingTop: insets.top + 24, backgroundColor: colors.cardBg }]}
         contentContainerStyle={s.content}>
         <Text style={s.title}>Save your recovery code</Text>
         <Text style={s.body}>
@@ -165,10 +166,11 @@ export const EncryptionSetupScreen: React.FC = () => {
           We cannot show this again and we cannot recover it for you. That is what
           keeps your messages private — nobody at HopeChat can read them either.
         </Text>
-        <TouchableOpacity
+        <Button
+          title="I've saved it"
           style={s.primary}
           onPress={() =>
-            Alert.alert(
+            Dialog.alert(
               'Saved your code?',
               'You will not be able to see it again.',
               [
@@ -176,9 +178,8 @@ export const EncryptionSetupScreen: React.FC = () => {
                 { text: "I've saved it", onPress: () => navigation.goBack() },
               ],
             )
-          }>
-          <Text style={s.primaryText}>I've saved it</Text>
-        </TouchableOpacity>
+          }
+        />
       </ScrollView>
     );
   }
@@ -188,7 +189,7 @@ export const EncryptionSetupScreen: React.FC = () => {
 
   return (
     <ScrollView
-      style={[s.wrap, { paddingTop: insets.top + 24, backgroundColor: colors.background }]}
+      style={[s.wrap, { paddingTop: insets.top + 24, backgroundColor: colors.cardBg }]}
       contentContainerStyle={s.content}
       keyboardShouldPersistTaps="handled">
       <Text style={s.title}>
@@ -246,18 +247,12 @@ export const EncryptionSetupScreen: React.FC = () => {
         </Text>
       ) : null}
 
-      <TouchableOpacity
-        style={[s.primary, busy && s.disabled]}
-        disabled={busy}
-        onPress={() => (isSetup ? handleSetup() : handleUnlock(isRecovery))}>
-        {busy ? (
-          <ActivityIndicator color="#fff" />
-        ) : (
-          <Text style={s.primaryText}>
-            {isSetup ? 'Set passphrase' : 'Unlock'}
-          </Text>
-        )}
-      </TouchableOpacity>
+      <Button
+        title={isSetup ? 'Set passphrase' : 'Unlock'}
+        style={s.primary}
+        loading={busy}
+        onPress={() => (isSetup ? handleSetup() : handleUnlock(isRecovery))}
+      />
 
       {!isSetup ? (
         <TouchableOpacity onPress={() => setMode(isRecovery ? 'unlock' : 'recovery')}>
@@ -275,25 +270,21 @@ const styles = (c: any) =>
     wrap: { flex: 1 },
     center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
     content: { padding: 24, gap: 14 },
-    title: { fontSize: 22, fontWeight: '700', color: c.textPrimary },
-    body: { fontSize: 14, lineHeight: 20, color: c.textSecondary },
-    warn: { fontSize: 13, lineHeight: 19, color: '#E5484D', marginTop: 4 },
+    title: { fontSize: 26, fontWeight: '800', letterSpacing: -0.5, color: c.textPrimary },
+    body: { fontSize: 15, lineHeight: 21, color: c.textSecondary },
+    warn: { fontSize: 13, lineHeight: 19, color: c.error, marginTop: 4 },
     input: {
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: c.border,
-      borderRadius: 10,
-      paddingHorizontal: 14,
-      paddingVertical: 12,
-      fontSize: 15,
+      borderRadius: 12,
+      paddingHorizontal: 16,
+      paddingVertical: 14,
+      fontSize: 16,
       color: c.textPrimary,
-      backgroundColor: c.cardBg,
+      backgroundColor: c.surface,
     },
     codeBox: {
-      backgroundColor: c.cardBg,
-      borderRadius: 12,
+      backgroundColor: c.surface,
+      borderRadius: 22,
       padding: 18,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: c.border,
     },
     code: {
       fontSize: 18,
@@ -302,16 +293,8 @@ const styles = (c: any) =>
       color: c.textPrimary,
       textAlign: 'center',
     },
-    primary: {
-      backgroundColor: c.accent,
-      borderRadius: 12,
-      paddingVertical: 14,
-      alignItems: 'center',
-      marginTop: 8,
-    },
-    disabled: { opacity: 0.6 },
-    primaryText: { color: '#fff', fontWeight: '700', fontSize: 15 },
-    link: { color: c.accent, textAlign: 'center', marginTop: 12, fontSize: 14 },
+    primary: { marginTop: 8 },
+    link: { color: c.primary, textAlign: 'center', marginTop: 12, fontSize: 14, fontWeight: '600' },
   });
 
 export default EncryptionSetupScreen;

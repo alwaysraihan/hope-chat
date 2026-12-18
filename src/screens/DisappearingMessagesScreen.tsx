@@ -1,9 +1,9 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import {
-  View, Text, TouchableOpacity, StyleSheet, ActivityIndicator,
+  View, Text, StyleSheet, ActivityIndicator,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { ChevronLeft, Timer } from 'lucide-react-native';
+import { Info, Timer } from 'lucide-react-native';
+import { NavHeader, Group, Row } from '../ui';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 
 import { useColors } from '../hooks/useColors';
@@ -39,35 +39,11 @@ const DisappearingMessagesScreen: React.FC<Props> = ({ navigation, route }) => {
 
   const styles = useMemo(() => StyleSheet.create({
     safeArea: { flex: 1, backgroundColor: colorss.background },
-    header: {
-      flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-      paddingHorizontal: 16, paddingVertical: 10,
-      borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colorss.border,
-    },
-    headerTitle: { fontSize: 17, fontWeight: '700', color: colorss.textPrimary },
-    banner: {
-      flexDirection: 'row', alignItems: 'center', gap: 10,
-      backgroundColor: colorss.surface,
-      marginHorizontal: 16, marginTop: 16,
-      paddingHorizontal: 14, paddingVertical: 12, borderRadius: 10,
-    },
-    bannerText: { flex: 1, color: colorss.accent, fontSize: 13, lineHeight: 18 },
-    content: { paddingHorizontal: 20, paddingTop: 8 },
-    optionRow: {
-      flexDirection: 'row', alignItems: 'center', paddingVertical: 14, gap: 14,
-      borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colorss.border,
-    },
-    optionRowActive: { backgroundColor: colorss.surface },
-    optionTextCol: { flex: 1 },
-    optionLabel: { color: colorss.textPrimary, fontSize: 16, fontWeight: '500' },
-    optionLabelActive: { color: colorss.accent },
-    optionSub: { color: colorss.textSecondary, fontSize: 13, marginTop: 2 },
-    hintBox: {
-      marginHorizontal: 20, marginTop: 20,
-      padding: 14, backgroundColor: colorss.backgroundDeep, borderRadius: 10,
-    },
-    hintText: { color: colorss.textSecondary, fontSize: 13, lineHeight: 20 },
-    hintBold: { fontWeight: '700', color: colorss.textPrimary },
+    hero: { alignItems: 'center', paddingHorizontal: 30, paddingTop: 10, paddingBottom: 18 },
+    heroIcon: { width: 64, height: 64, borderRadius: 32, backgroundColor: colorss.cardBg, alignItems: 'center', justifyContent: 'center' },
+    heroText: { fontSize: 14.5, color: colorss.textSecondary, marginTop: 10, lineHeight: 21, textAlign: 'center' },
+    hint: { flexDirection: 'row', gap: 6, marginHorizontal: 30, marginTop: 10 },
+    hintText: { flex: 1, fontSize: 13, lineHeight: 19, color: colorss.textSecondary },
   }), [colorss]);
 
   const applySelection = useCallback(async (id: string) => {
@@ -84,51 +60,48 @@ const DisappearingMessagesScreen: React.FC<Props> = ({ navigation, route }) => {
   const selectedOption = OPTIONS.find(o => o.id === selected);
 
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} hitSlop={12} accessibilityRole="button">
-          <ChevronLeft size={26} color={colorss.textPrimary} />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Disappearing messages</Text>
-        {saving ? <ActivityIndicator size="small" color={colorss.accent} /> : <View style={{ width: 26 }} />}
-      </View>
-
-      <View style={styles.banner}>
-        <Timer size={20} color={colorss.accent} />
-        <Text style={styles.bannerText}>
-          {conversationId ? 'Set a timer for messages in this chat.' : 'Set a default timer for all new chats.'}
+    <View style={styles.safeArea}>
+      <NavHeader
+        title="Disappearing messages"
+        onBack={() => navigation.goBack()}
+        right={saving ? <ActivityIndicator size="small" color={colorss.primary} /> : undefined}
+      />
+      <View style={styles.hero}>
+        <View style={styles.heroIcon}><Timer size={30} color={colorss.primary} /></View>
+        <Text style={styles.heroText}>
+          {conversationId
+            ? 'New messages in this chat disappear for both of you after the time you choose. Messages sent before you turn it on stay.'
+            : 'Set a default timer for all new chats. Messages sent before you turn it on stay.'}
         </Text>
       </View>
 
-      <View style={styles.content}>
-        {OPTIONS.map(opt => {
+      <Group>
+        {OPTIONS.map((opt, i) => {
           const active = selected === opt.id;
           return (
-            <TouchableOpacity
+            <Row
               key={opt.id}
-              style={[styles.optionRow, active && styles.optionRowActive]}
+              first={i === 0}
+              title={opt.label}
+              subtitle={opt.sublabel}
               onPress={() => applySelection(opt.id)}
-              activeOpacity={0.7}
-            >
-              <Radio selected={active} onPress={() => applySelection(opt.id)} />
-              <View style={styles.optionTextCol}>
-                <Text style={[styles.optionLabel, active && styles.optionLabelActive]}>{opt.label}</Text>
-                <Text style={styles.optionSub}>{opt.sublabel}</Text>
-              </View>
-            </TouchableOpacity>
+              right={<Radio selected={active} onPress={() => applySelection(opt.id)} />}
+              chevron={false}
+            />
           );
         })}
-      </View>
+      </Group>
 
-      {selectedOption && selectedOption.id !== 'off' && (
-        <View style={styles.hintBox}>
-          <Text style={styles.hintText}>
-            New messages in {conversationId ? 'this chat' : 'new chats'} will disappear after{' '}
-            <Text style={styles.hintBold}>{selectedOption.label}</Text>. Messages sent before this change are not affected.
-          </Text>
-        </View>
-      )}
-    </SafeAreaView>
+      <View style={styles.hint}>
+        <Info size={14} color={colorss.textSecondary} style={{ marginTop: 3 }} />
+        <Text style={styles.hintText}>
+          {selectedOption && selectedOption.id !== 'off'
+            ? `New messages will disappear after ${selectedOption.label}. `
+            : ''}
+          People can still take screenshots or forward a message before it disappears.
+        </Text>
+      </View>
+    </View>
   );
 };
 

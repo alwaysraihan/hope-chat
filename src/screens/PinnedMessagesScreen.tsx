@@ -1,64 +1,66 @@
-import { StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import BackHeader from '../components/BackHeader';
-import { colorss } from '../theme';
-import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { RootStackNavigatorParamList } from '../types/navigators';
-import React from 'react';
+import React, { useCallback, useState } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
+import { Clock, Lock, Pin as PinIcon } from 'lucide-react-native';
+import { useColors } from '../hooks/useColors';
+import { Avatar, Button, EmptyState, Group, NavHeader, type } from '../ui';
+import { Dialog } from '../components/AppDialog';
+import { Toast } from '../components/Toast';
+import { expiryLabel, getPins, scopeLabel, unpinAll, unpinMessage, type Pin } from '../services/v2/pinnedMessages';
 
-type Props = NativeStackScreenProps<
-  RootStackNavigatorParamList,
-  'PinnedMessages'
->;
+/**
+ * grppinned, grpdmpinned, grpunpin, grpunpinall, grppinnedempty.
+ * Route: PinnedMessages { chatId?: string; kind?: 'DM' | 'GROUP'; canUnpin?: boolean; onJump?: never }
+ * Tapping a pin goes back to the thread with `jumpToMessageId` (the thread scrolls to it).
+ */
+const PinnedMessagesScreen = ({ navigation, route }: any) => {
+  const c = useColors();
+  const { chatId = '', kind = 'DM', canUnpin = true } = route.params ?? {};
+  const [pins, setPins] = useState<Pin[] | null>(null);
+  const load = useCallback(() => getPins(chatId).then(setPins), [chatId]);
+  useFocusEffect(useCallback(() => { void load(); }, [load]));
 
-const PinnedMessagesScreen: React.FC<Props> = ({ navigation }) => (
-  <SafeAreaView style={styles.screen}>
-    <BackHeader title="Pinned messages" navigation={navigation} />
-    <View style={styles.emptyState}>
-      <View style={styles.emptyIconBox}>
-        <Text style={styles.emptyIconText}>📌</Text>
-      </View>
-      <Text style={styles.emptyTitle}>No pinned messages</Text>
-      <Text style={styles.emptySubtitle}>
-        Messages pinned from this chat will appear here.
-      </Text>
+  const unpin = (p: Pin) => Dialog.alert('Unpin this message?', `It stays in the chat and just leaves the pinned list${p.scope === 'SELF' ? '' : ' for everyone'}.`, [
+    { text: 'Unpin', style: 'destructive', onPress: async () => { (await unpinMessage(chatId, p.messageId)) ? void load() : Toast.error('Unpinning is not available yet'); } },
+    { text: 'Cancel', style: 'cancel' },
+  ]);
+  const clear = () => Dialog.alert(`Unpin all ${pins?.length} messages?`, `The messages stay in the chat. Only the pins are removed${kind === 'GROUP' ? ' for everyone' : ''}.`, [
+    { text: 'Unpin all', style: 'destructive', onPress: async () => { (await unpinAll(chatId)) ? void load() : Toast.error('Unpinning is not available yet'); } },
+    { text: 'Cancel', style: 'cancel' },
+  ]);
+  const jump = (p: Pin) => navigation.navigate({ name: 'Inbox', merge: true, params: { jumpToMessageId: p.messageId } });
+
+  return (
+    <View style={{ flex: 1, backgroundColor: c.background }}>
+      <NavHeader title="Pinned messages" onBack={() => navigation.goBack()} />
+      {!pins ? <ActivityIndicator style={{ marginTop: 40 }} color={c.primary} /> : pins.length === 0 ? (
+        <EmptyState icon={<PinIcon size={34} color={c.textSecondary} />} title="Nothing pinned" body="Press and hold a message, then choose Pin to keep it at the top of this chat."
+          action={<Button title="Back to chat" variant="secondary" onPress={() => navigation.goBack()} />} />
+      ) : (
+        <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
+          <Group style={{ marginTop: 8 }}>
+            {pins.map((p, i) => (
+              <View key={p.messageId} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10, padding: 12, borderTopWidth: i ? 0.5 : 0, borderTopColor: c.hairline }}>
+                <Avatar name={p.senderName} size={40} />
+                <Pressable accessibilityRole="button" accessibilityLabel={`${p.senderName}: ${p.text}. Go to message`} onPress={() => jump(p)} style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={[type.rowTitle, { color: c.textPrimary }]} numberOfLines={1}>{p.senderName}</Text>
+                  <Text style={{ fontSize: 15, color: c.textPrimary, marginTop: 2 }} numberOfLines={3}>{p.text}</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4 }}>
+                    {p.scope === 'SELF' ? <Lock size={12} color={c.textSecondary} /> : <Clock size={12} color={c.textSecondary} />}
+                    <Text style={[type.caption, { color: c.textSecondary, flex: 1 }]}>{`${kind === 'DM' ? scopeLabel(p) : `Pinned by ${p.pinnedByName}`} · ${expiryLabel(p.expiresAt)}`}</Text>
+                  </View>
+                </Pressable>
+                {canUnpin || p.scope === 'SELF' ? <Button title="Unpin" size="sm" variant="secondary" onPress={() => unpin(p)} style={{ minWidth: 64 }} /> : null}
+              </View>
+            ))}
+          </Group>
+          <Text style={[type.caption, { color: c.textSecondary, marginHorizontal: 30, marginTop: 8 }]}>
+            {kind === 'DM' ? '“Only you” pins are private. The other person is never told about them.' : 'Pinned for everyone. Only admins who have the pin right can unpin.'}
+          </Text>
+          {canUnpin ? <View style={{ padding: 16 }}><Button title="Unpin all" variant="secondary" onPress={clear} /></View> : null}
+        </ScrollView>
+      )}
     </View>
-  </SafeAreaView>
-);
-
+  );
+};
 export default PinnedMessagesScreen;
-
-const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-    backgroundColor: colorss.background,
-  },
-  emptyState: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 40,
-  },
-  emptyIconBox: {
-    width: 110,
-    height: 110,
-    borderRadius: 26,
-    backgroundColor: colorss.surface,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 24,
-  },
-  emptyIconText: { fontSize: 48 },
-  emptyTitle: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: colorss.textPrimary,
-    marginBottom: 8,
-  },
-  emptySubtitle: {
-    fontSize: 15,
-    color: colorss.textSecondary,
-    textAlign: 'center',
-    lineHeight: 22,
-  },
-});

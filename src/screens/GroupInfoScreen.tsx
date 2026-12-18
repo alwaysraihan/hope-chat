@@ -3,32 +3,41 @@ import {
   View,
   Text,
   StyleSheet,
-  TouchableOpacity,
+  Pressable,
   ScrollView,
   ActivityIndicator,
-  Alert,
   TextInput,
-  Modal,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Avatar, Button, Group, NavHeader, Row, SectionLabel } from '../ui';
+import { RoleBadge } from '../components/group/RoleBadge';
+import { MemberSheets } from '../components/group/MemberSheets';
+import { getMutedUntil, muteLabel, roleOf, type Role } from '../services/v2/groupAdmin';
 import { AppColors } from '../context/ThemeContext';
 import { useColors } from '../hooks/useColors';
-import FastImage from '@d11/react-native-fast-image';
 import {
+  Bell,
+  BellOff,
   Camera,
-  ChevronRight,
-  Crown,
+  Search as SearchIcon,
+  Lock as LockIcon,
+  EyeOff as EyeOffIcon,
+  Settings2,
+  Image as ImageIcon,
   Link,
   LogOut,
-  UserMinus,
+  Users,
+  Phone,
+  Pin,
   UserPlus,
+  Video,
 } from 'lucide-react-native';
+import QuickActions, { type QuickAction } from '../components/chatinfo/QuickActions';
+import { isConversationMuted, setMutedConversation } from '../services/chatPrefs';
+import { patchConversationMute } from '../services/userSettingsService';
 import { launchImageLibrary } from 'react-native-image-picker';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 
 
-import BackHeader from '../components/BackHeader';
-import { IC_PROFILE } from '../assets';
 import { RootStackNavigatorParamList } from '../types/navigators';
 import { useAppSelector } from '../hooks/redux';
 import { useFocusEffect } from '@react-navigation/native';
@@ -36,31 +45,22 @@ import {
   selectAuthToken,
   selectHopenityProfile,
 } from '../redux/features/auth/authSlice';
-import {
-  fetchGroupInfo,
-  generateGroupInviteLink,
-  revokeGroupInviteLink,
-  GroupInfo,
-  GroupMember,
-  leaveGroup,
-  removeGroupMember,
-  setGroupMemberAdmin,
-  updateGroupInfo,
-  uploadGroupPhoto,
-} from '../services/groupService';
-import { Share, Alert as RNAlert } from 'react-native';
+import { fetchGroupInfo, GroupInfo, GroupMember, updateGroupInfo, uploadGroupPhoto } from '../services/groupService';
 import { normalizeChatUserId } from '../utils/chatUserId';
-import { showMemberActions } from '../utils/memberActions';
 import { appendGroupSystemMessage } from '../services/offlineCache';
 
 import { useChats } from '../context/ChatsContext';
 
+import { Dialog } from '../components/AppDialog';
+import { isChatLocked } from '../services/v2/chatLock';
 type Props = NativeStackScreenProps<RootStackNavigatorParamList, 'GroupInfo'>;
 
 const GroupInfoScreen: React.FC<Props> = ({ navigation, route }) => {
   const colorss = useColors();
   const styles = useMemo(() => stylesFunc(colorss), [colorss]);
   const { groupId, conversationId } = route.params;
+  // New 2.0 routes are registered by the lead; untyped until then.
+  const nav = navigation as any;
   const token = useAppSelector(selectAuthToken);
   const { conversations } = useChats();
   const profile = useAppSelector(selectHopenityProfile);
@@ -71,14 +71,18 @@ const GroupInfoScreen: React.FC<Props> = ({ navigation, route }) => {
   const [editingName, setEditingName] = useState(false);
   const [nameInput, setNameInput] = useState('');
   const [saving, setSaving] = useState(false);
+  const [openMember, setOpenMember] = useState<GroupMember | null>(null);
+  const [muted, setMuted] = useState(() => isConversationMuted(String(conversationId)));
 
   // Tracks member IDs removed optimistically so re-fetches don't bring them back
   // if the server hasn't propagated the deletion yet.
   const pendingRemovedRef = useRef<Set<string>>(new Set());
 
-  const isAdmin = groupInfo?.members.some(
-    m => normalizeChatUserId(m.userId) === myUserId && m.isAdmin,
-  ) ?? false;
+  const createdBy = groupInfo?.createdBy ? normalizeChatUserId(groupInfo.createdBy) ?? groupInfo.createdBy : undefined;
+  const roleFor = (m: GroupMember): Role => roleOf(normalizeChatUserId(m.userId) ?? m.userId, createdBy, m.isAdmin);
+  const me = groupInfo?.members.find(m => normalizeChatUserId(m.userId) === myUserId);
+  const myRole: Role = me ? roleFor(me) : 'MEMBER';
+  const isAdmin = myRole !== 'MEMBER';
 
   const load = useCallback(async () => {
     if (!token) return;
@@ -130,7 +134,7 @@ const GroupInfoScreen: React.FC<Props> = ({ navigation, route }) => {
       await updateGroupInfo(groupId, { photoUrl: uploaded }, token);
       void load();
     } else {
-      Alert.alert('Upload failed', 'Could not upload photo. Try again.');
+      Dialog.alert('Upload failed', 'Could not upload photo. Try again.');
     }
     setSaving(false);
   };
@@ -144,159 +148,90 @@ const GroupInfoScreen: React.FC<Props> = ({ navigation, route }) => {
       setGroupInfo(prev => (prev ? { ...prev, name } : prev));
       setEditingName(false);
     } else {
-      Alert.alert('Error', 'Could not update group name.');
+      Dialog.alert('Error', 'Could not update group name.');
     }
     setSaving(false);
   };
 
-  const handleRemoveMember = (member: GroupMember) => {
-    if (!token) return;
-    Alert.alert(
-      'Remove member',
-      `Remove ${member.name ?? member.userId} from the group?`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Remove',
-          style: 'destructive',
-          onPress: async () => {
-            // Optimistic: remove immediately so there's no wait for the API round-trip.
-            // pendingRemovedRef ensures re-fetches don't bring the member back.
-            pendingRemovedRef.current.add(member.userId);
-            setGroupInfo(prev =>
-              prev
-                ? { ...prev, members: prev.members.filter(m => m.userId !== member.userId) }
-                : prev,
-            );
-            const ok = await removeGroupMember(groupId, member.userId, token);
-            if (ok) {
-              const adminName = profile?.displayName ?? 'Admin';
-              appendGroupSystemMessage(
-                conversationId,
-                `${member.name ?? member.userId} was removed by ${adminName}.`,
-              );
-            } else {
-              // Revert: put them back and clear the pending guard
-              pendingRemovedRef.current.delete(member.userId);
-              void load();
-              Alert.alert('Error', 'Could not remove member.');
-            }
-          },
-        },
-      ],
-    );
+  const onMemberChanged = (opts?: { removedUserId?: string }) => {
+    const gone = opts?.removedUserId;
+    if (gone) {
+      // Optimistic: pendingRemovedRef keeps re-fetches from bringing the member back.
+      const m = groupInfo?.members.find(x => x.userId === gone);
+      pendingRemovedRef.current.add(gone);
+      setGroupInfo(prev => (prev ? { ...prev, members: prev.members.filter(x => x.userId !== gone) } : prev));
+      appendGroupSystemMessage(conversationId, `${m?.name ?? gone} was removed by ${profile?.displayName ?? 'Admin'}.`);
+    }
+    void load();
   };
 
-  const handleToggleAdmin = (member: GroupMember) => {
+  const handleMute = async () => {
     if (!token) return;
-    const action = member.isAdmin ? 'Remove admin' : 'Make admin';
-    Alert.alert(
-      action,
-      `${action} for ${member.name ?? member.userId}?`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: action,
-          onPress: async () => {
-            const ok = await setGroupMemberAdmin(groupId, member.userId, !member.isAdmin, token);
-            if (ok) {
-              setGroupInfo(prev =>
-                prev
-                  ? {
-                      ...prev,
-                      members: prev.members.map(m =>
-                        m.userId === member.userId ? { ...m, isAdmin: !m.isAdmin } : m,
-                      ),
-                    }
-                  : prev,
-              );
-            } else {
-              Alert.alert('Error', 'Could not update role.');
-            }
-          },
-        },
-      ],
-    );
+    const next = !muted;
+    setMutedConversation(String(conversationId), next);
+    setMuted(next);
+    const ok = await patchConversationMute(String(conversationId), next, token);
+    if (!ok) {
+      setMutedConversation(String(conversationId), !next);
+      setMuted(!next);
+      Dialog.alert('Error', 'Could not update mute. Try again.');
+    }
   };
 
-  const handleLeave = () => {
-    if (!token) return;
-    Alert.alert(
-      'Leave group',
-      'Are you sure you want to leave this group?',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Leave',
-          style: 'destructive',
-          onPress: async () => {
-            const ok = await leaveGroup(groupId, token);
-            if (ok) {
-              const myName = profile?.displayName ?? 'You';
-              appendGroupSystemMessage(conversationId, `${myName} left the group.`);
-              navigation.reset({
-                index: 0,
-                routes: [{ name: 'BottomTab' }],
-              });
-            } else {
-              Alert.alert('Error', 'Could not leave the group.');
-            }
-          },
-        },
-      ],
-    );
-  };
-
-  if (loading) {
+  if (loading || !groupInfo) {
     return (
-      <SafeAreaView style={styles.safe}>
-        <BackHeader title="Group Info" navigation={navigation} />
+      <View style={styles.safe}>
+        <NavHeader title="Group info" onBack={() => navigation.goBack()} />
         <View style={styles.center}>
-          <ActivityIndicator color={colorss.accent} size="large" />
+          {loading ? (
+            <ActivityIndicator color={colorss.primary} size="large" />
+          ) : (
+            <>
+              <Text style={styles.errorText}>Could not load group info.</Text>
+              <Button title="Retry" onPress={load} />
+            </>
+          )}
         </View>
-      </SafeAreaView>
+      </View>
     );
   }
 
-  if (!groupInfo) {
-    return (
-      <SafeAreaView style={styles.safe}>
-        <BackHeader title="Group Info" navigation={navigation} />
-        <View style={styles.center}>
-          <Text style={styles.errorText}>Could not load group info.</Text>
-          <TouchableOpacity onPress={load} style={styles.retryBtn}>
-            <Text style={styles.retryText}>Retry</Text>
-          </TouchableOpacity>
-        </View>
-      </SafeAreaView>
-    );
-  }
+  const count = groupInfo.members.length;
+  const callParams = {
+    displayName: groupInfo.name,
+    avatarUrl: groupInfo.photoUrl ?? null,
+    conversationId,
+    peerUserId: undefined,
+    callDirection: 'outgoing' as const,
+    isGroupCall: true,
+  };
+  const ic = colorss.primary;
+  const quick: QuickAction[] = [
+    { id: 'audio', label: 'Audio', icon: <Phone size={22} color={ic} />, onPress: () => navigation.navigate('AudioCall', callParams) },
+    { id: 'video', label: 'Video', icon: <Video size={22} color={ic} />, onPress: () => navigation.navigate('VideoCall', callParams) },
+    ...(isAdmin
+      ? [{
+          id: 'add', label: 'Add', icon: <UserPlus size={22} color={ic} />,
+          onPress: () => navigation.navigate('AddGroupMembers', { groupId, conversationId, existingMemberIds: groupInfo.members.map(m => m.userId) }),
+        }]
+      : []),
+    { id: 'mute', label: muted ? 'Unmute' : 'Mute', icon: muted ? <Bell size={22} color={ic} /> : <BellOff size={22} color={ic} />, onPress: handleMute },
+  ];
 
   return (
-    <SafeAreaView style={styles.safe}>
-      <BackHeader title="Group Info" navigation={navigation} />
+    <View style={styles.safe}>
+      <NavHeader title="Group info" onBack={() => navigation.goBack()} />
 
       <ScrollView contentContainerStyle={styles.scroll}>
-        {/* Group photo + name */}
         <View style={styles.header}>
-          <TouchableOpacity
-            style={styles.photoWrap}
-            onPress={handlePickPhoto}
-            disabled={!isAdmin || saving}
-          >
-            <FastImage
-              source={
-                groupInfo.photoUrl ? { uri: groupInfo.photoUrl } : IC_PROFILE
-              }
-              style={styles.groupPhoto}
-              resizeMode={FastImage.resizeMode.cover}
-            />
+          <Pressable onPress={handlePickPhoto} disabled={!isAdmin || saving} accessibilityLabel="Group photo">
+            <Avatar uri={groupInfo.photoUrl} name={groupInfo.name} size={88} />
             {isAdmin && (
               <View style={styles.cameraOverlay}>
-                <Camera size={18} color={colorss.white} />
+                <Camera size={16} color="#fff" />
               </View>
             )}
-          </TouchableOpacity>
+          </Pressable>
 
           {editingName ? (
             <View style={styles.nameEditRow}>
@@ -308,26 +243,11 @@ const GroupInfoScreen: React.FC<Props> = ({ navigation, route }) => {
                 maxLength={60}
                 onSubmitEditing={handleSaveName}
               />
-              <TouchableOpacity
-                style={styles.saveBtn}
-                onPress={handleSaveName}
-                disabled={saving}
-              >
-                {saving ? (
-                  <ActivityIndicator color={colorss.white} size="small" />
-                ) : (
-                  <Text style={styles.saveBtnText}>Save</Text>
-                )}
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.cancelBtn}
-                onPress={() => setEditingName(false)}
-              >
-                <Text style={styles.cancelBtnText}>Cancel</Text>
-              </TouchableOpacity>
+              <Button title="Save" size="sm" onPress={handleSaveName} loading={saving} disabled={saving} />
+              <Button title="Cancel" size="sm" variant="plain" onPress={() => setEditingName(false)} />
             </View>
           ) : (
-            <TouchableOpacity
+            <Pressable
               onPress={() => {
                 if (!isAdmin) return;
                 setNameInput(groupInfo.name);
@@ -336,364 +256,120 @@ const GroupInfoScreen: React.FC<Props> = ({ navigation, route }) => {
               disabled={!isAdmin}
             >
               <Text style={styles.groupName}>{groupInfo.name}</Text>
-              {isAdmin && (
-                <Text style={styles.tapToEdit}>Tap to edit</Text>
-              )}
-            </TouchableOpacity>
+              {isAdmin && <Text style={styles.tapToEdit}>Tap to edit</Text>}
+            </Pressable>
           )}
 
-          <Text style={styles.memberCount}>
-            {groupInfo.members.length} member
-            {groupInfo.members.length !== 1 ? 's' : ''}
-          </Text>
+          <Text style={styles.memberCount}>Group · {count} member{count !== 1 ? 's' : ''}</Text>
         </View>
 
-        {/* Add members (admin only) */}
+        <QuickActions items={quick} />
+
         {isAdmin && (
           <>
-            <TouchableOpacity
-              style={styles.actionRow}
-              onPress={() =>
-                navigation.navigate('AddGroupMembers', {
-                  groupId,
-                  conversationId,
-                  existingMemberIds: groupInfo.members.map(m => m.userId),
-                })
-              }
-            >
-              <View style={[styles.actionIcon, { backgroundColor: '#e8f4fd' }]}>
-                <UserPlus size={20} color={colorss.accent} />
-              </View>
-              <Text style={styles.actionText}>Add Members</Text>
-              <ChevronRight size={18} color={colorss.textSecondary} />
-            </TouchableOpacity>
-
-            {/* Invite via link */}
-            <TouchableOpacity
-              style={styles.actionRow}
-              onPress={async () => {
-                if (!token) return;
-                const result = await generateGroupInviteLink(groupId, token);
-                if (!result) {
-                  Alert.alert('Error', 'Could not generate invite link. Try again.');
-                  return;
+            <SectionLabel>Invite</SectionLabel>
+            <Group>
+              <Row
+                first
+                icon={<UserPlus size={18} color="#fff" />}
+                iconBg={colorss.primaryStrong}
+                title="Add members"
+                onPress={() =>
+                  navigation.navigate('AddGroupMembers', {
+                    groupId,
+                    conversationId,
+                    existingMemberIds: groupInfo.members.map(m => m.userId),
+                  })
                 }
-                await Share.share({
-                  message: `Join my group "${groupInfo.name}" on HopeChat:\n${result.link}`,
-                  url: result.link,
-                });
-              }}
-            >
-              <View style={[styles.actionIcon, { backgroundColor: '#f0f4ff' }]}>
-                <Link size={20} color="#6366f1" />
-              </View>
-              <Text style={styles.actionText}>Invite via Link</Text>
-              <ChevronRight size={18} color={colorss.textSecondary} />
-            </TouchableOpacity>
+              />
+              <Row
+                icon={<Link size={18} color="#fff" />}
+                iconBg="#7C5CFF"
+                title="Invite link"
+                subtitle="Copy or share a link people can join with"
+                onPress={() => nav.navigate('GroupInvite', { groupId, conversationId })}
+              />
+              <Row
+                icon={<Settings2 size={18} color="#fff" />}
+                iconBg="#14B8A6"
+                title="Manage group"
+                subtitle="Permissions, requests, recent actions"
+                onPress={() => nav.navigate('GroupManage', { groupId, conversationId })}
+              />
+            </Group>
           </>
         )}
 
-        {/* Members list */}
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Members</Text>
-          {groupInfo.members.map(member => {
+        <SectionLabel>In this group</SectionLabel>
+        <Group>
+          <Row first icon={<ImageIcon size={18} color="#fff" />} iconBg={colorss.success} title="Photos, files and links" onPress={() => navigation.navigate('MediaTab', { screen: 'Media' })} />
+          <Row icon={<Pin size={18} color="#fff" />} iconBg="#0A84FF" title="Pinned messages" onPress={() => nav.navigate('PinnedMessages', { chatId: String(conversationId), kind: 'GROUP', canUnpin: isAdmin })} />
+          <Row icon={<SearchIcon size={18} color="#fff" />} iconBg="#8E8E99" title="Search in chat" onPress={() => nav.navigate('ChatSearch', { chatId: String(conversationId), chatName: groupInfo?.name })} />
+          <Row icon={<LockIcon size={18} color="#fff" />} iconBg="#1FB37A" title="Lock chat" onPress={() => isChatLocked(String(conversationId)) ? nav.navigate('ChatLockSettings', { chatId: String(conversationId), chatName: groupInfo?.name ?? '' }) : nav.navigate('ChatLockIntro', { chatId: String(conversationId), chatName: groupInfo?.name ?? '' })} />
+          <Row icon={<EyeOffIcon size={18} color="#fff" />} iconBg="#636366" title="Hide chat" onPress={() => nav.navigate('HiddenChatsIntro', { chatId: String(conversationId), chatName: groupInfo?.name })} />
+        </Group>
+
+        <SectionLabel>{`Members · ${count}`}</SectionLabel>
+        <Group>
+          {groupInfo.members.slice(0, 6).map((member, i) => {
             const isSelf = normalizeChatUserId(member.userId) === myUserId;
+            const mutedL = muteLabel(getMutedUntil(member.userId));
             return (
-              <View key={member.userId} style={styles.memberRow}>
-                <TouchableOpacity
-                  onPress={() =>
-                    !isSelf &&
-                    showMemberActions({
-                      userId: member.userId,
-                      name: member.name ?? '',
-                      avatarUrl: member.image ?? null,
-                      navigation,
-                      token,
-                      conversations,
-                    })
-                  }
-                  activeOpacity={isSelf ? 1 : 0.7}
-                  disabled={isSelf}
-                >
-                  <FastImage
-                    source={member.image ? { uri: member.image } : IC_PROFILE}
-                    style={styles.memberAvatar}
-                    resizeMode={FastImage.resizeMode.cover}
-                  />
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={styles.memberInfo}
-                  onPress={() =>
-                    !isSelf &&
-                    showMemberActions({
-                      userId: member.userId,
-                      name: member.name ?? '',
-                      avatarUrl: member.image ?? null,
-                      navigation,
-                      token,
-                      conversations,
-                    })
-                  }
-                  activeOpacity={isSelf ? 1 : 0.7}
-                  disabled={isSelf}
-                >
-                  <View style={styles.memberNameRow}>
-                    <Text style={styles.memberName} numberOfLines={1}>
-                      {member.name ?? member.userId}
-                      {isSelf ? ' (You)' : ''}
-                    </Text>
-                    {member.isAdmin && (
-                      <View style={styles.adminBadge}>
-                        <Crown size={11} color={colorss.accent} />
-                        <Text style={styles.adminBadgeText}>Admin</Text>
-                      </View>
-                    )}
-                  </View>
-                </TouchableOpacity>
-                {isAdmin && !isSelf && (
-                  <View style={styles.memberActions}>
-                    <TouchableOpacity
-                      style={styles.memberActionBtn}
-                      onPress={() => handleToggleAdmin(member)}
-                    >
-                      <Crown
-                        size={18}
-                        color={member.isAdmin ? colorss.accent : colorss.textSecondary}
-                      />
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      style={styles.memberActionBtn}
-                      onPress={() => handleRemoveMember(member)}
-                    >
-                      <UserMinus size={18} color={colorss.error} />
-                    </TouchableOpacity>
-                  </View>
-                )}
-              </View>
+              <Row
+                key={member.userId}
+                first={i === 0}
+                title={`${member.name ?? member.userId}${isSelf ? ' (You)' : ''}`}
+                subtitle={mutedL ?? undefined}
+                chevron={false}
+                onPress={isSelf ? undefined : () => setOpenMember(member)}
+                icon={<Avatar uri={member.image} name={member.name ?? ''} size={32} />}
+                right={<RoleBadge role={roleFor(member)} muted={!!mutedL} />}
+              />
             );
           })}
-        </View>
+          {count > 6 ? (
+            <Row icon={<Users size={18} color="#fff" />} iconBg="#0A84FF" title={`See all ${count} members`} onPress={() => nav.navigate('GroupMembers', { groupId, conversationId })} />
+          ) : null}
+        </Group>
 
-        {/* Leave group */}
-        <TouchableOpacity style={styles.leaveRow} onPress={handleLeave}>
-          <LogOut size={20} color={colorss.error} />
-          <Text style={styles.leaveText}>Leave Group</Text>
-        </TouchableOpacity>
+        <View style={{ height: 22 }} />
+        <Group>
+          <Row first icon={<LogOut size={18} color="#fff" />} iconBg={colorss.error} title="Leave group" destructive chevron={false} onPress={() => nav.navigate('GroupLeave', { groupId, conversationId })} />
+        </Group>
       </ScrollView>
-    </SafeAreaView>
+      <MemberSheets
+        member={openMember}
+        role={openMember ? roleFor(openMember) : 'MEMBER'}
+        viewerRole={myRole}
+        groupId={groupId}
+        token={token}
+        navigation={navigation}
+        conversations={conversations}
+        onClose={() => setOpenMember(null)}
+        onChanged={onMemberChanged}
+      />
+    </View>
   );
 };
 
 export default GroupInfoScreen;
 
 const stylesFunc = (colorss: AppColors) => StyleSheet.create({
-  safe: {
-    flex: 1,
-    backgroundColor: colorss.background,
-  },
-  scroll: {
-    paddingBottom: 40,
-  },
-  center: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  errorText: {
-    color: colorss.textSecondary,
-    fontSize: 15,
-    marginBottom: 16,
-  },
-  retryBtn: {
-    paddingHorizontal: 20,
-    paddingVertical: 10,
-    backgroundColor: colorss.accent,
-    borderRadius: 8,
-  },
-  retryText: {
-    color: colorss.white,
-    fontWeight: '600',
-  },
-  header: {
-    alignItems: 'center',
-    paddingVertical: 28,
-    paddingHorizontal: 24,
-    borderBottomWidth: 1,
-    borderBottomColor: colorss.border,
-  },
-  photoWrap: {
-    width: 96,
-    height: 96,
-    borderRadius: 48,
-    marginBottom: 16,
-  },
-  groupPhoto: {
-    width: 96,
-    height: 96,
-    borderRadius: 48,
-    backgroundColor: colorss.backgroundDeep,
-  },
+  safe: { flex: 1, backgroundColor: colorss.background },
+  scroll: { paddingBottom: 40 },
+  center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  errorText: { color: colorss.textSecondary, fontSize: 15, marginBottom: 16 },
+  header: { alignItems: 'center', paddingTop: 8, paddingBottom: 6, paddingHorizontal: 24 },
   cameraOverlay: {
-    position: 'absolute',
-    right: 0,
-    bottom: 0,
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    backgroundColor: colorss.accent,
-    justifyContent: 'center',
-    alignItems: 'center',
+    position: 'absolute', right: 0, bottom: 0, width: 28, height: 28, borderRadius: 14,
+    backgroundColor: colorss.primaryStrong, justifyContent: 'center', alignItems: 'center',
   },
-  groupName: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: colorss.textPrimary,
-    textAlign: 'center',
-  },
-  tapToEdit: {
-    color: colorss.accent,
-    fontSize: 12,
-    textAlign: 'center',
-    marginTop: 4,
-  },
-  memberCount: {
-    color: colorss.textSecondary,
-    fontSize: 13,
-    marginTop: 6,
-  },
-  nameEditRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginBottom: 8,
-  },
+  groupName: { fontSize: 22, fontWeight: '800', letterSpacing: -0.4, color: colorss.textPrimary, marginTop: 10, textAlign: 'center' },
+  tapToEdit: { fontSize: 12, color: colorss.textTertiary, textAlign: 'center' },
+  memberCount: { fontSize: 14, color: colorss.textSecondary, marginTop: 2 },
+  nameEditRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 10 },
   nameInput: {
-    flex: 1,
-    fontSize: 18,
-    fontWeight: '600',
-    color: colorss.textPrimary,
-    borderBottomWidth: 2,
-    borderBottomColor: colorss.accent,
-    paddingVertical: 4,
-  },
-  saveBtn: {
-    backgroundColor: colorss.accent,
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    borderRadius: 8,
-  },
-  saveBtnText: {
-    color: colorss.white,
-    fontWeight: '600',
-    fontSize: 13,
-  },
-  cancelBtn: {
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-  },
-  cancelBtnText: {
-    color: colorss.textSecondary,
-    fontSize: 13,
-  },
-  actionRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingVertical: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: colorss.border,
-    gap: 14,
-  },
-  actionIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  actionText: {
-    flex: 1,
-    fontSize: 15,
-    fontWeight: '500',
-    color: colorss.textPrimary,
-  },
-  section: {
-    paddingHorizontal: 20,
-    paddingTop: 20,
-  },
-  sectionTitle: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: colorss.textSecondary,
-    textTransform: 'uppercase',
-    marginBottom: 12,
-  },
-  memberRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 10,
-    gap: 12,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colorss.border,
-  },
-  memberAvatar: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: colorss.backgroundDeep,
-  },
-  memberInfo: {
-    flex: 1,
-  },
-  memberNameRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    flexWrap: 'wrap',
-  },
-  memberName: {
-    fontSize: 15,
-    fontWeight: '500',
-    color: colorss.textPrimary,
-  },
-  adminBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-    backgroundColor: '#e8f4fd',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 4,
-  },
-  adminBadgeText: {
-    color: colorss.accent,
-    fontSize: 11,
-    fontWeight: '600',
-  },
-  memberActions: {
-    flexDirection: 'row',
-    gap: 4,
-  },
-  memberActionBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  leaveRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingVertical: 18,
-    marginTop: 20,
-    gap: 14,
-    borderTopWidth: 1,
-    borderTopColor: colorss.border,
-  },
-  leaveText: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: colorss.error,
+    flex: 1, fontSize: 17, color: colorss.textPrimary, backgroundColor: colorss.cardBg,
+    borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8,
   },
 });

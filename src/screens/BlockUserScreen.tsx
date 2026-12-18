@@ -60,7 +60,7 @@ const BlockUserScreen = ({ navigation, route }: Props) => {
     },
     unblockBtn: { backgroundColor: colorss.primary },
     actionText: { color: colorss.white, fontWeight: '700' },
-    cancel: { textAlign: 'center', color: colorss.accent, marginTop: 14 },
+    cancel: { textAlign: 'center', color: colorss.textSecondary, paddingVertical: 14 },
   }), [colorss]);
 
   const handleAction = async () => {

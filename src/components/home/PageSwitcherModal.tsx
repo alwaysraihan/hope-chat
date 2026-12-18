@@ -1,8 +1,9 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Modal,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -11,7 +12,7 @@ import {
 import FastImage from '@d11/react-native-fast-image';
 import { Check, X } from 'lucide-react-native';
 
-import { colorss } from '../../theme';
+import { useColors } from '../../context/ThemeContext';
 import { IC_PROFILE } from '../../assets';
 import { useAppDispatch, useAppSelector } from '../../hooks/redux';
 import {
@@ -28,6 +29,8 @@ type Props = {
 };
 
 export default function PageSwitcherModal({ visible, onClose }: Props) {
+  const colorss = useColors();
+  const styles = useMemo(() => makeStyles(colorss), [colorss]);
   const dispatch = useAppDispatch();
   const token = useAppSelector(selectAuthToken);
   const profile = useAppSelector(selectHopenityProfile);
@@ -67,12 +70,13 @@ export default function PageSwitcherModal({ visible, onClose }: Props) {
         <View style={styles.handle} />
 
         <View style={styles.header}>
-          <Text style={styles.title}>Switch Account</Text>
+          <Text style={styles.title}>Switch inbox</Text>
           <TouchableOpacity onPress={onClose} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
             <X size={20} color={colorss.textSecondary} />
           </TouchableOpacity>
         </View>
 
+        <ScrollView bounces={false} contentContainerStyle={{ paddingBottom: 8 }}>
         {/* Personal account row */}
         <TouchableOpacity
           style={[styles.row, isPersonal && styles.rowActive]}
@@ -121,21 +125,23 @@ export default function PageSwitcherModal({ visible, onClose }: Props) {
         {!loading && pages.length === 0 && (
           <Text style={styles.empty}>You don't have any pages yet.</Text>
         )}
+        </ScrollView>
       </View>
     </Modal>
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (colorss: ReturnType<typeof useColors>) => StyleSheet.create({
   backdrop: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.35)',
   },
   sheet: {
     backgroundColor: colorss.white,
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
     paddingBottom: 32,
+    maxHeight: '80%',
   },
   handle: {
     width: 40,
@@ -168,7 +174,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   rowActive: {
-    backgroundColor: `${colorss.primary}10`,
+    backgroundColor: colorss.primaryTint,
   },
   avatar: {
     width: 48,

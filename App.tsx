@@ -6,6 +6,7 @@ import { SystemBars } from 'react-native-edge-to-edge';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { BottomSheetModalProvider } from '@gorhom/bottom-sheet';
 import { Provider } from 'react-redux';
 import { store } from './src/redux/store';
 import PublicStackNavigator from './src/navigation/PublicStackNavigator';
@@ -20,6 +21,7 @@ import CallWaitingBanner from './src/components/CallWaitingBanner';
 import CallStatusBanner from './src/components/CallStatusBanner';
 import AppErrorBoundary from './src/components/AppErrorBoundary';
 import { ToastContainer } from './src/components/Toast';
+import { DialogHost } from './src/components/AppDialog';
 import { refreshExchangeRates } from './src/utils/currency';
 import { startAppConfigSync } from './src/services/appConfig';
 import TermsGate from './src/components/TermsGate';
@@ -429,6 +431,7 @@ const NavigationWithAuthKey = () => {
     >
       <SystemBars style={isDark ? 'light' : 'dark'} />
       <AppInner />
+      <DialogHost />
       <ToastContainer />
     </NavigationContainer>
   );
@@ -444,7 +447,10 @@ const App = () => {
             <AuthBootstrap />
             <GestureHandlerRootView style={{ flex: 1 }}>
               <KeyboardProvider>
-                <NavigationWithAuthKey />
+                {/* Story viewer and Create Story sheets (ported from Hopenity) */}
+                <BottomSheetModalProvider>
+                  <NavigationWithAuthKey />
+                </BottomSheetModalProvider>
               </KeyboardProvider>
             </GestureHandlerRootView>
           </ThemeProvider>

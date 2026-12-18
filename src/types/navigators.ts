@@ -32,6 +32,10 @@ type RootStackNavigatorParamList = AuthNavigatorParamList & {
   BottomTab: NavigatorScreenParams<BottomTabNavigatorParamList>;
   Inbox: {
     conversationId: string;
+    /** Scroll the thread to this message (from Saved, Mentions, Pins, Search). */
+    jumpToMessageId?: string;
+    /** Chat the jump belongs to (informational). */
+    chatId?: string;
     displayName?: string;
     avatarUrl?: string | null;
     token?: string;
@@ -85,7 +89,7 @@ type RootStackNavigatorParamList = AuthNavigatorParamList & {
   EditSearchHistory: undefined;
   Archive: undefined;
   NotificationsSounds: { conversationId?: string } | undefined;
-  PinnedMessages: undefined;
+  PinnedMessages: { chatId?: string; kind?: 'DM' | 'GROUP'; canUnpin?: boolean } | undefined;
   WordEffects: undefined;
   AutoSavePhotos: undefined;
   Nicknames: { conversationId: string } | undefined;
@@ -157,7 +161,7 @@ type RootStackNavigatorParamList = AuthNavigatorParamList & {
   EncryptionSetup: undefined;
   /** Out-of-band verification that nobody is intercepting a conversation. */
   SafetyNumber: { peerUserId?: string; peerName?: string } | undefined;
-  Reactions: { conversationId?: string } | undefined;
+  Reactions: { conversationId?: string; chatId?: string; messageId?: string; myUserId?: string; v2?: boolean } | undefined;
   VideoCall: {
     displayName?: string;
     liveKitRoom?: string;
@@ -191,6 +195,56 @@ type RootStackNavigatorParamList = AuthNavigatorParamList & {
   CreateStory: undefined;
   /** List of blocked people and pages with unblock action. */
   BlockedPeople: undefined;
+  Devices: undefined;
+  Storage: undefined;
+  CallHistory: undefined;
+  SellerCartView: { shopId: string; customerName: string };
+  SellerOrders: undefined;
+  SellerInbox: undefined;
+  ShopOrderTracking: { orderId: string; openProblem?: boolean };
+  ShopCheckout: { shopId: string };
+  ShopCart: { shopId?: string } | undefined;
+  StickerStore: undefined;
+  ShopCampaigns: undefined;
+  ClickToChatAd: { ad: import("../services/v2/ads").Ad };
+  AdPreferences: undefined;
+  HiddenChatsSettings: undefined;
+  HiddenChats: undefined;
+  HiddenChatsIntro: { chatId?: string; chatName?: string; mode?: 'hide' | 'code' };
+  ChatLockedChats: undefined;
+  ChatLockNotifications: { chatName?: string } | undefined;
+  ChatLockSettings: { chatId: string; chatName: string };
+  ChatLockReset: { kind: 'chat'; chatId: string; chatName: string } | { kind: 'hidden' };
+  ChatUnlock: { chatId: string; chatName: string; avatarUrl?: string; purpose?: 'open' | 'remove' | 'change'; next?: { route: string; params?: any } };
+  ChatLockSetup: { chatId: string; chatName: string; mode?: 'new' | 'change' };
+  ChatLockIntro: { chatId: string; chatName: string };
+  DataSaver: undefined;
+  QuickReplies: undefined;
+  ChatSearch: { chatId: string; chatName?: string };
+  Mentions: { chatId?: string } | undefined;
+  SavedMessages: undefined;
+  ScheduledMessages: undefined;
+  GroupLeave: { groupId: string; conversationId?: string };
+  GroupLog: { groupId: string; conversationId?: string };
+  GroupRequests: { groupId: string; conversationId?: string };
+  GroupInvite: { groupId: string; conversationId?: string };
+  GroupPermissions: { groupId: string; conversationId?: string };
+  GroupAdminRights: { groupId: string; conversationId?: string; userId?: string; name?: string };
+  GroupMembers: { groupId: string; conversationId?: string };
+  GroupManage: { groupId: string; conversationId?: string };
+  // HopeChat 2.0
+  OfficialChat: undefined;
+  OfficialInfo: undefined;
+  NewChat: undefined;
+  BookingConfirmed: { bookingId?: string | number; pending?: boolean } | undefined;
+  BookingWaitingRoom: { bookingId?: string | number } | undefined;
+  BookingReschedule: { bookingId?: string | number } | undefined;
+  BookingCancel: { bookingId?: string | number } | undefined;
+  BookingNoShow: { bookingId?: string | number } | undefined;
+  BookingRate: { bookingId?: string | number } | undefined;
+  CreatorDashboard: undefined;
+  BookingRules: undefined;
+  BookingRequest: { bookingId?: string | number } | undefined;
 };
 
 type MediaTabNavigatorParamList = {

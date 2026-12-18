@@ -15,7 +15,7 @@ async function ensureOngoingChannel(): Promise<void> {
   await notifee.createChannel({
     id: ONGOING_CHANNEL_ID,
     name: 'Ongoing calls',
-    description: 'Keeps Hope Chat connected while you are in a voice or video call.',
+    description: 'Keeps HopeChat connected while you are in a voice or video call.',
     importance: AndroidImportance.DEFAULT,
     sound: undefined,
   });

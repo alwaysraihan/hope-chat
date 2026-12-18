@@ -1,15 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  Image,
+  ActivityIndicator,
+  Linking,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
-  TouchableOpacity,
   View,
-  ActivityIndicator,
-  Switch,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   BottomTabNavigatorParamList,
   RootStackNavigatorParamList,
@@ -18,18 +16,29 @@ import { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import { CompositeScreenProps } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import {
+  Archive,
+  Ban,
+  Bookmark,
+  Clock,
+  AtSign,
+  Lock,
+  EyeOff,
+  Zap,
+  Gauge,
+  Smile,
+  Megaphone,
+  CalendarCheck,
   CalendarDays,
   ChevronDown,
-  LucideArchive,
-  LucideGlobe,
-  LucideLogOut,
-  LucideMessageCircleMore,
-  LucideSettings,
-  LucideUsers,
+  Globe,
+  Mail,
+  LogOut,
+  MessageCircleMore,
   Moon,
   Phone,
+  Settings,
+  Video,
 } from 'lucide-react-native';
-import FastImage from '@d11/react-native-fast-image';
 import { IC_PROFILE } from '../assets';
 import { useAppDispatch, useAppSelector } from '../hooks/redux';
 import {
@@ -38,6 +47,7 @@ import {
   setActivePage,
 } from '../redux/features/auth/authSlice';
 import { useLanguage } from '../context/LanguageContext';
+import { V2_MOCKS_ENABLED } from '../services/v2/mockFlag';
 import { openHopenityBestEffort } from '../services/hopenityLinking';
 import { useT } from '../hooks/useT';
 import { performLogout } from '../services/logout';
@@ -45,6 +55,22 @@ import { fetchMyPages, type OwnedPage } from '../services/pageService';
 import { selectAuthToken } from '../redux/features/auth/authSlice';
 import { useAppTheme } from '../context/ThemeContext';
 import ConfirmSheet from '../components/ConfirmSheet';
+import { Avatar, Chip, Group, LargeTitleHeader, Row, SectionLabel } from '../ui';
+
+// Open the Hoppi app root. hopenityLinking only has product/seller helpers, so
+// this mirrors its openHoppiPath: custom scheme first, web as the fallback.
+async function openHoppiBestEffort(): Promise<void> {
+  try {
+    if (await Linking.canOpenURL('hopenity://hoppi.live/')) {
+      await Linking.openURL('hopenity://hoppi.live/');
+      return;
+    }
+  } catch {
+    /* fall through */
+  }
+  await Linking.openURL('https://hoppi.live/').catch(() => undefined);
+}
+
 type Props = CompositeScreenProps<
   BottomTabScreenProps<BottomTabNavigatorParamList, 'Menu'>,
   NativeStackScreenProps<RootStackNavigatorParamList>
@@ -92,176 +118,30 @@ const MenuScreen: React.FC<Props> = ({ navigation }) => {
     performLogout(dispatch);
   };
 
-  const menuItems = [
-    {
-      id: 'settings',
-      title: t.settings,
-      icon: <LucideSettings size={20} color={colors.textPrimary} />,
-      onPress: () => navigation.navigate('Settings'),
-    },
-    {
-      id: 'message-requests',
-      title: t.message_requests_label,
-      icon: <LucideMessageCircleMore size={20} color={colors.textPrimary} />,
-      onPress: () => navigation.navigate('MessageRequests'),
-    },
-    {
-      id: 'archive',
-      title: t.archive_label,
-      icon: <LucideArchive size={20} color={colors.textPrimary} />,
-      onPress: () => navigation.navigate('Archive'),
-    },
-    {
-      id: 'friend-requests',
-      title: activePage ? 'Followers' : t.friend_requests,
-      icon: <LucideUsers size={20} color={colors.textPrimary} />,
-      onPress: () => void openHopenityBestEffort().catch(() => undefined),
-    },
-    {
-      id: 'premium-calls',
-      title: 'Premium Calls',
-      icon: <Phone size={20} color={colors.primary} />,
-      onPress: () => navigation.navigate('PremiumCallSetup'),
-    },
-    {
-      id: 'my-bookings',
-      title: 'My Bookings',
-      icon: <CalendarDays size={20} color={colors.primary} />,
-      onPress: () => navigation.navigate('MyBookings'),
-    },
-  ];
+  const ic = { size: 18, color: '#FFFFFF' };
 
   const styles = useMemo(
     () =>
       StyleSheet.create({
-        container: {
-          flex: 1,
-          backgroundColor: colors.background,
-          paddingHorizontal: 16,
-          paddingTop: 10,
-        },
-        heading: {
-          fontSize: 22,
-          fontWeight: '700',
-          color: colors.textPrimary,
-          marginBottom: 16,
-        },
-        profileRow: {
+        container: { flex: 1, backgroundColor: colors.surface },
+        profileCard: {
+          marginHorizontal: 14,
+          marginTop: 14,
+          borderRadius: 22,
+          backgroundColor: colors.cardBg,
+          padding: 14,
           flexDirection: 'row',
           alignItems: 'center',
           gap: 12,
-          marginBottom: 16,
         },
-        avatar: {
-          width: 46,
-          height: 46,
-          borderRadius: 23,
-          backgroundColor: '#E5E7EB',
-        },
-        profileText: {
-          flex: 1,
-        },
-        displayName: {
-          fontSize: 16,
-          fontWeight: '600',
-          color: colors.textPrimary,
-        },
-        profileSub: {
-          fontSize: 12,
-          color: colors.textSecondary,
-          marginTop: 2,
-        },
-        divider: {
-          height: 1,
-          backgroundColor: colors.border,
-          marginVertical: 8,
-        },
-        scroll: {
-          flex: 1,
-        },
-        row: {
-          flexDirection: 'row',
-          alignItems: 'center',
-          paddingVertical: 13,
-          gap: 12,
-        },
-        rowBorder: {
-          borderTopWidth: StyleSheet.hairlineWidth,
-          borderTopColor: colors.border,
-        },
-        iconWrap: {
-          width: 28,
-          alignItems: 'center',
-        },
-        rowLabel: {
-          flex: 1,
-          fontSize: 15,
-          fontWeight: '500',
-          color: colors.textPrimary,
-        },
-        langToggle: {
-          flexDirection: 'row',
-          gap: 6,
-        },
-        langBtn: {
-          paddingHorizontal: 12,
-          paddingVertical: 5,
-          borderRadius: 20,
-          backgroundColor: '#F1F5F9',
-        },
-        langBtnActive: {
-          backgroundColor: colors.primary,
-        },
-        langBtnText: {
-          fontSize: 12,
-          fontWeight: '600',
-          color: colors.textSecondary,
-        },
-        langBtnTextActive: {
-          color: '#FFFFFF',
-        },
-
-        // ── Account switcher ───────────────────────────────────────────────
+        profileName: { fontSize: 17, fontWeight: '700', color: colors.textPrimary },
+        profileSub: { fontSize: 13, color: colors.textSecondary, marginTop: 2 },
         switcherPanel: {
-          backgroundColor: colors.surface,
-          borderRadius: 12,
-          borderWidth: 1,
-          borderColor: colors.border,
-          marginBottom: 12,
+          marginHorizontal: 14,
+          marginTop: 8,
+          borderRadius: 22,
+          backgroundColor: colors.cardBg,
           overflow: 'hidden',
-        },
-        switcherRow: {
-          flexDirection: 'row',
-          alignItems: 'center',
-          paddingHorizontal: 14,
-          paddingVertical: 11,
-          gap: 12,
-        },
-        switcherRowActive: {
-          backgroundColor: `${colors.primary}12`,
-        },
-        switcherAvatar: {
-          width: 40,
-          height: 40,
-          borderRadius: 20,
-          backgroundColor: '#E5E7EB',
-        },
-        switcherInfo: { flex: 1 },
-        switcherName: {
-          fontSize: 14,
-          fontWeight: '600',
-          color: colors.textPrimary,
-        },
-        switcherSub: {
-          fontSize: 12,
-          color: colors.textSecondary,
-          marginTop: 1,
-        },
-        switcherDot: {
-          width: 8,
-          height: 8,
-          borderRadius: 4,
-          backgroundColor: colors.primary,
         },
         switcherEmpty: {
           fontSize: 13,
@@ -269,191 +149,304 @@ const MenuScreen: React.FC<Props> = ({ navigation }) => {
           textAlign: 'center',
           paddingVertical: 12,
         },
+        family: { flexDirection: 'row', gap: 10, marginHorizontal: 14 },
+        familyCard: {
+          flex: 1,
+          borderRadius: 20,
+          backgroundColor: colors.cardBg,
+          padding: 14,
+          gap: 4,
+        },
+        familyName: { fontSize: 20, fontWeight: '800', letterSpacing: -0.6, color: colors.primary },
+        familyNameHoppi: { fontSize: 18, fontWeight: '800', letterSpacing: -0.5, color: colors.textPrimary },
+        familySub: { fontSize: 13, color: colors.textSecondary },
+        langRow: { flexDirection: 'row', gap: 6 },
       }),
     [colors],
   );
 
-  return (
-    <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
-      <Text style={styles.heading}>{t.menu}</Text>
-
-      <TouchableOpacity
-        style={styles.profileRow}
-        onPress={() => setShowSwitcher(v => !v)}
-        activeOpacity={0.75}
-      >
-        <FastImage
-          source={currentImage ? { uri: currentImage } : IC_PROFILE}
-          style={styles.avatar}
-        />
-        <View style={styles.profileText}>
-          <Text style={styles.displayName} numberOfLines={1}>
-            {currentName}
-          </Text>
-          <Text style={styles.profileSub} numberOfLines={1}>
-            {activePage ? 'Page · tap to switch' : 'Personal · tap to switch'}
-          </Text>
-        </View>
-        <ChevronDown
-          size={18}
-          color={colors.textSecondary}
-          style={{ transform: [{ rotate: showSwitcher ? '180deg' : '0deg' }] }}
-        />
-      </TouchableOpacity>
-
-      {/* Account switcher panel */}
-      {showSwitcher && (
-        <View style={styles.switcherPanel}>
-          {/* Personal row */}
-          <TouchableOpacity
-            style={[
-              styles.switcherRow,
-              !activePage && styles.switcherRowActive,
-            ]}
-            onPress={() => switchTo(null)}
-            activeOpacity={0.7}
-          >
-            <FastImage
-              source={
-                profile?.avatarUrl ? { uri: profile.avatarUrl } : IC_PROFILE
-              }
-              style={styles.switcherAvatar}
-            />
-            <View style={styles.switcherInfo}>
-              <Text style={styles.switcherName}>
-                {profile?.displayName ?? 'Personal'}
-              </Text>
-              <Text style={styles.switcherSub}>Personal account</Text>
-            </View>
-            {!activePage && <View style={styles.switcherDot} />}
-          </TouchableOpacity>
-
-          {pagesLoading && (
-            <ActivityIndicator
-              size="small"
-              color={colors.primary}
-              style={{ marginVertical: 8 }}
-            />
-          )}
-
-          {pages.map(page => (
-            <TouchableOpacity
-              key={page.id}
-              style={[
-                styles.switcherRow,
-                activePage?.id === page.id && styles.switcherRowActive,
-              ]}
-              onPress={() => switchTo(page)}
-              activeOpacity={0.7}
-            >
-              <FastImage
-                source={page.image ? { uri: page.image } : IC_PROFILE}
-                style={styles.switcherAvatar}
-              />
-              <View style={styles.switcherInfo}>
-                <Text style={styles.switcherName}>{page.name}</Text>
-                <Text style={styles.switcherSub}>Page</Text>
-              </View>
-              {activePage?.id === page.id && (
-                <View style={styles.switcherDot} />
-              )}
-            </TouchableOpacity>
-          ))}
-
-          {!pagesLoading && pages.length === 0 && (
-            <Text style={styles.switcherEmpty}>
-              You don't have any pages yet.
-            </Text>
-          )}
-        </View>
-      )}
-
-      <View style={styles.divider} />
-
-      <ScrollView showsVerticalScrollIndicator={false} style={styles.scroll}>
-        {/* Main menu items */}
-        {menuItems.map((item, idx) => (
-          <TouchableOpacity
-            key={item.id}
-            style={[styles.row, idx > 0 && styles.rowBorder]}
-            onPress={item.onPress}
-            activeOpacity={0.65}
-          >
-            <View style={styles.iconWrap}>{item.icon}</View>
-            <Text style={styles.rowLabel}>{item.title}</Text>
-          </TouchableOpacity>
-        ))}
-
-        <View style={styles.divider} />
-
-        {/* Dark mode toggle */}
-        <TouchableOpacity
-          style={styles.row}
-          onPress={toggleDarkMode}
-          activeOpacity={0.65}
-        >
-          <View style={styles.iconWrap}>
-            <Moon size={20} color={colors.textPrimary} />
-          </View>
-          <Text style={styles.rowLabel}>
-            Dark mode
-          </Text>
-          <Switch
-            value={isDark}
-            onValueChange={toggleDarkMode}
-            trackColor={{ false: colors.border, true: colors.primary }}
-            thumbColor="#FFFFFF"
-            ios_backgroundColor={colors.border}
+  const pageRow = (page: OwnedPage | null) => {
+    const active = page ? activePage?.id === page.id : !activePage;
+    return (
+      <Row
+        key={page ? page.id : 'personal'}
+        first={!page}
+        title={page ? page.name : profile?.displayName ?? 'Personal'}
+        subtitle={page ? 'Page' : 'Personal account'}
+        onPress={() => switchTo(page)}
+        chevron={false}
+        icon={
+          <Avatar
+            source={
+              (page ? page.image : profile?.avatarUrl)
+                ? { uri: (page ? page.image : profile?.avatarUrl) as string }
+                : IC_PROFILE
+            }
+            name={page ? page.name : profile?.displayName}
+            size={32}
           />
-        </TouchableOpacity>
+        }
+        right={
+          active ? (
+            <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: colors.primary }} />
+          ) : undefined
+        }
+      />
+    );
+  };
 
-        <View style={styles.divider} />
+  return (
+    <View style={styles.container}>
+      <LargeTitleHeader title={t.menu} style={{ backgroundColor: colors.surface }} />
 
-        {/* Language toggle */}
-        <View style={styles.row}>
-          <View style={styles.iconWrap}>
-            <LucideGlobe size={20} color={colors.textPrimary} />
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentInsetAdjustmentBehavior="automatic"
+        contentContainerStyle={{ paddingBottom: 24 }}
+      >
+        <Pressable style={styles.profileCard} onPress={() => setShowSwitcher(v => !v)}>
+          <Avatar
+            source={currentImage ? { uri: currentImage } : IC_PROFILE}
+            name={currentName}
+            size={58}
+          />
+          <View style={{ flex: 1 }}>
+            <Text style={styles.profileName} numberOfLines={1}>
+              {currentName}
+              {isVerified ? '  ✓' : ''}
+            </Text>
+            <Text style={styles.profileSub} numberOfLines={1}>
+              {activePage ? 'Page · tap to switch' : 'Personal · tap to switch'}
+            </Text>
           </View>
-          <Text style={styles.rowLabel}>{t.language}</Text>
-          <View style={styles.langToggle}>
-            {(['en', 'bn'] as const).map(option => (
-              <TouchableOpacity
-                key={option}
-                onPress={() => setLang(option)}
-                style={[
-                  styles.langBtn,
-                  lang === option && styles.langBtnActive,
-                ]}
-                activeOpacity={0.75}
-              >
-                <Text
-                  style={[
-                    styles.langBtnText,
-                    lang === option && styles.langBtnTextActive,
-                  ]}
-                >
-                  {option === 'en' ? t.english : t.bangla}
-                </Text>
-              </TouchableOpacity>
-            ))}
+          <ChevronDown
+            size={18}
+            color={colors.textTertiary}
+            style={{ transform: [{ rotate: showSwitcher ? '180deg' : '0deg' }] }}
+          />
+        </Pressable>
+
+        {/* Account switcher panel */}
+        {showSwitcher && (
+          <View style={styles.switcherPanel}>
+            {pageRow(null)}
+            {pagesLoading && (
+              <ActivityIndicator size="small" color={colors.primary} style={{ marginVertical: 8 }} />
+            )}
+            {pages.map(page => pageRow(page))}
+            {!pagesLoading && pages.length === 0 && (
+              <Text style={styles.switcherEmpty}>You don't have any pages yet.</Text>
+            )}
           </View>
+        )}
+
+        <View style={{ height: 14 }} />
+        <Group>
+          <Row
+            first
+            iconBg="#FF9F0A"
+            icon={<CalendarDays {...ic} />}
+            title="My Bookings"
+            onPress={() => navigation.navigate('MyBookings')}
+          />
+          <Row
+            iconBg="#FF4E8C"
+            icon={<Phone {...ic} />}
+            title="Premium Calls"
+            onPress={() => navigation.navigate('PremiumCallSetup')}
+          />
+          <Row
+            iconBg="#C68A3E"
+            icon={<Mail {...ic} />}
+            title="চিঠি"
+            onPress={() => navigation.navigate('Chirkut')}
+          />
+          <Row
+            iconBg="#0A84FF"
+            icon={<MessageCircleMore {...ic} />}
+            title={t.message_requests_label}
+            onPress={() => navigation.navigate('MessageRequests')}
+          />
+        </Group>
+
+        <SectionLabel>For creators</SectionLabel>
+        <Group>
+          <Row
+            first
+            iconBg="#7C5CFF"
+            icon={<Video {...ic} />}
+            title="Your bookings today"
+            subtitle="Dashboard for your calls"
+            onPress={() => navigation.navigate('CreatorDashboard')}
+          />
+          <Row
+            iconBg="#1FB37A"
+            icon={<CalendarCheck {...ic} />}
+            title="Booking rules"
+            subtitle="Prices, hours and buffers"
+            onPress={() => navigation.navigate('BookingRules')}
+          />
+          <Row
+            iconBg="#FF4E8C"
+            icon={<Phone {...ic} />}
+            title="Premium call setup"
+            onPress={() => navigation.navigate('PremiumCallSetup')}
+          />
+        </Group>
+
+        <View style={{ height: 14 }} />
+        <Group>
+          {/* Call history has no backend source yet (GET /api/v2/calls is New):
+              only shown with mock data, so release users never see an empty list that looks real. */}
+          {V2_MOCKS_ENABLED ? (
+            <Row
+              first
+              iconBg="#1FB37A"
+              icon={<Phone {...ic} />}
+              title="Calls"
+              onPress={() => navigation.navigate('CallHistory')}
+            />
+          ) : null}
+          <Row
+            first={!V2_MOCKS_ENABLED}
+            iconBg="#8E8E99"
+            icon={<Archive {...ic} />}
+            title={t.archive_label}
+            onPress={() => navigation.navigate('Archive')}
+          />
+          {!activePage ? (
+            <Row
+              iconBg="#3A3A44"
+              icon={<Ban {...ic} />}
+              title={t.blocked_people}
+              onPress={() => navigation.navigate('BlockedPeople')}
+            />
+          ) : null}
+          <Row
+            iconBg="#636366"
+            icon={<Settings {...ic} />}
+            title={t.settings}
+            onPress={() => navigation.navigate('Settings')}
+          />
+        </Group>
+
+        <SectionLabel>More</SectionLabel>
+        <Group>
+          <Row
+            first
+            iconBg="#FF9F0A"
+            icon={<Bookmark {...ic} />}
+            title="Saved messages"
+            onPress={() => navigation.navigate('SavedMessages')}
+          />
+          <Row
+            iconBg="#0A84FF"
+            icon={<Clock {...ic} />}
+            title="Scheduled"
+            onPress={() => navigation.navigate('ScheduledMessages')}
+          />
+          <Row
+            iconBg="#7C5CFF"
+            icon={<AtSign {...ic} />}
+            title="Mentions"
+            onPress={() => navigation.navigate('Mentions')}
+          />
+          <Row
+            iconBg="#1FB37A"
+            icon={<Lock {...ic} />}
+            title="Locked chats"
+            onPress={() => navigation.navigate('ChatLockedChats')}
+          />
+          <Row
+            iconBg="#636366"
+            icon={<EyeOff {...ic} />}
+            title="Hidden chats"
+            onPress={() => navigation.navigate('HiddenChatsSettings')}
+          />
+          <Row
+            iconBg="#FF4E8C"
+            icon={<Zap {...ic} />}
+            title="Quick replies"
+            onPress={() => navigation.navigate('QuickReplies')}
+          />
+          <Row
+            iconBg="#5E5CE6"
+            icon={<Gauge {...ic} />}
+            title="Data saver"
+            onPress={() => navigation.navigate('DataSaver')}
+          />
+          <Row
+            iconBg="#C68A3E"
+            icon={<Smile {...ic} />}
+            title="Sticker store"
+            onPress={() => navigation.navigate('StickerStore')}
+          />
+          <Row
+            iconBg="#FF453A"
+            icon={<Megaphone {...ic} />}
+            title="Ad preferences"
+            onPress={() => navigation.navigate('AdPreferences')}
+          />
+        </Group>
+
+        <SectionLabel>More from Hopenity</SectionLabel>
+        <View style={styles.family}>
+          <Pressable
+            style={styles.familyCard}
+            onPress={() => void openHopenityBestEffort().catch(() => undefined)}
+          >
+            <Text style={styles.familyName}>Hopenity</Text>
+            <Text style={styles.familySub}>
+              {activePage ? 'Followers, Feed, Circle' : 'Feed, Feels, Circle'}
+            </Text>
+          </Pressable>
+          <Pressable style={styles.familyCard} onPress={() => void openHoppiBestEffort()}>
+            <Text style={styles.familyNameHoppi}>hoppi</Text>
+            <Text style={styles.familySub}>Shop and sell</Text>
+          </Pressable>
         </View>
 
-        <View style={styles.divider} />
+        <SectionLabel>Preferences</SectionLabel>
+        <Group>
+          <Row
+            first
+            iconBg="#5E5CE6"
+            icon={<Moon {...ic} />}
+            title="Dark mode"
+            toggle={{ value: isDark, onChange: () => toggleDarkMode() }}
+          />
+          <Row
+            iconBg="#0A84FF"
+            icon={<Globe {...ic} />}
+            title={t.language}
+            chevron={false}
+            right={
+              <View style={styles.langRow}>
+                {(['en', 'bn'] as const).map(option => (
+                  <Chip
+                    key={option}
+                    label={option === 'en' ? t.english : t.bangla}
+                    active={lang === option}
+                    onPress={() => setLang(option)}
+                  />
+                ))}
+              </View>
+            }
+          />
+        </Group>
 
-        {/* Logout */}
-        <TouchableOpacity
-          style={styles.row}
-          onPress={handleLogout}
-          activeOpacity={0.65}
-        >
-          <View style={styles.iconWrap}>
-            <LucideLogOut size={20} color={colors.error} />
-          </View>
-          <Text style={[styles.rowLabel, { color: colors.error }]}>
-            {t.logout}
-          </Text>
-        </TouchableOpacity>
+        <View style={{ height: 14 }} />
+        <Group>
+          <Row
+            first
+            iconBg={colors.error}
+            icon={<LogOut {...ic} />}
+            title={t.logout}
+            destructive
+            chevron={false}
+            onPress={handleLogout}
+          />
+        </Group>
       </ScrollView>
 
       <ConfirmSheet
@@ -466,7 +459,7 @@ const MenuScreen: React.FC<Props> = ({ navigation }) => {
         onConfirm={confirmLogout}
         onCancel={() => setLogoutSheetVisible(false)}
       />
-    </SafeAreaView>
+    </View>
   );
 };
 

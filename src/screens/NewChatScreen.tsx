@@ -1,0 +1,163 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, FlatList, Pressable, Text, View } from 'react-native';
+import { useNavigation } from '@react-navigation/native';
+import { Users, Video } from 'lucide-react-native';
+import { useColors } from '../context/ThemeContext';
+import { Avatar, Group, NavHeader, Row, SearchField, SectionLabel } from '../ui';
+import { useAppSelector } from '../hooks/redux';
+import { selectHopenityProfile } from '../redux/features/auth/authSlice';
+import { useChats } from '../context/ChatsContext';
+import { API_BASE_URL } from '../config/env';
+import { normalizeChatUserId } from '../utils/chatUserId';
+import { resolveLiveKitRoomName } from '../utils/livekitRoomId';
+import { getOrCreatePeerChat } from '../services/chatService';
+import { fetchMyFriends, type HopenityFriend } from '../services/friendsService';
+
+type Person = { userId: string; name: string; avatarUrl: string | null; sub?: string; online?: boolean };
+
+async function searchUsers(term: string, token: string | null): Promise<Person[]> {
+  const params = new URLSearchParams({ limit: '30', searchTerm: term.trim() });
+  const res = await fetch(`${API_BASE_URL}/api/v1/search/users?${params.toString()}`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+  const json = await res.json();
+  const list = json?.responseObject?.results ?? json?.data?.users?.results ?? json?.results ?? [];
+  return (Array.isArray(list) ? list : []).map((u: any) => ({
+    userId: String(u.user_id),
+    name: u.name,
+    avatarUrl: u.image ?? null,
+    sub: u.username ? `@${u.username}` : undefined,
+    online: u.isOnline,
+  }));
+}
+
+/** New message: New group row, suggested people, search across people. */
+export default function NewChatScreen() {
+  const c = useColors();
+  const nav = useNavigation<any>();
+  const token = useAppSelector(s => s.auth.token);
+  const profile = useAppSelector(selectHopenityProfile);
+  const giftedChatUser = useAppSelector(s => s.auth.giftedChatUser);
+  const { conversations } = useChats();
+  const localUserId = normalizeChatUserId(giftedChatUser?._id) || normalizeChatUserId(profile?.userId) || '';
+
+  const [query, setQuery] = useState('');
+  const [results, setResults] = useState<Person[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [friends, setFriends] = useState<HopenityFriend[]>([]);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    const myId = normalizeChatUserId(profile?.userId);
+    if (!myId) return;
+    fetchMyFriends(myId, token, { limit: 20, offset: 0 })
+      .then(p => setFriends(p.friends))
+      .catch(() => undefined);
+  }, [profile?.userId, token]);
+
+  const suggested = useMemo<Person[]>(() => {
+    const recent: Person[] = conversations
+      .filter(x => !x.isGroup && !x.needsAcceptance && x.peerUserId)
+      .filter((x, i, all) => all.findIndex(o => o.peerUserId === x.peerUserId) === i)
+      .slice(0, 8)
+      .map(x => ({ userId: String(x.peerUserId), name: x.name, avatarUrl: x.avatarUrl ?? null, sub: x.isOnline ? 'Active now' : undefined, online: x.isOnline }));
+    const seen = new Set(recent.map(p => p.userId));
+    const rest = friends.filter(f => !seen.has(f.userId)).map(f => ({ userId: f.userId, name: f.name, avatarUrl: f.avatarUrl, sub: f.username ? `@${f.username}` : 'Friend' }));
+    return [...recent, ...rest];
+  }, [conversations, friends]);
+
+  useEffect(() => {
+    if (!query.trim()) {
+      setResults([]);
+      return;
+    }
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      setLoading(true);
+      searchUsers(query, token)
+        .then(setResults)
+        .catch(() => setResults([]))
+        .finally(() => setLoading(false));
+    }, 400);
+    return () => {
+      if (timer.current) clearTimeout(timer.current);
+    };
+  }, [query, token]);
+
+  const open = useCallback(
+    async (p: Person) => {
+      const existing = conversations.find(
+        x => !x.isGroup && x.peerUserId != null && normalizeChatUserId(x.peerUserId) === normalizeChatUserId(p.userId),
+      );
+      let conversationId: string;
+      if (existing) conversationId = String(existing.id);
+      else {
+        const realId = token ? await getOrCreatePeerChat(p.userId, token) : null;
+        conversationId = realId ?? p.userId;
+      }
+      nav.replace('Inbox', {
+        conversationId,
+        displayName: p.name,
+        avatarUrl: p.avatarUrl,
+        liveKitRoom: resolveLiveKitRoomName({ conversationId, peerUserId: p.userId, localUserId }),
+        seedConversation: existing ?? {
+          id: conversationId,
+          name: p.name,
+          avatarUrl: p.avatarUrl,
+          peerUserId: p.userId,
+          isGroup: false,
+          needsAcceptance: false,
+          preview: '',
+          time: '',
+          unreadCount: 0,
+          messages: [],
+        },
+      });
+    },
+    [conversations, token, nav, localUserId],
+  );
+
+  const searching = query.trim().length > 0;
+  const data = searching ? results : suggested;
+
+  return (
+    <View style={{ flex: 1, backgroundColor: c.cardBg }}>
+      <NavHeader title="New message" onBack={() => nav.goBack()} />
+      <View style={{ paddingTop: 8 }}>
+        <SearchField placeholder="To: name or @username" value={query} onChangeText={setQuery} autoCorrect={false} autoCapitalize="none" />
+      </View>
+      <FlatList<Person>
+        data={data}
+        keyExtractor={p => p.userId}
+        keyboardShouldPersistTaps="handled"
+        ListHeaderComponent={
+          searching ? undefined : (
+            <>
+              <Group style={{ marginTop: 4 }}>
+                <Row first title="New group" icon={<Users size={18} color="#fff" />} iconBg="#0A84FF" onPress={() => nav.navigate('NewGroup')} />
+                <Row title="Book a call" subtitle="Doctors, creators and experts" icon={<Video size={18} color="#fff" />} iconBg="#7C5CFF" onPress={() => nav.navigate('Booking')} />
+              </Group>
+              <SectionLabel>Suggested</SectionLabel>
+            </>
+          )
+        }
+        renderItem={({ item }) => (
+          <Pressable onPress={() => open(item)} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 8, backgroundColor: pressed ? c.surface : 'transparent' })}>
+            <Avatar uri={item.avatarUrl} name={item.name} size={44} online={item.online} />
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontSize: 15.5, fontWeight: '600', color: c.textPrimary }} numberOfLines={1}>{item.name}</Text>
+              {item.sub ? <Text style={{ fontSize: 13, color: c.textSecondary }} numberOfLines={1}>{item.sub}</Text> : null}
+            </View>
+          </Pressable>
+        )}
+        ListEmptyComponent={
+          loading ? (
+            <ActivityIndicator style={{ marginTop: 24 }} color={c.primary} />
+          ) : searching ? (
+            <Text style={{ textAlign: 'center', color: c.textSecondary, marginTop: 32 }}>No results for "{query}"</Text>
+          ) : undefined
+        }
+      />
+    </View>
+  );
+}

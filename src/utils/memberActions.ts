@@ -3,7 +3,7 @@
  * Info) used to jump straight out to the Hopenity app. Ask instead: view their
  * Hopenity profile, or message them here in HopeChat.
  */
-import { Alert } from 'react-native';
+
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
 import type { RootStackNavigatorParamList } from '../types/navigators';
@@ -13,6 +13,7 @@ import { openHopenityProfile } from '../services/hopenityLinking';
 import { normalizeChatUserId } from './chatUserId';
 import { Toast } from '../components/Toast';
 
+import { Dialog } from '../components/AppDialog';
 type Nav = NativeStackNavigationProp<RootStackNavigatorParamList>;
 
 export async function openDirectChatWith(params: {
@@ -67,7 +68,7 @@ export function showMemberActions(params: {
 }): void {
   const { userId, name } = params;
   if (!userId || userId === 'unknown') return;
-  Alert.alert(name || 'Member', undefined, [
+  Dialog.alert(name || 'Member', undefined, [
     {
       text: 'View profile',
       onPress: () => {

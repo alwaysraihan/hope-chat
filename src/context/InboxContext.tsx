@@ -11,7 +11,6 @@ import React, {
   useState,
 } from 'react';
 import {
-  Alert,
   Animated,
   AppState,
   DeviceEventEmitter,
@@ -131,6 +130,7 @@ import {
 
 import { CHAT_SCREEN_WIDTH } from '../data/chatTemplates';
 
+import { Dialog } from '../components/AppDialog';
 // Re-export for tests / tooling that imported from this module
 export { DEFAULT_MESSAGES } from '../data/chatTemplates';
 
@@ -159,6 +159,8 @@ interface InboxContextValue {
   isRecording: boolean;
   inputAnimation: Animated.Value;
   loadingMore: boolean;
+  /** True while the first page of a thread is loading, so the screen doesn't look like an empty chat. */
+  loadingFirstPage: boolean;
   hasMore: boolean;
   replyTo: ExtendedMessage | null;
   /** True while the other participant is actively typing in this conversation. */
@@ -172,6 +174,10 @@ interface InboxContextValue {
   onSend: (msgs: ExtendedMessage[]) => void;
   loadEarlier: () => void;
   retryMessage: (message: IMessage) => void;
+  /** Remove a message that never reached the server (local only). */
+  discardMessage: (message: IMessage) => void;
+  /** Other person's (or group's) display name when known. */
+  peerName?: string;
   updateMessage: (id: string | number, patch: Partial<ExtendedMessage>) => void;
   deleteMessage: (id: string | number) => void;
 
@@ -264,6 +270,7 @@ export type InboxRowActions = Pick<
   | 'handleEdit'
   | 'handlePressReplyPreview'
   | 'retryMessage'
+  | 'discardMessage'
   | 'reactionEmojiRow'
   | 'conversationId'
 >;
@@ -540,6 +547,7 @@ export function InboxProvider({
   );
   const allMessagesRef = useRef<ExtendedMessage[]>([]);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [loadingFirstPage, setLoadingFirstPage] = useState(false);
   const [hasMore, setHasMore] = useState(true);
   const pageRef = useRef(1);
   allMessagesRef.current = allMessages;
@@ -1268,6 +1276,7 @@ export function InboxProvider({
       }
 
       setLoadingMore(page > 1);
+      if (page === 1) setLoadingFirstPage(true);
 
       try {
         const oldestIdRaw = page > 1 ? allMessages[0]?._id : undefined;
@@ -1326,6 +1335,7 @@ export function InboxProvider({
         console.error('[InboxProvider] fetchMessages error:', err);
       } finally {
         setLoadingMore(false);
+        if (page === 1) setLoadingFirstPage(false);
       }
     },
     [_conversationId, token, allMessages, useV2Messages, mapHopenityMessage, threadIntroPeer],
@@ -1825,7 +1835,7 @@ export function InboxProvider({
       );
       if (!ok) {
         updateMessage(target._id, { text: prevText, editedAt: prevEditedAt });
-        Alert.alert('Could not edit', error ?? 'Please try again.');
+        Dialog.alert('Could not edit', error ?? 'Please try again.');
         return;
       }
       if (editedAt) updateMessage(target._id, { editedAt });
@@ -2004,6 +2014,16 @@ export function InboxProvider({
       deliverMessage(msg, msg.replyTo?._id ?? null);
     },
     [updateMessage, deliverMessage],
+  );
+
+  /** Delete-message on the failed sheet: the server never had it. */
+  const discardMessage = useCallback(
+    (message: IMessage) => {
+      const msg = message as ExtendedMessage;
+      if (!msg.failed) return;
+      deleteMessage(msg._id);
+    },
+    [deleteMessage],
   );
 
   const onSend = useCallback(
@@ -2449,6 +2469,12 @@ export function InboxProvider({
       const canDeleteForEveryone = isMine && !msg.deleted && !msg.pending && !msg.failed;
       const id = String(message._id);
 
+      // Never reached the server: nothing to delete there, just drop it.
+      if (msg.failed) {
+        deleteMessage(id);
+        return;
+      }
+
       const deleteForMe = async () => {
         const prevList = [...allMessagesRef.current];
         deleteMessage(id);
@@ -2457,7 +2483,7 @@ export function InboxProvider({
           v2: useV2Messages,
         });
         if (!ok) {
-          Alert.alert('Could not delete', error ?? 'Please try again.');
+          Dialog.alert('Could not delete', error ?? 'Please try again.');
           // Put it back: the server still has it visible.
           setAllMessages(prevList);
           
@@ -2474,7 +2500,7 @@ export function InboxProvider({
         });
         if (!ok) {
           updateMessage(id, { deleted: false, ...before });
-          Alert.alert('Could not delete', error ?? 'Please try again.');
+          Dialog.alert('Could not delete', error ?? 'Please try again.');
         } else {
           DeviceEventEmitter.emit(RELOAD_CHAT_LIST_EVENT);
         }
@@ -2499,14 +2525,17 @@ export function InboxProvider({
         });
       }
       if (canDeleteForEveryone) {
+        // The more destructive choice is the red one; "for me" stays neutral.
         buttons.push({ text: 'Delete for everyone', style: 'destructive', onPress: deleteForEveryone });
       }
-      buttons.push({ text: 'Delete for me', style: 'destructive', onPress: deleteForMe });
+      buttons.push({ text: 'Delete for me', onPress: deleteForMe });
       buttons.push({ text: 'Cancel', style: 'cancel' });
-      Alert.alert(
+      Dialog.alert(
         isMine ? 'Delete message?' : 'Message',
         canDeleteForEveryone
-          ? 'Delete for everyone removes it for all members. Delete for me only removes it from your view.'
+          ? isGroup
+            ? 'Delete for everyone removes it for all members. Delete for me only removes it from your view.'
+            : 'Delete for everyone removes it for both of you. Delete for me only removes it from your view.'
           : isMine
             ? 'This removes the message from your view only.'
             : 'Report it to our team, or remove it from your view.',
@@ -2782,6 +2811,7 @@ function isVideoAsset(asset: {
       isRecording,
       inputAnimation,
       loadingMore,
+      loadingFirstPage,
       hasMore,
       replyTo,
       peerIsTyping,
@@ -2791,6 +2821,8 @@ function isVideoAsset(asset: {
       // Message CRUD
       onSend,
       retryMessage,
+      discardMessage,
+      peerName: threadIntroPeer?.name,
       loadEarlier,
       updateMessage,
       deleteMessage,
@@ -2846,6 +2878,7 @@ function isVideoAsset(asset: {
       isRecording,
       inputAnimation,
       loadingMore,
+      loadingFirstPage,
       hasMore,
       replyTo,
       peerIsTyping,
@@ -2853,6 +2886,8 @@ function isVideoAsset(asset: {
       wordEffect,
       onSend,
       retryMessage,
+      discardMessage,
+      threadIntroPeer?.name,
       loadEarlier,
       updateMessage,
       deleteMessage,
@@ -2902,6 +2937,7 @@ function isVideoAsset(asset: {
       handleEdit: (...a) => latestValueRef.current.handleEdit(...a),
       handlePressReplyPreview: (...a) => latestValueRef.current.handlePressReplyPreview(...a),
       retryMessage: (...a) => latestValueRef.current.retryMessage(...a),
+      discardMessage: (...a) => latestValueRef.current.discardMessage(...a),
       reactionEmojiRow,
       conversationId: _conversationId,
     }),
