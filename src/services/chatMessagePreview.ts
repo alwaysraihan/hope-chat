@@ -124,6 +124,10 @@ export function formatChatListPreview(
   if (typeof last.content === 'string') {
     const poll = decodePollText(last.content);
     if (poll) return `${senderIsLocal ? 'You: ' : ''}📊 ${poll.question}`;
+    // The server writes "Missed call" rows from the caller's account. For the
+    // caller it was a call nobody picked up.
+    const missedRow = /^(📞|📹) Missed (voice|video) call$/.exec(last.content.trim());
+    if (missedRow && senderIsLocal) return `${missedRow[1]} ${missedRow[2] === 'video' ? 'Video' : 'Voice'} call · No answer`;
     const sfx = ' (update HopeChat to view this message)';
     if (last.content.endsWith(sfx)) return `${senderIsLocal ? 'You: ' : ''}${last.content.slice(0, -sfx.length)}`;
   }

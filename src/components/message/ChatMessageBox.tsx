@@ -881,9 +881,16 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
   // ── Call log: a card, not a sentence ──────────────────────────────────────
   // "Voice call · 2:31" → title "Voice call", detail "2:31".
   if (CallLogIcon && callLog) {
-    const [callTitle, ...rest] = callLog.text.split(' · ');
-    const detail = rest.join(' · ');
-    const missed = callLog.icon === 'callMissed' || /^missed\b/i.test(callTitle);
+    let [callTitle, ...rest] = callLog.text.split(' · ');
+    let detail = rest.join(' · ');
+    // The server writes "Missed voice call" from the caller's account. For the
+    // caller it was a call nobody picked up, not one they missed.
+    const callerSide = isOwn && /^missed\b/i.test(callTitle);
+    if (callerSide) {
+      callTitle = callTitle.replace(/^missed\s+/i, '').replace(/^./, ch => ch.toUpperCase());
+      detail = 'No answer';
+    }
+    const missed = !callerSide && (callLog.icon === 'callMissed' || /^missed\b/i.test(callTitle));
     const unanswered = !missed && /no answer|declined|cancel/i.test(detail);
     const video = /video/i.test(callLog.text);
     // Missed: red. Not picked up: grey. A call that happened: green.
@@ -899,7 +906,7 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
       : unanswered
         ? colors.surface2
         : 'rgba(31,179,122,0.15)';
-    const CardIcon = missed ? PhoneMissed : CallLogIcon;
+    const CardIcon = missed ? PhoneMissed : callerSide ? (video ? VideoIcon : Phone) : CallLogIcon;
     const subtitle = !detail
       ? ''
       : /^\d+:\d{2}(:\d{2})?$/.test(detail)

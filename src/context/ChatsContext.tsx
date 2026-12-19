@@ -1590,8 +1590,12 @@ export function ChatsProvider({ children }: { children: React.ReactNode }) {
           // missed-call rows at hopechat-call-cancel, so skipping both sides left
           // the call absent from both threads.) Group calls have no single caller
           // outcome for the callee, so group incoming_missed stays persisted.
+          // The server also writes the "Missed call" row itself at call-cancel
+          // (decline, caller gave up, ring timeout) for both inboxes and old
+          // apps, so the caller's "No answer" row would be a second card for the
+          // same call. 1:1 unanswered calls: nobody on the client persists.
           const callerOwnsOutcome =
-            !conv?.isGroup && p.variant === 'incoming_missed';
+            !conv?.isGroup && (p.variant === 'incoming_missed' || p.variant === 'outgoing_not_connected');
           if (callerOwnsOutcome) {
             // The preview update above already gave instant chat-list feedback.
             // If this was a first contact via call the row isn't in the inbox yet —

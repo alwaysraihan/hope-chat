@@ -26,3 +26,11 @@ describe('chat list preview for polls', () => {
     expect(formatChatListPreview({ content: 'Poll (update HopeChat to view this message)', senderId: 'u1' }, 'u1')).toBe('You: Poll');
   });
 });
+
+describe('chat list preview for server missed-call rows', () => {
+  const { formatChatListPreview } = require('../../chatMessagePreview');
+  it('the caller sees No answer, the callee sees Missed', () => {
+    expect(formatChatListPreview({ content: '📞 Missed voice call', senderId: 'u1' }, 'u1')).toBe('📞 Voice call · No answer');
+    expect(formatChatListPreview({ content: '📞 Missed voice call', senderId: 'u2' }, 'u1')).not.toContain('No answer');
+  });
+});
