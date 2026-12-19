@@ -32,16 +32,16 @@ it('store and installed ids come from the server', async () => {
   expect(getInstalledPackIds()).toEqual(['1']);
   reply(200, {});
   setPackInstalled('2', true);
-  expect(lastUrl()).toBe('https://api.test/api/v1/me/sticker-packs');
+  expect(lastUrl()).toBe('https://api.test/api/v2/me/sticker-packs');
 });
 it('GIF search goes through the proxy; a missing proxy is reported, not faked', async () => {
   expect(mapGif({ id: 1, previewUrl: 'http://g/1.gif', title: 'Hi' })).toMatchObject({ id: '1', url: 'http://g/1.gif' });
   expect(mapGif({ id: 2 })).toBeNull();
   reply(200, [{ id: 1, url: 'http://g/1.gif' }]);
   expect((await fetchGifs('eid')).items).toHaveLength(1);
-  expect(lastUrl()).toBe('https://api.test/api/v1/gifs/search?q=eid');
+  expect(lastUrl()).toBe('https://api.test/api/v2/gifs/search?q=eid');
   reply(404); expect(await fetchGifs('')).toEqual({ available: false, items: [] });
-  expect(lastUrl()).toBe('https://api.test/api/v1/gifs/trending');
+  expect(lastUrl()).toBe('https://api.test/api/v2/gifs/trending');
 });
 it('prefs round trip with the server shape', () => {
   const body = prefsToServer({ ...DEFAULT_EXPRESSION_PREFS, wordEffectsOff: ['love'] }) as any;

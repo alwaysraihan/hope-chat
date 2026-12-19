@@ -316,7 +316,7 @@ async function pollCall(method: 'POST' | 'PUT', path: string, body: unknown, moc
   return pollFailure(r);
 }
 const poll = (chatId: string) => `/api/v2/chats/${enc(chatId)}/polls`;
-const numeric = (ids: string[]) => ids.map(i => (/^\d+$/.test(i) ? Number(i) : i));
+const numeric = (ids: string[]) => ids.map(String); // option ids are strings
 
 // POST /api/v2/chats/:chatId/polls { question, options[], multiple, anonymous, closesAt }
 export async function createPoll(chatId: string, d: PollDraft): Promise<AdapterResult> {

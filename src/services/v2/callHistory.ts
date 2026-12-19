@@ -42,7 +42,7 @@ export function mapCallItem(x: any): CallRecord | null {
     kind: x.kind === 'video' ? 'video' : 'audio',
     direction,
     // A missed call is one you did not answer (incoming only).
-    missed: direction === 'incoming' && (status === 'missed' || status === 'no_answer'),
+    missed: direction === 'incoming' && (x.missed === true || status === 'missed' || status === 'no_answer'),
     startedAt: Number.isFinite(startedAt) ? startedAt : 0,
     durationSec: Number.isFinite(durationSec) && durationSec > 0 ? durationSec : undefined,
   };

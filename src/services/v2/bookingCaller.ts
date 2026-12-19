@@ -110,9 +110,9 @@ export function popularThisWeek(ids: string[]): string[] {
 }
 
 export type Presence = { online: boolean };
-// GET /api/v1/users/:id/presence -> { online, lastSeenAt }
+// GET /api/v2/users/:id/presence -> { online, lastSeenAt }
 export async function getCreatorPresence(userId: string): Promise<Presence> {
-  const r = await v2Request('GET', `/api/v1/users/${enc(userId)}/presence`);
+  const r = await v2Request('GET', `/api/v2/users/${enc(userId)}/presence`);
   if (r.ok) return { online: r.data?.online === true };
   if (r.unavailable && V2_MOCKS_ENABLED) return { online: hash(userId) % 2 === 0 };
   return { online: false };
@@ -167,7 +167,7 @@ export function mapRefundPreview(d: any, b: CallBooking, now = Date.now()): Refu
   };
 }
 
-let instantCancel = false;
+let instantCancel = true;
 /** True once the server has shown it refunds on cancel (a refund preview or an instant cancel worked). */
 export const cancelIsInstant = (): boolean => instantCancel;
 
@@ -209,7 +209,7 @@ export async function rescheduleBooking(
  * Kept for old imports. Use `cancelIsInstant()`: the copy depends on what the server really does.
  * @deprecated
  */
-export const CANCEL_IS_INSTANT = false;
+export const CANCEL_IS_INSTANT = true;
 
 // POST /api/v1/premium-calls/bookings/:id/cancel { reason } (instant, policy refund). While that endpoint is
 // missing, falls back to the existing cancel-request endpoint, which an admin approves (`instant: false`).

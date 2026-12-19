@@ -28,7 +28,7 @@ it('asks once per category and merges', async () => {
   reply(200, [row]); reply(200, []); reply(200, []); reply(200, []);
   const r = await fetchMockAlerts();
   expect(r).toHaveLength(1);
-  expect(fetchMock.mock.calls.map(c => c[0])).toContain('https://api.test/api/v1/notifications?category=bookings');
+  expect(fetchMock.mock.calls.map(c => c[0])).toContain('https://api.test/api/v2/alerts?category=bookings');
 });
 it('nothing in release when the endpoint is missing', async () => {
   for (let i = 0; i < 4; i++) reply(404);

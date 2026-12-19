@@ -151,7 +151,7 @@ const store = (): MMKV => {
 };
 const PREFS_KEY = 'prefs';
 
-// Stored on the device; mirrored to GET/PUT /api/v1/me/expression-prefs (see syncExpressionPrefs).
+// Stored on the device; mirrored to GET/PUT /api/v2/me/expression-prefs (see syncExpressionPrefs).
 export function getExpressionPrefs(): ExpressionPrefs {
   try {
     const raw = store().getString(PREFS_KEY);
@@ -195,11 +195,11 @@ export function prefsFromServer(d: any): Partial<ExpressionPrefs> {
 }
 function pushPrefs(p: ExpressionPrefs) {
   if (!prefsRemote) return;
-  void v2Request('PUT', '/api/v1/me/expression-prefs', prefsToServer(p)).then(r => { if (r.unavailable) prefsRemote = false; });
+  void v2Request('PUT', '/api/v2/me/expression-prefs', prefsToServer(p)).then(r => { if (r.unavailable) prefsRemote = false; });
 }
-/** GET /api/v1/me/expression-prefs: the server's values win. Resolves false when the server has none. */
+/** GET /api/v2/me/expression-prefs: the server's values win. Resolves false when the server has none. */
 export async function syncExpressionPrefs(): Promise<boolean> {
-  const r = await v2Request('GET', '/api/v1/me/expression-prefs');
+  const r = await v2Request('GET', '/api/v2/me/expression-prefs');
   if (!r.ok) { if (r.unavailable) prefsRemote = false; return false; }
   const patch = prefsFromServer(r.data);
   if (Object.keys(patch).length) {
@@ -346,13 +346,13 @@ export function mapStickerPack(x: any): StickerPackInfo | null {
 }
 
 let packCache: StickerPackInfo[] | null = null;
-/** GET /api/v1/stickers (+ GET /api/v1/me/sticker-packs for installed ids). Resolves true when the server answered. */
+/** GET /api/v1/stickers (+ GET /api/v2/me/sticker-packs for installed ids). Resolves true when the server answered. */
 export async function refreshStickers(): Promise<boolean> {
   const r = await v2Request('GET', '/api/v1/stickers');
   if (!r.ok) return false;
   const rows = Array.isArray(r.data) ? r.data : Array.isArray(r.data?.packs) ? r.data.packs : [];
   packCache = rows.map(mapStickerPack).filter(Boolean) as StickerPackInfo[];
-  const mine = await v2Request('GET', '/api/v1/me/sticker-packs');
+  const mine = await v2Request('GET', '/api/v2/me/sticker-packs');
   const ids = Array.isArray(mine.data) ? mine.data : Array.isArray(mine.data?.packIds) ? mine.data.packIds : null;
   if (mine.ok && ids) { try { store().set('packs', JSON.stringify(ids.map(String))); } catch { /* ignore */ } }
   return true;
@@ -369,7 +369,7 @@ export function getStickerPacks(): StickerPackInfo[] {
   ];
 }
 
-// Installed pack ids: kept on the device and mirrored to GET/PUT /api/v1/me/sticker-packs.
+// Installed pack ids: kept on the device and mirrored to GET/PUT /api/v2/me/sticker-packs.
 export function getInstalledPackIds(): string[] {
   try {
     const raw = store().getString('packs');
@@ -381,7 +381,7 @@ export function setPackInstalled(id: string, on: boolean): string[] {
   const cur = getInstalledPackIds().filter(x => x !== id);
   const next = on ? [...cur, id] : cur;
   try { store().set('packs', JSON.stringify(next)); } catch { /* ignore */ }
-  if (packCache) void v2Request('PUT', '/api/v1/me/sticker-packs', { packIds: next });
+  if (packCache) void v2Request('PUT', '/api/v2/me/sticker-packs', { packIds: next });
   return next;
 }
 
@@ -400,12 +400,12 @@ let gifsLive = false;
 export const gifsAvailable = (): boolean => gifsLive || V2_MOCKS_ENABLED;
 
 /**
- * GET /api/v1/gifs/search?q= (or /trending when the query is empty). The server proxies the provider and never
+ * GET /api/v2/gifs/search?q= (or /trending when the query is empty). The server proxies the provider and never
  * receives the chat or user. Falls back to the sample list only when mocks are on and the endpoint is missing.
  */
 export async function fetchGifs(query: string): Promise<{ available: boolean; items: GifInfo[] }> {
   const q = query.trim();
-  const r = await v2Request('GET', q ? `/api/v1/gifs/search?q=${encodeURIComponent(q)}` : '/api/v1/gifs/trending');
+  const r = await v2Request('GET', q ? `/api/v2/gifs/search?q=${encodeURIComponent(q)}` : '/api/v2/gifs/trending');
   if (r.ok) {
     gifsLive = true;
     const rows = Array.isArray(r.data) ? r.data : Array.isArray(r.data?.items) ? r.data.items : Array.isArray(r.data?.results) ? r.data.results : [];

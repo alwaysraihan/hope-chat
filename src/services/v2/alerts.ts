@@ -44,9 +44,9 @@ export function mapAlert(x: any, now = Date.now()): MockAlert | null {
   };
 }
 
-// GET /api/v1/notifications?category=calls|bookings|requests|chithi (one request per category).
+// GET /api/v2/alerts?category=calls|bookings|requests|chithi (one request per category).
 export async function fetchMockAlerts(): Promise<MockAlert[]> {
-  const replies = await Promise.all(CATS.map(c => v2Request('GET', `/api/v1/notifications?category=${c}`)));
+  const replies = await Promise.all(CATS.map(c => v2Request('GET', `/api/v2/alerts?category=${c}`)));
   const live = replies.some(r => r.ok);
   if (live) {
     const seen = new Set<string>();
@@ -68,4 +68,10 @@ export async function fetchMockAlerts(): Promise<MockAlert[]> {
     { id: 'm4', category: 'chithi', text: 'You have a new *Chithi*. It’s sealed.', agoMin: 300, actionLabel: 'Open', route: 'Chirkut' },
     { id: 'm5', category: 'bookings', text: '*Sadia Islam* delivered your Hope Wish video', agoMin: 60 * 24 * 3, actionLabel: 'Rate', route: 'BookingRate' },
   ];
+}
+
+// POST /api/v2/alerts/read: marks alerts read. Resolves false when the server has no such endpoint.
+export async function markAlertsRead(ids?: string[]): Promise<boolean> {
+  const r = await v2Request('POST', '/api/v2/alerts/read', ids ? { ids } : {});
+  return r.ok;
 }

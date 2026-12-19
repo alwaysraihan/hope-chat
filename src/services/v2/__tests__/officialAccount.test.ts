@@ -38,7 +38,7 @@ it('refresh fills the cache, keeping my reactions', async () => {
   expect(getOfficialAccount()).toMatchObject({ lastPreview: 'Hi', unread: 2 });
   expect(getOfficialUpdates()).toHaveLength(1);
   expect(myOfficialReactions('a')).toEqual(['❤️']);
-  expect(lastUrl()).toBe('https://api.test/api/v1/me/official-prefs');
+  expect(lastUrl()).toBe('https://api.test/api/v2/official/preferences');
 });
 it('a reaction the server refuses is undone; safety pref is never sent', async () => {
   reply(200, { name: 'HopeChat' }); reply(200, []); reply(404); reply(404);

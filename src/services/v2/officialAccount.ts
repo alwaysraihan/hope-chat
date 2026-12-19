@@ -51,8 +51,8 @@ let prefs: OfficialPrefs = { safety: true, product: true, offers: true, tips: fa
 let muted = false;
 const reactionState = new Map<string, Set<string>>();
 
-/** Guide section 1 uses /api/v1/official, the chats note /api/v2/official: try the first, then the second if it is missing. */
-const A = ['/api/v1/official', '/api/v2/official'];
+/** The deployed routes are /api/v2/official; /api/v1/official is tried only if v2 is missing. */
+const A = ['/api/v2/official', '/api/v1/official'];
 async function tryPaths(method: 'GET' | 'POST' | 'PUT' | 'DELETE', paths: string[], body?: unknown): Promise<V2Reply> {
   let r = await v2Request(method, paths[0], body);
   for (let i = 1; i < paths.length && r.unavailable; i++) r = await v2Request(method, paths[i], body);
@@ -144,7 +144,7 @@ export async function refreshOfficial(): Promise<boolean> {
     cache.updates = rows.map(mapOfficialUpdate).filter(Boolean) as OfficialUpdate[];
     for (const x of rows) if (x?.id != null && Array.isArray(x.myReactions)) reactionState.set(String(x.id), new Set(x.myReactions.map(String)));
   }
-  const p = await tryPaths('GET', ['/api/v1/me/official-prefs', `${A[1]}/preferences`]);
+  const p = await tryPaths('GET', [`${A[0]}/preferences`, '/api/v1/me/official-prefs']);
   const pr = Array.isArray(p.data) ? Object.fromEntries(p.data.map((r: any) => [r.category, r.enabled])) : p.data;
   if (p.ok && pr && typeof pr === 'object') {
     for (const k of Object.keys(prefs) as OfficialCategory[]) if (typeof pr[k] === 'boolean') prefs[k] = pr[k];
@@ -247,7 +247,7 @@ export function setOfficialPref(cat: OfficialCategory, enabled: boolean): Offici
   const before = prefs[cat];
   prefs = { ...prefs, [cat]: enabled };
   if (cache.account) {
-    void tryPaths('PUT', ['/api/v1/me/official-prefs', `${A[1]}/preferences`], { category: cat, enabled }).then(r => {
+    void tryPaths('PUT', [`${A[0]}/preferences`, '/api/v1/me/official-prefs'], { category: cat, enabled }).then(r => {
       if (!r.ok && !r.unavailable) prefs = { ...prefs, [cat]: before };
     });
   }

@@ -26,7 +26,7 @@ it('polls: create, vote, close map to the guide shapes and error reasons', async
   expect(await createPoll('c1', draft)).toEqual({ ok: true, pollId: '3', messageId: '9' });
   expect(lastUrl()).toBe('https://api.test/api/v2/chats/c1/polls');
   reply(200, {}); await votePoll('c1', '3', ['1', '2']);
-  expect(lastInit().method).toBe('PUT'); expect(JSON.parse(lastInit().body)).toEqual({ optionIds: [1, 2] });
+  expect(lastInit().method).toBe('PUT'); expect(JSON.parse(lastInit().body)).toEqual({ optionIds: ['1', '2'] });
   reply(409, { code: 'POLL_CLOSED' }); expect(await closePoll('c1', '3')).toMatchObject({ ok: false, reason: 'closed' });
   expect(pollFailure({ status: 403, unavailable: false, errorBody: null, message: 'no' })).toMatchObject({ reason: 'forbidden' });
 });
