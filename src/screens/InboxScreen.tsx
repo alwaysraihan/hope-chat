@@ -261,14 +261,15 @@ const InboxScreenInner: React.FC<
         const asCallee = received.find(b => b.id === bookingId);
         const booking = asCallee ?? booked.find(b => b.id === bookingId);
         if (booking != null) {
-          setBookingMessagingEnabled(booking.messagingEnabled);
+          const ended =
+            booking.status === 'CLOSED' || booking.status === 'CANCELLED';
+          // The booking card lives in the people's ordinary DM, so an ended
+          // booking must not lock that DM: the card already shows the outcome.
+          // The creator's messaging toggle only applies while the booking is live.
+          setBookingMessagingEnabled(ended ? true : booking.messagingEnabled);
           setBookingStatus(booking.status);
           setBookingCancelStatus(booking.cancelStatus ?? 'NONE');
-          // A closed or cancelled booking is history — distinguish it from a
-          // plain messaging toggle so the banner can say why.
-          setBookingClosed(
-            booking.status === 'CLOSED' || booking.status === 'CANCELLED',
-          );
+          setBookingClosed(ended);
         }
         setIsBookingCallee(!!asCallee);
       });
@@ -826,8 +827,8 @@ const InboxScreenInner: React.FC<
   const chatId = String(conversation.id);
   const [pins, setPins] = useState<Pin[]>([]);
   const loadPins = useCallback(() => {
-    getPins(chatId).then(setPins).catch(() => setPins([]));
-  }, [chatId]);
+    getPins(chatId, conversation.peerUserId ?? undefined).then(setPins).catch(() => setPins([]));
+  }, [chatId, conversation.peerUserId]);
   useFocusEffect(
     useCallback(() => {
       loadPins();

@@ -34,15 +34,26 @@ export function nextPinIndex(i: number, count: number): number {
 }
 
 const mem: Record<string, Pin[]> = {};
+
+/** The server stores only ciphertext, so its pin preview is decrypted here.
+ *  Never show raw ciphertext: fall back to a neutral label. */
+const CIPHER_RE = /^HC(G?1|2):/;
+export function pinPreviewText(preview: string, chatId: string, messageId: string, peerUserId?: string): string {
+  if (!CIPHER_RE.test(preview)) return preview;
+  // Lazy: only ciphertext needs the key store (keeps this module light to load).
+  const { decryptNotificationBody } = require('../notifications/decryptNotificationBody') as typeof import('../notifications/decryptNotificationBody');
+  const out = decryptNotificationBody({ cipher: preview, chatId, messageId, sender_user_id: peerUserId ?? '' });
+  return out && !CIPHER_RE.test(out) ? out : 'Message';
+}
 const chatPath = (chatId: string) => `/api/v2/chats/${enc(chatId)}`;
 
 // GET /api/v2/chats/:chatId/pins -> [{ messageId, pinnedById, scope, expiresAt, createdAt, preview }]
-export async function getPins(chatId: string): Promise<Pin[]> {
+export async function getPins(chatId: string, peerUserId?: string): Promise<Pin[]> {
   const r = await v2Request('GET', `${chatPath(chatId)}/pins`);
   if (r.ok && Array.isArray(r.data)) {
     return activePins(r.data.map((p: any): Pin => ({
       messageId: String(p.messageId),
-      text: String(p.preview ?? ''),
+      text: pinPreviewText(String(p.preview ?? ''), chatId, String(p.messageId), peerUserId),
       senderName: String(p.senderName ?? ''),
       pinnedByName: String(p.pinnedByName ?? ''),
       scope: p.scope === 'SELF' ? 'SELF' : 'EVERYONE',

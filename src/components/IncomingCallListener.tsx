@@ -670,6 +670,16 @@ const IncomingCallListener = () => {
   useEffect(() => {
     if (!loggedIn) return;
 
+    // Publish this device's PUBLIC encryption keys first, before any push setup.
+    // Push registration can hang or fail (notifications off, no APNs, cold
+    // network); a device whose keys never upload never reports protocol 2, so
+    // peers would keep sending it legacy HC1. Cheap after the first run: the
+    // server upserts and one-time prekeys only top up when low.
+    {
+      const apiToken = store.getState().auth.token;
+      if (apiToken) void publishKeys(apiToken);
+    }
+
     const messaging = getMessaging(getApp());
 
     let unsubTokenRefresh: (() => void) | undefined;
@@ -825,7 +835,7 @@ const IncomingCallListener = () => {
       // are only topped up when they run low.
       {
         const apiToken = store.getState().auth.token;
-        if (apiToken) void publishKeys(apiToken);
+        // Keys were already published when this effect started (see above).
         // Keep the encrypted history archive current. No-ops unless the vault is
         // unlocked AND something actually changed, so this is nearly free.
         if (apiToken) scheduleArchiveSync(apiToken);
