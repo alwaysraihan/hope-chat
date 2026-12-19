@@ -5,12 +5,12 @@
 | Result | Screens |
 |---|---|
 | Fixed in this check | 57 |
-| Checked, close match | 156 |
+| Checked, close match | 160 |
 | Checked in an earlier round | 15 |
-| Built, simpler than the prototype | 0 |
+| Built, simpler than the prototype | 8 |
 | Built, not compared on simulator | 6 |
 | Built, waits for server | 9 |
-| Not compared this round | 25 |
+| Not compared this round | 13 |
 | Not built | 0 |
 | **Total** | **268** |
 
@@ -32,7 +32,6 @@ Server: ads (§17). Sample data in debug only.
 |---|---|
 | Fixed in this check | adnew1, adnew2, adresults, adreport, adhiddenlist, adnewdone |
 | Checked, close match | adchats, adrowmenu, adwhy, adprefs, adnew3, adnew4, adnew5, adhideok, adreported, adstart, adthread |
-| Not compared this round | adthreadold |
 | Built, not compared on simulator | adbiz |
 
 ## Bookings
@@ -44,7 +43,6 @@ Booking, paying and cancelling are live. Rules and approval extras need the serv
 | Fixed in this check | booked, bookpending |
 | Checked, close match | booking, mybookings, bookroom, bookreschedule, bookcancel, bookrate, bkmanager, bkrules, bkrequest, premiumsetup, bkchat |
 | Checked in an earlier round | bookcall, bookpay |
-| Not compared this round | booknoshow |
 
 ## Calls
 
@@ -54,7 +52,6 @@ Live. Not re-tested between two phones.
 |---|---|
 | Fixed in this check | callaudio, callfailed |
 | Checked, close match | callhistory, callconnecting, callreconnect, callperm |
-| Not compared this round | callvideo, callincoming |
 
 ## Chat extras
 
@@ -65,7 +62,6 @@ Quick replies, Banglish, catch-up, saved, reminders, scheduling work on the phon
 | Fixed in this check | ixcatchup, ixquick, ixbanglish |
 | Checked, close match | ixpollnew, ixschedpick, ixschedlist, ixmentions, ixmsgmore, ixsaved, ixremind, ixlocshare, ixquickedit, ixlowdata, ixtrans, ixmention, ixlocthread, ixlocstop, ixsearch |
 | Built, waits for server | ixpollclose, ixpollthread, ixpollres, ixtranschat, ixvoice |
-| Not compared this round | ixremindset, ixsearchmedia |
 
 ## Chat lock
 
@@ -75,7 +71,6 @@ Works on the phone. Hiding names in notifications needs an app extension (§13).
 |---|---|
 | Fixed in this check | lkconfirm, lkmismatch, lkchats |
 | Checked, close match | lkintro, lkset, lkbio, lkdone, lkfolder, lkunlock, lkcool, lkmanage, lkforgot, lknotif, lkwrong, lkchange, lkremove, lkreset |
-| Not compared this round | lkface |
 
 ## Core chat, home and settings
 
@@ -86,7 +81,7 @@ Mostly live.
 | Fixed in this check | hcnotifs, forward, hopewish, chithiopen, hcdevice, forgot |
 | Checked, close match | chats, chatsreq, newchat, hcofficial, hcofficialinfo, disappearing, newgroup, groupsetup, groupinfo, chithibox, hcstories, hcmenu, hcdevices, hcblocked, hcnotifset, hcstorage, friends, wordeffects, media, msgfailedsheet, blockreport, hcsettings |
 | Checked in an earlier round | pageswitch, hcsearch, hopa, hopaon, share, thread, msgactions, replying, attach, voicerec, convinfo, theme, hclogin |
-| Not compared this round | camera, shopsheet, productbubble, hcstickers, safetynumber, msgfailed, groupthread, hcstoryview |
+| Not compared this round | camera, shopsheet, productbubble, hcstickers, groupthread, hcstoryview |
 
 ## Groups and pins
 
@@ -97,7 +92,7 @@ Roles, rights, requests, log and pins need the server (§11, §12).
 | Fixed in this check | grpmembers, grpadminrights, grpperms, grpmembersearch, grpmute, grpmembersmuted, grpinvitecopied, grprequestsdone, grppinned |
 | Checked, close match | grpmemberadmin, grpmanage, grpmemberact, grpadmins, grpinvite, grprequests, grplog, grpleaveowner, grppin, grppingroup, grppindenied, grpthreadpins, grppinnedempty, grpremoveconfirm, grpconfirmpromote, grpconfirmdemote, grpmembersremoved, grpslow, grpinviteqr, grpinviteset, grpresetlink, grprequestsempty, grpleave, grpleaveconfirm, grpleft, grppinok, grpdmpinned, grpunpin, grpunpinall |
 | Built, waits for server | grpannounce |
-| Not compared this round | grpmembersdemoted, grpmsgactions, grppinlimit, grpdmpins |
+| Not compared this round | grpmsgactions, grpdmpins |
 
 ## Hidden chats
 
@@ -139,4 +134,22 @@ Emoji and classic themes work now. New themes, stickers, GIFs and effects need t
 | Fixed in this check | fxthemes, fxemoji, fxemojisearch, fxstickers, fxgif, fxword, fxreactors, fxwordplay |
 | Checked, close match | fxquick, fxstore, fxapply, fxwall, fxbig, fxreactpick, fxwordeid |
 | Built, waits for server | fxsend, fxplay |
-| Not compared this round | fxapplied |
+
+## Round 3 comparison
+
+Compared against the HTML prototypes by reading their markup and the app code (no second phone).
+
+| Screen | Result |
+|---|---|
+| booknoshow | Matches |
+| callincoming | Differs: Accept shows the video icon on video calls (fixed). "Reply with a message" pill not added: it needs a send path from the ring screen, which is service logic. |
+| callvideo | Differs: Not compared on a live call; drag-to-corner self view and controls hiding after 3 seconds could not be checked without two phones. Left unchanged. |
+| ixremindset | Differs: The reminder notification is drawn by the system in notification code, which this pass does not touch. |
+| ixsearchmedia | Differs: Photos show as text rows, not a 3-column grid: the on-device search index stores no image address. Needs the media endpoint. "Showing photos" line is there. |
+| lkface | Matches: Same title, copy and toggle; the toggle is disabled with an honest note when Face ID is not available. |
+| safetynumber | Differs: "Scan their code" and "Mark as verified" are not built (the code is not scannable and there is no verified state yet), so they are left out on purpose. Copy is stricter than the prototype to avoid overclaiming. |
+| msgfailed | Matches: Dimmed bubble, red mark and "Not sent · Tap to retry" under it. |
+| grpmembersdemoted | Differs: Success toast shows, but without Undo: the shared Toast has no action button. The confirm box leaves out "She will see a note in the group" because the app does not post that note. |
+| grppinlimit | Matches: Sheet now names the oldest pin that will be replaced (fixed). |
+| fxapplied | Differs: "Theme set" with Undo is there; the "You changed the theme to ..." line is not added to the chat itself. |
+| adthreadold | Differs: No ad card with its date at the top of an ad chat; the thread does not carry ad context yet. |

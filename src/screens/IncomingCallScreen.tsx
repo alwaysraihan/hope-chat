@@ -354,7 +354,7 @@ const IncomingCallScreen: React.FC<Props> = ({ navigation, route }) => {
             accessibilityLabel={t.decline_call}
           />
           <CallButton
-            icon={c => <Phone color={c} size={30} />}
+            icon={c => <Icon color={c} size={30} />}
             label="Accept"
             tone="accept"
             size={72}
