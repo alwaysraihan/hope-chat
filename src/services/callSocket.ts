@@ -91,6 +91,7 @@ class CallSocketService {
   private userStoppedTypingListeners: Set<TypingListener> = new Set();
   private nicknamesUpdatedListeners: Set<NicknamesUpdatedListener> = new Set();
   private chatThemeUpdatedListeners: Set<ChatThemeUpdatedListener> = new Set();
+  private pollUpdatedListeners: Set<(e: { chatId: string; pollId: string }) => void> = new Set();
   private wordEffectListeners: Set<WordEffectListener> = new Set();
   private groupCallStateListeners: Set<GroupCallStateListener> = new Set();
   private presenceListeners: Set<PresenceListener> = new Set();
@@ -304,6 +305,16 @@ class CallSocketService {
         };
         this.wordEffectListeners.forEach(l => { try { l(payload); } catch { /* */ } });
       });
+      // Counts only; the bubble refetches. No voter ids travel here.
+      for (const ev of ['poll:updated', 'poll:closed']) {
+        this.socket.on(ev, (data: unknown) => {
+          if (!data || typeof data !== 'object') return;
+          const d = data as Record<string, unknown>;
+          const e = { chatId: String(d.chatId ?? ''), pollId: String(d.pollId ?? '') };
+          if (!e.chatId || !e.pollId) return;
+          this.pollUpdatedListeners.forEach(l => { try { l(e); } catch { /* */ } });
+        });
+      }
       this.socket.on('chat_theme_updated', (data: unknown) => {
         if (!data || typeof data !== 'object') return;
         const d = data as Record<string, unknown>;
@@ -543,6 +554,11 @@ class CallSocketService {
   onWordEffect(listener: WordEffectListener): () => void {
     this.wordEffectListeners.add(listener);
     return () => this.wordEffectListeners.delete(listener);
+  }
+
+  onPollUpdated(listener: (e: { chatId: string; pollId: string }) => void): () => void {
+    this.pollUpdatedListeners.add(listener);
+    return () => { this.pollUpdatedListeners.delete(listener); };
   }
 
   onChatThemeUpdated(listener: ChatThemeUpdatedListener): () => void {

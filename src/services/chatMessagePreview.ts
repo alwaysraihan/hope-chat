@@ -119,6 +119,15 @@ export function formatChatListPreview(
   const senderIsLocal =
     !!last.senderId && normalizeChatUserId(last.senderId) === local;
 
+  // Polls: the question is inside the decrypted content. Never show the
+  // server's "update HopeChat" text meant for old apps.
+  if (typeof last.content === 'string') {
+    const poll = decodePollText(last.content);
+    if (poll) return `${senderIsLocal ? 'You: ' : ''}📊 ${poll.question}`;
+    const sfx = ' (update HopeChat to view this message)';
+    if (last.content.endsWith(sfx)) return `${senderIsLocal ? 'You: ' : ''}${last.content.slice(0, -sfx.length)}`;
+  }
+
   const rawType = String(
     last.messageType ?? last.type ?? last.kind ?? '',
   ).toLowerCase();

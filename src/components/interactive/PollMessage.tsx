@@ -5,6 +5,7 @@ import { useColors } from '../../context/ThemeContext';
 import { Toast } from '../Toast';
 import { closePoll, getPollForMessage, votePoll, type PollData } from '../../services/v2/interactive';
 import PollCard from './PollCard';
+import { callSocket } from '../../services/callSocket';
 
 /**
  * A poll inside the chat. The question and options come from the decrypted
@@ -24,6 +25,9 @@ export default function PollMessage({ pollId, question, options }: { pollId: str
   }, [chatId, pollId, question, options]);
 
   useEffect(() => { void load(); }, [load]);
+  useEffect(() => callSocket.onPollUpdated(e => {
+    if (e.pollId === String(pollId) && e.chatId === chatId) void load();
+  }), [pollId, chatId, load]);
 
   if (!data) {
     return (

@@ -18,3 +18,11 @@ describe('poll wire text', () => {
     expect(bad.text).toBe('Poll');
   });
 });
+
+describe('chat list preview for polls', () => {
+  const { formatChatListPreview } = require('../../chatMessagePreview');
+  it('shows the question, not the old-app text', () => {
+    expect(formatChatListPreview({ content: encodePollText({ question: 'Which day', options: ['a', 'b'] }), senderId: 'u2' }, 'u1')).toBe('📊 Which day');
+    expect(formatChatListPreview({ content: 'Poll (update HopeChat to view this message)', senderId: 'u1' }, 'u1')).toBe('You: Poll');
+  });
+});
