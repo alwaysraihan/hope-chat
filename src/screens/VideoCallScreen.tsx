@@ -125,6 +125,7 @@ import {
 import { isTorchAvailable, setTorch } from '../services/livekit/torch';
 import {
   beginCallTransition,
+  beginModeSwitch,
   isCallTransitioning,
 } from '../services/callTransitionGuard';
 import { callSocket } from '../services/callSocket';
@@ -287,6 +288,7 @@ function VideoCallGate({
     return subscribeCallModeChanges(room, msg => {
       if (msg.mode !== 'audio') return;
       try {
+        beginModeSwitch();
         beginCallTransition();
         navigation.replace('AudioCall', {
           displayName: routeParams?.displayName ?? displayName,
@@ -314,6 +316,7 @@ function VideoCallGate({
       if (__DEV__) console.warn('[VideoCall] sendCallModeChange', e);
     }
     try {
+      beginModeSwitch();
       beginCallTransition();
       navigation.replace('AudioCall', {
         displayName: routeParams?.displayName ?? displayName,

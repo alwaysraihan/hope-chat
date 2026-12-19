@@ -11,6 +11,8 @@ export interface FailedMessageSheetProps {
   onClose: () => void;
   onRetry: () => void;
   onDelete: () => void;
+  /** The server refused this message and a retry cannot work: no "Try again", the reason is shown instead. */
+  blockedReason?: string | null;
 }
 
 /** Prototype `msgfailedsheet`: Try again / Delete message / Cancel. */
@@ -20,6 +22,7 @@ const FailedMessageSheet: React.FC<FailedMessageSheetProps> = ({
   onClose,
   onRetry,
   onDelete,
+  blockedReason,
 }) => {
   const colors = useColors();
   const { bottom } = useSafeAreaInsets();
@@ -89,8 +92,11 @@ const FailedMessageSheet: React.FC<FailedMessageSheetProps> = ({
             Message not sent
           </Text>
           <Text style={s.body}>
-            Your message is saved here and has not reached {who}.
+            {blockedReason
+              ? `${blockedReason}. Your message did not reach ${who}, and trying again will not work.`
+              : `Your message is saved here and has not reached ${who}.`}
           </Text>
+          {blockedReason ? null : (
           <Pressable
             style={s.row}
             accessibilityRole="button"
@@ -105,6 +111,7 @@ const FailedMessageSheet: React.FC<FailedMessageSheetProps> = ({
             </View>
             <Text style={s.rowText}>Try again</Text>
           </Pressable>
+          )}
           <Pressable
             style={s.row}
             accessibilityRole="button"

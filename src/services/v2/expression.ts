@@ -1,5 +1,6 @@
 import { createMMKV, type MMKV } from 'react-native-mmkv';
 import { V2_MOCKS_ENABLED } from './mockFlag';
+import { v2Request } from './v2Http';
 import { getThemePreviews, type ThemePreview } from './chatInfo';
 
 /**
@@ -150,7 +151,7 @@ const store = (): MMKV => {
 };
 const PREFS_KEY = 'prefs';
 
-// MOCK(backend): stored on the device only. Sync later with GET/PUT /api/v1/me/expression-prefs.
+// Stored on the device; mirrored to GET/PUT /api/v1/me/expression-prefs (see syncExpressionPrefs).
 export function getExpressionPrefs(): ExpressionPrefs {
   try {
     const raw = store().getString(PREFS_KEY);
@@ -167,7 +168,44 @@ export function setExpressionPrefs(patch: Partial<ExpressionPrefs>): ExpressionP
   } catch {
     /* keep going: prefs are a nicety */
   }
+  pushPrefs(next);
   return next;
+}
+
+let prefsRemote = true;
+/** Local prefs -> the server body (guide section 14). `wordEffects` is keyed by preset id. Pure. */
+export function prefsToServer(p: ExpressionPrefs): Record<string, unknown> {
+  return {
+    bigEmoji: p.bigEmoji,
+    effectsEnabled: p.effectsEnabled,
+    gifWifiOnly: p.gifWifiOnly,
+    animateStickers: p.animateStickers,
+    wordEffects: Object.fromEntries(WORD_PRESETS.map(w => [w.id, p.wordEffectsEnabled && !p.wordEffectsOff.includes(w.id)])),
+  };
+}
+/** Server prefs -> a patch of local prefs. Unknown or mistyped fields are ignored. Pure. */
+export function prefsFromServer(d: any): Partial<ExpressionPrefs> {
+  if (!d || typeof d !== 'object') return {};
+  const out: Partial<ExpressionPrefs> = {};
+  for (const k of ['bigEmoji', 'effectsEnabled', 'gifWifiOnly', 'animateStickers'] as const) if (typeof d[k] === 'boolean') out[k] = d[k];
+  if (d.wordEffects && typeof d.wordEffects === 'object') {
+    out.wordEffectsOff = WORD_PRESETS.filter(w => d.wordEffects[w.id] === false).map(w => w.id);
+  }
+  return out;
+}
+function pushPrefs(p: ExpressionPrefs) {
+  if (!prefsRemote) return;
+  void v2Request('PUT', '/api/v1/me/expression-prefs', prefsToServer(p)).then(r => { if (r.unavailable) prefsRemote = false; });
+}
+/** GET /api/v1/me/expression-prefs: the server's values win. Resolves false when the server has none. */
+export async function syncExpressionPrefs(): Promise<boolean> {
+  const r = await v2Request('GET', '/api/v1/me/expression-prefs');
+  if (!r.ok) { if (r.unavailable) prefsRemote = false; return false; }
+  const patch = prefsFromServer(r.data);
+  if (Object.keys(patch).length) {
+    try { store().set(PREFS_KEY, JSON.stringify({ ...getExpressionPrefs(), ...patch })); } catch { /* ignore */ }
+  }
+  return true;
 }
 
 /** Most recent first, no duplicates, capped at 16. */
@@ -283,12 +321,45 @@ export function setWallpaperSettings(chatId: string | undefined, patch: Partial<
 }
 export const clampPct = (v: number, max = 100) => Math.max(0, Math.min(max, Math.round(v)));
 
-/* ───────── Stickers and GIFs (backend not ready: sample data only with mocks on) ───────── */
+/* ───────── Stickers and GIFs (real when the server answers; sample data only with mocks on) ───────── */
 
 export type StickerPackInfo = { id: string; name: string; emoji: string; stickers: string[]; sizeMb: number; animated: boolean; category: 'Featured' | 'Bangla' | 'Festive' };
 
-// MOCK(backend): GET /api/v1/stickers (packs) plus GET/PUT /api/v1/me/sticker-packs (installed ids)
+const CATEGORIES = ['Featured', 'Bangla', 'Festive'];
+/** Server pack -> pack. Stickers without a text glyph cannot be shown here and are skipped; packs left empty are dropped. Pure. */
+export function mapStickerPack(x: any): StickerPackInfo | null {
+  if (!x || x.id == null) return null;
+  const glyphs = (Array.isArray(x.stickers) ? x.stickers : [])
+    .map((s: any) => (typeof s === 'string' ? s : s?.text ?? s?.glyph ?? s?.emoji))
+    .filter((g: unknown): g is string => typeof g === 'string' && g.length > 0);
+  if (!glyphs.length) return null;
+  const size = Number(x.manifest?.size);
+  return {
+    id: String(x.id),
+    name: String(x.name_bn && !x.name ? x.name_bn : x.name ?? 'Stickers'),
+    emoji: glyphs[0],
+    stickers: glyphs,
+    sizeMb: Number.isFinite(size) && size > 0 ? Math.round((size / 1e6) * 10) / 10 : 0,
+    animated: x.manifest?.format === 'lottie',
+    category: CATEGORIES.includes(x.category) ? x.category : 'Featured',
+  };
+}
+
+let packCache: StickerPackInfo[] | null = null;
+/** GET /api/v1/stickers (+ GET /api/v1/me/sticker-packs for installed ids). Resolves true when the server answered. */
+export async function refreshStickers(): Promise<boolean> {
+  const r = await v2Request('GET', '/api/v1/stickers');
+  if (!r.ok) return false;
+  const rows = Array.isArray(r.data) ? r.data : Array.isArray(r.data?.packs) ? r.data.packs : [];
+  packCache = rows.map(mapStickerPack).filter(Boolean) as StickerPackInfo[];
+  const mine = await v2Request('GET', '/api/v1/me/sticker-packs');
+  const ids = Array.isArray(mine.data) ? mine.data : Array.isArray(mine.data?.packIds) ? mine.data.packIds : null;
+  if (mine.ok && ids) { try { store().set('packs', JSON.stringify(ids.map(String))); } catch { /* ignore */ } }
+  return true;
+}
+
 export function getStickerPacks(): StickerPackInfo[] {
+  if (packCache) return packCache;
   if (!V2_MOCKS_ENABLED) return [];
   return [
     { id: 'eid', name: 'Eid Mubarak', emoji: '🌙', stickers: ['🌙', '🕌', '🍬', '🐐', '🎆', '🤲', '🌟', '💚'], sizeMb: 1.8, animated: true, category: 'Festive' },
@@ -298,24 +369,55 @@ export function getStickerPacks(): StickerPackInfo[] {
   ];
 }
 
-// MOCK(backend): GET/PUT /api/v1/me/sticker-packs (ordered installed pack ids). Local until then.
+// Installed pack ids: kept on the device and mirrored to GET/PUT /api/v1/me/sticker-packs.
 export function getInstalledPackIds(): string[] {
   try {
     const raw = store().getString('packs');
     if (raw) return JSON.parse(raw) as string[];
   } catch { /* fall through */ }
-  return V2_MOCKS_ENABLED ? ['eid'] : [];
+  return V2_MOCKS_ENABLED && !packCache ? ['eid'] : [];
 }
 export function setPackInstalled(id: string, on: boolean): string[] {
   const cur = getInstalledPackIds().filter(x => x !== id);
   const next = on ? [...cur, id] : cur;
   try { store().set('packs', JSON.stringify(next)); } catch { /* ignore */ }
+  if (packCache) void v2Request('PUT', '/api/v1/me/sticker-packs', { packIds: next });
   return next;
 }
 
 export type GifInfo = { id: string; title: string; keywords: string; color: string; emoji: string; url?: string };
 
-// MOCK(backend): GET /api/v1/gifs/search?q=&cursor= and /trending (server proxy, never forwards user id)
+const GIF_COLORS = ['#FFD6A5', '#BDE3D6', '#FFC8DD', '#CDB4FF', '#FFAFCC', '#A2D2FF'];
+/** Server GIF row -> tile. Rows without an image url are dropped. Pure. */
+export function mapGif(x: any, i = 0): GifInfo | null {
+  const url = x?.previewUrl ?? x?.preview ?? x?.url;
+  if (!x || x.id == null || typeof url !== 'string' || !url) return null;
+  return { id: String(x.id), title: String(x.title ?? 'GIF'), keywords: '', color: GIF_COLORS[i % GIF_COLORS.length], emoji: '🎞️', url };
+}
+
+let gifsLive = false;
+/** True once the server's GIF proxy answered, or sample data is on. */
+export const gifsAvailable = (): boolean => gifsLive || V2_MOCKS_ENABLED;
+
+/**
+ * GET /api/v1/gifs/search?q= (or /trending when the query is empty). The server proxies the provider and never
+ * receives the chat or user. Falls back to the sample list only when mocks are on and the endpoint is missing.
+ */
+export async function fetchGifs(query: string): Promise<{ available: boolean; items: GifInfo[] }> {
+  const q = query.trim();
+  const r = await v2Request('GET', q ? `/api/v1/gifs/search?q=${encodeURIComponent(q)}` : '/api/v1/gifs/trending');
+  if (r.ok) {
+    gifsLive = true;
+    const rows = Array.isArray(r.data) ? r.data : Array.isArray(r.data?.items) ? r.data.items : Array.isArray(r.data?.results) ? r.data.results : [];
+    return { available: true, items: rows.map((g: any, i: number) => mapGif(g, i)).filter(Boolean) as GifInfo[] };
+  }
+  if (r.unavailable) {
+    if (V2_MOCKS_ENABLED) return { available: true, items: searchGifs(q) };
+  }
+  return { available: false, items: [] };
+}
+
+// Sample GIF tiles (dev builds only). The real list comes from fetchGifs.
 export function searchGifs(query: string): GifInfo[] {
   if (!V2_MOCKS_ENABLED) return [];
   const all: GifInfo[] = [

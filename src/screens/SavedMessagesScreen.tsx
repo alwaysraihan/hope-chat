@@ -5,7 +5,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { useColors } from '../context/ThemeContext';
 import { ChipRow, EmptyState, Group, NavHeader, Row, SectionLabel } from '../ui';
 import {
-  Reminder, SavedMessage, completeReminder, formatWhen, listReminders, listSaved, restoreSaved, snoozeReminder, unsaveMessage,
+  Reminder, SavedMessage, completeReminder, formatWhen, listReminders, listSaved, restoreSaved, snoozeReminder, syncReminders, syncSaved, unsaveMessage,
 } from '../services/v2/interactive';
 
 const FILTERS = [{ key: 'all', label: 'All' }, { key: 'text', label: 'Text' }, { key: 'photo', label: 'Photos' }, { key: 'link', label: 'Links' }];
@@ -18,7 +18,12 @@ export default function SavedMessagesScreen({ navigation }: { navigation: any })
   const [filter, setFilter] = useState('all');
   const [undo, setUndo] = useState<SavedMessage | null>(null);
   const refresh = () => { setItems(listSaved()); setReminders(listReminders().filter(r => !r.doneAt)); };
-  useFocusEffect(useCallback(() => { refresh(); }, []));
+  useFocusEffect(useCallback(() => {
+    refresh();
+    let live = true;
+    Promise.all([syncSaved(), syncReminders()]).then(() => { if (live) refresh(); });
+    return () => { live = false; };
+  }, []));
   const shown = items.filter(i => filter === 'all' || i.kind === filter);
 
   const open = (m: SavedMessage) => navigation.navigate({ name: 'Inbox', params: { jumpToMessageId: m.messageId, chatId: m.chatId }, merge: true });

@@ -1,9 +1,9 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Image, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { Search } from 'lucide-react-native';
 import { useColors } from '../../hooks/useColors';
 import { Button } from '../../ui';
-import { searchGifs, type GifInfo } from '../../services/v2/expression';
+import { fetchGifs, type GifInfo } from '../../services/v2/expression';
 
 type Props = { onPick: (gif: GifInfo) => void; height?: number };
 
@@ -12,8 +12,16 @@ export default function GifPanel({ onPick, height = 340 }: Props) {
   const c = useColors();
   const [q, setQ] = useState('');
   const [sel, setSel] = useState<GifInfo | null>(null);
-  const results = useMemo(() => searchGifs(q), [q]);
-  const available = useMemo(() => searchGifs('').length > 0, []);
+  const [results, setResults] = useState<GifInfo[]>([]);
+  const [available, setAvailable] = useState(true);
+  // Search the server's GIF proxy a moment after typing stops.
+  useEffect(() => {
+    let live = true;
+    const t = setTimeout(() => {
+      fetchGifs(q).then(r => { if (live) { setAvailable(r.available); setResults(r.items); } });
+    }, q ? 350 : 0);
+    return () => { live = false; clearTimeout(t); };
+  }, [q]);
 
   return (
     <View style={{ height, backgroundColor: c.cardBg }}>

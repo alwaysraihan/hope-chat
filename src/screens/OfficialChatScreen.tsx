@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -12,6 +12,7 @@ import {
   getOfficialMuted,
   getOfficialUpdates,
   myOfficialReactions,
+  refreshOfficial,
   setOfficialMuted,
   toggleOfficialReaction,
 } from '../services/v2/officialAccount';
@@ -21,10 +22,15 @@ export default function OfficialChatScreen() {
   const c = useColors();
   const nav = useNavigation<any>();
   const insets = useSafeAreaInsets();
-  const account = useMemo(() => getOfficialAccount(), []);
-  const updates = useMemo(() => getOfficialUpdates(), []);
-  const [muted, setMuted] = useState(getOfficialMuted());
   const [, force] = useState(0);
+  const account = getOfficialAccount();
+  const updates = getOfficialUpdates();
+  const [muted, setMuted] = useState(getOfficialMuted());
+  useEffect(() => {
+    let live = true;
+    refreshOfficial().then(ok => { if (live && ok) { setMuted(getOfficialMuted()); force(n => n + 1); } });
+    return () => { live = false; };
+  }, []);
 
   const react = useCallback((id: string, emoji: string) => {
     toggleOfficialReaction(id, emoji);

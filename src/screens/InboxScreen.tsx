@@ -20,7 +20,7 @@ import {
   TimeProps,
 } from 'react-native-gifted-chat';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Phone as PhoneIcon, Video as VideoIcon } from 'lucide-react-native';
+import { Lock as LockIcon, Phone as PhoneIcon, Video as VideoIcon } from 'lucide-react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useFocusEffect } from '@react-navigation/native';
 
@@ -91,6 +91,7 @@ import {
 import ThreadCatchUp from '../components/interactive/ThreadCatchUp';
 import { isShopChat } from '../services/v2/shopChat';
 import { isChatLocked, isChatUnlocked } from '../services/v2/chatLock';
+import { getMySendState, onSendBlocked, sendStateCopy, type SendState } from '../services/v2/groupAdmin';
 const PRESET_IMAGES: Record<number, number> = {
   1: THEME_1, 2: THEME_2, 3: THEME_3, 4: THEME_4, 5: THEME_5,
 };
@@ -647,6 +648,29 @@ const InboxScreenInner: React.FC<
     });
   }, [conversation.id, conversation.name, conversation.isV1Chat, token, reloadConversations, navigation]);
 
+  // Announcement mode or a mute: the composer becomes a read-only line instead of letting people type.
+  const [sendState, setSendState] = useState<SendState>({ canSend: true });
+  const sendGroupId = String(conversation.id);
+  const myUserId = String(user._id);
+  useFocusEffect(
+    useCallback(() => {
+      if (!conversation.isGroup || !token) return undefined;
+      let live = true;
+      getMySendState(sendGroupId, myUserId).then(st => { if (live) setSendState(st); }).catch(() => undefined);
+      const off = onSendBlocked(sendGroupId, st => setSendState(st));
+      return () => { live = false; off(); };
+    }, [conversation.isGroup, token, sendGroupId, myUserId]),
+  );
+  // A timed mute ends by itself: unlock then.
+  useEffect(() => {
+    if (sendState.canSend || sendState.reason !== 'muted' || sendState.mutedUntil == null || sendState.mutedUntil === Infinity) return undefined;
+    const ms = sendState.mutedUntil - Date.now();
+    if (ms <= 0) { setSendState({ canSend: true }); return undefined; }
+    const t = setTimeout(() => setSendState({ canSend: true }), Math.min(ms, 2 ** 31 - 1));
+    return () => clearTimeout(t);
+  }, [sendState]);
+  const readOnlyCopy = sendStateCopy(sendState);
+
   const jumpRef = useRef<(id: string) => void>(() => {});
   const renderInputToolbar = useCallback(
     (p: unknown) => (
@@ -672,10 +696,19 @@ const InboxScreenInner: React.FC<
           <SentRequestNote name={conversation.name} left={Math.max(0, REQUEST_MESSAGE_LIMIT - sentCount)} />
         ) : null}
         {/* At the limit the server refuses more messages, so the note replaces the composer. */}
-        {sentRequestLocked ? null : <CustomInputToolbar {...(p as object)} shopChat={isShopChat(conversation)} shopId={(conversation as any).shopId ?? conversation.peerUserId ?? undefined} />}
+        {readOnlyCopy ? (
+          <View
+            accessibilityRole="alert"
+            accessibilityLabel={readOnlyCopy}
+            style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 56, paddingHorizontal: 20, backgroundColor: colorss.surface }}
+          >
+            <LockIcon size={16} color={colorss.textSecondary} />
+            <Text style={{ color: colorss.textSecondary, fontSize: 14.5, fontWeight: '600' }}>{readOnlyCopy}</Text>
+          </View>
+        ) : sentRequestLocked ? null : <CustomInputToolbar {...(p as object)} shopChat={isShopChat(conversation)} shopId={(conversation as any).shopId ?? conversation.peerUserId ?? undefined} />}
       </>
     ),
-    [pendingShare, sharingPost, sendPendingShare, conversation, needsAcceptance, acceptBusy, handleAcceptRequest, handleDeleteRequest, isSentRequest, sentCount, sentRequestLocked, navigation],
+    [pendingShare, sharingPost, sendPendingShare, conversation, needsAcceptance, acceptBusy, handleAcceptRequest, handleDeleteRequest, isSentRequest, sentCount, sentRequestLocked, navigation, readOnlyCopy, colorss],
   );
 
   const renderTime = useCallback((props: TimeProps<IMessage>) => {

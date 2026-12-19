@@ -3,7 +3,7 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import { Plus } from 'lucide-react-native';
 import Animated, { Easing, cancelAnimation, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 import { useColors } from '../../hooks/useColors';
-import { getExpressionPrefs, getInstalledPackIds, getStickerPacks } from '../../services/v2/expression';
+import { getExpressionPrefs, getInstalledPackIds, getStickerPacks, refreshStickers } from '../../services/v2/expression';
 
 /** A sticker glyph that bobs gently. Still when Reduce Motion is on or animation is off. */
 export function AnimatedGlyph({ glyph, size, animate }: { glyph: string; size: number; animate: boolean }) {
@@ -25,7 +25,13 @@ type Props = { onPick: (s: StickerChoice) => void; onOpenStore?: () => void; hei
 /** Installed packs under the message. Only the pack you are looking at animates. */
 export default function StickerPanel({ onPick, onOpenStore, height = 300 }: Props) {
   const c = useColors();
-  const [installed] = useState(() => new Set(getInstalledPackIds()));
+  const [installed, setInstalled] = useState(() => new Set(getInstalledPackIds()));
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    let live = true;
+    refreshStickers().then(ok => { if (live && ok) { setInstalled(new Set(getInstalledPackIds())); setTick(n => n + 1); } });
+    return () => { live = false; };
+  }, []);
   const packs = getStickerPacks().filter(p => installed.has(p.id));
   const [sel, setSel] = useState(0);
   const prefs = getExpressionPrefs();

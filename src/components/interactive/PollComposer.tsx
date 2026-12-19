@@ -44,7 +44,7 @@ export default function PollComposer({
     const r = await createPoll(chatId, draft);
     setBusy(false);
     if (!r.ok) {
-      Toast.error(POLLS_NOT_AVAILABLE);
+      Toast.error(r.reason === 'unavailable' ? POLLS_NOT_AVAILABLE : r.message ?? 'Could not send the poll. Please try again.');
       return;
     }
     onCreated?.(draft);

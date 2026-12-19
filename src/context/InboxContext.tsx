@@ -22,6 +22,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { IMessage } from 'react-native-gifted-chat';
 import { Toast } from '../components/Toast';
 import { sendRefusalCopy, slowModeWait } from '../services/v2/v2Http';
+import { emitSendBlocked, sendStateFromRefusal } from '../services/v2/groupAdmin';
 import { reportUserFlow } from '../services/reportAbuse';
 import {
   decryptIncoming,
@@ -1990,7 +1991,14 @@ export function InboxProvider({
                 if (refusal) {
                   const wait = slowModeWait(refusal.status, refusal.body);
                   if (wait > 0) slowBlockedUntil.current = Date.now() + wait * 1000;
-                  Toast.error(sendRefusalCopy(refusal.status, refusal.body) ?? sendRefusalText(refusal));
+                  const copy = sendRefusalCopy(refusal.status, refusal.body);
+                  // Announcement mode or mute: no retry can work, so say why on the bubble and lock the composer.
+                  const blocked = sendStateFromRefusal(refusal.status, refusal.body);
+                  if (blocked && copy) {
+                    updateMessage(stamped._id, { retryBlockedReason: copy });
+                    emitSendBlocked(String(_conversationId), blocked);
+                  }
+                  Toast.error(copy ?? sendRefusalText(refusal));
                 }
                 return;
               }
@@ -2053,6 +2061,10 @@ export function InboxProvider({
     (message: IMessage) => {
       const msg = message as ExtendedMessage;
       if (!msg.failed) return;
+      if (msg.retryBlockedReason) {
+        Toast.error(msg.retryBlockedReason);
+        return;
+      }
       const waitMs = slowBlockedUntil.current - Date.now();
       if (waitMs > 0) {
         Toast.error(`Slow mode: wait ${Math.ceil(waitMs / 1000)} second${waitMs > 1000 ? 's' : ''}`);

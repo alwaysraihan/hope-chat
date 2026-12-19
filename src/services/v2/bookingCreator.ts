@@ -1,8 +1,10 @@
 import { V2_MOCKS_ENABLED } from './mockFlag';
+import { v2Request } from './v2Http';
 /**
- * HopeChat 2.0 creator-booking adapter. Everything here is MOCKED: screens must
- * import this data from here and never inline sample data. Real bookings /
- * profile come from src/services/premiumCallService.ts.
+ * HopeChat 2.0 creator-booking adapter (backend guide section 6). Rules, the weekly
+ * summary and suggest-times use /api/v1/premium-calls/...; sample data shows only when
+ * V2_MOCKS_ENABLED and the endpoint is missing. Real bookings / profile come from
+ * src/services/premiumCallService.ts.
  */
 
 export type HandledItem = {
@@ -56,27 +58,113 @@ let rules: BookingRules = {
   changeCutoffHours: 2,
   refundCutoffHours: 2,
   paused: false,
-  daysOff: ['Eid, 30-31 Mar'],
+  daysOff: ['2026-03-30 to 2026-03-31'],
 };
 
-// MOCK(backend): GET /api/v1/premium-calls/rules -> BookingRules
-// Without the backend there is nothing real to show or save, so release builds get null.
+const RULES = '/api/v1/premium-calls/rules';
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
+
+/** A day off as the screen shows it: one date, or "from to to". */
+export function daysOffLabel(d: any): string | null {
+  if (typeof d === 'string') return d;
+  if (!d || typeof d !== 'object' || !d.from) return null;
+  const from = String(d.from).slice(0, 10);
+  const to = d.to ? String(d.to).slice(0, 10) : from;
+  return to === from ? from : `${from} to ${to}`;
+}
+/** Screen label -> server range. Free text that is not a date cannot be enforced, so it is null. */
+export function parseDayOff(label: string): { from: string; to: string } | null {
+  const parts = label.trim().split(/\s*(?:to|–|—|\.\.)\s*/i);
+  const [a, b] = [parts[0], parts[1] ?? parts[0]];
+  return ISO.test(a) && ISO.test(b) && a <= b ? { from: a, to: b } : null;
+}
+
+const n = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
+/** Server rules -> BookingRules; missing fields keep the defaults. Pure. */
+export function mapRules(d: any): BookingRules {
+  return {
+    autoConfirm: typeof d?.autoConfirm === 'boolean' ? d.autoConfirm : true,
+    minNoticeHours: n(d?.minNoticeHours, 2),
+    windowDays: n(d?.windowDays, 14),
+    breakMinutes: n(d?.breakMinutes, 10),
+    maxCallsPerDay: n(d?.maxCallsPerDay, 6),
+    changeCutoffHours: n(d?.changeCutoffHours, 2),
+    refundCutoffHours: n(d?.refundCutoffHours, 2),
+    paused: d?.paused === true,
+    daysOff: Array.isArray(d?.daysOff) ? (d.daysOff.map(daysOffLabel).filter(Boolean) as string[]) : [],
+  };
+}
+
+// GET /api/v1/premium-calls/rules -> BookingRules (null when the server has none: nothing real to show)
 export async function getBookingRules(): Promise<BookingRules | null> {
-  if (!V2_MOCKS_ENABLED) return null;
+  const r = await v2Request('GET', RULES);
+  if (r.ok && r.data && typeof r.data === 'object') {
+    rules = mapRules(r.data);
+    return { ...rules, daysOff: [...rules.daysOff] };
+  }
+  if (!r.unavailable || !V2_MOCKS_ENABLED) return null;
   return { ...rules, daysOff: [...rules.daysOff] };
 }
 
-// MOCK(backend): PATCH /api/v1/premium-calls/rules (partial BookingRules)
+// PATCH /api/v1/premium-calls/rules (partial BookingRules)
 // Resolves false when the change could not be saved, so the screen can undo it.
 export async function saveBookingRules(patch: Partial<BookingRules>): Promise<boolean> {
-  if (!V2_MOCKS_ENABLED) return false;
+  const body: Record<string, unknown> = { ...patch };
+  if (patch.daysOff) {
+    const ranges = patch.daysOff.map(parseDayOff);
+    // Free text that is not a date would be saved on the phone only and never enforced: refuse it.
+    if (ranges.some(x => x == null)) return false;
+    body.daysOff = ranges;
+  }
+  const r = await v2Request('PATCH', RULES, body);
+  if (r.ok) {
+    rules = { ...rules, ...patch };
+    return true;
+  }
+  if (!r.unavailable || !V2_MOCKS_ENABLED) return false;
   rules = { ...rules, ...patch };
   return true;
 }
 
-// MOCK(backend): GET /api/v1/premium-calls/automation/summary?range=week
+const HANDLED: Record<string, Pick<HandledItem, 'icon' | 'tone'>> = {
+  reminders: { icon: 'bell', tone: '#FF9F0A' },
+  changes: { icon: 'calendar', tone: '#0A84FF' },
+  refunds: { icon: 'shield', tone: '#7C5CFF' },
+  payouts: { icon: 'wallet', tone: '#1FB37A' },
+};
+const plural = (c: number, one: string, many: string) => `${c} ${c === 1 ? one : many}`;
+const HANDLED_TITLE: Record<string, (c: number) => string> = {
+  reminders: c => `${plural(c, 'reminder', 'reminders')} sent`,
+  changes: c => plural(c, 'time change', 'time changes'),
+  refunds: c => plural(c, 'refund', 'refunds'),
+  payouts: c => `${plural(c, 'call', 'calls')} paid to your balance`,
+};
+const HANDLED_SUB: Record<string, string> = {
+  reminders: 'To you and your callers', changes: 'All inside your free window', refunds: 'Handled automatically', payouts: 'Completed this week',
+};
+
+/** Server summary rows -> cards. Rows with a count of 0 or an unknown kind are dropped. Pure. */
+export function mapHandled(rows: any[]): HandledItem[] {
+  const out: HandledItem[] = [];
+  for (const x of rows) {
+    const kind = String(x?.kind);
+    const count = Number(x?.count);
+    if (!HANDLED[kind] || !Number.isFinite(count) || count <= 0) continue;
+    out.push({
+      key: String(x.key ?? kind),
+      ...HANDLED[kind],
+      title: HANDLED_TITLE[kind](Math.round(count)),
+      subtitle: typeof x.detail === 'string' && x.detail ? x.detail : HANDLED_SUB[kind],
+    });
+  }
+  return out;
+}
+
+// GET /api/v1/premium-calls/automation/summary?range=week -> [{ key, kind, count, detail }]
 export async function getHandledForYou(): Promise<HandledItem[]> {
-  if (!V2_MOCKS_ENABLED) return [];
+  const r = await v2Request('GET', '/api/v1/premium-calls/automation/summary?range=week');
+  if (r.ok) return mapHandled(Array.isArray(r.data) ? r.data : Array.isArray(r.data?.items) ? r.data.items : []);
+  if (!r.unavailable || !V2_MOCKS_ENABLED) return [];
   return [
     { key: 'rem', icon: 'bell', tone: '#FF9F0A', title: '36 reminders sent', subtitle: 'To you and your callers' },
     { key: 'chg', icon: 'calendar', tone: '#0A84FF', title: '4 time changes', subtitle: 'All inside your free window' },
@@ -85,15 +173,19 @@ export async function getHandledForYou(): Promise<HandledItem[]> {
   ];
 }
 
-/** MOCK(backend): the server should stamp a `respondBy` on PENDING bookings
- * (createdAt + 24 h), see backend guide section 6. Null until it does: the screen then
- * states the 24 hour rule without naming a time. */
-export function getRequestDeadline(): string | null {
+/**
+ * The server stamps `respondBy` on PENDING bookings (createdAt + 24 h). Without a booking, or when the
+ * server has not stamped one, it is null and the screen states the 24 hour rule without naming a time.
+ */
+export function getRequestDeadline(booking?: { respondBy?: string | null } | null): string | null {
+  const by = booking?.respondBy;
+  if (by && Number.isFinite(new Date(by).getTime())) return by;
+  if (booking) return null;
   if (!V2_MOCKS_ENABLED) return null;
   return new Date(Date.now() + 24 * 3600 * 1000).toISOString();
 }
 
-// MOCK(backend): used only when no real booking id is given (preview). Null in release.
+// Only used when no real booking id is given (preview). Null in release.
 export async function getSampleRequest(): Promise<RequestDetail | null> {
   if (!V2_MOCKS_ENABLED) return null;
   return {
@@ -108,11 +200,14 @@ export async function getSampleRequest(): Promise<RequestDetail | null> {
   };
 }
 
-/** True when "Suggest a time" can really reach the caller. */
-export const CAN_SUGGEST_TIMES: boolean = V2_MOCKS_ENABLED;
+/** The button is always offered; `suggestAnotherTime` says honestly when the server cannot do it yet. */
+export const CAN_SUGGEST_TIMES: boolean = true;
 
-// MOCK(backend): POST /api/v1/premium-calls/bookings/:id/suggest-times
+// POST /api/v1/premium-calls/bookings/:id/suggest-times
 // -> sends the caller the creator's open slots; the caller picks one.
-export async function suggestAnotherTime(_bookingId: number | null): Promise<boolean> {
-  return CAN_SUGGEST_TIMES;
+export async function suggestAnotherTime(bookingId: number | null): Promise<boolean> {
+  if (bookingId == null) return V2_MOCKS_ENABLED;
+  const r = await v2Request('POST', `/api/v1/premium-calls/bookings/${bookingId}/suggest-times`);
+  if (r.ok) return true;
+  return r.unavailable && V2_MOCKS_ENABLED;
 }

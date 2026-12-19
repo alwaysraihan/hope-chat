@@ -109,6 +109,8 @@ export interface ExtendedMessage extends Omit<IMessage, 'reactions'> {
   pendingCipherText?: string;
   pending?: boolean;
   failed?: boolean;
+  /** Set when the server refused this message for a reason a retry cannot fix (announcement mode, muted). Shown in place of "Tap to retry". */
+  retryBlockedReason?: string;
   /** ISO timestamp set by the server once the sender edits the text. */
   editedAt?: string;
   reactions?: ReactionItem[];

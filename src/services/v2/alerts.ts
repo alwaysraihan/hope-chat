@@ -1,4 +1,5 @@
 import { V2_MOCKS_ENABLED } from './mockFlag';
+import { v2Request } from './v2Http';
 /**
  * HopeChat 2.0 Alerts: categories the notifications backend does not emit yet
  * (calls, bookings, group requests, Chithi). Hopenity notifications still come from
@@ -20,11 +21,46 @@ export type MockAlert = {
   tone?: 'primary' | 'secondary';
 };
 
-// MOCK(backend): GET /api/v1/notifications?category=calls|bookings|requests|chithi
-// returning { id, category, created_at, actor, text, action: { label, route, params } }[]
-// (missed calls, booking confirmations / reminders, group join requests, new sealed Chithi).
+const CATS: AlertCategory[] = ['calls', 'bookings', 'requests', 'chithi'];
+
+/** Server notification row -> alert (guide section 8). Rows with an unknown category or no action are dropped. Pure. */
+export function mapAlert(x: any, now = Date.now()): MockAlert | null {
+  if (!x || x.id == null || !CATS.includes(x.category)) return null;
+  const act = x.action;
+  if (!act?.label || !act?.route) return null;
+  const t = new Date(String(x.created_at ?? x.createdAt)).getTime();
+  const actor = x.actor?.name ? String(x.actor.name) : '';
+  const text = String(x.text ?? '');
+  return {
+    id: String(x.id),
+    category: x.category,
+    // The server text is plain; bold the actor's name when the text starts with it.
+    text: actor && text.startsWith(actor) ? `*${actor}*${text.slice(actor.length)}` : text,
+    agoMin: Number.isFinite(t) ? Math.max(0, Math.round((now - t) / 60_000)) : 0,
+    actionLabel: String(act.label),
+    route: String(act.route),
+    params: act.params && typeof act.params === 'object' ? act.params : undefined,
+    tone: x.category === 'bookings' ? 'primary' : 'secondary',
+  };
+}
+
+// GET /api/v1/notifications?category=calls|bookings|requests|chithi (one request per category).
 export async function fetchMockAlerts(): Promise<MockAlert[]> {
-  if (!V2_MOCKS_ENABLED) return [];
+  const replies = await Promise.all(CATS.map(c => v2Request('GET', `/api/v1/notifications?category=${c}`)));
+  const live = replies.some(r => r.ok);
+  if (live) {
+    const seen = new Set<string>();
+    const out: MockAlert[] = [];
+    for (const r of replies) {
+      const rows = Array.isArray(r.data) ? r.data : Array.isArray(r.data?.items) ? r.data.items : Array.isArray(r.data?.notifications) ? r.data.notifications : [];
+      for (const row of rows) {
+        const a = mapAlert(row);
+        if (a && !seen.has(a.id)) { seen.add(a.id); out.push(a); }
+      }
+    }
+    return out.sort((a, b) => a.agoMin - b.agoMin);
+  }
+  if (!V2_MOCKS_ENABLED || !replies.every(r => r.unavailable)) return [];
   return [
     { id: 'm1', category: 'bookings', text: '*Dr. Farhana Kabir* confirmed your call for 7:30 PM', agoMin: 60, actionLabel: 'Join', route: 'BookingWaitingRoom', tone: 'primary' },
     { id: 'm2', category: 'calls', text: '*Tanvir Ahmed* missed call', agoMin: 120, actionLabel: 'Call back', route: 'NewChat' },

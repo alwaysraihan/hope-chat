@@ -96,6 +96,7 @@ import {
 } from '../services/livekit/callHangupBus';
 import {
   beginCallTransition,
+  beginModeSwitch,
   isCallTransitioning,
 } from '../services/callTransitionGuard';
 import { callSocket } from '../services/callSocket';
@@ -237,6 +238,7 @@ function AudioCallGate({
     return subscribeCallModeChanges(room, msg => {
       if (msg.mode !== 'video') return;
       try {
+        beginModeSwitch();
         beginCallTransition();
         navigation.replace('VideoCall', {
           displayName: routeParams?.displayName ?? displayName,
@@ -262,6 +264,7 @@ function AudioCallGate({
       if (__DEV__) console.warn('[AudioCall] sendCallModeChange', e);
     }
     try {
+      beginModeSwitch();
       beginCallTransition();
       navigation.replace('VideoCall', {
         displayName: routeParams?.displayName ?? displayName,

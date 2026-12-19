@@ -296,19 +296,15 @@ const MenuScreen: React.FC<Props> = ({ navigation }) => {
 
         <View style={{ height: 14 }} />
         <Group>
-          {/* Call history has no backend source yet (GET /api/v2/calls is New):
-              only shown with mock data, so release users never see an empty list that looks real. */}
-          {V2_MOCKS_ENABLED ? (
-            <Row
-              first
-              iconBg="#1FB37A"
-              icon={<Phone {...ic} />}
-              title="Calls"
-              onPress={() => navigation.navigate('CallHistory')}
-            />
-          ) : null}
+          {/* Call history reads GET /api/v2/calls; the screen shows an empty state until the server answers. */}
           <Row
-            first={!V2_MOCKS_ENABLED}
+            first
+            iconBg="#1FB37A"
+            icon={<Phone {...ic} />}
+            title="Calls"
+            onPress={() => navigation.navigate('CallHistory')}
+          />
+          <Row
             iconBg="#8E8E99"
             icon={<Archive {...ic} />}
             title={t.archive_label}

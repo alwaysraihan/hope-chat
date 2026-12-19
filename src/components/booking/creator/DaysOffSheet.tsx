@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColors } from '../../../context/ThemeContext';
 import { Button, radius } from '../../../ui';
 
-/** Add / remove days off as free-text labels (e.g. "Eid, 30-31 Mar"). */
+/** Add / remove days off as dates ("2026-03-30" or "2026-03-30 to 2026-03-31"): the server needs real dates to close the slots. */
 export function DaysOffSheet({
   visible,
   days,
@@ -48,7 +48,7 @@ export function DaysOffSheet({
                 value={text}
                 onChangeText={setText}
                 onSubmitEditing={add}
-                placeholder="e.g. Eid, 30-31 Mar"
+                placeholder="2026-03-30 to 2026-03-31"
                 placeholderTextColor={c.textTertiary}
                 returnKeyType="done"
                 style={{ flex: 1, height: 44, borderRadius: radius.md, backgroundColor: c.surface, paddingHorizontal: 12, color: c.textPrimary, fontSize: 15 }}

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ScrollView, Text, TextInput, View, Pressable } from 'react-native';
 import NetInfo from '@react-native-community/netinfo';
 import { Search } from 'lucide-react-native';
@@ -11,6 +11,7 @@ import {
   getExpressionPrefs,
   getInstalledPackIds,
   getStickerPacks,
+  refreshStickers,
   setExpressionPrefs,
   setPackInstalled,
   type StickerPackInfo,
@@ -21,7 +22,12 @@ const TABS = ['Featured', 'Bangla', 'Festive'] as const;
 /** Sticker store. Packs show their size in MB, and Added is said in words, not just colour. */
 export default function StickerStoreScreen({ navigation }: { navigation: any }) {
   const c = useColors();
-  const packs = useMemo(() => getStickerPacks(), []);
+  const [packs, setPacks] = useState(() => getStickerPacks());
+  useEffect(() => {
+    let live = true;
+    refreshStickers().then(ok => { if (live && ok) { setPacks(getStickerPacks()); setInstalled(new Set(getInstalledPackIds())); } });
+    return () => { live = false; };
+  }, []);
   const [installed, setInstalled] = useState(() => new Set(getInstalledPackIds()));
   const [prefs, setPrefs] = useState(() => getExpressionPrefs());
   const [q, setQ] = useState('');

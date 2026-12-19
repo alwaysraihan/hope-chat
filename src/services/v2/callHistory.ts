@@ -1,4 +1,5 @@
 import { V2_MOCKS_ENABLED } from './mockFlag';
+import { v2Request } from './v2Http';
 
 /**
  * Adapter for the Calls tab. Today a call only exists as a "call_log" message
@@ -25,12 +26,48 @@ export type CallRecord = {
 const HOUR = 3600_000;
 const DAY = 24 * HOUR;
 
-// MOCK(backend): GET /api/v2/calls?filter=all|missed&cursor= -> { items: [{ id, conversationId, peerUserId,
-// peer: { name, avatarUrl }, kind: 'audio'|'video', direction: 'incoming'|'outgoing',
-// status: 'completed'|'missed'|'declined'|'no_answer', startedAt, durationSec }], nextCursor }.
-// The server already writes one call-log row per call into its chat; this endpoint is a per-user index of them.
+/** Server call row -> CallRecord (guide section 10). Accepts both spellings of direction and status. Pure. */
+export function mapCallItem(x: any): CallRecord | null {
+  if (!x || x.id == null) return null;
+  const startedAt = new Date(String(x.startedAt)).getTime();
+  const direction: CallDirection = /^in/i.test(String(x.direction)) ? 'incoming' : 'outgoing';
+  const status = String(x.status ?? '').toLowerCase();
+  const durationSec = Number(x.durationSec);
+  return {
+    id: String(x.id),
+    conversationId: String(x.conversationId ?? ''),
+    peerUserId: x.peerUserId != null ? String(x.peerUserId) : undefined,
+    name: String(x.peer?.name ?? x.name ?? 'Unknown'),
+    avatarUrl: x.peer?.avatarUrl ?? null,
+    kind: x.kind === 'video' ? 'video' : 'audio',
+    direction,
+    // A missed call is one you did not answer (incoming only).
+    missed: direction === 'incoming' && (status === 'missed' || status === 'no_answer'),
+    startedAt: Number.isFinite(startedAt) ? startedAt : 0,
+    durationSec: Number.isFinite(durationSec) && durationSec > 0 ? durationSec : undefined,
+  };
+}
+
+const MAX_PAGES = 3;
+// GET /api/v2/calls?filter=all|missed&cursor= -> { items, nextCursor }. Reads up to MAX_PAGES pages.
 export async function fetchCallHistory(now: number = Date.now()): Promise<CallRecord[]> {
-  if (!V2_MOCKS_ENABLED) return [];
+  const out: CallRecord[] = [];
+  let cursor: string | null = null;
+  for (let i = 0; i < MAX_PAGES; i++) {
+    const r = await v2Request('GET', `/api/v2/calls?filter=all${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`);
+    if (!r.ok) {
+      if (i === 0 && r.unavailable && V2_MOCKS_ENABLED) return sampleCalls(now);
+      break;
+    }
+    const items = Array.isArray(r.data?.items) ? r.data.items : Array.isArray(r.data) ? r.data : [];
+    for (const it of items) { const m = mapCallItem(it); if (m) out.push(m); }
+    cursor = r.data?.nextCursor ? String(r.data.nextCursor) : null;
+    if (!cursor) break;
+  }
+  return out;
+}
+
+function sampleCalls(now: number): CallRecord[] {
   return [
     { id: 'c1', conversationId: 'sample-1', name: 'Tanvir Ahmed', kind: 'audio', direction: 'incoming', missed: true, startedAt: now - 2 * HOUR },
     { id: 'c2', conversationId: 'sample-2', name: 'Ammu', kind: 'audio', direction: 'outgoing', missed: false, startedAt: now - 3 * HOUR, durationSec: 412 },

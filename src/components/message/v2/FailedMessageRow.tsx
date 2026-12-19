@@ -12,18 +12,19 @@ export default function FailedMessageRow({ message }: { message: IMessage }) {
   const { retryMessage, discardMessage, peerName } = useInbox();
   const [open, setOpen] = useState(false);
   // Darker red in light mode so the small text keeps 4.5:1 on the chat background.
+  const blocked = (message as { retryBlockedReason?: string }).retryBlockedReason ?? null;
   const ink = isDark ? colors.error : '#C4202F';
   return (
     <>
       <Pressable
         onPress={() => setOpen(true)}
         accessibilityRole="button"
-        accessibilityLabel="Message not sent. Tap to retry."
+        accessibilityLabel={blocked ? `Message not sent. ${blocked}. Tap for options.` : 'Message not sent. Tap to retry.'}
         hitSlop={{ top: 12, bottom: 12, left: 8, right: 8 }}
         style={styles.row}
       >
         <AlertCircle size={14} color={ink} />
-        <Text style={[styles.text, { color: ink }]}>Not sent · Tap to retry</Text>
+        <Text style={[styles.text, { color: ink }]}>{blocked ? `Not sent · ${blocked}` : 'Not sent · Tap to retry'}</Text>
       </Pressable>
       <FailedMessageSheet
         visible={open}
@@ -31,6 +32,7 @@ export default function FailedMessageRow({ message }: { message: IMessage }) {
         onClose={() => setOpen(false)}
         onRetry={() => retryMessage(message)}
         onDelete={() => discardMessage(message)}
+        blockedReason={blocked}
       />
     </>
   );

@@ -43,13 +43,13 @@ export default function BookingRequestScreen() {
         if (b) {
           setReq({
             id: b.id,
-            callerName: 'A caller',
+            callerName: (b as { caller?: { name?: string } }).caller?.name || 'A caller',
             durationMinutes: b.durationMinutes,
             amountUSD: b.totalAmount,
             payoutUSD: b.calleePayout,
             scheduledAt: b.scheduledAt,
             note: b.callerNote ?? '',
-            deadlineAt: getRequestDeadline(),
+            deadlineAt: getRequestDeadline(b as { respondBy?: string | null }),
           });
           setLoading(false);
           return;

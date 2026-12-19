@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { ShieldAlert } from 'lucide-react-native';
@@ -8,6 +8,7 @@ import { OfficialAvatar, OfficialBadge } from '../components/official/OfficialAv
 import {
   getOfficialAccount,
   getOfficialPrefs,
+  refreshOfficial,
   OFFICIAL_CATEGORIES,
   setOfficialPref,
   type OfficialCategory,
@@ -19,6 +20,11 @@ export default function OfficialInfoScreen() {
   const nav = useNavigation();
   const account = useMemo(() => getOfficialAccount(), []);
   const [prefs, setPrefs] = useState(getOfficialPrefs());
+  useEffect(() => {
+    let live = true;
+    refreshOfficial().then(ok => { if (live && ok) setPrefs(getOfficialPrefs()); });
+    return () => { live = false; };
+  }, []);
 
   const change = (cat: OfficialCategory, v: boolean) => setPrefs(setOfficialPref(cat, v));
 

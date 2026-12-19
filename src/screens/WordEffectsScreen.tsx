@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, Keyboard, Modal, Pressable, Switch, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { Trash2 } from 'lucide-react-native';
@@ -7,7 +7,7 @@ import { useColors } from '../hooks/useColors';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { RootStackNavigatorParamList } from '../types/navigators';
 import { addWordEffect, getWordEffects, removeWordEffect, type WordEffect } from '../services/chatPrefs';
-import { WORD_PRESETS, getExpressionPrefs, setExpressionPrefs, type WordPreset } from '../services/v2/expression';
+import { WORD_PRESETS, getExpressionPrefs, setExpressionPrefs, syncExpressionPrefs, type WordPreset } from '../services/v2/expression';
 import { EmojiRainPreview, WordEffectPreview } from '../components/expression/WordEffectParts';
 import EmojiPanel from '../components/expression/EmojiPanel';
 import { Dialog } from '../components/AppDialog';
@@ -20,6 +20,11 @@ const WordEffectsScreen: React.FC<Props> = ({ navigation }) => {
   const c = useColors();
   const [effects, setEffects] = useState<WordEffect[]>(() => getWordEffects());
   const [prefs, setPrefs] = useState(() => getExpressionPrefs());
+  useEffect(() => {
+    let live = true;
+    syncExpressionPrefs().then(ok => { if (live && ok) setPrefs(getExpressionPrefs()); });
+    return () => { live = false; };
+  }, []);
   const [wordInput, setWordInput] = useState('');
   const [selectedEmoji, setSelectedEmoji] = useState('🎉');
   const [showPicker, setShowPicker] = useState(false);

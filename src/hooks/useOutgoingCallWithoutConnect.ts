@@ -6,6 +6,7 @@ import type { Room } from 'livekit-client';
 import { emitCallOutcome } from '../services/callOutcomeBus';
 import { notifyPeerCallRejected } from '../services/invitePeerToHopeChatCall';
 import { store } from '../redux/store';
+import { carryCallAcrossSwitch, isModeSwitching, takeCarriedCall } from '../services/callTransitionGuard';
 
 type Opts = {
   callDirection?: 'outgoing' | 'incoming';
@@ -20,17 +21,25 @@ type Opts = {
  * Outbound call chat history:
  * - If the peer **never** joins → `outgoing_not_connected` (“No answer”).
  * - If the peer **joins** → on leave, `call_completed` with talk duration (outgoing only).
+ * - Switching voice <-> video mid-call replaces the screen: the old one logs nothing and hands over when
+ *   the talk started, so the chat gets ONE card with the final type and the whole duration.
  */
 export function useOutgoingCallWithoutConnect(
   _room: Room | undefined,
   navigation: NavigationProp<Record<string, unknown>>,
   opts: Opts,
 ) {
-  const peerJoinedRef = useRef(false);
-  const emittedRef = useRef(false);
-  const connectedAtMsRef = useRef<number | null>(null);
   const optsRef = useRef(opts);
   optsRef.current = opts;
+  // A voice/video switch hands the talk start over from the screen it replaced.
+  const carriedAt = useRef<number | null | undefined>(undefined);
+  if (carriedAt.current === undefined) {
+    const cid = opts.conversationId?.trim();
+    carriedAt.current = opts.callDirection === 'outgoing' && cid ? takeCarriedCall(cid) : null;
+  }
+  const peerJoinedRef = useRef(carriedAt.current != null);
+  const emittedRef = useRef(false);
+  const connectedAtMsRef = useRef<number | null>(carriedAt.current);
 
   const remotes = useRemoteParticipants();
   useEffect(() => {
@@ -52,6 +61,12 @@ export function useOutgoingCallWithoutConnect(
     // single peer, but the call log still needs to appear in the group chat.
     if (!cid) return;
     emittedRef.current = true;
+
+    // Mode switch in progress: this screen is being replaced by the other kind. Hand over, log nothing.
+    if (isModeSwitching() && peerJoinedRef.current && connectedAtMsRef.current != null) {
+      carryCallAcrossSwitch(cid, connectedAtMsRef.current);
+      return;
+    }
 
     if (peerJoinedRef.current && connectedAtMsRef.current != null) {
       const sec = Math.max(

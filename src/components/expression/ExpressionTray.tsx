@@ -1,10 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useColors } from '../../hooks/useColors';
 import EmojiPanel from './EmojiPanel';
 import GifPanel from './GifPanel';
 import StickerPanel, { type StickerChoice } from './StickerPanel';
-import { getStickerPacks, searchGifs, type GifInfo } from '../../services/v2/expression';
+import { fetchGifs, getStickerPacks, gifsAvailable, refreshStickers, type GifInfo } from '../../services/v2/expression';
 
 type Props = {
   onEmoji: (e: string) => void;
@@ -16,12 +16,18 @@ type Props = {
 };
 const TABS = ['Stickers', 'GIFs', 'Emoji'] as const;
 /** No sticker or GIF service yet means emoji only, without dead tabs. */
-const liveTabs = () => TABS.filter(t => t === 'Emoji' || (t === 'Stickers' ? getStickerPacks().length > 0 : searchGifs('').length > 0));
+const liveTabs = () => TABS.filter(t => t === 'Emoji' || (t === 'Stickers' ? getStickerPacks().length > 0 : gifsAvailable()));
 
 /** Stickers | GIFs | Emoji tray that replaces the keyboard area under the composer. */
 export default function ExpressionTray({ onEmoji, onSticker, onGif, onOpenStore, initial = 'Emoji', height = 340 }: Props) {
   const c = useColors();
-  const [tabs] = useState(liveTabs);
+  const [tabs, setTabs] = useState(liveTabs);
+  // Ask the server what exists, then show only the tabs that work.
+  useEffect(() => {
+    let live = true;
+    Promise.all([refreshStickers(), fetchGifs('')]).then(() => { if (live) setTabs(liveTabs()); });
+    return () => { live = false; };
+  }, []);
   const [tab, setTab] = useState<(typeof TABS)[number]>(initial);
   return (
     <View style={{ backgroundColor: c.cardBg, paddingTop: 8 }}>

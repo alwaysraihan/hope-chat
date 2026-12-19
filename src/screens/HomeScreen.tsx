@@ -19,8 +19,7 @@ import ChithiCard from '../components/home/ChithiCard';
 import { useSealedChithi } from '../components/home/useSealedChithi';
 import type { Chirkut } from '../services/chirkutService';
 import { OfficialAvatar, OfficialBadge } from '../components/official/OfficialAvatar';
-import { getOfficialAccount } from '../services/v2/officialAccount';
-import { V2_MOCKS_ENABLED } from '../services/v2/mockFlag';
+import { getOfficialAccount, officialAvailable, refreshOfficial } from '../services/v2/officialAccount';
 import { Avatar } from '../ui';
 import { Lock } from 'lucide-react-native';
 import { useShakeToReveal } from '../components/privacy/useShakeToReveal';
@@ -119,7 +118,12 @@ function withSealedLetters(chats: ConversationSummary[], letters: Chirkut[]): Li
 const HomeScreen: React.FC<Props> = ({ navigation }) => {
   const colorss = useColors();
   const t = useT();
-  const official = useMemo(() => getOfficialAccount(), []);
+  const [officialTick, setOfficialTick] = useState(0);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const official = useMemo(() => getOfficialAccount(), [officialTick]);
+  useEffect(() => {
+    refreshOfficial().then(ok => { if (ok) setOfficialTick(n => n + 1); });
+  }, []);
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const dispatch = useAppDispatch();
   const giftedChatUser = useAppSelector(s => s.auth.giftedChatUser);
@@ -962,7 +966,7 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
           />
         ) : null}
         {/* Pinned official HopeChat account (mock adapter) */}
-        {V2_MOCKS_ENABLED && !activePage && activeFilter === 'all' ? (
+        {officialAvailable() && !activePage && activeFilter === 'all' ? (
           <ConversationItem
             item={{
               id: official.id,

@@ -274,3 +274,72 @@ export async function getGroupActions(g: string): Promise<GroupAction[]> {
     { id: 'a6', kind: 'Settings', icon: 'link', text: 'The owner reset the invite link', by: 'Owner', day: 'Yesterday', time: '4:02 PM' },
   ];
 }
+
+/* ───────── Can I send here? (announcement mode and mute) ───────── */
+
+export type SendState =
+  | { canSend: true }
+  | { canSend: false; reason: 'announcement' }
+  | { canSend: false; reason: 'muted'; mutedUntil: number | null };
+
+/** Who may type, from the group's role, who-can-send setting and my mute. Owners and admins always may. Pure. */
+export function sendStateFrom(role: Role, whoCanSend: Who, mutedUntil: number | null, now = Date.now()): SendState {
+  if (role !== 'MEMBER') return { canSend: true };
+  if (mutedUntil != null && (mutedUntil === Infinity || mutedUntil > now)) return { canSend: false, reason: 'muted', mutedUntil };
+  if (whoCanSend === 'ADMINS') return { canSend: false, reason: 'announcement' };
+  return { canSend: true };
+}
+
+/** The line shown in place of the composer, or null when typing is allowed. */
+export function sendStateCopy(s: SendState, now = Date.now()): string | null {
+  if (s.canSend) return null;
+  if (s.reason === 'announcement') return 'Only admins can send messages';
+  if (s.mutedUntil == null || s.mutedUntil === Infinity) return "You're muted in this group";
+  const d = new Date(s.mutedUntil);
+  const time = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const sameDay = new Date(now).toDateString() === d.toDateString();
+  return `You're muted until ${sameDay ? time : `${d.toLocaleDateString([], { day: 'numeric', month: 'short' })}, ${time}`}`;
+}
+
+/** A refused send (status + body) -> the state it proves, or null when it is some other refusal. Pure. */
+export function sendStateFromRefusal(status: number, body: any): SendState | null {
+  const f = mapFailure({ status, unavailable: false, errorBody: body, message: '' });
+  if (f.reason === 'announcement_only') return { canSend: false, reason: 'announcement' };
+  if (f.reason === 'muted') return { canSend: false, reason: 'muted', mutedUntil: f.mutedUntil };
+  return null;
+}
+
+// GET /api/v2/groups/:groupId -> { myRole, permissions.whoCanSend }; GET .../members (mutedUntil) only when it can matter.
+export async function getMySendState(g: string, myUserId: string): Promise<SendState> {
+  const r = await v2Request('GET', base(g));
+  if (!r.ok || !r.data) return { canSend: true };
+  const role: Role = r.data.myRole === 'OWNER' || r.data.myRole === 'ADMIN' ? r.data.myRole : 'MEMBER';
+  if (r.data.permissions) store.perms = { ...store.perms, ...r.data.permissions };
+  const who: Who = r.data.permissions?.whoCanSend === 'ADMINS' ? 'ADMINS' : 'ALL';
+  let until: number | null = null;
+  if (role === 'MEMBER') {
+    let cursor: string | null = null;
+    for (let i = 0; i < 5; i++) {
+      const m = await v2Request('GET', `${base(g)}/members?limit=100${cursor ? `&cursor=${enc(cursor)}` : ''}`);
+      if (!m.ok) break;
+      const mine = (m.data?.members ?? []).find((x: any) => String(x?.userId) === String(myUserId));
+      if (mine) { until = mutedUntilMs(mine.mutedUntil); break; }
+      cursor = m.data?.nextCursor ? String(m.data.nextCursor) : null;
+      if (!cursor) break;
+    }
+  }
+  return sendStateFrom(role, who, until);
+}
+
+/** Tells the open thread that the server just refused a send, so its composer can lock at once. */
+type BlockedListener = (s: SendState) => void;
+const blockedListeners = new Map<string, Set<BlockedListener>>();
+export function onSendBlocked(chatId: string, fn: BlockedListener): () => void {
+  const set = blockedListeners.get(chatId) ?? new Set();
+  set.add(fn);
+  blockedListeners.set(chatId, set);
+  return () => { set.delete(fn); };
+}
+export function emitSendBlocked(chatId: string, s: SendState): void {
+  blockedListeners.get(chatId)?.forEach(fn => fn(s));
+}
