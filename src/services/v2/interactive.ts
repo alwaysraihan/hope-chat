@@ -81,7 +81,10 @@ function mirror(feature: string, method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', pa
   if (down.has(feature)) return;
   void v2Request(method, path, body).then(r => {
     if (r.ok) onOk?.(r.data);
-    else if (r.unavailable) down.add(feature);
+    // Only a missing route (plain-text 404, no JSON message) means the feature is
+    // not deployed. A 404 with a message ("Message not found", e.g. an older DM)
+    // is about this one item and must not switch the feature off for the session.
+    else if (r.unavailable && !r.message) down.add(feature);
   });
 }
 const savedPath = (chatId: string, messageId: string) => `/api/v2/me/saved/${enc(chatId)}/${enc(messageId)}`;
@@ -137,8 +140,13 @@ const remote = (localId: string) => remoteIds()[localId];
 export function addReminder(r: Omit<Reminder, 'id' | 'doneAt'>): Reminder {
   const item = { ...r, id: uid() };
   write('reminders', [...listReminders(), item]);
+  // Local alarm first; dropped once the server confirms it will push this one.
+  void scheduleLocalReminder(item);
   mirror('reminders', 'POST', '/api/v2/me/reminders', { chatId: r.chatId, messageId: r.messageId, remindAt: new Date(r.remindAt).toISOString() }, d => {
-    if (d?.id != null) setRemote(item.id, String(d.id));
+    if (d?.id != null) {
+      setRemote(item.id, String(d.id));
+      void cancelLocalReminder(item.id);
+    }
   });
   return item;
 }
@@ -148,15 +156,21 @@ export function snoozeReminder(id: string, ms = 3_600_000) {
   write('reminders', listReminders().map(r => (r.id === id ? { ...r, remindAt, doneAt: undefined } : r)));
   const rid = remote(id);
   if (rid) mirror('reminders', 'PATCH', `/api/v2/me/reminders/${enc(rid)}`, { remindAt: new Date(remindAt).toISOString() });
+  else {
+    const r = listReminders().find(x => x.id === id);
+    if (r) void cancelLocalReminder(id).then(() => scheduleLocalReminder(r));
+  }
 }
 // PATCH /api/v2/me/reminders/:id { done: true }
 export function completeReminder(id: string) {
+  void cancelLocalReminder(id);
   write('reminders', listReminders().map(r => (r.id === id ? { ...r, doneAt: Date.now() } : r)));
   const rid = remote(id);
   if (rid) mirror('reminders', 'PATCH', `/api/v2/me/reminders/${enc(rid)}`, { done: true });
 }
 // DELETE /api/v2/me/reminders/:id
 export function removeReminder(id: string) {
+  void cancelLocalReminder(id);
   write('reminders', listReminders().filter(r => r.id !== id));
   const rid = remote(id);
   if (rid) mirror('reminders', 'DELETE', `/api/v2/me/reminders/${enc(rid)}`);
@@ -319,6 +333,7 @@ const poll = (chatId: string) => `/api/v2/chats/${enc(chatId)}/polls`;
 const numeric = (ids: string[]) => ids.map(String); // option ids are strings
 
 // POST /api/v2/chats/:chatId/polls { question, options[], multiple, anonymous, closesAt }
+import { cancelLocalReminder, scheduleLocalReminder } from './reminderLocal';
 export { encodePollText, decodePollText } from './pollWire';
 import { encodePollText } from './pollWire';
 /** `seal` encrypts for this chat exactly like a text message; null = refused. */
