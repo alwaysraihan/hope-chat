@@ -40,6 +40,16 @@ Written 18 December 2026. Start here when you come back to this work. Copy-and-p
 - Translation and QR packages (your decision).
 - Android build, version numbers, two-phone tests, store notes.
 
+### Deployed, 19 December 2026
+
+- **Backend:** `main` is at `761c908d`, which includes `hopechat2/fixes` and `hopechat2/groups-pins`. It is pushed and live (helm revision 459).
+- **Migrations:** the 3 migrations were applied by hand on node1, as `postgres` on the `hopenity` database, with `lock_timeout=2s` and retries. Afterwards, `hopenity_user` was granted access to the 6 new tables.
+- **Backup:** the last good backup before this change is `/var/backups/postgres/20261218T180153Z`. The folder `20261219T125419Z` is from a backup that was cancelled part-way: delete it, and never restore from it.
+- **To fix later:**
+  - `~/.config/post4blood/env.write-vps` and the default in `backup-production-db.ts` still point at the old server `203.18.158.219`.
+  - That address now presents a different SSH host key. Don't trust it.
+- **App:** `feature/hopechat2-phase1` (`375329c`) is not pushed and not released yet.
+
 ## Where things are
 
 | What | Where |
