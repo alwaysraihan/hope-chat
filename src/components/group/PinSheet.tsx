@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 import { Pin as PinIcon, Users } from 'lucide-react-native';
 import { useColors } from '../../hooks/useColors';
@@ -6,7 +6,7 @@ import { Group, Row, SectionLabel, type } from '../../ui';
 import { Toast } from '../Toast';
 import { RadioMark } from './Choice';
 import { GroupSheet, SheetButtons, SheetTitle } from './GroupSheet';
-import { PIN_DURATIONS, pinMessage, type PinDuration, type PinScope } from '../../services/v2/pinnedMessages';
+import { PIN_DURATIONS, getPins, pinMessage, type PinDuration, type PinScope } from '../../services/v2/pinnedMessages';
 
 export type PinTarget = { messageId: string; text: string; senderName: string };
 type Props = {
@@ -33,6 +33,18 @@ export function PinSheet({ visible, chatId, isGroup, canPin = true, adminNames =
   const [duration, setDuration] = useState<PinDuration>('7d');
   const [limit, setLimit] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [oldest, setOldest] = useState<string | null>(null);
+  // Name the pin that will be replaced, so the person knows what they lose.
+  useEffect(() => {
+    if (!limit) { setOldest(null); return; }
+    let live = true;
+    getPins(chatId).then(ps => {
+      if (!live || !ps.length) return;
+      const o = [...ps].sort((a, b) => a.createdAt - b.createdAt)[0];
+      if (o.text) setOldest(o.text);
+    }).catch(() => {});
+    return () => { live = false; };
+  }, [limit, chatId]);
   if (!message) return null;
   const close = () => { setLimit(false); onClose(); };
 
@@ -66,7 +78,7 @@ export function PinSheet({ visible, chatId, isGroup, canPin = true, adminNames =
   if (limit) {
     return (
       <GroupSheet visible={visible} onClose={close}>
-        <SheetTitle title="You have 5 pins already" body="Pinning this will unpin the oldest one." />
+        <SheetTitle title="You have 5 pins already" body={oldest ? `Pinning this will unpin the oldest one: “${oldest.length > 80 ? `${oldest.slice(0, 80)}…` : oldest}”.` : 'Pinning this will unpin the oldest one.'} />
         <SheetButtons primary={{ title: 'Pin and replace oldest', onPress: () => submit(true), loading: busy }} secondary={{ title: 'Manage pinned messages', onPress: () => { close(); onManage?.(); } }} />
       </GroupSheet>
     );
