@@ -279,14 +279,19 @@ const NotificationsScreen: React.FC<Props> = ({ navigation }) => {
   const [refreshing, setRefreshing] = useState(false);
   const [filter, setFilter] = useState('all');
   const [mocks, setMocks] = useState<MockAlert[]>([]);
-  useEffect(() => {
-    void fetchMockAlerts().then(setMocks);
-  }, []);
+  // HopeChat alerts (missed calls, bookings): refetched every time the tab is
+  // shown, since the tab stays mounted and a missed call can land any time.
+  useFocusEffect(
+    useCallback(() => {
+      void fetchMockAlerts().then(setMocks);
+    }, []),
+  );
 
   const load = useCallback(
     async (isRefresh = false) => {
       if (isRefresh) setRefreshing(true);
       else setLoading(true);
+      if (isRefresh) void fetchMockAlerts().then(setMocks);
       try {
         const data = await loadNotifications(token);
         setItems(data);
