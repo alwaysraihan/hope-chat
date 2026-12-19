@@ -1,3 +1,4 @@
+import { useInbox } from '../../context/InboxContext';
 import React, { useState } from 'react';
 import { Pressable, Text, TextInput, View } from 'react-native';
 import { Plus, X } from 'lucide-react-native';
@@ -30,6 +31,7 @@ export default function PollComposer({
   const [anonymous, setAnonymous] = useState(true);
   const [multiple, setMultiple] = useState(false);
   const [closeKey, setCloseKey] = useState('24h');
+  const { sealOutgoing } = useInbox();
   const [busy, setBusy] = useState(false);
   const [closePick, setClosePick] = useState(false);
   const choices = pollCloseChoices();
@@ -41,7 +43,7 @@ export default function PollComposer({
   const send = async () => {
     setBusy(true);
     const draft: PollDraft = { question: question.trim(), options: options.map(o => o.trim()).filter(Boolean), multiple, anonymous, closesAt };
-    const r = await createPoll(chatId, draft);
+    const r = await createPoll(chatId, draft, plain => sealOutgoing(plain));
     setBusy(false);
     if (!r.ok) {
       Toast.error(r.reason === 'unavailable' ? POLLS_NOT_AVAILABLE : r.message ?? 'Could not send the poll. Please try again.');

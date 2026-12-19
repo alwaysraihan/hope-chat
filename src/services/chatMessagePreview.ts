@@ -1,3 +1,4 @@
+import { decodePollText } from './v2/pollWire';
 import type {
   BookingCardPayload,
   BookingCardStatus,
@@ -289,6 +290,7 @@ export type ParsedApiMessage = {
   /** HopeChat 2.0 typed message: raw `kind`, its small plaintext `meta`, and server `fallbackText`. */
   kind?: string;
   kindMeta?: Record<string, unknown>;
+  poll?: { pollId: string; question: string; options: string[] };
   fallbackText?: string;
 };
 
@@ -426,6 +428,21 @@ export function mapApiMessageToTimeline(
   // arrive with messageType "system" — render as a centered timeline row.
   if (rawType === 'system') {
     return { text: messageText, messageKind: 'system' };
+  }
+
+  // Poll: the decrypted content carries the question and options; the server
+  // has only counts. Anything unreadable falls through to the fallback label.
+  if (rawType === 'poll') {
+    const pm = raw.meta && typeof raw.meta === 'object' ? (raw.meta as Record<string, unknown>) : {};
+    const decoded = decodePollText(messageText);
+    if (decoded && pm.pollId != null) {
+      return {
+        text: decoded.question,
+        messageKind: 'text',
+        poll: { pollId: String(pm.pollId), question: decoded.question, options: decoded.options },
+        delivery,
+      };
+    }
   }
 
   // HopeChat 2.0 typed kinds with no renderer yet: never blank, show the server fallback text.

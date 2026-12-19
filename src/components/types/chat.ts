@@ -79,6 +79,8 @@ export interface ExtendedMessage extends Omit<IMessage, 'reactions'> {
     avatarUrl?: string | null;
   };
   /** Server-originated category — drives timeline styling for calls / voice / donation. */
+  /** A poll: decrypted text plus the server poll id (counts come from the server). */
+  poll?: { pollId: string; question: string; options: string[] };
   messageKind?:
     | 'call_log'
     | 'voice_note'

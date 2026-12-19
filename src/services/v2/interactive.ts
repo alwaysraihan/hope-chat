@@ -319,9 +319,18 @@ const poll = (chatId: string) => `/api/v2/chats/${enc(chatId)}/polls`;
 const numeric = (ids: string[]) => ids.map(String); // option ids are strings
 
 // POST /api/v2/chats/:chatId/polls { question, options[], multiple, anonymous, closesAt }
-export async function createPoll(chatId: string, d: PollDraft): Promise<AdapterResult> {
+export { encodePollText, decodePollText } from './pollWire';
+import { encodePollText } from './pollWire';
+/** `seal` encrypts for this chat exactly like a text message; null = refused. */
+export async function createPoll(
+  chatId: string,
+  d: PollDraft,
+  seal: (plain: string) => Promise<string | null> = async p => p,
+): Promise<AdapterResult> {
+  const content = await seal(encodePollText(d));
+  if (content == null) return { ok: false, reason: 'error', message: 'Could not send securely. Try again in a moment.' };
   return pollCall('POST', poll(chatId), {
-    question: d.question, options: d.options, multiple: d.multiple, anonymous: d.anonymous,
+    content, optionCount: d.options.length, multiple: d.multiple, anonymous: d.anonymous,
     closesAt: d.closesAt == null ? null : new Date(d.closesAt).toISOString(),
   }, { ok: true });
 }
@@ -358,6 +367,17 @@ export function mapPoll(d: any, texts: Record<string, string> = {}): PollData | 
 export async function getPoll(chatId: string, pollId: string, texts?: Record<string, string>): Promise<PollData | null> {
   const r = await v2Request('GET', `${poll(chatId)}/${enc(pollId)}`);
   return r.ok ? mapPoll(r.data, texts) : null;
+}
+/** Server counts joined with the decrypted question and option text (by position). */
+export async function getPollForMessage(chatId: string, pollId: string, question: string, optionTexts: string[]): Promise<PollData | null> {
+  const r = await v2Request('GET', `${poll(chatId)}/${enc(pollId)}`);
+  if (!r.ok || !r.data) return null;
+  const texts: Record<string, string> = {};
+  for (const o of Array.isArray((r.data as any).options) ? (r.data as any).options : []) {
+    texts[String(o.id)] = optionTexts[Number(o.position)] ?? '';
+  }
+  const m = mapPoll({ ...(r.data as object), question }, texts);
+  return m;
 }
 // Sample poll for the design preview (dev builds only).
 export function samplePoll(): PollData | null {

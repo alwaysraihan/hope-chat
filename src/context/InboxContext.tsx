@@ -149,6 +149,8 @@ export type HandleLongPress = (
 ) => void;
 
 interface InboxContextValue {
+  /** Encrypt text for this chat the same way a text message is. Null: refused. */
+  sealOutgoing: (plain: string, ownId?: string) => Promise<string | null>;
   // ── State
   messages: ExtendedMessage[];
   setText: (t: string) => void;
@@ -961,6 +963,7 @@ export function InboxProvider({
         },
         media,
         messageKind: parsed.messageKind,
+        poll: parsed.poll,
         donationRequest: parsed.donationRequest,
         bookingCard: parsed.bookingCard,
         storyReply: parsed.storyReply,
@@ -1932,6 +1935,42 @@ export function InboxProvider({
   );
 
   /** Encrypt + POST one already-appended (optimistic) message. Also used by retry. */
+  /**
+   * Encrypt outgoing text for this chat exactly as a normal text message is
+   * encrypted. Returns null when an already-encrypted chat refuses to fall back.
+   * `ownId` caches our own plaintext for formats whose key is single-use.
+   */
+  const sealOutgoing = useCallback(
+    async (plain: string, ownId?: string): Promise<string | null> => {
+      if (!shouldEncryptOutgoingMessages() || plain.length === 0) return plain;
+      if (isGroup) {
+        // Sender keys (HCG2) when available; the legacy group key is a fallback
+        // for members who have not updated yet.
+        const sealed = _conversationId && localUserIdStr
+          ? encryptGroupOutgoing(_conversationId, localUserIdStr, plain)
+          : null;
+        if (sealed) {
+          if (ownId) rememberOwnMessage(ownId, plain);
+          return sealed;
+        }
+        const gk = await resolveGroupKey();
+        return gk ? encryptGroupMessage(plain, gk) : plain;
+      }
+      if (peerUserId && token && _conversationId) {
+        // HC2 only when every peer device supports it; never downgrade a chat
+        // that already used it.
+        const sealed = await sealDirectMessage(token, _conversationId, peerUserId, plain);
+        if (sealed.kind === 'refuse') return null;
+        if (sealed.kind === 'sealed') {
+          if (ownId) rememberOwnMessage(ownId, plain);
+          return sealed.wire;
+        }
+      }
+      return dmCryptoKey ? encryptMessagePayload(plain, dmCryptoKey) : plain;
+    },
+    [isGroup, _conversationId, localUserIdStr, resolveGroupKey, peerUserId, token, dmCryptoKey],
+  );
+
   const deliverMessage = useCallback(
     (stamped: ExtendedMessage, replyToIdIn: string | number | null) => {
       if (!_conversationId || !token) return;
@@ -1942,45 +1981,13 @@ export function InboxProvider({
             return;
           }
           const replyToId = await resolveReplyToId(replyToIdIn);
-          let wire = plain;
-          if (shouldEncryptOutgoingMessages() && plain.length > 0) {
-            if (isGroup) {
-              // Sender keys (HCG2) — one ciphertext for the whole group, and a
-              // key the server never sees. The legacy group key derived from the
-              // group id + member list, both of which the server knows, so it
-              // could read every group message; it stays only as a fallback for
-              // members who have not updated yet.
-              const sealed = _conversationId && localUserIdStr
-                ? encryptGroupOutgoing(_conversationId, localUserIdStr, plain)
-                : null;
-              if (sealed) {
-                wire = sealed;
-                rememberOwnMessage(String(stamped._id), plain);
-              } else {
-                const gk = await resolveGroupKey();
-                if (gk) wire = encryptGroupMessage(plain, gk);
-              }
-            } else if (peerUserId && token) {
-              // Real end-to-end (HC2) only when every peer device advertises
-              // support; otherwise legacy. An already-encrypted conversation is
-              // never downgraded: refuse instead.
-              const sealed = await sealDirectMessage(token, _conversationId, peerUserId, plain);
-              if (sealed.kind === 'refuse') {
-                updateMessage(stamped._id, { pending: false, failed: true });
-                Toast.error('Could not send securely. Try again in a moment.');
-                return;
-              }
-              if (sealed.kind === 'sealed') {
-                wire = sealed.wire;
-                // Our own copy: the ratchet key for a sent message is consumed.
-                rememberOwnMessage(String(stamped._id), plain);
-              } else if (dmCryptoKey) {
-                wire = encryptMessagePayload(plain, dmCryptoKey);
-              }
-            } else if (dmCryptoKey) {
-              wire = encryptMessagePayload(plain, dmCryptoKey);
-            }
+          const sealedWire = await sealOutgoing(plain, String(stamped._id));
+          if (sealedWire == null) {
+            updateMessage(stamped._id, { pending: false, failed: true });
+            Toast.error('Could not send securely. Try again in a moment.');
+            return;
           }
+          const wire = sealedWire;
           sendHopenityChatMessageResult(_conversationId, wire, token, activePage?.id ?? null, useV2Messages, replyToId, null, stamped._id)
             .then(({ message: res, refusal }) => {
               if (!res) {
@@ -2053,6 +2060,7 @@ export function InboxProvider({
       confirmMessage,
       user.name,
       resolveReplyToId,
+      sealOutgoing,
     ],
   );
 
@@ -2852,6 +2860,7 @@ function isVideoAsset(asset: {
 
   const value = useMemo(
     () => ({
+      sealOutgoing,
       // State
       mentionCandidates,
       messages: messagesForUi,
@@ -2921,6 +2930,7 @@ function isVideoAsset(asset: {
       wrapRef,
       swipeRef,}),
     [
+      sealOutgoing,
       messagesForUi,
       setText,
       initialText,

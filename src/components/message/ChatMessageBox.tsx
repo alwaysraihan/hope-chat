@@ -49,6 +49,7 @@ import { splitPreviewIcon } from '../home/previewIcon';
 import { Ban, Phone, PhoneMissed, Video as VideoIcon } from 'lucide-react-native';
 
 import { Dialog } from '../AppDialog';
+import PollMessage from '../interactive/PollMessage';
 const CALL_LOG_TEXT = /^(📹|📞) (Missed )?(video|voice) call\b/i;
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -578,6 +579,15 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
       style={styles.replyStretch}
     />
   ) : null;
+
+  // ── Poll (text from the encrypted message, counts from the server) ─────────
+  if (msg.poll) {
+    return (
+      <View style={{ alignSelf: isOwn ? 'flex-end' : 'flex-start', marginVertical: 4, marginHorizontal: 12, maxWidth: '85%' }}>
+        <PollMessage pollId={msg.poll.pollId} question={msg.poll.question} options={msg.poll.options} />
+      </View>
+    );
+  }
 
   // ── System (membership announcements: "X added Y") ────────────────────────
 
