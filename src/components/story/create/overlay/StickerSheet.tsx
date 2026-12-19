@@ -1,9 +1,9 @@
 /** Ported from Hopenity CreateStory/overlay/StickerSheet: the sticker library sheet with the interactive tiles. */
 import FastImage from '@d11/react-native-fast-image';
+import SheetModal from '../../../../ui/SheetModal';
 import React, { memo, useCallback, useMemo, useState } from 'react';
 import {
   FlatList,
-  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -153,8 +153,7 @@ export const StickerSheet = ({
   );
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
-      <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Close stickers" />
+    <SheetModal visible={visible} onClose={onClose}>
       <View style={[styles.sheet, { backgroundColor: sc.page, height: height * 0.7, paddingBottom: insets.bottom }]}>
         <View style={[styles.grab, { backgroundColor: sc.ink3 }]} />
         <View style={[styles.search, { backgroundColor: sc.card }]}>
@@ -207,7 +206,7 @@ export const StickerSheet = ({
           }
         />
       </View>
-    </Modal>
+    </SheetModal>
   );
 };
 

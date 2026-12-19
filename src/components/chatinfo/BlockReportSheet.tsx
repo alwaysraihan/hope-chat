@@ -1,5 +1,6 @@
 import React from 'react';
-import { Modal, Pressable, Text, View } from 'react-native';
+import SheetModal from '../../ui/SheetModal';
+import { Pressable, Text, View } from 'react-native';
 import { Ban, Flag, Unlock } from 'lucide-react-native';
 import { useColors } from '../../context/ThemeContext';
 import { Group, Row } from '../../ui';
@@ -27,8 +28,7 @@ export default function BlockReportSheet({
 }) {
   const c = useColors();
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} accessibilityViewIsModal>
-      <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.4)' }} onPress={onClose} accessibilityLabel="Close" accessibilityRole="button" />
+    <SheetModal visible={visible} onClose={onClose}>
       <View style={{ backgroundColor: c.background, borderTopLeftRadius: 22, borderTopRightRadius: 22, paddingTop: 10, paddingBottom: 28 }}>
         <View style={{ width: 40, height: 4, borderRadius: 2, backgroundColor: c.hairline, alignSelf: 'center', marginBottom: 12 }} />
         <Text accessibilityRole="header" style={{ textAlign: 'center', fontSize: 17, fontWeight: '700', color: c.textPrimary, marginBottom: 10 }} numberOfLines={1}>
@@ -64,6 +64,6 @@ export default function BlockReportSheet({
           <Text style={{ color: c.textSecondary, fontWeight: '600', fontSize: 16 }}>Cancel</Text>
         </Pressable>
       </View>
-    </Modal>
+    </SheetModal>
   );
 }

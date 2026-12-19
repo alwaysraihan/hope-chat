@@ -22,8 +22,12 @@ import { createMMKV, type MMKV } from 'react-native-mmkv';
 import { fetchPeerBundles } from './keyDirectory';
 import { hasSession } from './sessionStore';
 import { trackPeerIdentity, type IdentityCheck } from './safetyNumber';
-import type { PeerBundle } from './x3dh';
-import { E2EE_V2_SENDING_ENABLED } from './secureMessaging';
+import { bundleSupportsV2, type PeerBundle } from './x3dh';
+import {
+  E2EE_V2_SENDING_ENABLED,
+  encryptOutgoing,
+  encryptOutgoingMultiDevice,
+} from './secureMessaging';
 
 let _store: MMKV | null = null;
 function store(): MMKV {
@@ -81,7 +85,7 @@ function readCachedBundle(peerUserId: string): PeerBundle | null {
 
 export type PeerKeyResult =
   | { mode: 'e2ee'; bundle: PeerBundle; identity: IdentityCheck }
-  | { mode: 'legacy'; reason: 'no-keys' }
+  | { mode: 'legacy'; reason: 'no-keys' | 'peer-not-v2' }
   | { mode: 'blocked'; reason: 'downgrade-refused' };
 
 /**
@@ -108,6 +112,16 @@ export async function resolvePeerKeys(
       return { mode: 'blocked', reason: 'downgrade-refused' };
     }
     return { mode: 'legacy', reason: 'no-keys' };
+  }
+
+  // Capability gate: HC2 only if EVERY device can read it. A device that has
+  // published keys but not `protocol >= 2` is an older build; sealing for the
+  // others would leave it with a message it can never open.
+  if (!bundles.every(bundleSupportsV2)) {
+    if (conversationIsEncrypted(conversationId)) {
+      return { mode: 'blocked', reason: 'downgrade-refused' };
+    }
+    return { mode: 'legacy', reason: 'peer-not-v2' };
   }
 
   // Keep EVERY device, not just the newest. A peer signed in on a phone and a
@@ -144,4 +158,33 @@ export function clearPeerBundles(): void {
   } catch {
     /* best-effort */
   }
+}
+
+export type SealResult =
+  | { kind: 'sealed'; wire: string }
+  /** Use the legacy scheme (conversation never went encrypted). */
+  | { kind: 'legacy' }
+  /** Do not send: an already-encrypted conversation must not be downgraded. */
+  | { kind: 'refuse' };
+
+/**
+ * One call for every 1:1 send path (text, media): resolves keys, seals for all
+ * recipient devices, and applies the no-downgrade rule when sealing fails.
+ */
+export async function sealDirectMessage(
+  token: string,
+  conversationId: string,
+  peerUserId: string,
+  plaintext: string,
+): Promise<SealResult> {
+  const keys = await resolvePeerKeys(token, conversationId, peerUserId);
+  if (keys.mode === 'blocked') return { kind: 'refuse' };
+  if (keys.mode === 'legacy') return { kind: 'legacy' };
+  const all = cachedPeerBundles(peerUserId);
+  const wire =
+    all.length > 1
+      ? encryptOutgoingMultiDevice(conversationId, all, plaintext)
+      : encryptOutgoing(conversationId, keys.bundle, plaintext);
+  if (wire) return { kind: 'sealed', wire };
+  return conversationIsEncrypted(conversationId) ? { kind: 'refuse' } : { kind: 'legacy' };
 }

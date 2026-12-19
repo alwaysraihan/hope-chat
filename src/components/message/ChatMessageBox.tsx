@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import SheetModal from '../../ui/SheetModal';
 import {
   Dimensions,
   Linking,
-  Modal,
   Platform,
   Pressable,
   StyleSheet,
@@ -30,7 +30,7 @@ import Reaction from './Reaction';
 import FailedMessageRow from './v2/FailedMessageRow';
 import { ExtendedMessage } from '../types/chat';
 import { useInboxRowActions } from '../../context/InboxContext';
-import { colorss } from '../../theme';
+import { themedStyles, colorss } from '../../theme';
 import { getAutoSavePhotos } from '../../services/chatPrefs';
 import { Toast } from '../Toast';
 import BigEmoji from '../expression/BigEmoji';
@@ -311,13 +311,7 @@ function MediaActionSheet({
   if (!url) return null;
   const label = type === 'video' ? 'video' : 'photo';
   return (
-    <Modal
-      transparent
-      animationType="slide"
-      visible={!!url}
-      onRequestClose={onClose}
-    >
-      <Pressable style={sheet.backdrop} onPress={onClose} />
+    <SheetModal visible={!!url} onClose={onClose}>
       <View style={sheet.container}>
         <View style={sheet.handle} />
         <TouchableOpacity
@@ -358,11 +352,11 @@ function MediaActionSheet({
           <Text style={sheet.cancelText}>Cancel</Text>
         </TouchableOpacity>
       </View>
-    </Modal>
+    </SheetModal>
   );
 }
 
-const sheet = StyleSheet.create({
+const sheet = themedStyles(() => StyleSheet.create({
   destructiveText: { color: '#E5484D' },
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)' },
   container: {
@@ -402,7 +396,7 @@ const sheet = StyleSheet.create({
     textAlign: 'center',
     flex: 1,
   },
-});
+}));
 
 // ─── Component ────────────────────────────────────────────────────────────────
 
@@ -1097,7 +1091,7 @@ export default ChatMessageBox;
 
 // ─── Styles ───────────────────────────────────────────────────────────────────
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => StyleSheet.create({
   alignLeft: { alignSelf: 'flex-start', marginLeft: 12 },
   alignLeftGroup: { alignSelf: 'flex-start', marginLeft: 46 },
   avatarBeside: { position: 'absolute', left: -34, bottom: 0 },
@@ -1282,4 +1276,4 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255,255,255,0.7)',
   },
   playTriangle: { color: colorss.white, fontSize: 20, marginLeft: 3 },
-});
+}));

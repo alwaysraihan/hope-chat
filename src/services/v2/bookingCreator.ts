@@ -101,7 +101,7 @@ export async function getSampleRequest(): Promise<RequestDetail | null> {
     callerName: 'Nusrat Jahan',
     durationMinutes: 15,
     amountUSD: 4.5,
-    payoutUSD: 3.6,
+    payoutUSD: 3.83, // 85% of 4.50, the same share the setup screen states
     scheduledAt: new Date(Date.now() + 3 * 24 * 3600 * 1000).toISOString(),
     note: 'My son has had a fever for 3 days',
     deadlineAt: getRequestDeadline(),

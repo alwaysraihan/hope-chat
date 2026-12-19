@@ -17,7 +17,7 @@ import RNFS from 'react-native-fs';
 import { X, Pause, Play, Send, Mic } from 'lucide-react-native';
 
 import { checkMicrophonePermission } from '../../utils/permissions';
-import { colorss } from '../../theme';
+import { themedStyles, colorss } from '../../theme';
 import { useColors } from '../../context/ThemeContext';
 
 //  Types 
@@ -248,7 +248,7 @@ export default React.memo(VoiceRecorder);
 
 //  Styles 
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => StyleSheet.create({
   container: {
     backgroundColor: colorss.white,
     borderRadius: 24,
@@ -336,4 +336,4 @@ const styles = StyleSheet.create({
     shadowOpacity: 0,
     elevation: 0,
   },
-});
+}));

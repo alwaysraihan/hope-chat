@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { ScrollView, Text, TextInput, View } from 'react-native';
 import { Eye, EyeOff, Info, Search, Settings, TriangleAlert, Vibrate } from 'lucide-react-native';
 import { useColors } from '../context/ThemeContext';
@@ -74,17 +75,17 @@ export default function HiddenChatsIntroScreen({ navigation, route }: Props) {
       {stage === 'code' ? (
         <>
           <StepBar step={1} total={steps} label="Secret code" />
-          <ScrollView keyboardShouldPersistTaps="handled">
+          <KeyboardAwareScrollView bottomOffset={24} keyboardShouldPersistTaps="handled">
             <Heading title="Choose a secret code" body="Type it in the search bar to open your hidden chats without shaking." />
             <View style={{ height: 16 }} />
             <Text style={{ fontSize: 13, color: c.textSecondary, paddingHorizontal: 20, marginBottom: 6 }}>Secret code (4 or more characters)</Text>
-            <View style={{ paddingHorizontal: 20, justifyContent: 'center' }}>
+            <View style={{ marginHorizontal: 20, justifyContent: 'center' }}>
               <TextInput value={code} onChangeText={setCode} secureTextEntry={!show} autoCapitalize="none" autoCorrect={false} accessibilityLabel="Secret code, 4 or more characters" style={{ height: 52, borderRadius: 12, backgroundColor: c.surface, paddingHorizontal: 14, paddingRight: 52, color: c.textPrimary, fontSize: 16 }} />
               <PressableIcon label={show ? 'Hide code' : 'Show code'} onPress={() => setShow(s => !s)} icon={show ? <EyeOff size={20} color={c.textSecondary} /> : <Eye size={20} color={c.textSecondary} />} />
             </View>
             <View style={{ height: 12 }} />
             <Note icon={<Info size={20} color={c.textPrimary} />}>Pick something you'll remember but others won't guess. If you forget it, reset it with your HopeChat password. Your hidden chats come back to your list.</Note>
-          </ScrollView>
+          </KeyboardAwareScrollView>
           <BottomBar>
             <Button title={mode === 'code' ? 'Save code' : 'Continue'} disabled={!codeOk} onPress={() => { setSecretCode(code.trim()); if (mode === 'code') { Toast.success('Secret code changed'); navigation.goBack(); } else after(); }} />
           </BottomBar>

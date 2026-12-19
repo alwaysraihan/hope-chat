@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
-import { Check, Eye, EyeOff, ShieldCheck, X } from 'lucide-react-native';
+import { Check, Eye, EyeOff, Megaphone, ShieldCheck, X } from 'lucide-react-native';
 import { useColors } from '../context/ThemeContext';
 import { EmptyState, Group, NavHeader, Row, SectionLabel } from '../ui';
 import { getAdPreferences, getHiddenAdvertisers, setAdPreferences, unhideAdvertiser } from '../services/v2/ads';
@@ -42,7 +42,7 @@ export default function AdPreferencesScreen() {
                           unhideAdvertiser(h.advertiserId);
                           setHidden(getHiddenAdvertisers());
                         }}
-                        style={{ minHeight: 44, minWidth: 64, alignItems: 'center', justifyContent: 'center' }}
+                        hitSlop={6} style={{ minHeight: 36, paddingHorizontal: 14, borderRadius: 18, backgroundColor: c.surface2, alignItems: 'center', justifyContent: 'center' }}
                       >
                         <Text style={{ fontWeight: '700', color: c.textPrimary }}>Unhide</Text>
                       </Pressable>
@@ -90,6 +90,9 @@ export default function AdPreferencesScreen() {
         <SectionLabel>Advertisers</SectionLabel>
         <Group>
           <Row first icon={<EyeOff size={18} color={c.textPrimary} />} iconBg={c.surface2} title="Hidden advertisers" subtitle={hidden.length === 0 ? 'None hidden' : hidden.length === 1 ? hidden[0].name : `${hidden[0].name} and ${hidden.length - 1} other${hidden.length > 2 ? 's' : ''}`} value={String(hidden.length)} onPress={() => { setHidden(getHiddenAdvertisers()); setView('hidden'); }} />
+        </Group>
+        <Group>
+          <Row first icon={<Megaphone size={18} color={c.textPrimary} />} iconBg={c.surface2} title="Business offers" subtitle="Read-only chat of sponsored offers" onPress={() => nav.navigate('BusinessOffers')} />
         </Group>
         <SectionLabel>Where ads can appear</SectionLabel>
         <Group>

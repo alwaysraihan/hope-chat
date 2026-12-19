@@ -4,10 +4,10 @@ import React, {
   useRef,
   useState,
 } from 'react';
+import SheetModal from '../ui/SheetModal';
 import {
   ActivityIndicator,
   FlatList,
-  Modal,
   Platform,
   Pressable,
   StyleSheet,
@@ -28,7 +28,7 @@ import {
 } from 'lucide-react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 
-import { colorss } from '../theme';
+import { themedStyles, colorss } from '../theme';
 import { useColors } from '../context/ThemeContext';
 import { Group, NavHeader, Row, Button, SectionLabel, radius } from '../ui';
 import { tile } from '../components/booking/creator';
@@ -176,7 +176,7 @@ function ColumnPicker<T extends number>({
   );
 }
 
-const tp = StyleSheet.create({
+const tp = themedStyles(() => StyleSheet.create({
   col: { flex: 1, overflow: 'hidden' },
   item: {
     height: ITEM_H,
@@ -198,7 +198,7 @@ const tp = StyleSheet.create({
     backgroundColor: colorss.border,
     marginHorizontal: 8,
   },
-});
+}));
 
 function TimePickerModal({
   visible,
@@ -229,8 +229,7 @@ function TimePickerModal({
   }, [visible, initialValue]);
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable style={tpm.backdrop} onPress={onClose} />
+    <SheetModal visible={visible} onClose={onClose}>
       <View style={tpm.sheet}>
         <View style={tpm.handle} />
         <Text style={tpm.title}>
@@ -276,11 +275,11 @@ function TimePickerModal({
           </TouchableOpacity>
         </View>
       </View>
-    </Modal>
+    </SheetModal>
   );
 }
 
-const tpm = StyleSheet.create({
+const tpm = themedStyles(() => StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)' },
   sheet: {
     backgroundColor: colorss.white,
@@ -316,7 +315,7 @@ const tpm = StyleSheet.create({
     backgroundColor: colorss.primary, alignItems: 'center',
   },
   confirmText: { fontSize: 15, fontWeight: '700', color: '#fff' },
-});
+}));
 
 // ─── SlotRow with tap-to-pick times ──────────────────────────────────────────
 

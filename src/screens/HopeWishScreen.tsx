@@ -20,9 +20,10 @@ import React, {
   useMemo,
   useState,
 } from 'react';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
+import SheetModal from '../ui/SheetModal';
 import {
   ActivityIndicator,
-  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -32,7 +33,7 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Calendar, CheckCircle, Clock, Globe, Lock } from 'lucide-react-native';
+import { Calendar, Globe, Lock } from 'lucide-react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 
 import { useColors } from '../context/ThemeContext';
@@ -84,6 +85,8 @@ function usePal() {
       background: c.surface,
       backgroundDeep: c.surface2,
       primary: c.primary,
+      strong: c.primaryStrong,
+      onInk: c.white,
       error: c.error,
     }),
     [c],
@@ -146,6 +149,8 @@ function Chip({
       ]}
       onPress={onPress}
       activeOpacity={0.7}
+      accessibilityRole="button"
+      accessibilityState={{ selected: active }}
     >
       {leftIcon ? <Text style={chip.emoji}>{leftIcon}</Text> : null}
       <Text style={[chip.text, active && chip.textActive]}>{label}</Text>
@@ -156,14 +161,14 @@ function Chip({
 const makeChip = (colorss: Pal) => StyleSheet.create({
   base: {
     flexDirection: 'row', alignItems: 'center', gap: 6,
-    paddingHorizontal: 14, paddingVertical: 9,
-    borderRadius: 20, borderWidth: 1.5, borderColor: colorss.border,
+    paddingHorizontal: 14, minHeight: 40,
+    borderRadius: 20,
     backgroundColor: colorss.white,
   },
-  active: { borderColor: colorss.primary, backgroundColor: `${colorss.primary}12` },
+  active: { backgroundColor: colorss.textPrimary },
   emoji: { fontSize: 15 },
-  text: { fontSize: 13, fontWeight: '600', color: colorss.textSecondary },
-  textActive: { color: colorss.primary },
+  text: { fontSize: 14.5, fontWeight: '600', color: colorss.textPrimary },
+  textActive: { color: colorss.onInk },
 });
 
 // ─── Date time picker modal (minimal inline picker) ───────────────────────────
@@ -471,7 +476,7 @@ export default function HopeWishScreen({ navigation, route }: Props) {
     <View style={s.safe}>
       <NavHeader title="Hope Wish" onBack={() => navigation.goBack()} />
 
-      <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+      <KeyboardAwareScrollView bottomOffset={24} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
         {/* Creator card */}
         <View style={s.creatorCard}>
           <Avatar uri={targetAvatar} name={targetName} size={52} />
@@ -484,27 +489,18 @@ export default function HopeWishScreen({ navigation, route }: Props) {
         </View>
 
         {/* ── Recipient Name ── */}
-        <Text style={s.sectionTitle}>Recipient Name</Text>
-        <View style={s.radioRow}>
+        <Text style={s.fieldLabel}>Who is it for?</Text>
+        <View style={s.segment} accessibilityRole="tablist">
           {(['someone_else', 'myself'] as const).map(rt => (
-            <TouchableOpacity
-              key={rt}
-              style={s.radioOption}
-              onPress={() => setRecipientType(rt)}
-            >
-              <View style={[s.radio, recipientType === rt && s.radioActive]}>
-                {recipientType === rt && <View style={s.radioDot} />}
-              </View>
-              <Text style={s.radioLabel}>
-                {rt === 'someone_else' ? 'Someone else' : 'Myself'}
-              </Text>
-            </TouchableOpacity>
+            <Pressable key={rt} onPress={() => setRecipientType(rt)} accessibilityRole="tab" accessibilityState={{ selected: recipientType === rt }} style={[s.segItem, recipientType === rt && s.segOn]}>
+              <Text style={[s.segText, recipientType === rt && { color: colorss.textPrimary }]}>{rt === 'someone_else' ? 'Someone else' : 'Me'}</Text>
+            </Pressable>
           ))}
         </View>
 
         {recipientType === 'someone_else' && (
           <>
-            <Text style={s.fieldLabel}>Name <Text style={s.required}>*</Text></Text>
+            <Text style={s.fieldLabel}>Their name <Text style={s.required}>*</Text></Text>
             <TextInput
               value={recipientName}
               onChangeText={setRecipientName}
@@ -528,7 +524,7 @@ export default function HopeWishScreen({ navigation, route }: Props) {
         )}
 
         {/* ── Wish Type ── */}
-        <Text style={s.fieldLabel}>Wish Type <Text style={s.required}>*</Text></Text>
+        <Text style={s.fieldLabel}>What kind of wish? <Text style={s.required}>*</Text></Text>
         <View style={s.wishTypeGrid}>
           {WISH_TYPES.map(wt => (
             <Chip
@@ -543,7 +539,7 @@ export default function HopeWishScreen({ navigation, route }: Props) {
         </View>
 
         {/* ── Preferred Tone ── */}
-        <Text style={s.fieldLabel}>Preferred tone <Text style={s.required}>*</Text></Text>
+        <Text style={s.fieldLabel}>Tone <Text style={s.required}>*</Text></Text>
         <View style={s.chipsRow}>
           {TONES.map(t => (
             <Chip
@@ -557,7 +553,7 @@ export default function HopeWishScreen({ navigation, route }: Props) {
 
         {/* ── Wish delivery date ── */}
         <Text style={s.fieldLabel}>
-          Wish date & time <Text style={s.required}>*</Text>
+          Deliver by <Text style={s.required}>*</Text>
         </Text>
         <TouchableOpacity
           style={[s.input, { flexDirection: 'row', alignItems: 'center', gap: 10 }]}
@@ -605,7 +601,7 @@ export default function HopeWishScreen({ navigation, route }: Props) {
 
         {/* ── Instructions ── */}
         <Text style={s.fieldLabel}>
-          Instruction for the video <Text style={s.required}>*</Text>
+          Details <Text style={s.required}>*</Text>
         </Text>
         <TextInput
           value={instructions}
@@ -613,7 +609,7 @@ export default function HopeWishScreen({ navigation, route }: Props) {
           style={[s.input, s.textArea]}
           multiline
           textAlignVertical="top"
-          placeholder="Write your instructions here…"
+          placeholder={`What should ${targetName.split(' ')[0]} say?`}
           placeholderTextColor={colorss.placeholder}
         />
         <Text style={s.hint}>
@@ -621,38 +617,30 @@ export default function HopeWishScreen({ navigation, route }: Props) {
         </Text>
 
         {/* ── Video Privacy ── */}
-        <Text style={s.fieldLabel}>Video Privacy <Text style={s.required}>*</Text></Text>
-        <View style={s.radioRow}>
+        <Text style={s.fieldLabel}>Who can see it? <Text style={s.required}>*</Text></Text>
+        <View style={s.segment} accessibilityRole="tablist">
           {[
             { val: true,  label: 'Public',  Icon: Globe },
             { val: false, label: 'Private', Icon: Lock },
           ].map(({ val, label, Icon }) => (
-            <TouchableOpacity
-              key={label}
-              style={s.radioOption}
-              onPress={() => setIsPublic(val)}
-            >
-              <View style={[s.radio, isPublic === val && s.radioActive]}>
-                {isPublic === val && <View style={s.radioDot} />}
-              </View>
-              <Icon size={15} color={isPublic === val ? colorss.primary : colorss.textSecondary} />
-              <Text style={[s.radioLabel, isPublic === val && { color: colorss.primary }]}>
-                {label}
-              </Text>
-            </TouchableOpacity>
+            <Pressable key={label} onPress={() => setIsPublic(val)} accessibilityRole="tab" accessibilityState={{ selected: isPublic === val }} style={[s.segItem, isPublic === val && s.segOn]}>
+              <Icon size={15} color={isPublic === val ? colorss.textPrimary : colorss.textSecondary} />
+              <Text style={[s.segText, isPublic === val && { color: colorss.textPrimary }]}>{label}</Text>
+            </Pressable>
           ))}
         </View>
 
         <View style={{ height: 32 }} />
-      </ScrollView>
+      </KeyboardAwareScrollView>
 
       {/* Confirm & Pay */}
       <View style={[s.footer, { paddingBottom: insets.bottom + 16 }]}>
-        {deliveryAt ? (
-          <Text style={{ textAlign: 'center', fontSize: 12.5, color: colorss.textSecondary, marginBottom: 10 }}>
-            Refunded if not delivered by {deliveryAt.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+        <View style={{ flex: 1 }}>
+          {wishPriceLocal != null ? <Text style={s.footPrice}>{wishPriceLocal.display}</Text> : null}
+          <Text style={s.footNote}>
+            {deliveryAt ? `Refunded if not delivered by ${deliveryAt.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}` : 'Pick a delivery date'}
           </Text>
-        ) : null}
+        </View>
         <TouchableOpacity
           style={[s.confirmBtn, (!canSubmit || submitting || topping || confirmingPayment) && s.confirmBtnDisabled]}
           onPress={handleSubmit}
@@ -662,12 +650,7 @@ export default function HopeWishScreen({ navigation, route }: Props) {
           {(submitting || topping || confirmingPayment) ? (
             <ActivityIndicator color="#fff" size="small" />
           ) : (
-            <>
-              <CheckCircle size={18} color="#fff" />
-              <Text style={s.confirmBtnText}>
-                {wishPriceLocal != null ? `Confirm & Pay · ${wishPriceLocal.display}` : 'Send Hope Wish'}
-              </Text>
-            </>
+            <Text style={s.confirmBtnText}>{wishPriceLocal != null ? 'Confirm & pay' : 'Send Hope Wish'}</Text>
           )}
         </TouchableOpacity>
       </View>
@@ -708,13 +691,7 @@ export default function HopeWishScreen({ navigation, route }: Props) {
       />
 
       {/* ── Insufficient-balance payment sheet ── */}
-      <Modal
-        visible={!!paymentSheet}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setPaymentSheet(null)}
-      >
-        <Pressable style={s.payBackdrop} onPress={() => setPaymentSheet(null)} />
+      <SheetModal visible={!!paymentSheet} onClose={() => setPaymentSheet(null)}>
         <View style={[s.paySheet, { paddingBottom: insets.bottom + 16 }]}>
           <View style={s.payHandle} />
           <Text style={s.payTitle}>Top Up Wallet</Text>
@@ -747,7 +724,7 @@ export default function HopeWishScreen({ navigation, route }: Props) {
             <Text style={s.payCancelText}>Cancel</Text>
           </TouchableOpacity>
         </View>
-      </Modal>
+      </SheetModal>
     </View>
   );
 }
@@ -775,29 +752,19 @@ const makeS = (colorss: Pal) => StyleSheet.create({
   creatorName:   { fontSize: 16, fontWeight: '700', color: colorss.textPrimary },
   creatorPrice:  { fontSize: 13, color: colorss.primary, fontWeight: '600', marginTop: 2 },
 
-  sectionTitle: {
-    fontSize: 15, fontWeight: '700', color: colorss.textPrimary,
-    paddingHorizontal: 16, marginBottom: 10,
-  },
   fieldLabel: {
-    fontSize: 14, fontWeight: '600', color: colorss.textPrimary,
-    paddingHorizontal: 16, marginBottom: 8, marginTop: 4,
+    fontSize: 13.5, color: colorss.textSecondary,
+    paddingHorizontal: 22, marginBottom: 8, marginTop: 14,
   },
   required: { color: colorss.error },
   hint: { fontSize: 12, color: colorss.placeholder, paddingHorizontal: 16, marginTop: 4, marginBottom: 8, lineHeight: 17 },
 
-  radioRow: {
-    flexDirection: 'row', gap: 24, paddingHorizontal: 16, marginBottom: 14,
-    alignItems: 'center',
-  },
-  radioOption: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  radio: {
-    width: 20, height: 20, borderRadius: 10, borderWidth: 2, borderColor: colorss.border,
-    justifyContent: 'center', alignItems: 'center',
-  },
-  radioActive: { borderColor: colorss.primary },
-  radioDot:    { width: 10, height: 10, borderRadius: 5, backgroundColor: colorss.primary },
-  radioLabel:  { fontSize: 14, color: colorss.textPrimary },
+  segment: { flexDirection: 'row', marginHorizontal: 14, padding: 3, borderRadius: 14, backgroundColor: colorss.backgroundDeep },
+  segItem: { flex: 1, minHeight: 42, borderRadius: 12, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center' },
+  segOn: { backgroundColor: colorss.white },
+  segText: { fontSize: 14.5, fontWeight: '600', color: colorss.textSecondary },
+  footPrice: { fontSize: 20, fontWeight: '800', color: colorss.textPrimary },
+  footNote: { fontSize: 12, lineHeight: 16, color: colorss.textSecondary },
 
   input: {
     marginHorizontal: 16, marginBottom: 4,
@@ -807,16 +774,17 @@ const makeS = (colorss: Pal) => StyleSheet.create({
   textArea: { minHeight: 120 },
 
   chipsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 16, marginBottom: 4 },
-  wishTypeGrid: { paddingHorizontal: 16, marginBottom: 4, gap: 8 },
+  wishTypeGrid: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 16, marginBottom: 4, gap: 8 },
   wishTypeChip: { alignSelf: 'flex-start' },
 
   footer: {
+    flexDirection: 'row', alignItems: 'center', gap: 12,
     paddingTop: 16, paddingHorizontal: 16, backgroundColor: colorss.white,
     borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colorss.border,
   },
   confirmBtn: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
-    backgroundColor: colorss.primary, borderRadius: 27, height: 54,
+    backgroundColor: colorss.strong, borderRadius: 25, height: 50, paddingHorizontal: 22, minWidth: 150,
   },
   confirmBtnDisabled: { opacity: 0.45 },
   confirmBtnText: { color: '#fff', fontSize: 16, fontWeight: '700' },
@@ -837,7 +805,7 @@ const makeS = (colorss: Pal) => StyleSheet.create({
   payTitle: { fontSize: 18, fontWeight: '700', color: colorss.textPrimary, marginBottom: 10 },
   payBody: { fontSize: 14, color: colorss.textSecondary, lineHeight: 21, marginBottom: 24 },
   payBtn: {
-    backgroundColor: colorss.primary, borderRadius: 12,
+    backgroundColor: colorss.strong, borderRadius: 25,
     paddingVertical: 15, alignItems: 'center', marginBottom: 10,
   },
   payBtnText: { color: '#fff', fontSize: 15, fontWeight: '700' },

@@ -286,6 +286,21 @@ export type ParsedApiMessage = {
     readAt?: string;
   };
   media?: MediaPayload;
+  /** HopeChat 2.0 typed message: raw `kind`, its small plaintext `meta`, and server `fallbackText`. */
+  kind?: string;
+  kindMeta?: Record<string, unknown>;
+  fallbackText?: string;
+};
+
+/** Typed kinds (X-HopeChat-Kinds: 1). Remove a kind from this list when its renderer ships. */
+const KINDS_WITHOUT_RENDERER: Record<string, string> = {
+  poll: 'Poll',
+  location_live: 'Live location',
+  product_cards: 'Shared products',
+  offer: 'Special offer',
+  order_update: 'Order update',
+  cart_request: 'Cart request',
+  call_invite: 'Call invite',
 };
 
 
@@ -411,6 +426,21 @@ export function mapApiMessageToTimeline(
   // arrive with messageType "system" — render as a centered timeline row.
   if (rawType === 'system') {
     return { text: messageText, messageKind: 'system' };
+  }
+
+  // HopeChat 2.0 typed kinds with no renderer yet: never blank, show the server fallback text.
+  const kindLabel = KINDS_WITHOUT_RENDERER[rawType];
+  if (kindLabel) {
+    const fb = typeof raw.fallbackText === 'string' ? raw.fallbackText.trim() : '';
+    const rawMeta = raw.meta && typeof raw.meta === 'object' && !Array.isArray(raw.meta) ? (raw.meta as Record<string, unknown>) : undefined;
+    return {
+      text: fb || kindLabel,
+      messageKind: 'text',
+      kind: rawType,
+      kindMeta: rawMeta,
+      fallbackText: fb || undefined,
+      delivery,
+    };
   }
 
   // Web-generated structured messages use content "JSON:{...}" with a plain text type.

@@ -17,16 +17,19 @@ export const STATUS_NEXT: Record<OrderStatus, string> = {
 export const STATUS_ICON: Record<OrderStatus, any> = { placed: Receipt, confirmed: Check, packed: Package, shipped: Truck, delivered: Check, refund_requested: RotateCcw, refunded: RotateCcw, cancelled: Ban };
 
 /** shcorderthread / shsorderchat / shsupdates: a status card in the chat. Icon + words, never colour alone. */
-export default function OrderCard({ order, onOpen, perspective = 'customer' }: { order: ShopOrder; onOpen: () => void; perspective?: 'customer' | 'seller' }) {
+export default function OrderCard({ order, onOpen, perspective = 'customer', title, footer }: { order: ShopOrder; onOpen: () => void; perspective?: 'customer' | 'seller'; /** Seller list: full width, customer name on top. */ title?: string; footer?: React.ReactNode }) {
   const c = useColors();
   const Icon = STATUS_ICON[order.status] ?? Clock;
   const waiting = perspective === 'seller' && order.status === 'placed' && !order.paid && order.method !== 'cod';
   return (
     <Pressable onPress={onOpen} accessibilityRole="button" accessibilityLabel={`Order ${order.id}, ${STATUS_LABEL[order.status]}, ${tk(order.totalBdt)}. Open`}
-      style={{ width: 262, borderRadius: radius.card, backgroundColor: c.cardBg, padding: 14, gap: 8 }}>
+      style={{ width: title ? undefined : 262, borderRadius: radius.card, backgroundColor: c.cardBg, padding: 14, gap: 8 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         <Icon size={18} color={c.primaryStrong} />
-        <Text style={[type.rowTitle, { color: c.textPrimary, flex: 1 }]}>Order #{order.id}</Text>
+        <View style={{ flex: 1 }}>
+          <Text style={[type.rowTitle, { color: c.textPrimary }]} numberOfLines={1}>{title ?? `Order #${order.id}`}</Text>
+          {title ? <Text style={[type.caption, { color: c.textSecondary }]}>Order #{order.id}</Text> : null}
+        </View>
         <Pill label={STATUS_LABEL[order.status]} tone={order.status === 'delivered' ? 'ok' : order.status === 'cancelled' ? 'danger' : 'info'} />
       </View>
       {order.items.slice(0, 3).map((i, k) => <Text key={k} style={[type.sub, { color: c.textSecondary }]} numberOfLines={1}>{i.title} × {i.qty}</Text>)}
@@ -34,6 +37,7 @@ export default function OrderCard({ order, onOpen, perspective = 'customer' }: {
       <Text style={[type.caption, { color: c.textSecondary }]}>
         {waiting ? 'Waiting for the customer to pay.' : STATUS_NEXT[order.status]}{order.trackingNo ? ` ${order.courier} ${order.trackingNo}.` : ''}
       </Text>
+      {footer}
     </Pressable>
   );
 }

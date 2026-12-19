@@ -1,4 +1,5 @@
 import React from 'react';
+import LinearGradient from 'react-native-linear-gradient';
 import { Image, StyleSheet, View } from 'react-native';
 import { useColors } from '../../context/ThemeContext';
 
@@ -16,12 +17,12 @@ const CallBackdrop: React.FC<{ avatarUrl?: string | null }> = ({ avatarUrl }) =>
           accessibilityIgnoresInvertColors
         />
       ) : (
-        <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.primaryStrong }]} />
+        <LinearGradient colors={['#B45309', colors.primaryStrong]} style={StyleSheet.absoluteFill} />
       )}
-      <View style={[StyleSheet.absoluteFill, styles.dim]} />
+      {/* A photo can be any brightness, so it is dimmed more than the plain gradient. */}
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: avatarUrl ? 'rgba(0,0,0,0.45)' : 'rgba(0,0,0,0.12)' }]} />
     </>
   );
 };
 
-const styles = StyleSheet.create({ dim: { backgroundColor: 'rgba(0,0,0,0.45)' } });
 export default CallBackdrop;

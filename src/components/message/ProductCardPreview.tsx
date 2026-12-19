@@ -10,7 +10,7 @@ import FastImage from '@d11/react-native-fast-image';
 import { ExternalLink } from 'lucide-react-native';
 
 import { fetchProductBySlug, formatHoppiPrice, HoppiProduct, HOPPI_BASE_URL } from '../../services/hoppiService';
-import { colorss } from '../../theme';
+import { themedStyles, colorss } from '../../theme';
 
 interface Props {
   slug: string;
@@ -122,7 +122,7 @@ export const ProductCardPreview: React.FC<Props> = ({ slug, onPress, isDark }) =
   );
 };
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => StyleSheet.create({
   card: {
     borderRadius: 12,
     overflow: 'hidden',
@@ -153,4 +153,4 @@ const styles = StyleSheet.create({
   },
   viewBtnText: { fontSize: 12.5, fontWeight: '700', color: '#fff' },
   cta: { fontSize: 10.5, textAlign: 'center', marginTop: 4 },
-});
+}));

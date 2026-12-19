@@ -14,7 +14,7 @@ import FastImage from '@d11/react-native-fast-image';
 import Video from 'react-native-video';
 import { Download, X, CheckCircle } from 'lucide-react-native';
 
-import { colorss } from '../../theme';
+import { themedStyles, colorss } from '../../theme';
 import { useMediaDownload } from '../../hooks/useMediaDownload';
 
 const { width: SW, height: SH } = Dimensions.get('window');
@@ -145,7 +145,7 @@ const MediaPreviewModal: React.FC<MediaPreviewModalProps> = ({
 
 export default React.memo(MediaPreviewModal);
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => StyleSheet.create({
   backdrop: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.92)',
@@ -199,4 +199,4 @@ const styles = StyleSheet.create({
     width: SW,
     height: SH * 0.78,
   },
-});
+}));

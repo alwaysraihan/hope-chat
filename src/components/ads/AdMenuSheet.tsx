@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { CircleHelp, EyeOff, Flag } from 'lucide-react-native';
+import { RadioMark } from '../group/Choice';
 import { useColors } from '../../context/ThemeContext';
 import { Button, Group, Row } from '../../ui';
 import { REPORT_REASONS, type Ad, type ReportReason } from '../../services/v2/ads';
@@ -21,10 +22,8 @@ export default function AdMenuSheet({ ad, visible, onClose, onHide, onWhy, onRep
         <Group>
           {REPORT_REASONS.map((r, i) => (
             <Pressable key={r.key} onPress={() => setReason(r.key)} accessibilityRole="radio" accessibilityState={{ checked: reason === r.key }} style={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, borderTopWidth: i ? 0.5 : 0, borderTopColor: c.hairline }}>
-              <View style={{ width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: reason === r.key ? c.textPrimary : c.textTertiary, alignItems: 'center', justifyContent: 'center' }}>
-                {reason === r.key ? <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: c.textPrimary }} /> : null}
-              </View>
               <Text style={{ flex: 1, fontSize: 15, color: c.textPrimary }}>{r.label}</Text>
+              <RadioMark on={reason === r.key} />
             </Pressable>
           ))}
         </Group>

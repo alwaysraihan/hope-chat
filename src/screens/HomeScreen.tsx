@@ -952,7 +952,7 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
 
         {lockedCount > 0 ? (
           <ConversationItem
-            item={{ id: 'locked-folder', name: 'Locked chats', preview: `${lockedCount} locked`, time: '', unreadCount: 0 }}
+            item={{ id: 'locked-folder', name: 'Locked chats', preview: `${lockedCount} chat${lockedCount === 1 ? '' : 's'} · Open with passcode`, time: '', unreadCount: 0 }}
             avatarNode={
               <View style={{ width: 54, height: 54, borderRadius: 27, backgroundColor: colorss.surface, alignItems: 'center', justifyContent: 'center' }}>
                 <Lock size={22} color={colorss.textSecondary} />

@@ -15,7 +15,7 @@ import { API_BASE_URL } from '../../config/env';
 import { useAppSelector } from '../../hooks/redux';
 import { selectAuthToken } from '../../redux/features/auth/authSlice';
 import { openHopenityPost } from '../../services/hopenityLinking';
-import { colorss } from '../../theme';
+import { themedStyles, colorss } from '../../theme';
 
 // ── Session-level status cache ─────────────────────────────────────────────────
 
@@ -182,7 +182,7 @@ export default function DonationRequestBubble({ message, isOwn }: Props) {
 
 // ── Styles ─────────────────────────────────────────────────────────────────────
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => StyleSheet.create({
   card: {
     width: CARD_WIDTH,
     borderRadius: 14,
@@ -257,4 +257,4 @@ const styles = StyleSheet.create({
   statusTextAccepted: { color: '#16A34A' },
   statusTextRejected: { color: '#DC2626' },
   statusChipSender: { alignSelf: 'flex-end', marginTop: 6, marginBottom: 8, marginRight: 12 },
-});
+}));

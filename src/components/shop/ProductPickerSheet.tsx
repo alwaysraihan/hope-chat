@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Pressable, Text, TextInput, View } from 'react-native';
-import { Check } from 'lucide-react-native';
+import { Check, ShoppingBag } from 'lucide-react-native';
 import { useColors } from '../../context/ThemeContext';
 import { Button, Chip, EmptyState, type } from '../../ui';
 import type { ShopProduct } from '../../services/v2/shopChat';
@@ -28,7 +28,7 @@ export default function ProductPickerSheet({ visible, products, onSend, onClose,
         ? <Button title={picked.length ? `Next · ${picked.length} selected` : 'Select products'} disabled={!picked.length} onPress={() => { setFormat(picked.length >= 3 ? 'carousel' : 'cards'); setStep('send'); }} />
         : <><Button title="Send" onPress={() => { onSend(picked, format, msg.trim()); setSel([]); setMsg(''); close(); }} /><Button variant="plain" title="Back" onPress={() => setStep('pick')} /></>}>
       {empty ? (
-        <EmptyState title="No products to show" body="Link your Hoppi shop with your Hopenity sign-in and your products appear here. Chatting still works." action={onConnect ? <Button title="Connect Hoppi shop" onPress={onConnect} /> : undefined} />
+        <EmptyState icon={<ShoppingBag size={36} color={c.textPrimary} />} title="No products to show" body="Link your Hoppi shop with your Hopenity sign-in and your products appear here. Chatting still works." action={onConnect ? <Button title="Connect Hoppi shop" onPress={onConnect} /> : undefined} />
       ) : step === 'pick' ? (
         <>
           <TextInput value={q} onChangeText={setQ} placeholder={`Search ${products.length} products`} placeholderTextColor={c.placeholder} accessibilityLabel="Search products"

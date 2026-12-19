@@ -1,10 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import {
   View,
   Text,
   StyleSheet,
   Pressable,
-  ScrollView,
   ActivityIndicator,
   TextInput,
 } from 'react-native';
@@ -222,7 +222,7 @@ const GroupInfoScreen: React.FC<Props> = ({ navigation, route }) => {
     <View style={styles.safe}>
       <NavHeader title="Group info" onBack={() => navigation.goBack()} />
 
-      <ScrollView contentContainerStyle={styles.scroll}>
+      <KeyboardAwareScrollView bottomOffset={24} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scroll}>
         <View style={styles.header}>
           <Pressable onPress={handlePickPhoto} disabled={!isAdmin || saving} accessibilityLabel="Group photo">
             <Avatar uri={groupInfo.photoUrl} name={groupInfo.name} size={88} />
@@ -336,7 +336,7 @@ const GroupInfoScreen: React.FC<Props> = ({ navigation, route }) => {
         <Group>
           <Row first icon={<LogOut size={18} color="#fff" />} iconBg={colorss.error} title="Leave group" destructive chevron={false} onPress={() => nav.navigate('GroupLeave', { groupId, conversationId })} />
         </Group>
-      </ScrollView>
+      </KeyboardAwareScrollView>
       <MemberSheets
         member={openMember}
         role={openMember ? roleFor(openMember) : 'MEMBER'}

@@ -74,8 +74,8 @@ export const darkPalette = {
  * render time (inline styles, useMemo) always get the current palette.
  *
  * ⚠️  Module-level StyleSheet.create bakes values in at module-init time and
- * will NOT react to palette changes.  Move those StyleSheets inside the
- * component with useMemo(() => StyleSheet.create({…}), [colorss]).
+ * will NOT react to palette changes.  Wrap them in `themedStyles(() => StyleSheet.create({…}))`
+ * or move them inside the component with useMemo(() => StyleSheet.create({…}), [colorss]).
  */
 function resolveInitialPalette() {
   // Lazily read MMKV only when the module is first imported (avoids import-time
@@ -95,7 +95,26 @@ export const colorss = { ...resolveInitialPalette() };
 
 /** Called by ThemeContext when the user switches themes at runtime. */
 export function applyThemePalette(dark: boolean): void {
-  Object.assign(colorss, dark ? darkPalette : lightPalette);
+  const next = dark ? darkPalette : lightPalette;
+  if (colorss.background === next.background) return;
+  Object.assign(colorss, next);
+  paletteVersion += 1;
+}
+
+let paletteVersion = 0;
+/** Module-level styles that follow dark / light: rebuilt on first use after the theme changes. */
+export function themedStyles<T extends object>(make: () => T): T {
+  let built: T | null = null;
+  let version = -1;
+  return new Proxy({} as T, {
+    get(_, key) {
+      if (!built || version !== paletteVersion) {
+        built = make();
+        version = paletteVersion;
+      }
+      return (built as any)[key];
+    },
+  });
 }
 
 // ─── Misc exports (unchanged) ─────────────────────────────────────────────────

@@ -88,6 +88,7 @@ import {
   TRANSLATION_NOT_AVAILABLE,
   unsaveMessage,
 } from '../services/v2/interactive';
+import ThreadCatchUp from '../components/interactive/ThreadCatchUp';
 import { isShopChat } from '../services/v2/shopChat';
 import { isChatLocked, isChatUnlocked } from '../services/v2/chatLock';
 const PRESET_IMAGES: Record<number, number> = {
@@ -645,9 +646,11 @@ const InboxScreenInner: React.FC<
     });
   }, [conversation.id, conversation.name, conversation.isV1Chat, token, reloadConversations, navigation]);
 
+  const jumpRef = useRef<(id: string) => void>(() => {});
   const renderInputToolbar = useCallback(
     (p: unknown) => (
       <>
+        <ThreadCatchUp chatId={String(conversation.id)} unread={conversation.unreadCount ?? 0} onOpenMessage={id => jumpRef.current(id)} />
         {pendingShare ? (
           <SharePreviewBar
             share={pendingShare}
@@ -854,6 +857,7 @@ const InboxScreenInner: React.FC<
     },
     [messages],
   );
+  jumpRef.current = jumpToMessage;
   const jumpId = route.params.jumpToMessageId;
   const jumpedRef = useRef<string | null>(null);
   useEffect(() => {

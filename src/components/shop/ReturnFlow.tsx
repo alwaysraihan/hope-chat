@@ -27,7 +27,7 @@ export default function ReturnFlow({ order, visible, onClose }: { order: ShopOrd
       footer={step === 'form' ? <Button title="Send return request" onPress={() => { setReplyBy(submitReturn(order.id, reason, refundTo).replyBy); setStep('sent'); }} /> : step === 'sent' ? <Button title="Back to chat" onPress={close} /> : undefined}>
       {step === 'problem' ? (
         <>
-          <Group style={{ marginHorizontal: 0 }}>
+          <Group style={{ marginHorizontal: 0, backgroundColor: c.surface }}>
             <Row first icon={<RotateCcw size={18} color="#fff" />} iconBg="#0A84FF" title="I want to return an item" subtitle="Once it arrives, within 7 days" onPress={() => setStep('form')} />
             <Row icon={<Package size={18} color="#fff" />} iconBg="#FF9F0A" title="It arrived damaged or wrong" subtitle="Add a photo, the shop replies in 48 h" onPress={() => setStep('form')} />
             <Row icon={<Clock size={18} color="#fff" />} iconBg="#8E8E99" title="It hasn’t arrived" subtitle="Usually after the date shown" onPress={() => setStep('form')} />

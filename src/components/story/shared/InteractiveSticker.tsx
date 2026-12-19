@@ -1,6 +1,7 @@
 import FastImage from '@d11/react-native-fast-image';
+import SheetModal from '../../../ui/SheetModal';
 import React, { useEffect, useMemo, useState } from 'react';
-import { FlatList, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import LinearGradient from 'react-native-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -292,8 +293,7 @@ export const ViewerInteractive = ({
         </View>
       )}
 
-      <Modal visible={listOpen} transparent animationType="slide" onRequestClose={() => openList(false)} statusBarTranslucent navigationBarTranslucent>
-        <Pressable style={styles.backdrop} onPress={() => openList(false)} accessibilityLabel="Close answers" />
+      <SheetModal visible={listOpen} onClose={() => openList(false)}>
         <View style={[styles.list, { paddingBottom: 24 + insets.bottom }]}>
           <Text style={styles.listTitle}>Answers</Text>
           <FlatList
@@ -310,7 +310,7 @@ export const ViewerInteractive = ({
             )}
           />
         </View>
-      </Modal>
+      </SheetModal>
     </View>
   );
 };

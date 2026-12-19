@@ -39,7 +39,7 @@ const GroupMembersScreen = ({ navigation, route }: any) => {
     <View style={{ flex: 1, backgroundColor: c.background }}>
       <NavHeader title="Members" onBack={() => navigation.goBack()}
         right={g.isAdmin ? <Pressable accessibilityRole="button" accessibilityLabel="Add members" onPress={() => navigation.navigate('AddGroupMembers', { groupId, conversationId: route.params.conversationId, existingMemberIds: all.map(m => m.userId) })} style={{ minHeight: 44, minWidth: 44, paddingHorizontal: 10, justifyContent: 'center' }}><Text style={{ color: c.primaryStrong, fontSize: 16, fontWeight: '600' }}>Add</Text></Pressable> : undefined} />
-      <SearchField value={q} onChangeText={setQ} placeholder={total ? `Search ${total} members` : 'Search members'} />
+      <SearchField style={{ backgroundColor: c.cardBg }} value={q} onChangeText={setQ} placeholder={total ? `Search ${total} members` : 'Search members'} />
       <ChipRow items={FILTERS.map(f => ({ key: f, label: f }))} active={FILTERS[filter]} onChange={k => setFilter(FILTERS.indexOf(k))} />
       {g.loading ? <ActivityIndicator style={{ marginTop: 30 }} color={c.primary} /> : (
         <FlatList
@@ -53,8 +53,8 @@ const GroupMembersScreen = ({ navigation, route }: any) => {
             const role = g.roleFor(item);
             const mutedL = muteLabel(getMutedUntil(item.userId));
             return (
-              <Group style={{ marginTop: 0, borderRadius: 0 }}>
-                <Row first icon={<Avatar uri={item.image} name={item.name ?? ''} size={32} />} title={`${item.name ?? item.userId}${self ? ' (You)' : ''}`}
+              <Group style={{ marginTop: 0, borderRadius: 0, ...(index === 0 ? { borderTopLeftRadius: 18, borderTopRightRadius: 18 } : null), ...(index === rows.length - 1 ? { borderBottomLeftRadius: 18, borderBottomRightRadius: 18 } : null) }}>
+                <Row first={index === 0} icon={<Avatar uri={item.image} name={item.name ?? ''} size={32} />} title={`${item.name ?? item.userId}${self ? ' (You)' : ''}`}
                   subtitle={mutedL ?? undefined} chevron={!self} onPress={self ? undefined : () => setOpen(item)}
                   right={<RoleBadge role={role} muted={!!mutedL} />} />
               </Group>

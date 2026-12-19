@@ -42,7 +42,7 @@ export default function ShopCampaignsScreen() {
     return (
       <View style={{ flex: 1, backgroundColor: c.background }}>
         <NavHeader title="Ad submitted" />
-        <View style={{ flex: 1, padding: 28, justifyContent: 'center' }}>
+        <View style={{ flex: 1, paddingHorizontal: 22, paddingTop: 64 }}>
         <View style={{ width: 72, height: 72, borderRadius: 36, backgroundColor: c.success, alignItems: 'center', justifyContent: 'center', alignSelf: 'center' }}><Check size={36} color="#fff" /></View>
         <Text accessibilityRole="header" style={{ fontSize: 24, fontWeight: '800', textAlign: 'center', color: c.textPrimary, marginTop: 16 }}>In review</Text>
         <Text style={{ textAlign: 'center', color: c.textSecondary, marginVertical: 10, fontSize: 15, lineHeight: 21 }}>It is in review, not live yet. We’ll tell you when it’s approved and live. You pay only for budget used.</Text>

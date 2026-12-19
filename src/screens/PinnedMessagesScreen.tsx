@@ -24,7 +24,7 @@ const PinnedMessagesScreen = ({ navigation, route }: any) => {
     { text: 'Unpin', style: 'destructive', onPress: async () => { (await unpinMessage(chatId, p.messageId)) ? void load() : Toast.error('Unpinning is not available yet'); } },
     { text: 'Cancel', style: 'cancel' },
   ]);
-  const clear = () => Dialog.alert(`Unpin all ${pins?.length} messages?`, `The messages stay in the chat. Only the pins are removed${kind === 'GROUP' ? ' for everyone' : ''}.`, [
+  const clear = () => Dialog.alert(pins?.length === 1 ? 'Unpin this message?' : `Unpin all ${pins?.length} messages?`, `The messages stay in the chat. Only the pins are removed${kind === 'GROUP' ? ' for everyone' : ''}.`, [
     { text: 'Unpin all', style: 'destructive', onPress: async () => { (await unpinAll(chatId)) ? void load() : Toast.error('Unpinning is not available yet'); } },
     { text: 'Cancel', style: 'cancel' },
   ]);

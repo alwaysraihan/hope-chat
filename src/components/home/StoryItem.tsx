@@ -1,7 +1,7 @@
 import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
-import { colors, fonts, colorss } from '../../theme';
+import { themedStyles, colors, fonts, colorss } from '../../theme';
 import { useColors } from '../../context/ThemeContext';
 import FastImage from '@d11/react-native-fast-image';
 
@@ -138,7 +138,7 @@ const StoryItem = ({
   );
 };
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => StyleSheet.create({
   recentItem: {
     alignItems: 'center',
     width: COL_W,
@@ -231,7 +231,7 @@ const styles = StyleSheet.create({
     fontWeight: fonts.bold,
     lineHeight: 16,
   },
-});
+}));
 
 /** Redraw only when what the tile shows changes (handlers are rebuilt on every list refresh). */
 function sameTile(a: { item: StoryLike }, b: { item: StoryLike }): boolean {

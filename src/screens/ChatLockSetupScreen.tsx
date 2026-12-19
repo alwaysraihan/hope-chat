@@ -122,7 +122,7 @@ export default function ChatLockSetupScreen({ navigation, route }: Props) {
       )}
       <BottomBar>
         {stage === 'choose' ? <Button title="Continue" disabled={!isValidPasscode(value) || value.length !== len} onPress={() => { setFirst(value); setValue(''); setStage('confirm'); }} /> : null}
-        {stage === 'confirm' && mismatch > 0 ? <TextLink label="Start over with a new passcode" underline onPress={startOver} /> : null}
+        {stage === 'confirm' ? <TextLink label="Start over with a new passcode" underline onPress={startOver} /> : null}
         {stage === 'options' ? <Button title={mode === 'change' ? 'Save new passcode' : 'Lock chat'} onPress={finish} /> : null}
       </BottomBar>
     </View>

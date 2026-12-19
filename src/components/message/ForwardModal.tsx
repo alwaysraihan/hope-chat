@@ -1,6 +1,8 @@
 import React, { useState, useCallback, useMemo } from 'react';
 import {
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   View,
   Text,
   FlatList,
@@ -22,6 +24,9 @@ import {
   selectActivePage,
 } from '../../redux/features/auth/authSlice';
 import type { ExtendedMessage } from '../types/chat';
+import { SearchField } from '../../ui';
+import { Toast } from '../Toast';
+import { isChatHidden } from '../../services/v2/chatLock';
 import { fonts, spacing, radius } from '../../theme';
 
 const MAX_SELECT = 5;
@@ -40,6 +45,12 @@ const ForwardModal: React.FC<Props> = ({ message, onClose }) => {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(false);
+  const [q, setQ] = useState('');
+  // Hidden chats stay out of every list, this one too.
+  const shown = useMemo(() => {
+    const t = q.trim().toLowerCase();
+    return conversations.filter(c => !isChatHidden(c.id) && (!t || (c.name ?? '').toLowerCase().includes(t)));
+  }, [conversations, q]);
 
   const forwardText = message.text || '';
 
@@ -144,7 +155,7 @@ const ForwardModal: React.FC<Props> = ({ message, onClose }) => {
           borderRadius: 24,
           alignItems: 'center',
           justifyContent: 'center',
-          backgroundColor: colorss.primary,
+          backgroundColor: colorss.primaryStrong,
         },
         sendBtnOff: { backgroundColor: colorss.surface2 },
         sendBtnText: { color: '#fff', fontSize: 16, fontWeight: '700' },
@@ -161,8 +172,8 @@ const ForwardModal: React.FC<Props> = ({ message, onClose }) => {
           backgroundColor: 'transparent',
         },
         checkCircleOn: {
-          borderColor: colorss.primary,
-          backgroundColor: colorss.primary,
+          borderColor: colorss.primaryStrong,
+          backgroundColor: colorss.primaryStrong,
         },
       }),
     [colorss],
@@ -184,7 +195,7 @@ const ForwardModal: React.FC<Props> = ({ message, onClose }) => {
     if (selected.size === 0 || !forwardText || sending) return;
     setSending(true);
     const targets = conversations.filter(c => selected.has(c.id));
-    await Promise.all(
+    const results = await Promise.allSettled(
       targets.map(c =>
         sendHopenityChatMessage(
           c.id,
@@ -196,6 +207,16 @@ const ForwardModal: React.FC<Props> = ({ message, onClose }) => {
       ),
     );
     setSending(false);
+    // Say "Sent" only for what the server took; the rest stay ticked for another try.
+    const failed = targets.filter((_, i) => {
+      const r = results[i];
+      return r.status === 'rejected' || !r.value;
+    });
+    if (failed.length) {
+      setSelected(new Set(failed.map(c => c.id)));
+      Toast.error(`Not sent to ${failed.map(c => c.name).join(', ')}. Try again.`);
+      return;
+    }
     setSent(true);
     setTimeout(onClose, 700);
   }, [selected, forwardText, sending, conversations, token, activePage, onClose]);
@@ -242,7 +263,7 @@ const ForwardModal: React.FC<Props> = ({ message, onClose }) => {
       onRequestClose={onClose}
       statusBarTranslucent
     >
-      <View style={styles.overlay}>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.overlay}>
         <SafeAreaView edges={['bottom']} style={styles.sheet}>
           <View style={styles.handle} />
 
@@ -279,6 +300,8 @@ const ForwardModal: React.FC<Props> = ({ message, onClose }) => {
             </View>
           )}
 
+          <SearchField value={q} onChangeText={setQ} placeholder="Search" autoCorrect={false} style={{ marginHorizontal: spacing.xl, marginTop: 10, marginBottom: 2 }} />
+
           {/* Max-selection warning */}
           {selected.size >= MAX_SELECT && (
             <Text style={styles.limitNote}>
@@ -288,7 +311,8 @@ const ForwardModal: React.FC<Props> = ({ message, onClose }) => {
 
           {/* Conversation list */}
           <FlatList
-            data={conversations}
+            data={shown}
+            keyboardShouldPersistTaps="handled"
             keyExtractor={c => c.id}
             renderItem={renderItem}
             contentContainerStyle={{ paddingBottom: 16, paddingTop: 8 }}
@@ -300,12 +324,12 @@ const ForwardModal: React.FC<Props> = ({ message, onClose }) => {
             disabled={selected.size === 0 || sending || sent}
             activeOpacity={0.85}
           >
-            <Text style={styles.sendBtnText}>
+            <Text style={[styles.sendBtnText, (selected.size === 0 || sent) && { color: colorss.textSecondary }]}>
               {sent ? 'Sent' : selected.size > 0 ? `Send (${selected.size})` : 'Select chats'}
             </Text>
           </TouchableOpacity>
         </SafeAreaView>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 };

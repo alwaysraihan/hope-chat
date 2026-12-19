@@ -391,8 +391,8 @@ const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
               {note.sender?.userKey ? (
                 <Button title={L('Reply', 'উত্তর দাও')} size="md" icon={<Reply size={18} color="#FFFFFF" />} onPress={() => navigation.navigate('NewChat')} />
               ) : null}
-              <Button title="Report" size="md" variant="secondary" icon={<Flag size={18} color={ink} />} onPress={() => act('report')} style={{ backgroundColor: '#FFFFFF' }} />
-              <Button title="Block sender" size="md" variant="secondary" icon={<UserX size={18} color="#FF3B4E" />} onPress={() => act('block')} style={{ backgroundColor: '#FFFFFF' }} />
+              <Button title="Report" size="md" variant="secondary" icon={<Flag size={18} color={ink} />} onPress={() => act('report')} style={{ backgroundColor: isDark ? '#2A241D' : '#FFFFFF' }} />
+              <Button title="Block sender" size="md" variant="secondary" icon={<UserX size={18} color="#FF3B4E" />} onPress={() => act('block')} style={{ backgroundColor: isDark ? '#2A241D' : '#FFFFFF' }} />
             </View>
           ) : null}
         </Animated.ScrollView>

@@ -29,7 +29,7 @@ export default function ChatSearchScreen({ navigation, route }: { navigation: an
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
       <NavHeader title={chatName ? `Search in ${chatName}` : 'Search'} onBack={() => navigation.goBack()} />
-      <SearchField value={q} onChangeText={t => { setQ(t); setPos(0); }} placeholder="Search this chat" autoFocus accessibilityLabel="Search this chat" />
+      <SearchField style={{ backgroundColor: c.cardBg }} value={q} onChangeText={t => { setQ(t); setPos(0); }} placeholder="Search this chat" autoFocus accessibilityLabel="Search this chat" />
       <ChipRow items={FILTERS} active={kind} onChange={k => { setKind(k as SearchKind); setPos(0); }} />
       <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16 }}>
         <Text style={{ flex: 1, color: c.textSecondary, fontSize: 13 }}>

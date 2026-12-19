@@ -69,3 +69,6 @@
 -keepclassmembers,allowobfuscation class * {
     @com.google.gson.annotations.SerializedName <fields>;
 }
+
+# Same behaviour as the old proguard-android.txt, which AGP 9 removed: shrink, do not optimise.
+-dontoptimize

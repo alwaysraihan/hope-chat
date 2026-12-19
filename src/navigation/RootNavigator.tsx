@@ -54,6 +54,8 @@ import CallHistoryScreen from '../screens/CallHistoryScreen';
 import SellerCartViewScreen from '../screens/SellerCartViewScreen';
 import SellerOrdersScreen from '../screens/SellerOrdersScreen';
 import SellerInboxScreen from '../screens/SellerInboxScreen';
+import ShopChatSampleScreen from '../screens/ShopChatSampleScreen';
+import ShopAwayHoursScreen from '../screens/ShopAwayHoursScreen';
 import ShopOrderTrackingScreen from '../screens/ShopOrderTrackingScreen';
 import ShopCheckoutScreen from '../screens/ShopCheckoutScreen';
 import ShopCartScreen from '../screens/ShopCartScreen';
@@ -61,6 +63,7 @@ import StickerStoreScreen from '../screens/StickerStoreScreen';
 import ShopCampaignsScreen from '../screens/ShopCampaignsScreen';
 import ClickToChatAdScreen from '../screens/ClickToChatAdScreen';
 import AdPreferencesScreen from '../screens/AdPreferencesScreen';
+import BusinessOffersScreen from '../screens/BusinessOffersScreen';
 import HiddenChatsSettingsScreen from '../screens/HiddenChatsSettingsScreen';
 import HiddenChatsScreen from '../screens/HiddenChatsScreen';
 import HiddenChatsIntroScreen from '../screens/HiddenChatsIntroScreen';
@@ -190,6 +193,8 @@ const StackNavigator = () => {
       <RootStack.Screen name="CallHistory" component={CallHistoryScreen} />
       <RootStack.Screen name="SellerCartView" component={SellerCartViewScreen} />
       <RootStack.Screen name="SellerOrders" component={SellerOrdersScreen} />
+      <RootStack.Screen name="ShopChatSample" component={ShopChatSampleScreen} />
+      <RootStack.Screen name="ShopAwayHours" component={ShopAwayHoursScreen} />
       <RootStack.Screen name="SellerInbox" component={SellerInboxScreen} />
       <RootStack.Screen name="ShopOrderTracking" component={ShopOrderTrackingScreen} />
       <RootStack.Screen name="ShopCheckout" component={ShopCheckoutScreen} />
@@ -198,6 +203,7 @@ const StackNavigator = () => {
       <RootStack.Screen name="ShopCampaigns" component={ShopCampaignsScreen} />
       <RootStack.Screen name="ClickToChatAd" component={ClickToChatAdScreen} />
       <RootStack.Screen name="AdPreferences" component={AdPreferencesScreen} />
+      <RootStack.Screen name="BusinessOffers" component={BusinessOffersScreen} />
       <RootStack.Screen name="HiddenChatsSettings" component={HiddenChatsSettingsScreen} />
       <RootStack.Screen name="HiddenChats" component={HiddenChatsScreen} />
       <RootStack.Screen name="HiddenChatsIntro" component={HiddenChatsIntroScreen} />

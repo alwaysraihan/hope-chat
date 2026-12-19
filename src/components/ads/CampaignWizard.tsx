@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { ScrollView, Text, TextInput, View } from 'react-native';
+import { StepBar } from '../privacy/parts';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
+import { Text, TextInput, View } from 'react-native';
 import { Check, ShieldCheck } from 'lucide-react-native';
 import { useColors } from '../../context/ThemeContext';
 import { Button, Chip, Group, NavHeader, Row, SectionLabel } from '../../ui';
@@ -45,8 +47,9 @@ export default function CampaignWizard({ onClose, onDone }: { onClose: () => voi
   const label = { fontSize: 15, color: c.textPrimary, marginHorizontal: 20, marginBottom: 10 } as const;
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
-      <NavHeader title={STEP_TITLES[step - 1]} subtitle={`Step ${step} of 5`} onBack={step === 1 ? onClose : () => setStep(step - 1)} />
-      <ScrollView contentContainerStyle={{ paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
+      <NavHeader title={STEP_TITLES[step - 1]} onBack={step === 1 ? onClose : () => setStep(step - 1)} />
+      <StepBar step={step} total={5} label={STEP_TITLES[step - 1]} />
+      <KeyboardAwareScrollView bottomOffset={24} contentContainerStyle={{ paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
         {step === 1 ? (
           <>
             <Text style={label}>Which products should this ad show? Pick up to three.</Text>
@@ -63,7 +66,7 @@ export default function CampaignWizard({ onClose, onDone }: { onClose: () => voi
         {step === 2 ? (
           <>
             <Text style={label}>Write the first message customers get.</Text>
-            <TextInput value={greeting} onChangeText={t => setGreeting(t.slice(0, MAX_GREETING))} multiline accessibilityLabel="Greeting" style={{ marginHorizontal: 14, minHeight: 96, borderRadius: 14, backgroundColor: c.inputBg, color: c.textPrimary, padding: 14, fontSize: 15.5, textAlignVertical: 'top' }} />
+            <TextInput value={greeting} onChangeText={t => setGreeting(t.slice(0, MAX_GREETING))} multiline accessibilityLabel="Greeting" placeholder="Assalamu alaikum! Ki lagbe bolun." placeholderTextColor={c.placeholder} style={{ marginHorizontal: 14, minHeight: 96, borderRadius: 14, backgroundColor: c.cardBg, color: c.textPrimary, padding: 14, fontSize: 15.5, textAlignVertical: 'top' }} />
             <Text style={{ fontSize: 12.5, color: c.textSecondary, margin: 20, marginTop: 8 }}>{`${greeting.length} of ${MAX_GREETING} characters. Don't promise prices or delivery you can't keep.`}</Text>
             <SectionLabel>Quick replies</SectionLabel>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 16 }}>
@@ -109,7 +112,7 @@ export default function CampaignWizard({ onClose, onDone }: { onClose: () => voi
             {error ? <Text accessibilityLiveRegion="polite" style={{ color: c.error, marginHorizontal: 20, marginBottom: 12 }}>{error}</Text> : null}
           </>
         ) : null}
-      </ScrollView>
+      </KeyboardAwareScrollView>
       <View style={{ padding: 16, paddingBottom: 28, backgroundColor: c.background }}>
         {step < 5 ? <Button title={NEXT_TITLES[step - 1]} disabled={!canNext} onPress={() => setStep(step + 1)} /> : <Button title={`Pay ৳ ${budget} and publish`} loading={busy} onPress={submit} />}
       </View>

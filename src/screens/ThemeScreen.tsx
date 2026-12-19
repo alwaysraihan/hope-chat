@@ -108,9 +108,10 @@ const ThemeScreen = ({ navigation, route }: { navigation: any; route?: any }) =>
   };
 
   const gallery = useMemo(() => {
-    const all = getThemeGallery();
+    // The default theme follows light and dark, so its preview must too.
+    const all = getThemeGallery().map(t => (t.id === 1 ? { ...t, bg: [colors.cardBg], incoming: colors.bubbleIn, incomingText: colors.bubbleTextIn, outgoing: colors.bubbleOut, outgoingText: colors.bubbleTextOut } : t));
     return [...all.filter(t => t.id === 1), ...all.filter(t => t.id !== 1)];
-  }, []);
+  }, [colors]);
   const [previewId, setPreviewId] = useState(selectedTheme);
   const [filter, setFilter] = useState<'All' | ThemeGroup>('All');
   const [applyOpen, setApplyOpen] = useState(false);

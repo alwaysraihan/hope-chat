@@ -2,7 +2,7 @@ import React from 'react';
 import { Text, View } from 'react-native';
 import { Pause, Play } from 'lucide-react-native';
 import { useColors } from '../../context/ThemeContext';
-import { Button, Card } from '../../ui';
+import { Button, Card, Pill } from '../../ui';
 import type { AdResults, Campaign } from '../../services/v2/ads';
 
 const Stat = ({ v, l }: { v: string; l: string }) => {
@@ -23,7 +23,7 @@ export default function CampaignResults({ campaign, results, onToggle }: { campa
   const canToggle = campaign.status === 'ACTIVE' || paused;
   return (
     <View style={{ gap: 10, paddingHorizontal: 14 }}>
-      <Text style={{ fontSize: 14, fontWeight: '600', color: c.textPrimary }}>{campaign.status === 'IN_REVIEW' ? 'In review' : paused ? 'Paused' : campaign.daysLabel}</Text>
+      <Pill label={campaign.status === 'IN_REVIEW' ? 'In review' : paused ? 'Paused' : campaign.daysLabel} tone={campaign.status === 'IN_REVIEW' || paused ? 'warn' : 'ok'} />
       {!results || results.chats === 0 ? <Text style={{ fontSize: 14, color: c.textSecondary }}>No chats yet. Numbers appear after the first people see your ad.</Text> : null}
       {results ? (
         <>
@@ -41,7 +41,7 @@ export default function CampaignResults({ campaign, results, onToggle }: { campa
               <Text style={{ fontWeight: '700', color: c.textPrimary }}>{`৳ ${results.spendBdt} of ৳ ${results.budgetBdt}`}</Text>
             </View>
             <View accessibilityRole="progressbar" accessibilityLabel={`${pct} percent of budget used`} style={{ height: 8, borderRadius: 4, backgroundColor: c.surface2, marginTop: 8, overflow: 'hidden' }}>
-              <View style={{ width: `${pct}%`, height: 8, backgroundColor: c.textPrimary }} />
+              <View style={{ width: `${pct}%`, height: 8, backgroundColor: c.primaryStrong }} />
             </View>
           </Card>
           <Text style={{ fontSize: 12.5, color: c.textSecondary }}>Orders count only when a buyer ordered from a chat that began with this ad.</Text>

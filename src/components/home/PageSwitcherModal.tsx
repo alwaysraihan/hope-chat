@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import SheetModal from '../../ui/SheetModal';
 import {
   ActivityIndicator,
-  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -59,13 +59,7 @@ export default function PageSwitcherModal({ visible, onClose }: Props) {
   const isPersonal = activePage === null;
 
   return (
-    <Modal
-      visible={visible}
-      transparent
-      animationType="slide"
-      onRequestClose={onClose}
-    >
-      <Pressable style={styles.backdrop} onPress={onClose} />
+    <SheetModal visible={visible} onClose={onClose}>
       <View style={styles.sheet}>
         <View style={styles.handle} />
 
@@ -127,7 +121,7 @@ export default function PageSwitcherModal({ visible, onClose }: Props) {
         )}
         </ScrollView>
       </View>
-    </Modal>
+    </SheetModal>
   );
 }
 

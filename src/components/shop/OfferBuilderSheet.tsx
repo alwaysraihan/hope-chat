@@ -1,10 +1,10 @@
 import React, { useMemo, useState } from 'react';
-import { Text, TextInput, View } from 'react-native';
-import { AlertCircle } from 'lucide-react-native';
+import { Pressable, Text, TextInput, View } from 'react-native';
+import { AlertCircle, Check } from 'lucide-react-native';
 import { useColors } from '../../context/ThemeContext';
 import { Button, Chip, type } from '../../ui';
 import { DAY_MS, offerItemError, offerTotals, type OfferItem, type ShopOffer, type ShopProduct } from '../../services/v2/shopChat';
-import { ShopSheet, Stepper, tk } from './shared';
+import { ShopSheet, Stepper, tk, Thumb } from './shared';
 
 /** shsoffer / shsoffererror. Quantity over stock is caught on the field; the button says why it is disabled. */
 export default function OfferBuilderSheet({ visible, products, onCreate, onClose }: {
@@ -34,8 +34,16 @@ export default function OfferBuilderSheet({ visible, products, onCreate, onClose
         const on = !!items[p.id]; const idx = rows.findIndex(r => r.productId === p.id); const err = idx >= 0 ? errs[idx] : null;
         return (
           <View key={p.id} style={{ paddingVertical: 8, gap: 8 }}>
-            <Chip label={`${on ? 'Remove' : 'Add'}: ${p.title} (${tk(p.priceBdt)}, ${p.stock} in stock)`} active={on}
-              onPress={() => setItems(s => { const n = { ...s }; if (n[p.id]) delete n[p.id]; else if (p.stock > 0) n[p.id] = { qty: 1, price: String(p.priceBdt) }; return n; })} />
+            <Pressable disabled={!p.stock} accessibilityRole="checkbox" accessibilityState={{ checked: on, disabled: !p.stock }} accessibilityLabel={`${p.title}, ${tk(p.priceBdt)}, ${p.stock ? `${p.stock} in stock` : 'out of stock'}`}
+              onPress={() => setItems(s => { const n = { ...s }; if (n[p.id]) delete n[p.id]; else n[p.id] = { qty: 1, price: String(p.priceBdt) }; return n; })}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52, opacity: p.stock ? 1 : 0.5 }}>
+              <Thumb uri={p.imageUrl} size={44} />
+              <View style={{ flex: 1 }}>
+                <Text style={[type.rowTitle, { color: c.textPrimary }]} numberOfLines={1}>{p.title}</Text>
+                <Text style={[type.caption, { color: c.textSecondary }]}>Normal price {tk(p.priceBdt)} · {p.stock ? `${p.stock} in stock` : 'Out of stock'}</Text>
+              </View>
+              <View style={{ width: 24, height: 24, borderRadius: 12, borderWidth: on ? 0 : 1.5, borderColor: c.textTertiary, backgroundColor: on ? c.primaryStrong : 'transparent', alignItems: 'center', justifyContent: 'center' }}>{on ? <Check size={15} color="#fff" /> : null}</View>
+            </Pressable>
             {on ? (
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
                 <TextInput keyboardType="number-pad" value={items[p.id].price} accessibilityLabel={`Special price for ${p.title}`} placeholder="Price"

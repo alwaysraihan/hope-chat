@@ -68,7 +68,7 @@ const ForgotPassword: React.FC<Props> = ({ navigation }) => {
 
   return (
     <View style={styles.container}>
-      <NavHeader onBack={() => navigation.goBack()} />
+      <NavHeader title="Reset password" background={colorss.cardBg} onBack={() => navigation.goBack()} />
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}

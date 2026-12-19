@@ -769,3 +769,55 @@ What unblocks the most comes first.
 8. **Live location (§15.8)**: needs the encrypted relay and a background mode on both platforms.
 9. **Device-side work (no backend): chat lock and hidden chats (§13), translation, voice transcripts, Banglish, in-chat search, catch-up AI.** These have no server dependency and can ship at any time. The notification service extension for §13 is the one piece with schedule risk.
 10. **Defer or avoid:** server-side scheduled messages (§15.2, device scheduling first), cloud catch-up summaries (§15.10), and server-side message search (§15.9). Each one breaks end-to-end encryption.
+
+---
+
+## 19. Fixes found in the final app round (small, do these first)
+
+These were checked against the current `post4-blood-backend` code. Each one is a small change in existing code. Nothing here needs a new table except Hope.
+
+### 19.1 Editing a message
+
+The app shows Edit for **10 minutes** after sending. The server already uses the same limit (`MESSAGE_EDIT_WINDOW_MS` in `chatService.ts` and `messagingService.ts`). WhatsApp allows 15 minutes: to change it, edit both server constants and `MESSAGE_EDIT_WINDOW_MS` in the app's `src/utils/messageMerge.ts` together.
+
+| Problem today | Where | Change |
+|---|---|---|
+| In v1 chats the other person sees an edit only on the next refresh (up to 15 seconds). v2 sends a socket event, v1 does not. | `chatController.ts` `editMessage` | After success, emit `message_edited` to the chat room and both users, with the same payload shape as v2. The app already listens for it. |
+| Editing an **older** v2 message replaces the chat-list preview with the old message's text. | `messagingService.ts` `editMessage` | Update `lastMessagePreview` only when the edited message is the newest in the thread. |
+| A deleted message can be given text again. | `editMessage` in v1 and v2 | Refuse when `deletedAt` is set. |
+| v2 accepts an empty edit. | `messagingController.ts` `editMessage` | Refuse empty content, and apply the same length limit as sending. |
+| The refusal is 403 in v1 and 400 in v2, and the text is hard-coded. | Both | Use one status, and add `code: "EDIT_WINDOW_EXPIRED"` so the app can translate it. |
+
+### 19.2 Message requests
+
+| Problem today | Where | Change |
+|---|---|---|
+| A deleted request comes back on the next load. `DELETE` sets `ChatUserPreference.deletedAt`, but the requests list ignores it. The app hides these on one phone only (`src/services/v2/deletedRequests.ts`). | `chatRepository.ts`, the query behind `GET /api/v1/chats/requests` | Leave out chats whose preference `deletedAt` is later than the last message. Then delete the app file. |
+| Replying to a request takes two calls: accept, then send. If the second one fails, the request is accepted with no reply. | v1 and v2 send (the "Accept this message request before replying" check) | When the receiver replies, accept and save the message in one transaction, then emit the usual accepted event. Keep the accept endpoint for the button. |
+| The app works out "messages left" by counting what it has loaded. | Request row and send response | Return `requestMessagesLeft` (limit is `MESSAGE_REQUEST_LIMIT`, 3). |
+
+### 19.3 Hope, the AI agent
+
+Hope is a "Coming soon" introduction, as in the prototype. It does not answer, and joining the list is saved on the phone only (`src/services/v2/hopeAgent.ts`).
+
+**Now (waitlist):**
+- `User.hopeWaitlistAt` (nullable date).
+- `POST /api/v1/hope/waitlist` (safe to call twice) and `GET /api/v1/hope/waitlist` → `{ joined }`.
+- One push to everyone on the list at launch. Until this exists the app must not promise a message.
+
+**Later (a working assistant):**
+- `POST /api/v1/hope/messages` `{ text, sharedMessages?: [{ sender, text, at }] }`, streamed back. Keep the model key on the server, never in the app.
+- Encrypted chats: the server cannot read them, so the app must send only the messages the person picks, for that one question. Do not store or log them.
+- Per-user daily limit, a report button on each answer, and an off switch.
+- Bookings: Hope may suggest a slot. The person confirms and pays in the normal booking screens.
+
+### 19.4 What release builds hide until the server work is done
+
+`V2_MOCKS_ENABLED` is off in release builds, so features without a server show an empty or "not available yet" state. Before telling users about a feature, check that its adapter makes a real call: `grep -rn "MOCK(backend)" src/services/v2`.
+
+### 19.5 Bookings
+
+| Problem today | Where | Change |
+|---|---|---|
+| A request nobody answered stays `PENDING` after the call time. The app shows "No answer in time", but the money stays held until the caller withdraws. | The booking status job (§5) | When `scheduledAt` passes and the booking is still `PENDING`, cancel it, refund in full and notify the caller. |
+| A cancel request (`cancelStatus = REQUESTED`) can stay open after the call time. | Cancel approval | Approve it automatically when the booking was never accepted. |

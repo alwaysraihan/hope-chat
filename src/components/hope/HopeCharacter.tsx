@@ -1,20 +1,24 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import Svg, { Defs, Ellipse, LinearGradient, Path, RadialGradient, Stop } from 'react-native-svg';
 import Animated, {
-  Easing, cancelAnimation, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withRepeat, withSequence, withTiming,
+  Easing, type SharedValue, cancelAnimation, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withRepeat, withSequence, withTiming,
 } from 'react-native-reanimated';
 
 const INK = '#3A0D22';
 const ease = Easing.inOut(Easing.ease);
 const fill = { position: 'absolute', left: 0, top: 0, right: 0, bottom: 0 } as const;
 
+/** Where the finger is, seen from Hope's face: x and y from -1 to 1, `on` fades between looking at it and idling. */
+export type HopeGaze = { x: SharedValue<number>; y: SharedValue<number>; on: SharedValue<number> };
+
 /**
  * Hope: a soft chat bubble in Hopenity pink with a small sprout. It breathes, blinks at uneven
- * intervals and glances around. Drawn in a 100-unit box so one component works at any size.
+ * intervals and glances around, or looks at the finger when given a `gaze`. `cheer` goes up by one
+ * for each little celebration: a hop and happy eyes, then back to looking around. Drawn in a 100-unit box so one component works at any size.
  * Still when Reduce Motion is on, or when `still` is set.
  */
-export default function HopeCharacter({ size, happy, tiny, still }: { size: number; happy?: boolean; tiny?: boolean; still?: boolean }) {
+export default function HopeCharacter({ size, cheer = 0, gaze, tiny, still }: { size: number; cheer?: number; gaze?: HopeGaze; tiny?: boolean; still?: boolean }) {
   const reduced = useReducedMotion();
   const quiet = reduced || still;
   const u = size / 100;
@@ -22,6 +26,7 @@ export default function HopeCharacter({ size, happy, tiny, still }: { size: numb
   const blink = useSharedValue(1);
   const look = useSharedValue(0);
   const hop = useSharedValue(0);
+  const [happy, setHappy] = useState(false);
 
   useEffect(() => {
     if (quiet) return undefined;
@@ -34,24 +39,35 @@ export default function HopeCharacter({ size, happy, tiny, still }: { size: numb
       withSequence(withDelay(1500, withTiming(-1, { duration: 260 })), withDelay(1500, withTiming(0, { duration: 260 })), withDelay(1400, withTiming(1, { duration: 260 })), withDelay(1400, withTiming(0, { duration: 260 })), withDelay(2100, withTiming(0, { duration: 1 }))),
       -1,
     );
-    return () => { [float, blink, look].forEach(cancelAnimation); };
+    return () => { [float, blink, look].forEach(cancelAnimation); blink.value = 1; /* never rest mid-blink */ };
   }, [quiet, float, blink, look]);
 
   useEffect(() => {
-    if (!happy || quiet) return;
-    hop.value = withSequence(withTiming(2, { duration: 260 }), withTiming(-16, { duration: 270, easing: Easing.out(Easing.quad) }), withTiming(0, { duration: 370, easing: Easing.bounce }));
-  }, [happy, quiet, hop]);
+    if (!cheer) return undefined;
+    setHappy(true);
+    const t = setTimeout(() => setHappy(false), 1400);
+    if (!quiet) hop.value = withSequence(withTiming(2, { duration: 260 }), withTiming(-16, { duration: 270, easing: Easing.out(Easing.quad) }), withTiming(0, { duration: 370, easing: Easing.bounce }));
+    return () => clearTimeout(t);
+  }, [cheer, quiet, hop]);
 
   const body = useAnimatedStyle(() => ({
     transform: [{ translateY: (hop.value - 6 * float.value) * u }, { scaleX: 1.015 - 0.025 * float.value }, { scaleY: 0.985 + 0.025 * float.value }],
   }));
   const ground = useAnimatedStyle(() => ({ opacity: 1 - 0.4 * float.value, transform: [{ scaleX: 1 - 0.22 * float.value }] }));
   const sprout = useAnimatedStyle(() => ({ transformOrigin: '50% 100%', transform: [{ rotate: `${-7 + 14 * float.value}deg` }] }));
-  const face = useAnimatedStyle(() => ({ transform: [{ translateX: look.value * 4 * u }, { translateY: (look.value > 0 ? -2 : 1) * Math.abs(look.value) * u }] }));
+  // The finger wins over the idle glance while it is down; both blend so nothing jumps.
+  const mix = (idle: number, finger: number) => { 'worklet'; const on = gaze ? gaze.on.value : 0; return (idle * (1 - on) + finger * on) * u; };
+  const face = useAnimatedStyle(() => {
+    const l = look.value;
+    return { transform: [{ translateX: mix(l * 4, (gaze?.x.value ?? 0) * 7) }, { translateY: mix((l > 0 ? -2 : 1) * Math.abs(l), (gaze?.y.value ?? 0) * 5) }] };
+  });
   const eye = useAnimatedStyle(() => ({ transform: [{ scaleY: blink.value }] }));
-  const pupil = useAnimatedStyle(() => ({ transform: [{ translateX: look.value * 3 * u }, { translateY: (look.value > 0 ? -3 : 1) * Math.abs(look.value) * u }] }));
+  const pupil = useAnimatedStyle(() => {
+    const l = look.value;
+    return { transform: [{ translateX: mix(l * 3, (gaze?.x.value ?? 0) * 3.4) }, { translateY: mix((l > 0 ? -3 : 1) * Math.abs(l), (gaze?.y.value ?? 0) * 4.6) }] };
+  });
 
-  const Eye = ({ left }: { left: number }) => (
+  const eyeAt = (left: number) => (
     <Animated.View style={[{ position: 'absolute', left: left * u, top: 30 * u, width: 17 * u, height: 22 * u, borderRadius: 11 * u, backgroundColor: '#fff', overflow: 'hidden' }, eye]}>
       <Animated.View style={[{ position: 'absolute', left: 3.5 * u, top: 6 * u, width: 10 * u, height: 12 * u, borderRadius: 6 * u, backgroundColor: INK }, pupil]}>
         <View style={{ position: 'absolute', right: 1.8 * u, top: 2 * u, width: 3.6 * u, height: 3.6 * u, borderRadius: 2 * u, backgroundColor: '#fff' }} />
@@ -101,8 +117,8 @@ export default function HopeCharacter({ size, happy, tiny, still }: { size: numb
           </View>
         ) : (
           <Animated.View style={[fill, face]}>
-            <Eye left={27} />
-            <Eye left={56} />
+            {eyeAt(27)}
+            {eyeAt(56)}
             <View style={{ position: 'absolute', left: 43 * u, top: 54 * u, width: 14 * u, height: 8 * u }}>
               <Svg width="100%" height="100%" viewBox="0 0 14 8"><Path d="M2 2 Q7 8 12 2" stroke={INK} strokeWidth={2.8} strokeLinecap="round" fill="none" /></Svg>
             </View>

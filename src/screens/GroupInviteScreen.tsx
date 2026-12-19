@@ -74,7 +74,7 @@ const GroupInviteScreen = ({ navigation, route }: any) => {
           <Text style={[type.caption, { color: c.textSecondary }]}>Anyone with this link can ask to join</Text>
           <Text selectable style={[type.headline, { color: c.textPrimary, marginVertical: 10, textAlign: 'center' }]}>{busy ? 'Making link…' : link ?? 'Could not make a link'}</Text>
           <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
-            <View style={{ flex: 1 }}><Button title={copied ? 'Copied' : 'Copy link'} onPress={copy} disabled={!link} icon={copied ? <Check size={18} color="#fff" strokeWidth={3} /> : <Copy size={18} color="#fff" />} /></View>
+            <View style={{ flex: 1 }}><Button style={copied ? { backgroundColor: '#15845A' } : undefined} title={copied ? 'Copied' : 'Copy link'} onPress={copy} disabled={!link} icon={copied ? <Check size={18} color="#fff" strokeWidth={3} /> : <Copy size={18} color="#fff" />} /></View>
             <IconButton label="Share link" tint={c.surface} icon={<Send size={20} color={c.textPrimary} />} onPress={share} />
             <IconButton label="Show QR code" tint={c.surface} icon={<QrCode size={20} color={c.textPrimary} />} onPress={() => setSheet('qr')} />
           </View>

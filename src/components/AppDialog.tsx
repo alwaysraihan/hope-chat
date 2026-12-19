@@ -17,7 +17,9 @@
  * registers itself at mount; mount <DialogHost /> once in App.tsx.
  */
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import Animated, { FadeIn } from 'react-native-reanimated';
+import { FullWindowOverlay } from 'react-native-screens';
 import { AppColors, useAppTheme } from '../context/ThemeContext';
 import { Toast } from './Toast';
 
@@ -114,15 +116,8 @@ export function DialogHost() {
   };
   const accent = isDark ? colors.primary : colors.primaryStrong;
 
-  return (
-    <Modal
-      key={current.id}
-      visible
-      transparent
-      animationType="fade"
-      statusBarTranslucent
-      onRequestClose={dismiss}
-    >
+  const card = (
+    <>
       <Pressable
         style={styles.scrim}
         onPress={dismiss}
@@ -166,6 +161,23 @@ export function DialogHost() {
           })}
         </Pressable>
       </Pressable>
+    </>
+  );
+
+  // iOS refuses to open a second Modal while a sheet (also a Modal) is open: the box
+  // never appeared and blocked every later one. A window overlay sits above both.
+  if (Platform.OS === 'ios') {
+    return (
+      <FullWindowOverlay>
+        <Animated.View key={current.id} entering={FadeIn.duration(150)} style={StyleSheet.absoluteFill}>
+          {card}
+        </Animated.View>
+      </FullWindowOverlay>
+    );
+  }
+  return (
+    <Modal key={current.id} visible transparent animationType="fade" statusBarTranslucent onRequestClose={dismiss}>
+      {card}
     </Modal>
   );
 }

@@ -21,12 +21,11 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { IMessage } from 'react-native-gifted-chat';
 import { Toast } from '../components/Toast';
+import { sendRefusalCopy, slowModeWait } from '../services/v2/v2Http';
 import { reportUserFlow } from '../services/reportAbuse';
 import {
   decryptIncoming,
-  encryptOutgoing,
   encryptGroupOutgoing,
-  encryptOutgoingMultiDevice,
   isV2Envelope,
   rememberOwnMessage,
 } from '../services/e2ee/secureMessaging';
@@ -34,9 +33,8 @@ import { cachePlaintext, readPlaintext } from '../services/e2ee/sessionStore';
 import { getLocalNickname } from '../services/nicknameCache';
 import { isSenderKeyEnvelope } from '../services/e2ee/senderKey';
 import {
-  cachedPeerBundles,
   cachedPeerDeviceId,
-  resolvePeerKeys,
+  sealDirectMessage,
 } from '../services/e2ee/peerSession';
 import {
   launchCamera,
@@ -77,8 +75,10 @@ import {
   mergeFetchedAsc,
   mergeIntroDesc,
   stripIntro,
+  isWithinEditWindow,
 } from '../utils/messageMerge';
 import { buildGroupKeyring } from '../services/e2ee/groupKeyring';
+import { handleGroupMembersObserved } from '../services/e2ee/groupRekey';
 import {
   readCachedGroupMembers,
   readKnownRosters,
@@ -187,7 +187,7 @@ interface InboxContextValue {
   handleReply: (message: IMessage) => void;
   clearReply: () => void;
   handleDelete: (message: IMessage) => void;
-  /** Own, text-only, confirmed messages can be edited. */
+  /** Own, text-only, confirmed messages can be edited for 10 minutes after sending. */
   canEditMessage: (message: IMessage) => boolean;
   handleEdit: (message: IMessage) => void;
   cancelEdit: () => void;
@@ -348,6 +348,8 @@ export function InboxProvider({
   const dispatch = useAppDispatch();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
+  /** Slow mode: retry is blocked until this time (ms). */
+  const slowBlockedUntil = useRef(0);
   const wrapRef = useRef<View>(null);
   const swipeRef = useRef<any>(null);
   const token = useAppSelector(selectAuthToken);
@@ -486,6 +488,8 @@ export function InboxProvider({
           if (memberIds.length > 0 && !sameMembers(cachedMembers, memberIds)) {
             writeCachedGroupMembers(_conversationId, memberIds);
           }
+          // Someone left: rotate our sender key so they cannot read new messages.
+          handleGroupMembersObserved(_conversationId, memberIds);
           if (!isNewRoster && current) return current;
           const key = buildGroupKeyring(_conversationId, memberIds);
           current = key;
@@ -1302,7 +1306,7 @@ export function InboxProvider({
 
   useEffect(() => {
     if (!_conversationId || !token) return;
-    const id = setInterval(pollMessagesNow, 15_000);
+    const id = setInterval(() => { if (AppState.currentState === 'active') void pollMessagesNow(); }, 15_000);
     return () => clearInterval(id);
   }, [_conversationId, token, pollMessagesNow]);
 
@@ -1859,6 +1863,11 @@ export function InboxProvider({
       const prevText = target.text ?? '';
       const prevEditedAt = target.editedAt;
       if (!plain || plain === prevText) return;
+      // The time can run out while the edit is being typed.
+      if (!isWithinEditWindow(target.createdAt)) {
+        Toast.info('Too late to edit. You can edit a message for 10 minutes after sending it.');
+        return;
+      }
 
       // Optimistic update; rolled back if the server rejects it.
       updateMessage(target._id, { text: plain, editedAt: new Date().toISOString() });
@@ -1878,7 +1887,7 @@ export function InboxProvider({
       );
       if (!ok) {
         updateMessage(target._id, { text: prevText, editedAt: prevEditedAt });
-        Dialog.alert('Could not edit', error ?? 'Please try again.');
+        Toast.error(error ?? 'Couldn’t edit the message. Try again.');
         return;
       }
       if (editedAt) updateMessage(target._id, { editedAt });
@@ -1951,37 +1960,20 @@ export function InboxProvider({
                 if (gk) wire = encryptGroupMessage(plain, gk);
               }
             } else if (peerUserId && token) {
-              // Real end-to-end (HC2) when the peer has published keys.
-              const keys = await resolvePeerKeys(token, _conversationId, peerUserId);
-              if (keys.mode === 'blocked') {
-                // This conversation has been encrypted before and the peer's
-                // keys have vanished. That is what a downgrade attack looks
-                // like, so refuse to send rather than fall back to the weaker
-                // scheme behind the user's back.
+              // Real end-to-end (HC2) only when every peer device advertises
+              // support; otherwise legacy. An already-encrypted conversation is
+              // never downgraded: refuse instead.
+              const sealed = await sealDirectMessage(token, _conversationId, peerUserId, plain);
+              if (sealed.kind === 'refuse') {
                 updateMessage(stamped._id, { pending: false, failed: true });
                 Toast.error('Could not send securely. Try again in a moment.');
                 return;
               }
-              if (keys.mode === 'e2ee') {
-                // Seal for EVERY device the peer has published, not just the
-                // newest: a session is between two devices, so a copy sealed for
-                // their phone is unreadable on their tablet.
-                const all = cachedPeerBundles(peerUserId);
-                const sealed =
-                  all.length > 1
-                    ? encryptOutgoingMultiDevice(_conversationId, all, plain)
-                    : encryptOutgoing(_conversationId, keys.bundle, plain);
-                // Remember our own plaintext: the ratchet key for a message we
-                // sent is consumed, so this is the only way to render it back.
-                if (sealed) {
-                  wire = sealed;
-                  rememberOwnMessage(String(stamped._id), plain);
-                } else if (dmCryptoKey) {
-                  wire = encryptMessagePayload(plain, dmCryptoKey);
-                }
+              if (sealed.kind === 'sealed') {
+                wire = sealed.wire;
+                // Our own copy: the ratchet key for a sent message is consumed.
+                rememberOwnMessage(String(stamped._id), plain);
               } else if (dmCryptoKey) {
-                // Peer has not updated yet — legacy scheme keeps the
-                // conversation working instead of breaking it on day one.
                 wire = encryptMessagePayload(plain, dmCryptoKey);
               }
             } else if (dmCryptoKey) {
@@ -1995,7 +1987,11 @@ export function InboxProvider({
                 // The server refused on purpose (message request not accepted
                 // yet, blocked, too fast). Say so, or it looks like an outage and
                 // the person keeps tapping retry on something that cannot go.
-                if (refusal) Toast.error(sendRefusalText(refusal));
+                if (refusal) {
+                  const wait = slowModeWait(refusal.status, refusal.body);
+                  if (wait > 0) slowBlockedUntil.current = Date.now() + wait * 1000;
+                  Toast.error(sendRefusalCopy(refusal.status, refusal.body) ?? sendRefusalText(refusal));
+                }
                 return;
               }
 
@@ -2057,6 +2053,11 @@ export function InboxProvider({
     (message: IMessage) => {
       const msg = message as ExtendedMessage;
       if (!msg.failed) return;
+      const waitMs = slowBlockedUntil.current - Date.now();
+      if (waitMs > 0) {
+        Toast.error(`Slow mode: wait ${Math.ceil(waitMs / 1000)} second${waitMs > 1000 ? 's' : ''}`);
+        return;
+      }
       updateMessage(msg._id, { pending: true, failed: false });
       deliverMessage(msg, msg.replyTo?._id ?? null);
     },
@@ -2226,14 +2227,11 @@ export function InboxProvider({
               if (isGroup && _conversationId && localUserIdStr) {
                 sealedMedia = encryptGroupOutgoing(_conversationId, localUserIdStr, remoteUri);
               } else if (peerUserId && token && _conversationId) {
-                const keys = await resolvePeerKeys(token, _conversationId, peerUserId);
-                if (keys.mode === 'e2ee') {
-                  const all = cachedPeerBundles(peerUserId);
-                  sealedMedia =
-                    all.length > 1
-                      ? encryptOutgoingMultiDevice(_conversationId, all, remoteUri)
-                      : encryptOutgoing(_conversationId, keys.bundle, remoteUri);
+                const r = await sealDirectMessage(token, _conversationId, peerUserId, remoteUri);
+                if (r.kind === 'refuse') {
+                  throw new Error('e2ee-downgrade-refused');
                 }
+                if (r.kind === 'sealed') sealedMedia = r.wire;
               }
               wire = sealedMedia
                 ? sealedMedia
@@ -2355,14 +2353,11 @@ export function InboxProvider({
               if (isGroup && _conversationId && localUserIdStr) {
                 sealedMedia = encryptGroupOutgoing(_conversationId, localUserIdStr, remoteUri);
               } else if (peerUserId && token && _conversationId) {
-                const keys = await resolvePeerKeys(token, _conversationId, peerUserId);
-                if (keys.mode === 'e2ee') {
-                  const all = cachedPeerBundles(peerUserId);
-                  sealedMedia =
-                    all.length > 1
-                      ? encryptOutgoingMultiDevice(_conversationId, all, remoteUri)
-                      : encryptOutgoing(_conversationId, keys.bundle, remoteUri);
+                const r = await sealDirectMessage(token, _conversationId, peerUserId, remoteUri);
+                if (r.kind === 'refuse') {
+                  throw new Error('e2ee-downgrade-refused');
                 }
+                if (r.kind === 'sealed') sealedMedia = r.wire;
               }
               wire = sealedMedia
                 ? sealedMedia
@@ -2620,7 +2615,7 @@ export function InboxProvider({
         !msg.threadIntro &&
         !msg.donationRequest &&
         (msg.messageKind == null || msg.messageKind === 'text');
-      return isMine && isPlainText && !msg.deleted && !msg.pending && !msg.failed && !!msg.text;
+      return isMine && isPlainText && isWithinEditWindow(msg.createdAt) && !msg.deleted && !msg.pending && !msg.failed && !!msg.text;
     },
     [localUserIdStr],
   );

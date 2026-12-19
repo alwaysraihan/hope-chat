@@ -72,6 +72,7 @@ import FastImage from '@d11/react-native-fast-image';
 import CallButton, { CALL_RED } from '../components/call/CallButton';
 import CallHeader from '../components/call/CallHeader';
 import CallControlsBar from '../components/call/CallControlsBar';
+import ShopCallShowing from '../components/shop/ShopCallShowing';
 import ReconnectingPill from '../components/call/ReconnectingPill';
 import CallFailedView from '../components/call/CallFailedView';
 import CallPermissionView from '../components/call/CallPermissionView';
@@ -1778,6 +1779,9 @@ const VideoCallScreen: React.FC<Props> = ({ navigation, route }) => {
           </TouchableOpacity>
         </SafeAreaView>
       )}
+      {route.params?.shopCall?.products?.length ? (
+        <ShopCallShowing customerName={route.params.shopCall.customerName} products={route.params.shopCall.products} />
+      ) : null}
     </View>
 
     {permBlocked ? (

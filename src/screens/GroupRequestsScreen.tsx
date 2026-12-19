@@ -29,7 +29,7 @@ const GroupRequestsScreen = ({ navigation, route }: any) => {
     return (
       <View style={{ flex: 1, backgroundColor: c.background }}>
         <NavHeader title="Join requests" onBack={back} />
-        <EmptyState icon={<Check size={38} color={c.success} />} title={`${done.length} people joined`} body={`${done.join(', ')} can now read and send.`} action={<Button title="Done" onPress={back} />} />
+        <EmptyState good icon={<Check size={38} color={c.success} />} title={`${done.length} people joined`} body={`${done.join(', ')} can now read and send.`} action={<Button title="Done" onPress={back} />} />
       </View>
     );
   }

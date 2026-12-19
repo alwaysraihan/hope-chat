@@ -1,6 +1,6 @@
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity } from 'react-native';
-import { colorss } from '../../theme';
+import { themedStyles, colorss } from '../../theme';
 
 const SectionItem = ({ item }: { item: any }) => {
   return (
@@ -13,7 +13,7 @@ const SectionItem = ({ item }: { item: any }) => {
 
 export default SectionItem;
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => StyleSheet.create({
   sectionHeader: {
     fontSize: 14,
     color: colorss.primaryLight,
@@ -33,4 +33,4 @@ const styles = StyleSheet.create({
     color: colorss.textPrimary,
     fontWeight: '500',
   },
-});
+}));

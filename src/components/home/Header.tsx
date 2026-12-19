@@ -2,6 +2,7 @@ import React from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { ChevronDown, SquarePen } from 'lucide-react-native';
 import { useColors } from '../../context/ThemeContext';
+import { useIsFocused } from '@react-navigation/native';
 import HopeCharacter from '../hope/HopeCharacter';
 import { Avatar, Chip, IconButton, LargeTitleHeader, SearchField } from '../../ui';
 
@@ -21,6 +22,8 @@ type HeaderProps = {
 /** HopeChat 2.0 Chats header: large title, inbox switcher, new chat, search, filter chips. */
 const Header = ({ onSearch, onNewChat, onSwitchInbox, switchAvatar, chips, onHope }: HeaderProps) => {
   const c = useColors();
+  // Hope rests while another tab or screen is in front.
+  const focused = useIsFocused();
   return (
     <LargeTitleHeader
       title="Chats"
@@ -50,7 +53,7 @@ const Header = ({ onSearch, onNewChat, onSwitchInbox, switchAvatar, chips, onHop
             accessibilityLabel="Hope, your personal AI agent. Coming soon"
             style={({ pressed }) => ({ position: 'absolute', right: 16, top: -2, width: 48, height: 44, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}
           >
-            <HopeCharacter size={28} tiny />
+            <HopeCharacter size={28} tiny still={!focused} />
           </Pressable>
         ) : null}
       </View>

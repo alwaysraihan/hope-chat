@@ -75,7 +75,7 @@ const WordEffectsScreen: React.FC<Props> = ({ navigation }) => {
                         </View>
                       </Pressable>
                       <View style={{ paddingHorizontal: 14 }}>
-                        <Switch value={on} onValueChange={v => togglePreset(p.id, v)} disabled={!prefs.wordEffectsEnabled} accessibilityLabel={p.title} trackColor={{ true: c.primaryStrong, false: c.surface2 }} />
+                        <Switch value={on} onValueChange={v => togglePreset(p.id, v)} disabled={!prefs.wordEffectsEnabled} accessibilityLabel={p.title} trackColor={{ true: c.success, false: c.switchOff }} />
                       </View>
                     </View>
                   );

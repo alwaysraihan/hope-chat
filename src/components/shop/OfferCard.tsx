@@ -13,7 +13,7 @@ export default function OfferCard({ offer, perspective = 'customer', onClaim }: 
   const expired = offerExpired(offer);
   const date = new Date(offer.expiresAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
   const body = (
-    <View style={{ width: 262, borderRadius: radius.card, backgroundColor: c.cardBg, padding: 14, gap: 6, opacity: expired ? 0.6 : 1 }}>
+    <View style={{ width: 262, borderRadius: radius.card, backgroundColor: c.cardBg, borderWidth: 1, borderColor: c.hairline, padding: 14, gap: 6, opacity: expired ? 0.6 : 1 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         <Gift size={18} color={c.primaryStrong} />
         <Text style={[type.rowTitle, { color: c.textPrimary, flex: 1 }]}>{perspective === 'customer' ? 'Offer made for you' : 'Offer sent'}</Text>
@@ -31,7 +31,7 @@ export default function OfferCard({ offer, perspective = 'customer', onClaim }: 
           <Text style={{ color: '#fff', fontWeight: '700' }}>Tap to add to your cart</Text>
         </View>
       ) : null}
-      {!expired ? <Text style={[type.caption, { color: c.textSecondary, textAlign: perspective === 'customer' ? 'center' : 'left' }]}>Nothing is bought until you check out</Text> : null}
+      {!expired && perspective === 'customer' ? <Text style={[type.caption, { color: c.textSecondary, textAlign: 'center' }]}>Nothing is bought until you check out</Text> : null}
     </View>
   );
   return perspective === 'customer' && !expired && onClaim ? (

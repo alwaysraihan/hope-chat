@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import SheetModal from '../../ui/SheetModal';
 import {
   ActivityIndicator,
   FlatList,
-  Modal,
   Pressable,
   StyleSheet,
   Text,
@@ -29,7 +29,7 @@ import {
   productIdShareUrl,
   productShareUrl,
 } from '../../services/hoppiService';
-import { colorss } from '../../theme';
+import { themedStyles, colorss } from '../../theme';
 import { useAppTheme } from '../../context/ThemeContext';
 
 type ShopTab = 'cart' | 'purchases' | 'products';
@@ -266,8 +266,7 @@ export const ShopSheet: React.FC<Props> = ({
   };
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable style={styles.overlay} onPress={onClose} />
+    <SheetModal visible={visible} onClose={onClose}>
       <View style={[styles.sheet, { backgroundColor: bg, borderColor: border }]}>
         <View style={[styles.header, { borderBottomColor: border }]}>
           <Text style={[styles.headerTitle, { color: textColor }]}>Shop</Text>
@@ -297,11 +296,11 @@ export const ShopSheet: React.FC<Props> = ({
 
         {renderTabContent()}
       </View>
-    </Modal>
+    </SheetModal>
   );
 };
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => StyleSheet.create({
   overlay: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.4)',
@@ -359,4 +358,4 @@ const styles = StyleSheet.create({
   itemPrice: { fontSize: 13, fontWeight: '700', color: colorss.primary, marginTop: 2 },
   itemSubtitle: { fontSize: 11, marginTop: 2 },
   shareHint: { fontSize: 12, fontWeight: '600' },
-});
+}));

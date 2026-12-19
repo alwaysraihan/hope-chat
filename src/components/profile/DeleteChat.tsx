@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { ActivityIndicator, Modal, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
-import { colorss } from '../../theme';
+import { themedStyles, colorss } from '../../theme';
 import { deleteConversationForMe } from '../../services/chatService';
 import { addHiddenConversation, clearThreadMessagesCache } from '../../services/offlineCache';
 
@@ -62,7 +62,7 @@ const DeleteChat = ({ visible, peerName, conversationId, token, useV2 = true, la
 
 export default DeleteChat;
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => StyleSheet.create({
   overlay: {
     flex: 1, backgroundColor: 'rgba(0,0,0,0.55)',
     alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24,
@@ -78,4 +78,4 @@ const styles = StyleSheet.create({
   divider: { width: 1, backgroundColor: colorss.border },
   cancelText: { color: colorss.accent, fontSize: 16, fontWeight: '500' },
   deleteText: { color: colorss.error, fontSize: 16, fontWeight: '700' },
-});
+}));

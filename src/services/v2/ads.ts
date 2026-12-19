@@ -138,6 +138,17 @@ export async function reportAd(ad: Ad, _reason: ReportReason): Promise<AdResult>
   return { ok: true };
 }
 
+// MOCK(backend): GET /api/v2/ads/hopechat/business-offers -> Ad[] (read-only Business offers chat in the official area).
+// Empty when limitAds is on, the advertiser is hidden, or the server has none. Never inside personal or group chats.
+export async function getBusinessOffers(): Promise<Ad[]> {
+  if (!V2_MOCKS_ENABLED || getAdPreferences().limitAds) return [];
+  const sample: Ad[] = [
+    { adId: 'ad-biz-1', advertiser: { id: 'adv-rangpur', name: 'Rangpur Fashion House', logo: null, verified: false }, headline: 'Eid sale: 20% off panjabi', body: 'Free delivery in Dhaka this week.', cta: 'Message', whyToken: 'sample' },
+    { adId: 'ad-biz-2', advertiser: { id: 'adv-carepoint', name: 'CarePoint Clinic', logo: null, verified: false }, headline: 'Doctor on call, ৳ 300', body: 'Book a video visit with a registered doctor.', cta: 'Message', whyToken: 'sample' },
+  ];
+  return sample.filter(a => !isAdvertiserHidden(a.advertiser.id));
+}
+
 export type AdChatStart = { ok: true; chatId: string | null; greeting: string; suggested: string } | { ok: false; reason: 'not_available' | 'failed' };
 // MOCK(backend): POST /api/v2/ads/:adId/start-chat -> creates/reuses the shop chat, writes the ad card as first message
 export async function startAdChat(_ad: Ad): Promise<AdChatStart> {

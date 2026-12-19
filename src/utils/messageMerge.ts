@@ -6,6 +6,14 @@ import { normalizeChatUserId } from './chatUserId';
 import type { ExtendedMessage } from '../components/types/chat';
 import type { ThreadIntroPeer } from '../context/InboxContext';
 
+/** Same limit as the server (MESSAGE_EDIT_WINDOW_MS in both chat services): it refuses later edits. */
+export const MESSAGE_EDIT_WINDOW_MS = 10 * 60 * 1000;
+
+export function isWithinEditWindow(createdAt: Date | number | string | undefined, now = Date.now()): boolean {
+  const sent = createdAt == null ? NaN : new Date(createdAt).getTime();
+  return Number.isFinite(sent) && now - sent < MESSAGE_EDIT_WINDOW_MS;
+}
+
 export const INTRO_MESSAGE_ID = '__hopenity_thread_intro';
 
 export function buildThreadIntroMessage(peer: ThreadIntroPeer): ExtendedMessage {

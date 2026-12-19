@@ -48,7 +48,7 @@ export function WordEffectPreview({ preset, visible, onClose, onTurnOff }: { pre
           <View style={{ alignSelf: 'flex-end', backgroundColor: c.bubbleOut, borderRadius: 18, borderBottomRightRadius: 6, paddingHorizontal: 14, paddingVertical: 10 }}>
             <Text style={{ color: c.bubbleTextOut, fontSize: 16 }}>কেমন আছিস?</Text>
           </View>
-          <View style={{ alignSelf: 'flex-start', backgroundColor: c.bubbleIn, borderRadius: 18, borderBottomLeftRadius: 6, paddingHorizontal: 14, paddingVertical: 10 }}>
+          <View style={{ alignSelf: 'flex-start', backgroundColor: preset.id === 'eid' ? c.bubbleIn : c.cardBg, borderRadius: 18, borderBottomLeftRadius: 6, paddingHorizontal: 14, paddingVertical: 10 }}>
             <Text style={{ color: c.bubbleTextIn, fontSize: 16 }}>{`${sample} ${preset.emoji}`}</Text>
           </View>
         </View>

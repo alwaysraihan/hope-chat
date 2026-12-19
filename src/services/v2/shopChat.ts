@@ -286,6 +286,24 @@ export function createOffer(items: OfferItem[], bundleBdt: number | undefined, e
   const o: ShopOffer = { id: `o${S.offers.length + 1}`, items, bundleBdt, expiresAt };
   set({ offers: [...S.offers, o] }); return o;
 }
+/* Offer link for sharing outside HopeChat (shsshare) */
+export const OFFER_LINK_MAX_USES = 5;
+export type OfferLinkAudience = 'anyone' | 'customer';
+export type OfferLink = { code: string; url: string; maxUses: number; expiresAt: number; audience: OfferLinkAudience };
+const revokedLinks = new Set<string>();
+// MOCK(backend): POST /api/v2/shop/offers/:id/links { audience, maxUses: 5 } -> { code, url, expiresAt }. Sample link only; it opens nothing.
+export function createOfferLink(o: ShopOffer, audience: OfferLinkAudience): OfferLink | null {
+  if (!V2_MOCKS_ENABLED || offerExpired(o)) return null;
+  const code = `${o.id}-${Math.abs(o.items.reduce((h, i) => (h * 31 + i.productId.length + i.qty) | 0, o.expiresAt % 9973)).toString(36)}`;
+  return { code, url: `https://hoppi.live/o/${code}`, maxUses: OFFER_LINK_MAX_USES, expiresAt: o.expiresAt, audience };
+}
+// MOCK(backend): DELETE /api/v2/shop/offers/:id/links/:code
+export function revokeOfferLink(code: string): boolean {
+  if (!V2_MOCKS_ENABLED) return false;
+  revokedLinks.add(code); return true;
+}
+export const isOfferLinkRevoked = (code: string) => revokedLinks.has(code);
+
 /** Tap the offer card: offer price goes to the cart (not checkout). */
 export function claimOffer(o: ShopOffer, shop: { id: string; name: string }): boolean {
   if (!V2_MOCKS_ENABLED || offerExpired(o)) return false;

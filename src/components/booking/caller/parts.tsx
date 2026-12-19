@@ -1,6 +1,7 @@
 /** Shared HopeChat 2.0 building blocks for the caller booking screens. */
 import React from 'react';
-import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import SheetModal from '../../../ui/SheetModal';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Check, Clock, Shield, X } from 'lucide-react-native';
 import { useAppTheme, useColors } from '../../../context/ThemeContext';
@@ -184,8 +185,7 @@ export function BottomSheet({ visible, title, onClose, children }: { visible: bo
   const c = useColors();
   const insets = useSafeAreaInsets();
   return (
-    <Modal transparent animationType="slide" visible={visible} onRequestClose={onClose}>
-      <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.45)' }} onPress={onClose} />
+    <SheetModal visible={visible} onClose={onClose}>
       <View style={{ backgroundColor: c.cardBg, borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingBottom: insets.bottom + 16 }}>
         <View style={{ width: 40, height: 4, borderRadius: 2, backgroundColor: c.surface2, alignSelf: 'center', marginTop: 8 }} />
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingVertical: 14 }}>
@@ -196,7 +196,7 @@ export function BottomSheet({ visible, title, onClose, children }: { visible: bo
         </View>
         {children}
       </View>
-    </Modal>
+    </SheetModal>
   );
 }
 

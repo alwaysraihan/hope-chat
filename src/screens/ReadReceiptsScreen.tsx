@@ -44,7 +44,7 @@ const ReadReceiptsScreen: React.FC<Props> = ({ navigation }) => {
           <Switch
             value={enabled}
             onValueChange={handleToggle}
-            trackColor={{ false: colorss.border, true: colorss.primary }}
+            trackColor={{ false: colorss.switchOff, true: colorss.success }}
             thumbColor={colorss.white}
             ios_backgroundColor={colorss.border}
           />

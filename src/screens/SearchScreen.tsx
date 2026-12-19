@@ -381,10 +381,13 @@ const SearchScreen: React.FC<Props> = ({ navigation }) => {
             accessibilityLabel="Open hidden chats"
             onPress={() => navigation.navigate('HiddenChats')}
           >
-            <View style={[styles.avatar, { alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface }]}>
-              <EyeOff size={22} color={colors.textSecondary} />
+            <View style={{ width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primaryTint }}>
+              <EyeOff size={20} color={colors.primaryStrong} />
             </View>
-            <Text style={styles.userName}>Open hidden chats</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.userName}>Open hidden chats</Text>
+              <Text style={{ fontSize: 13, color: colors.textSecondary }}>Matches your secret code. Only you see this row.</Text>
+            </View>
           </TouchableOpacity>
         ) : searchLoading ? (
           <View style={styles.listPad}>

@@ -3,7 +3,7 @@ import { View, Text, StyleSheet } from 'react-native';
 import FastImage from '@d11/react-native-fast-image';
 
 import { Avatar } from '../../ui';
-import { colorss } from '../../theme';
+import { themedStyles, colorss } from '../../theme';
 import { useAppTheme } from '../../context/ThemeContext';
 
 type Props = {
@@ -62,7 +62,7 @@ export default function ChatThreadIntroCard({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => StyleSheet.create({
   wrap: {
     alignItems: 'center',
     paddingHorizontal: 20,
@@ -113,4 +113,4 @@ const styles = StyleSheet.create({
     lineHeight: 19,
     paddingHorizontal: 8,
   },
-});
+}));

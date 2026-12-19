@@ -11,7 +11,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
 import type { ShouldStartLoadRequest, WebViewNavigation } from 'react-native-webview/lib/WebViewTypes';
 import { X } from 'lucide-react-native';
-import { colorss } from '../theme';
+import { themedStyles, colorss } from '../theme';
 
 type Props = {
   visible: boolean;
@@ -122,7 +122,7 @@ export function PaymentWebViewModal({
   );
 }
 
-const s = StyleSheet.create({
+const s = themedStyles(() => StyleSheet.create({
   container: { flex: 1, backgroundColor: colorss.white },
   header: {
     flexDirection: 'row',
@@ -152,4 +152,4 @@ const s = StyleSheet.create({
     gap: 12,
   },
   loaderText: { fontSize: 14, color: colorss.textSecondary },
-});
+}));

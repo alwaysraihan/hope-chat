@@ -1,5 +1,6 @@
 import React from 'react';
-import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import SheetModal from '../../ui/SheetModal';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { X } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColors } from '../../context/ThemeContext';
@@ -21,8 +22,7 @@ export default function SheetFrame({
   const c = useColors();
   const insets = useSafeAreaInsets();
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} accessibilityViewIsModal>
-      <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.4)' }} onPress={onClose} accessibilityLabel="Close" accessibilityRole="button" />
+    <SheetModal visible={visible} onClose={onClose}>
       <View style={{ backgroundColor: c.background, borderTopLeftRadius: 22, borderTopRightRadius: 22, paddingTop: 10, paddingBottom: insets.bottom + 16, maxHeight: '85%' }}>
         <View style={{ width: 40, height: 4, borderRadius: 2, backgroundColor: c.hairline, alignSelf: 'center', marginBottom: 12 }} />
         <View style={{ flexDirection: 'row', alignItems: 'center', paddingLeft: 20, paddingRight: 8, marginBottom: 4 }}>
@@ -35,6 +35,6 @@ export default function SheetFrame({
         </View>
         {scroll ? <ScrollView keyboardShouldPersistTaps="handled">{children}</ScrollView> : children}
       </View>
-    </Modal>
+    </SheetModal>
   );
 }

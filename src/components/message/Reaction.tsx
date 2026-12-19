@@ -31,7 +31,7 @@ import ReactorList from './ReactorList';
 import MediaPreviewModal from './ImagePreviewModal';
 import { useInboxRowActions } from '../../context/InboxContext';
 import { ExtendedMessage, Anchor } from '../types/chat';
-import { colorss } from '../../theme';
+import { themedStyles, colorss } from '../../theme';
 import { useColors } from '../../context/ThemeContext';
 
 //  Types
@@ -535,8 +535,9 @@ export default function Reaction({
               styles.lifted,
               { top: liftedTop, width: anchor.w },
               isRight
-                ? { right: Math.max(10, SCREEN_WIDTH - anchor.pageX - anchor.w) }
-                : { left: Math.max(10, anchor.pageX) },
+                // 12 = the row's own side margin, so the copy sits exactly on the bubble.
+                ? { right: Math.max(12, SCREEN_WIDTH - anchor.pageX - anchor.w) }
+                : { left: Math.max(12, anchor.pageX) },
             ]}
           >
             {children}
@@ -677,7 +678,7 @@ export default function Reaction({
 
 //  Styles
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => StyleSheet.create({
   wrapper: { marginBottom: 6 },
   wrapperWithReaction: { marginBottom: 24 },
 
@@ -799,7 +800,7 @@ const styles = StyleSheet.create({
     color: colorss.textSecondary,
     fontWeight: '400',
   },
-});
+}));
 
 function SwipeReplyAction({ progress }: { progress: SharedValue<number> }) {
   const anim = useAnimatedStyle(() => ({

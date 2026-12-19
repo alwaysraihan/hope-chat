@@ -1,4 +1,5 @@
 import { V2_MOCKS_ENABLED } from './mockFlag';
+import { enc, mapFailure, v2Request } from './v2Http';
 /** Adapter for message pins (backend guide section 12). Not the chat-list pin. */
 
 export type PinScope = 'EVERYONE' | 'SELF';
@@ -33,18 +34,41 @@ export function nextPinIndex(i: number, count: number): number {
 }
 
 const mem: Record<string, Pin[]> = {};
-// MOCK(backend): GET /api/v2/chats/:chatId/pins
+const chatPath = (chatId: string) => `/api/v2/chats/${enc(chatId)}`;
+
+// GET /api/v2/chats/:chatId/pins -> [{ messageId, pinnedById, scope, expiresAt, createdAt, preview }]
 export async function getPins(chatId: string): Promise<Pin[]> {
-  return V2_MOCKS_ENABLED ? activePins(mem[chatId] ?? []) : [];
+  const r = await v2Request('GET', `${chatPath(chatId)}/pins`);
+  if (r.ok && Array.isArray(r.data)) {
+    return activePins(r.data.map((p: any): Pin => ({
+      messageId: String(p.messageId),
+      text: String(p.preview ?? ''),
+      senderName: String(p.senderName ?? ''),
+      pinnedByName: String(p.pinnedByName ?? ''),
+      scope: p.scope === 'SELF' ? 'SELF' : 'EVERYONE',
+      expiresAt: p.expiresAt ? new Date(p.expiresAt).getTime() : null,
+      createdAt: p.createdAt ? new Date(p.createdAt).getTime() : Date.now(),
+    })));
+  }
+  return r.unavailable && V2_MOCKS_ENABLED ? activePins(mem[chatId] ?? []) : [];
 }
-// MOCK(backend): POST /api/v2/chats/:chatId/messages/:mid/pin { scope, duration } (409 PIN_LIMIT, 403 denied)
+
+// POST /api/v2/chats/:chatId/messages/:mid/pin { scope, duration, replaceOldest } (409 PIN_LIMIT, 403 PIN_DENIED)
 export async function pinMessage(
   chatId: string,
   msg: { messageId: string; text: string; senderName: string },
   opts: { scope: PinScope; duration: PinDuration; replaceOldest?: boolean; pinnedByName?: string; canPin?: boolean },
 ): Promise<PinResult> {
-  if (!V2_MOCKS_ENABLED) return { ok: false, reason: 'unavailable' };
   if (opts.canPin === false) return { ok: false, reason: 'denied' };
+  const r = await v2Request('POST', `${chatPath(chatId)}/messages/${enc(msg.messageId)}/pin`, {
+    scope: opts.scope, duration: opts.duration, replaceOldest: opts.replaceOldest === true,
+  });
+  if (r.ok) return { ok: true };
+  if (!r.unavailable) {
+    const f = mapFailure(r);
+    return f.reason === 'limit' || f.reason === 'denied' ? f : f.reason === 'forbidden' ? { ok: false, reason: 'denied' } : { ok: false, reason: 'unavailable' };
+  }
+  if (!V2_MOCKS_ENABLED) return { ok: false, reason: 'unavailable' };
   let list = activePins(mem[chatId] ?? []);
   const everyone = list.filter(p => p.scope === 'EVERYONE').length;
   if (opts.scope === 'EVERYONE' && everyone >= PIN_CAP) {
@@ -57,15 +81,20 @@ export async function pinMessage(
   mem[chatId] = list;
   return { ok: true };
 }
-// MOCK(backend): DELETE /api/v2/chats/:chatId/messages/:mid/pin
+
+// DELETE /api/v2/chats/:chatId/messages/:mid/pin
 export async function unpinMessage(chatId: string, messageId: string): Promise<boolean> {
-  if (!V2_MOCKS_ENABLED) return false;
+  const r = await v2Request('DELETE', `${chatPath(chatId)}/messages/${enc(messageId)}/pin`);
+  if (r.ok) return true;
+  if (!r.unavailable || !V2_MOCKS_ENABLED) return false;
   mem[chatId] = (mem[chatId] ?? []).filter(p => p.messageId !== messageId);
   return true;
 }
-// MOCK(backend): DELETE /api/v2/chats/:chatId/pins
+// DELETE /api/v2/chats/:chatId/pins
 export async function unpinAll(chatId: string): Promise<boolean> {
-  if (!V2_MOCKS_ENABLED) return false;
+  const r = await v2Request('DELETE', `${chatPath(chatId)}/pins`);
+  if (r.ok) return true;
+  if (!r.unavailable || !V2_MOCKS_ENABLED) return false;
   mem[chatId] = [];
   return true;
 }

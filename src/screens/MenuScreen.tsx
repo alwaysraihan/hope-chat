@@ -389,6 +389,19 @@ const MenuScreen: React.FC<Props> = ({ navigation }) => {
           />
         </Group>
 
+        {/* Shop tools have no server yet, so release builds do not list them. */}
+        {V2_MOCKS_ENABLED ? (
+          <>
+            <SectionLabel>Your shop (sample)</SectionLabel>
+            <Group>
+              <Row first iconBg="#1FB37A" icon={<MessageCircleMore {...ic} />} title="Shop inbox" onPress={() => navigation.navigate('SellerInbox')} />
+              <Row iconBg="#FF9F0A" icon={<Megaphone {...ic} />} title="Advertise your shop" subtitle="Click-to-chat ads" onPress={() => navigation.navigate('ShopCampaigns')} />
+              <Row iconBg="#636366" icon={<Clock {...ic} />} title="Away message and hours" onPress={() => navigation.navigate('ShopAwayHours')} />
+              <Row iconBg="#FF4E8C" icon={<Zap {...ic} />} title="Chat with a shop" subtitle="See it as a customer" onPress={() => navigation.navigate('ShopChatSample', { as: 'customer' })} />
+            </Group>
+          </>
+        ) : null}
+
         <SectionLabel>More from Hopenity</SectionLabel>
         <View style={styles.family}>
           <Pressable

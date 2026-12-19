@@ -16,11 +16,11 @@ export default function AddedToCartToast({ message, onViewCart, onUndo, onDismis
   return (
     <View accessibilityLiveRegion="polite" style={{ position: 'absolute', left: 12, right: 12, bottom: insets.bottom + 72, borderRadius: 16, backgroundColor: c.textPrimary, flexDirection: 'row', alignItems: 'center', paddingLeft: 14, paddingRight: 4 }}>
       <CheckCircle size={18} color={c.success} />
-      <Text style={{ flex: 1, color: c.white, marginLeft: 8, fontWeight: '600' }} numberOfLines={2}>{message}</Text>
+      <Text style={{ flex: 1, color: c.background, marginLeft: 8, fontWeight: '600' }} numberOfLines={2}>{message}</Text>
       {btn('View cart', onViewCart)}
       {btn('Undo', onUndo)}
       <Pressable onPress={onDismiss} accessibilityRole="button" accessibilityLabel="Dismiss" style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
-        <Text style={{ color: c.white, fontSize: 18 }}>×</Text>
+        <Text style={{ color: c.background, fontSize: 18 }}>×</Text>
       </Pressable>
     </View>
   );

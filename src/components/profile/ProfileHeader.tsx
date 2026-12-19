@@ -1,7 +1,7 @@
 import { LucideArrowLeft, LucideSettings } from 'lucide-react-native';
 import { Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { IC_PROFILE } from '../../assets';
-import { colorss } from '../../theme';
+import { themedStyles, colorss } from '../../theme';
 
 type ActionButton = {
   id: number;
@@ -49,7 +49,7 @@ const ProfileHeader = ({ actionButton, name, avatarUrl, onBack }: Props) => {
 
 export default ProfileHeader;
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => StyleSheet.create({
   topRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -90,4 +90,4 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: colorss.textSecondary,
   },
-});
+}));

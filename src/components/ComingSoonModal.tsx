@@ -9,7 +9,7 @@ import {
   View,
 } from 'react-native';
 import { X } from 'lucide-react-native';
-import { colorss } from '../theme';
+import { themedStyles, colorss } from '../theme';
 import { useT } from '../hooks/useT';
 
 type Props = {
@@ -111,7 +111,7 @@ const ComingSoonModal: React.FC<Props> = ({ visible, onClose }) => {
 
 export default ComingSoonModal;
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => StyleSheet.create({
   backdrop: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.55)',
@@ -193,4 +193,4 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   okText: { color: colorss.white, fontWeight: '700', fontSize: 16 },
-});
+}));

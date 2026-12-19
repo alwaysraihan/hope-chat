@@ -39,12 +39,13 @@ const DeviceApprovalWaitScreen: React.FC<Props> = ({ navigation, route }) => {
   const [loading, setLoading] = useState(false);
   const [attemptingRetry, setAttemptingRetry] = useState(false);
 
-  const expiryLabel = useMemo(() => {
-    if (!expiresAt) return undefined;
-    const expiry = new Date(expiresAt);
-    if (Number.isNaN(expiry.getTime())) return undefined;
-    return expiry.toLocaleString();
-  }, [expiresAt]);
+  const [tick, setTick] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setTick(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  const expiry = expiresAt ? new Date(expiresAt).getTime() : NaN;
+  const left = Number.isNaN(expiry) ? null : Math.max(0, Math.round((expiry - tick) / 1000));
 
   const handleRetryLogin = useCallback(async () => {
     if (!retryPayload) {
@@ -174,7 +175,7 @@ const DeviceApprovalWaitScreen: React.FC<Props> = ({ navigation, route }) => {
 
   return (
     <View style={styles.container}>
-      <NavHeader onBack={() => navigation.navigate('EmailLogin')} />
+      <NavHeader background={colors.cardBg} onBack={() => navigation.navigate('EmailLogin')} />
       <View style={styles.content}>
         <View style={styles.iconWrap}>
           <Smartphone size={44} color={colors.primary} />
@@ -192,7 +193,7 @@ const DeviceApprovalWaitScreen: React.FC<Props> = ({ navigation, route }) => {
           )}
           <Text style={[styles.waitingText, !waiting && { color: statusColor, fontWeight: '700' }]}>
             {waiting
-              ? `Waiting${expiryLabel ? ` · expires ${expiryLabel}` : '…'}`
+              ? left != null ? `Waiting… ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')} left` : 'Waiting…'
               : status === 'APPROVED'
               ? 'Approved'
               : status === 'DENIED'
@@ -203,7 +204,7 @@ const DeviceApprovalWaitScreen: React.FC<Props> = ({ navigation, route }) => {
         <Text style={styles.message}>{statusMessage}</Text>
       </View>
 
-      <SafeAreaView style={styles.footer}>
+      <SafeAreaView><View style={styles.footer}>
         <Button
           title={status === 'APPROVED' ? 'Complete sign in' : 'Refresh status'}
           onPress={status === 'APPROVED' ? handleRetryLogin : handleRefresh}
@@ -218,7 +219,7 @@ const DeviceApprovalWaitScreen: React.FC<Props> = ({ navigation, route }) => {
           style={{ marginTop: 6 }}
         />
         <Text style={styles.hint}>We'll verify you by email instead</Text>
-      </SafeAreaView>
+      </View></SafeAreaView>
     </View>
   );
 };

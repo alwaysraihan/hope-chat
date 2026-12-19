@@ -171,6 +171,8 @@ type RootStackNavigatorParamList = AuthNavigatorParamList & {
     callDirection?: 'outgoing' | 'incoming';
     /** True when calling a group conversation — all members are notified. */
     isGroupCall?: boolean;
+    /** Seller on a shop call: products to show on screen (shscalllive). */
+    shopCall?: { customerName: string; products: { id: string; title: string; priceBdt: number }[] };
   };
   IncomingCall: {
     callKind: 'audio' | 'video';
@@ -201,6 +203,9 @@ type RootStackNavigatorParamList = AuthNavigatorParamList & {
   SellerCartView: { shopId: string; customerName: string };
   SellerOrders: undefined;
   SellerInbox: undefined;
+  /** Sample shop chat (debug builds). */
+  ShopChatSample: { as: 'customer' | 'seller'; name?: string };
+  ShopAwayHours: undefined;
   ShopOrderTracking: { orderId: string; openProblem?: boolean };
   ShopCheckout: { shopId: string };
   ShopCart: { shopId?: string } | undefined;
@@ -208,6 +213,7 @@ type RootStackNavigatorParamList = AuthNavigatorParamList & {
   ShopCampaigns: undefined;
   ClickToChatAd: { ad: import("../services/v2/ads").Ad };
   AdPreferences: undefined;
+  BusinessOffers: undefined;
   HiddenChatsSettings: undefined;
   HiddenChats: undefined;
   HiddenChatsIntro: { chatId?: string; chatName?: string; mode?: 'hide' | 'code' };

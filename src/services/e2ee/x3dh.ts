@@ -33,7 +33,21 @@ import {
   verifySignedPreKey,
 } from './identity';
 
+/**
+ * Wire-protocol level this build can READ and WRITE. Published with the key
+ * bundle so a sender can tell "has keys" apart from "can decrypt HC2".
+ * A device that published keys but carries no `protocol` (an older build) is
+ * treated as NOT v2-capable.
+ */
+export const E2EE_PROTOCOL_VERSION = 2;
+
+export function bundleSupportsV2(b: Pick<PeerBundle, 'protocol'>): boolean {
+  return typeof b.protocol === 'number' && b.protocol >= E2EE_PROTOCOL_VERSION;
+}
+
 export type PeerBundle = {
+  /** Highest HC protocol the device can decrypt. Absent on older builds. */
+  protocol?: number;
   deviceId: string;
   identityKey: string;
   signingKey: string;

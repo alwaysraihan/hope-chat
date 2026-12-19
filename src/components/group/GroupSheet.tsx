@@ -1,5 +1,6 @@
 import React from 'react';
-import { Modal, Pressable, Text, View } from 'react-native';
+import SheetModal from '../../ui/SheetModal';
+import { Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColors } from '../../hooks/useColors';
 import { Button, type } from '../../ui';
@@ -9,13 +10,12 @@ export function GroupSheet({ visible, onClose, children }: { visible: boolean; o
   const c = useColors();
   const insets = useSafeAreaInsets();
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
-      <Pressable style={{ flex: 1, backgroundColor: 'rgba(8,8,12,0.5)' }} onPress={onClose} accessibilityLabel="Close" accessibilityRole="button" />
+    <SheetModal visible={visible} onClose={onClose}>
       <View style={{ backgroundColor: c.background, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingBottom: insets.bottom + 12, paddingTop: 8 }}>
         <View style={{ alignSelf: 'center', width: 36, height: 5, borderRadius: 3, backgroundColor: c.hairline, marginBottom: 8 }} />
         {children}
       </View>
-    </Modal>
+    </SheetModal>
   );
 }
 

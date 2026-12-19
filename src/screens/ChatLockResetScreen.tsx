@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { ScrollView, Text, TextInput, View } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
+import { Text, TextInput, View } from 'react-native';
 import { Check, Eye, EyeOff, Info, KeyRound, LockOpen } from 'lucide-react-native';
 import { useColors } from '../context/ThemeContext';
 import { Button, Group, NavHeader, Row, SectionLabel, type } from '../ui';
@@ -68,7 +69,7 @@ export default function ChatLockResetScreen({ navigation, route }: Props) {
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
       <NavHeader title={hidden ? 'Forgot secret code' : 'Forgot passcode'} onBack={() => navigation.goBack()} />
-      <ScrollView keyboardShouldPersistTaps="handled">
+      <KeyboardAwareScrollView bottomOffset={24} keyboardShouldPersistTaps="handled">
         <Hero tint={c.cardBg} icon={<KeyRound size={30} color={c.primaryStrong} />} title="Reset with your password" body="Use the password you sign in to HopeChat with." />
         <Note grouped title="What happens" icon={<Info size={20} color={c.textPrimary} />}>
           {hidden
@@ -97,7 +98,7 @@ export default function ChatLockResetScreen({ navigation, route }: Props) {
             </View>
           ) : null}
         </View>
-      </ScrollView>
+      </KeyboardAwareScrollView>
       <BottomBar>
         <Button title={hidden ? 'Reset and show my chats' : 'Reset lock'} loading={busy} disabled={!identifier.trim() || !password} onPress={submit} />
         <TextLink label="I forgot my password too" onPress={() => Dialog.alert('Forgot your password?', 'Use "Forgot password" on the HopeChat sign-in screen to reset it, then come back here.')} />

@@ -5,7 +5,7 @@ import React, {
   useEffect,
   useState,
 } from 'react';
-import { Appearance } from 'react-native';
+import { Appearance, Platform } from 'react-native';
 import {
   getDarkMode,
   isDarkModeExplicitlySet,
@@ -52,6 +52,8 @@ export type AppColors = {
   surface2: string;
   textTertiary: string;
   hairline: string;
+  /** Switch track when off: must show on a card in both modes. */
+  switchOff: string;
   warning: string;
   primaryTint: string;
   /** Brand pink behind white text (buttons, badges): #FF4E8C is only 3.1:1 with white, this is 4.8:1 (WCAG AA). */
@@ -61,6 +63,7 @@ export type AppColors = {
 };
 
 export const lightColors: AppColors = {
+  switchOff: '#D5D5DC',
   primary: '#FF4E8C',
   primaryLight: '#FF7FA8',
   primaryDark: '#E23C77',
@@ -118,6 +121,7 @@ export const darkColors: AppColors = {
   surface2: '#202028',
   textTertiary: '#6C7080',
   hairline: 'rgba(255,255,255,0.09)',
+  switchOff: '#3A3A44',
   warning: '#FF9F0A',
   primaryTint: 'rgba(255,78,140,0.16)',
   primaryStrong: '#D62A68',
@@ -160,8 +164,12 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
   // Keep the mutable colorss export in sync with current theme so that
   // components reading it at render time (inline styles, useMemo) stay correct.
+  // Done while rendering (it is a no-op when nothing changed) so children never draw one frame behind.
+  applyThemePalette(isDark);
   useEffect(() => {
-    applyThemePalette(isDark);
+    // iOS keyboards and system pickers follow the app's own light/dark choice, not
+    // only the phone's. Left alone while the app is simply following the phone.
+    if (Platform.OS === 'ios' && isDarkModeExplicitlySet()) Appearance.setColorScheme(isDark ? 'dark' : 'light');
   }, [isDark]);
 
   // Follow OS colour scheme changes when the user has NOT set an explicit pref.

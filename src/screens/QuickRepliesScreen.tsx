@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
+import { Pressable, Text, TextInput, View } from 'react-native';
 import { ArrowDown, ArrowUp, X } from 'lucide-react-native';
 import { useColors } from '../context/ThemeContext';
 import { Button, Group, NavHeader, SectionLabel } from '../ui';
@@ -18,7 +19,7 @@ export default function QuickRepliesScreen({ navigation }: { navigation: any }) 
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
       <NavHeader title="Quick replies" onBack={() => navigation.goBack()} />
-      <ScrollView keyboardShouldPersistTaps="handled">
+      <KeyboardAwareScrollView bottomOffset={24} keyboardShouldPersistTaps="handled">
         <SectionLabel>{`Your replies · ${list.length} of ${QUICK_REPLY_LIMIT}`}</SectionLabel>
         <Group>
           {list.map((r, i) => (
@@ -37,7 +38,7 @@ export default function QuickRepliesScreen({ navigation }: { navigation: any }) 
           </View>
         ) : null}
         <Text style={{ marginHorizontal: 30, color: c.textSecondary, fontSize: 13, lineHeight: 18 }}>Tapping a reply fills the message box. It does not send. Quick replies are stored on your phone.</Text>
-      </ScrollView>
+      </KeyboardAwareScrollView>
     </View>
   );
 }

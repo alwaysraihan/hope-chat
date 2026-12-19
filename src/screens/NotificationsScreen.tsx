@@ -16,7 +16,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { BellOff } from 'lucide-react-native';
+import { BellOff, CalendarDays, Mail, Phone, Users } from 'lucide-react-native';
 import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import type { CompositeScreenProps } from '@react-navigation/native';
 import { useFocusEffect } from '@react-navigation/native';
@@ -391,7 +391,7 @@ const NotificationsScreen: React.FC<Props> = ({ navigation }) => {
         return (
           <View style={styles.item}>
             <View style={[styles.avatar, { backgroundColor: colors.primaryTint, alignItems: 'center', justifyContent: 'center' }]}>
-              <Text style={{ fontSize: 22 }}>{{ calls: '📞', bookings: '📅', requests: '👥', chithi: '✉️' }[m.category]}</Text>
+              {React.createElement({ calls: Phone, bookings: CalendarDays, requests: Users, chithi: Mail }[m.category], { size: 22, color: colors.primary })}
             </View>
             <View style={styles.itemBody}>
               <RichText text={m.text} style={styles.itemMsg} bold={{ fontWeight: '700' }} />

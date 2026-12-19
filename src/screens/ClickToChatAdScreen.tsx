@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
+import { Pressable, Text, TextInput, View } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { Megaphone, MoreHorizontal } from 'lucide-react-native';
 import { useColors } from '../context/ThemeContext';
@@ -64,7 +65,7 @@ export default function ClickToChatAdScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
       <NavHeader title={ad.advertiser.name} subtitle="Sponsored" onBack={() => nav.goBack()} />
-      <ScrollView contentContainerStyle={{ padding: 14, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
+      <KeyboardAwareScrollView bottomOffset={24} contentContainerStyle={{ padding: 14, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
         {phase === 'chat' ? notice('You started this chat from an ad') : null}
         {card}
         {phase === 'card' || phase === 'starting' || phase === 'unavailable' ? (
@@ -93,7 +94,7 @@ export default function ClickToChatAdScreen() {
             <Text style={{ fontSize: 12.5, color: c.textSecondary, marginTop: 8 }}>Preview only: sending from this screen is not available yet.</Text>
           </>
         )}
-      </ScrollView>
+      </KeyboardAwareScrollView>
       <WhyThisAdSheet ad={ad} visible={why} onClose={() => setWhy(false)} onHide={() => { setWhy(false); nav.goBack(); }} onPrefs={() => { setWhy(false); nav.navigate('AdPreferences'); }} />
     </View>
   );

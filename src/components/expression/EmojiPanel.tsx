@@ -93,7 +93,7 @@ export default function EmojiPanel({ onPick, height = 300, hideTone, noRecents }
         ) : null}
       </View>
       {!q ? (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 12, gap: 2 }} style={{ flexGrow: 0 }} accessibilityRole="tablist">
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 12, gap: 2 }} style={{ flexGrow: 0, flexShrink: 0, height: 46 }} accessibilityRole="tablist">
           {tabs.map((t, i) => (
             <Pressable
               key={t.name}

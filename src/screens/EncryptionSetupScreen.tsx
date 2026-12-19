@@ -11,6 +11,7 @@
  * now: the server stores it wrapped, and cannot reproduce it.
  */
 import React, { useCallback, useEffect, useState } from 'react';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import {
   ActivityIndicator,
   ScrollView,
@@ -188,7 +189,7 @@ export const EncryptionSetupScreen: React.FC = () => {
   const isRecovery = mode === 'recovery';
 
   return (
-    <ScrollView
+    <KeyboardAwareScrollView bottomOffset={24}
       style={[s.wrap, { paddingTop: insets.top + 24, backgroundColor: colors.cardBg }]}
       contentContainerStyle={s.content}
       keyboardShouldPersistTaps="handled">
@@ -261,7 +262,7 @@ export const EncryptionSetupScreen: React.FC = () => {
           </Text>
         </TouchableOpacity>
       ) : null}
-    </ScrollView>
+    </KeyboardAwareScrollView>
   );
 };
 

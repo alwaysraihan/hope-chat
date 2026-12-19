@@ -70,11 +70,12 @@ export function MemberSheets({ member, role, viewerRole, groupId, token, navigat
     } },
     { text: 'Cancel', style: 'cancel' },
   ]);
+  const muteText = (lead: string) => { const l = MUTE_OPTIONS.find(o => o.id === mute)?.label ?? ''; return /^until/i.test(l) ? `${lead} ${l.replace(/^U/, 'u')}` : `${lead} for ${l.toLowerCase()}`; };
   const doMute = async () => {
     setBusy(true);
     const r = await muteMember(groupId, member.userId, mute);
     setBusy(false);
-    r.ok ? done(`${name} muted for ${MUTE_OPTIONS.find(o => o.id === mute)?.label.toLowerCase()}`) : Toast.error('Muting is not available yet');
+    r.ok ? done(muteText(`${name} muted`)) : Toast.error('Muting is not available yet');
   };
   const unmute = async () => {
     const r = await muteMember(groupId, member.userId, null);
@@ -133,8 +134,8 @@ export function MemberSheets({ member, role, viewerRole, groupId, token, navigat
                 right={<RadioMark on={mute === o.id} />} />
             ))}
           </Group>
-          <Text style={[type.caption, { color: c.textSecondary, marginHorizontal: 30, marginTop: 8 }]}>{`${name} sees “An admin muted you for ${MUTE_OPTIONS.find(o => o.id === mute)?.label.toLowerCase()}”. Admins can lift it at any time.`}</Text>
-          <SheetButtons primary={{ title: `Mute for ${MUTE_OPTIONS.find(o => o.id === mute)?.label.toLowerCase()}`, onPress: doMute, loading: busy }} secondary={{ title: 'Back', onPress: () => setStep('actions') }} />
+          <Text style={[type.caption, { color: c.textSecondary, marginHorizontal: 30, marginTop: 8 }]}>{`${name} sees “An admin muted you${muteText("")}”. Admins can lift it at any time.`}</Text>
+          <SheetButtons primary={{ title: muteText('Mute'), onPress: doMute, loading: busy }} secondary={{ title: 'Back', onPress: () => setStep('actions') }} />
         </>
       )}
       {step === 'remove' && (
@@ -156,8 +157,8 @@ function RemoveOptions() {
   return (
     <>
       <Group>
-        <Row first title="Delete their messages from the last 24 hours" right={<Switch disabled value={del} onValueChange={setDel} trackColor={{ true: c.primary }} accessibilityLabel="Delete recent messages" />} />
-        <Row title="Ban from rejoining" subtitle="Blocks the invite link for them" right={<Switch disabled value={ban} onValueChange={setBan} trackColor={{ true: c.primary }} accessibilityLabel="Ban from rejoining" />} />
+        <Row first title="Delete their messages from the last 24 hours" right={<Switch disabled value={del} onValueChange={setDel} trackColor={{ true: c.success, false: c.switchOff }} accessibilityLabel="Delete recent messages" />} />
+        <Row title="Ban from rejoining" subtitle="Blocks the invite link for them" right={<Switch disabled value={ban} onValueChange={setBan} trackColor={{ true: c.success, false: c.switchOff }} accessibilityLabel="Ban from rejoining" />} />
       </Group>
       <Pressable accessible={false}><Text style={[type.caption, { color: c.textSecondary, marginHorizontal: 30, marginTop: 6 }]}>These two options are not available yet. Removing only removes the person.</Text></Pressable>
     </>

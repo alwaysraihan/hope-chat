@@ -9,6 +9,7 @@
  * Native bridge is fully set up.
  */
 import { API_BASE_URL } from '../config/env';
+import { handleGroupRekeyEvent } from './e2ee/groupRekey';
 
 const SOCKET_URL = API_BASE_URL.replace(/\/+$/, '');
 
@@ -283,6 +284,11 @@ class CallSocketService {
           participantCount: Number(d.participantCount ?? 0),
         };
         this.groupCallStateListeners.forEach(l => { try { l(payload); } catch { /* */ } });
+      });
+      this.socket.on('group:rekey', (data: unknown) => {
+        const d = (data ?? {}) as { groupId?: unknown; epoch?: unknown };
+        const epoch = typeof d.epoch === 'number' ? d.epoch : Number(d.epoch);
+        try { handleGroupRekeyEvent(String(d.groupId ?? ''), Number.isFinite(epoch) ? epoch : null); } catch { /* */ }
       });
       this.socket.on('word_effect', (data: unknown) => {
         if (!data || typeof data !== 'object') return;

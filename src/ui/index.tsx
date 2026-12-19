@@ -301,7 +301,7 @@ export function Row({
       {right ? <View style={{ alignSelf: 'center', alignItems: 'flex-end' }}>{right}</View> : null}
       {toggle ? (
         <View style={{ justifyContent: 'center', alignItems: 'center', alignSelf: 'center' }}>
-          <Switch value={toggle.value} onValueChange={toggle.onChange} disabled={toggle.disabled} trackColor={{ true: c.primary, false: c.surface2 }} />
+          <Switch value={toggle.value} onValueChange={toggle.onChange} disabled={toggle.disabled} trackColor={{ true: c.success, false: c.switchOff }} />
         </View>
       ) : chevron ? (
         <ChevronRight size={18} color={c.textTertiary} />
@@ -439,7 +439,7 @@ export function Pill({ label, tone = 'neutral' }: { label: string; tone?: 'ok' |
     warn: ['rgba(255,159,10,0.16)', c.warning],
     info: [c.primaryTint, c.primary],
     danger: ['rgba(255,59,78,0.14)', c.error],
-    neutral: [c.surface, c.textSecondary],
+    neutral: [c.surface2, c.textSecondary],
   }[tone];
   return (
     <View style={{ alignSelf: 'flex-start', paddingHorizontal: 8, height: 22, borderRadius: 11, backgroundColor: map[0], justifyContent: 'center' }}>
@@ -462,14 +462,14 @@ export function Card({ children, style, onPress }: { children: React.ReactNode; 
 }
 
 /** Centered empty / info state. */
-export function EmptyState({ icon, title, body, action }: { icon?: React.ReactNode; title: string; body?: string; action?: React.ReactNode }) {
+export function EmptyState({ icon, title, body, action, good }: { icon?: React.ReactNode; title: string; body?: string; action?: React.ReactNode; /** Green circle, for a finished step. */ good?: boolean }) {
   const c = useColors();
   return (
     <View style={{ alignItems: 'center', paddingHorizontal: 32, paddingVertical: 48, gap: 8 }}>
-      {icon}
+      {icon ? <View style={{ width: 88, height: 88, borderRadius: 44, alignItems: 'center', justifyContent: 'center', marginBottom: 10, backgroundColor: good ? c.success + '26' : c.cardBg }}>{icon}</View> : null}
       <Text style={[type.headline, { color: c.textPrimary, textAlign: 'center' }]}>{title}</Text>
       {body ? <Text style={[type.sub, { color: c.textSecondary, textAlign: 'center' }]}>{body}</Text> : null}
-      {action ? <View style={{ marginTop: 8 }}>{action}</View> : null}
+      {action ? <View style={{ marginTop: 14, alignSelf: 'stretch' }}>{action}</View> : null}
     </View>
   );
 }

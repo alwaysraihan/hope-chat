@@ -88,3 +88,21 @@ describe('store (mocks on in jest __DEV__)', () => {
     expect(payMethods(50, 100)[4].disabled).toBe(true);
   });
 });
+
+describe('offer link', () => {
+  const { createOfferLink, revokeOfferLink, isOfferLinkRevoked, OFFER_LINK_MAX_USES } = require('../shopChat');
+  const offer = { id: 'o1', items: [{ productId: 'p1', title: 'a', qty: 1, offerUnitBdt: 1, regularUnitBdt: 2, stock: 3 }], expiresAt: Date.now() + 86_400_000 };
+  it('stops after 5 uses and ends with the offer', () => {
+    const l = createOfferLink(offer, 'anyone');
+    expect(l.maxUses).toBe(OFFER_LINK_MAX_USES);
+    expect(l.expiresAt).toBe(offer.expiresAt);
+  });
+  it('is refused for an ended offer', () => {
+    expect(createOfferLink({ ...offer, expiresAt: Date.now() - 1 }, 'anyone')).toBeNull();
+  });
+  it('can be turned off', () => {
+    const l = createOfferLink(offer, 'customer');
+    expect(revokeOfferLink(l.code)).toBe(true);
+    expect(isOfferLinkRevoked(l.code)).toBe(true);
+  });
+});

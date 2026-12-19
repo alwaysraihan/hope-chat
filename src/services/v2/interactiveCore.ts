@@ -77,6 +77,21 @@ export function banglishSuggestion(text: string): { word: string; bangla: string
   return bangla === m[1] ? null : { word: m[1], bangla };
 }
 
+/** English words that are also in WORDS: on their own they never trigger an offer. */
+const ALSO_ENGLISH = new Set(['call', 'ok', 'na', 'pore', 'ki', 'ache']);
+
+/**
+ * The whole typed text in বাংলা, or null. Offered only when every word is in the word list and at
+ * least one is clearly Banglish, so typing English never shows it and the result is never a guess.
+ */
+export function banglishPhrase(text: string): string | null {
+  const t = text.trim();
+  const words = t.split(/\s+/).map(w => w.replace(/[.,!?।]+$/, '').toLowerCase());
+  if (!t || words.length > 12 || !words.every(w => w && WORDS[w])) return null;
+  if (!words.some(w => !ALSO_ENGLISH.has(w))) return null;
+  return t.replace(/[A-Za-z]+/g, m => WORDS[m.toLowerCase()] ?? m);
+}
+
 /** Replace the last typed word with its বাংলা form. */
 export function applyBanglish(text: string): string {
   const s = banglishSuggestion(text);

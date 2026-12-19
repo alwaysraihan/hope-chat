@@ -5,7 +5,8 @@
  * Continue opens the "Confirm and pay" sheet; paying opens BookingConfirmed.
  */
 import React, { useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
+import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CalendarClock } from 'lucide-react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -130,7 +131,7 @@ export default function BookCallScreen({ navigation, route }: Props) {
   return (
     <View style={{ flex: 1, backgroundColor: c.surface }}>
       <NavHeader title="Book a call" onBack={() => navigation.goBack()} />
-      <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingTop: 6, paddingBottom: insets.bottom + 140 }}>
+      <KeyboardAwareScrollView bottomOffset={24} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingTop: 6, paddingBottom: insets.bottom + 140 }}>
         <StepBar step={1} label="Choose a time" />
         <CreatorHead
           name={targetName}
@@ -241,7 +242,7 @@ export default function BookCallScreen({ navigation, route }: Props) {
         <View style={{ marginTop: 6 }}>
           <RuleLine text={refundRule} />
         </View>
-      </ScrollView>
+      </KeyboardAwareScrollView>
 
       <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', alignItems: 'center', gap: 12, paddingTop: 12, paddingHorizontal: 20, paddingBottom: insets.bottom + 12, backgroundColor: c.cardBg, borderTopWidth: 0.5, borderTopColor: c.border }}>
         <View style={{ flex: 1 }}>

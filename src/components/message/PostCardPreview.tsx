@@ -21,7 +21,7 @@ import {
   fetchHopenityPost,
   type HopenityPost,
 } from '../../services/hopenityPostService';
-import { colorss } from '../../theme';
+import { themedStyles, colorss } from '../../theme';
 
 interface Props {
   postId: string;
@@ -195,7 +195,7 @@ function formatWhen(iso: string): string {
   return `${day} · ${time}`;
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => StyleSheet.create({
   card: {
     borderRadius: 12,
     overflow: 'hidden',
@@ -263,4 +263,4 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     borderWidth: 1.5,
   },
-});
+}));

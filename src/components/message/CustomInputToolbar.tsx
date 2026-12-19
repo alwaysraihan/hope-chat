@@ -1,12 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Keyboard,
   View,
   TouchableOpacity,
   StyleSheet,
   Pressable,
   Text,
   Animated,
-  ScrollView,
   TextInput,
   TextInputProps,
 } from 'react-native';
@@ -18,6 +18,7 @@ import {
   Send,
   X,
   ThumbsUp,
+  Zap,
 } from 'lucide-react-native';
 import {
   InputToolbarProps,
@@ -26,6 +27,9 @@ import {
 import FastImage from '@d11/react-native-fast-image';
 
 import VoiceRecorder from './VoiceRecorder';
+import ExpressionTray from '../expression/ExpressionTray';
+import QuickRepliesBar from '../interactive/QuickRepliesBar';
+import BanglishToggle from '../interactive/BanglishToggle';
 import AttachSheet from './v2/AttachSheet';
 import PollComposer from '../interactive/PollComposer';
 import SheetFrame from '../interactive/SheetFrame';
@@ -38,7 +42,7 @@ import { useShopCatalogue } from '../shop/useShopCatalogue';
 import { useNavigation } from '@react-navigation/native';
 import { useInbox } from '../../context/InboxContext';
 import { ExtendedMessage } from '../types/chat';
-import { colorss } from '../../theme';
+import { themedStyles, colorss } from '../../theme';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import useKeyboardVisible from '../../hooks/useKeyboardVisible';
 import { useAppTheme, useColors } from '../../context/ThemeContext';
@@ -61,15 +65,6 @@ type CustomInputToolbarProps = InputToolbarProps<IMessage> & {
 
 const MIN_COMPOSER_HEIGHT = 36;
 const MAX_COMPOSER_HEIGHT = 132;
-
-const COMMON_EMOJIS = [
-  '😀', '😂', '😍', '😊', '🥰', '😎', '😭', '😅', '🤣', '😢',
-  '❤️', '🧡', '💛', '💚', '💙', '💜', '🖤', '🤍', '💔', '💕',
-  '👍', '👎', '👋', '🙌', '👏', '🤝', '🙏', '💪', '✌️', '🤞',
-  '🎉', '🎊', '🔥', '⭐', '✨', '💫', '🌟', '🎵', '🎶', '💯',
-  '😴', '🤔', '😤', '😱', '🤯', '🥳', '🤩', '😏', '😒', '🙄',
-  '🐶', '🐱', '🦁', '🐸', '🐧', '🦋', '🌹', '🌺', '🍕', '🍔',
-];
 
 // Never surface raw ciphertext in the reply preview — if it wasn't
 // decryptable at capture time (key not resolved yet), show a neutral
@@ -153,33 +148,6 @@ const ReplyPreviewBar: React.FC<{
   );
 };
 
-const EmojiPicker: React.FC<{ onSelect: (emoji: string) => void }> = ({
-  onSelect,
-}) => (
-  <View style={styles.emojiPanel}>
-    <ScrollView
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      contentContainerStyle={styles.emojiScroll}
-      // Without this the FIRST tap after typing is consumed by dismissing the
-      // keyboard instead of selecting the emoji — the "emoji doesn't work the
-      // first time once you've typed something" report. The keyboard is only
-      // focused after typing, which is exactly when it was reproducible.
-      keyboardShouldPersistTaps="handled"
-    >
-      {COMMON_EMOJIS.map(emoji => (
-        <TouchableOpacity
-          key={emoji}
-          style={styles.emojiItem}
-          onPress={() => onSelect(emoji)}
-        >
-          <Text style={styles.emojiChar}>{emoji}</Text>
-        </TouchableOpacity>
-      ))}
-    </ScrollView>
-  </View>
-);
-
 /** Mounted only in shop chats so the catalogue is not fetched anywhere else. */
 const ShopProducts: React.FC<{ visible: boolean; onClose: () => void; onSend: (text: string) => void }> = ({ visible, onClose, onSend }) => {
   const { products } = useShopCatalogue();
@@ -227,6 +195,9 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
   const [showSchedule, setShowSchedule] = useState(false);
   const scheduleTextRef = useRef('');
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
+  const [showQuick, setShowQuick] = useState(false);
+  /** "Keep" hides the বাংলা offer until the field is cleared. */
+  const [keepTyped, setKeepTyped] = useState(false);
   const [composerHeight, setComposerHeight] = useState(MIN_COMPOSER_HEIGHT);
   const { bottom } = useSafeAreaInsets();
   const isKeyboardVisible = useKeyboardVisible();
@@ -291,7 +262,9 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
 
   // Collapse the composer back down once the text is cleared (e.g. after send)
   useEffect(() => {
-    if (!props.text) setComposerHeight(MIN_COMPOSER_HEIGHT);
+    if (props.text) return;
+    setComposerHeight(MIN_COMPOSER_HEIGHT);
+    setKeepTyped(false);
   }, [props.text]);
 
   const previewTarget = editingMessage ?? replyTo;
@@ -363,7 +336,26 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
         selfId={String(user?._id ?? '')}
       />
 
-      {showEmojiPicker && <EmojiPicker onSelect={appendEmoji} />}
+      {showQuick && !hasText && !editingMessage ? (
+        <QuickRepliesBar
+          onPick={text => {
+            setShowQuick(false);
+            props.textInputProps?.onChangeText?.(text);
+          }}
+          onEdit={() => {
+            setShowQuick(false);
+            navigation.navigate('QuickReplies');
+          }}
+        />
+      ) : null}
+
+      {!keepTyped && !editingMessage && mentionMatches.length === 0 ? (
+        <BanglishToggle
+          text={props.text ?? ''}
+          onKeep={() => setKeepTyped(true)}
+          onPick={bangla => props.textInputProps?.onChangeText?.(bangla)}
+        />
+      ) : null}
 
       {mentionMatches.length > 0 && (
         <View style={[styles.mentionList, { backgroundColor: colors.surface }]}>
@@ -426,6 +418,10 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
             {...props.textInputProps}
             value={props.text}
             onChangeText={props.textInputProps?.onChangeText}
+            onFocus={e => {
+              setShowEmojiPicker(false); // the keyboard takes the tray's place
+              props.textInputProps?.onFocus?.(e);
+            }}
             style={[
               styles.input,
               styles.composerInput,
@@ -445,9 +441,29 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
               );
             }}
           />
+          {!hasText && !editingMessage ? (
+            <TouchableOpacity
+              style={styles.emojiBtn}
+              hitSlop={8}
+              onPress={() => { setShowEmojiPicker(false); setShowQuick(v => !v); }}
+              accessibilityRole="button"
+              accessibilityLabel="Quick replies"
+              accessibilityState={{ expanded: showQuick }}
+            >
+              <Zap size={20} color={showQuick ? colors.primary : colors.textSecondary} />
+            </TouchableOpacity>
+          ) : null}
           <TouchableOpacity
             style={styles.emojiBtn}
-            onPress={() => setShowEmojiPicker(v => !v)}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel="Emoji and stickers"
+            accessibilityState={{ expanded: showEmojiPicker }}
+            onPress={() => {
+              if (!showEmojiPicker) Keyboard.dismiss();
+              setShowQuick(false);
+              setShowEmojiPicker(v => !v);
+            }}
           >
             <Smile
               size={21}
@@ -503,6 +519,24 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
           </>
         )}
       </View>
+
+      {showEmojiPicker ? (
+        // Shorter while its own search field has the keyboard up, so the chat stays visible.
+        <View style={styles.tray}>
+          <ExpressionTray
+            height={isKeyboardVisible ? 190 : 290}
+            onEmoji={appendEmoji}
+            onSticker={st => {
+              if (claimSend()) onSendRef.current?.({ text: st.glyph }, false);
+            }}
+            onGif={() => Toast.info('GIFs cannot be sent yet.')}
+            onOpenStore={() => {
+              setShowEmojiPicker(false);
+              navigation.navigate('StickerStore');
+            }}
+          />
+        </View>
+      ) : null}
 
       <AttachSheet
         visible={showAttach}
@@ -565,7 +599,7 @@ export default React.memo(CustomInputToolbar);
 
 // ─── Styles
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => StyleSheet.create({
   container: {
     backgroundColor: colorss.white,
     paddingHorizontal: 10,
@@ -658,21 +692,6 @@ const styles = StyleSheet.create({
   mentionInitial: { color: '#FFFFFF', fontWeight: '700', fontSize: 13 },
   mentionName: { flex: 1, fontSize: 15, fontWeight: '500' },
   actionBtn: { padding: 6, justifyContent: 'center' },
+  tray: { marginHorizontal: -10, marginTop: 6 },
   quickReactionEmoji: { fontSize: 22, lineHeight: 26 },
-  emojiPanel: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colorss.border,
-    paddingVertical: 6,
-  },
-  emojiScroll: {
-    paddingHorizontal: 4,
-    gap: 2,
-  },
-  emojiItem: {
-    paddingHorizontal: 6,
-    paddingVertical: 4,
-  },
-  emojiChar: {
-    fontSize: 26,
-  },
-});
+}));

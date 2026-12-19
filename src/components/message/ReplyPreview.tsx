@@ -9,7 +9,7 @@ import {
 import FastImage from '@d11/react-native-fast-image';
 
 import { ExtendedMessage } from '../types/chat';
-import { colorss } from '../../theme';
+import { themedStyles, colorss } from '../../theme';
 
 //  Types
 
@@ -167,7 +167,7 @@ export default React.memo(ReplyPreview);
 
 //  Styles
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => StyleSheet.create({
   // No overflow:'hidden' here: it turned any text measured a few pixels short
   // into a clipped line. The thumbnail clips itself instead.
   wrapper: {
@@ -239,4 +239,4 @@ const styles = StyleSheet.create({
     fontSize: 14,
     marginLeft: 2,
   },
-});
+}));

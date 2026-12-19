@@ -3,6 +3,7 @@ import { ScrollView, Text, View } from 'react-native';
 import { EyeOff, Settings } from 'lucide-react-native';
 import { useColors } from '../context/ThemeContext';
 import { Avatar, Button, Group, NavHeader, Row, type } from '../ui';
+import { splitPreviewIcon } from '../components/home/previewIcon';
 import { Dialog } from '../components/AppDialog';
 import { useChats } from '../context/ChatsContext';
 import { Note } from '../components/privacy/parts';
@@ -17,6 +18,9 @@ type Props = { navigation: any };
  * Countdown bar to auto-hide, Hide now, unhide per chat, empty state. Empty looks the same whether
  * or not anything is hidden-able, so opening it never gives anything away.
  */
+/** The preview without its leading kind emoji (the chat list draws an icon there instead). */
+const plainPreview = (p?: string) => { const x = splitPreviewIcon(p ?? ''); return `${x.prefix}${x.text}`; };
+
 export default function HiddenChatsScreen({ navigation }: Props) {
   const c = useColors();
   usePrivacyVersion();
@@ -58,7 +62,7 @@ export default function HiddenChatsScreen({ navigation }: Props) {
     <View style={{ flex: 1, backgroundColor: c.cardBg }}>
       <NavHeader background={c.cardBg}
         left={<View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><EyeOff size={20} color={c.primaryStrong} /><Text accessibilityRole="header" style={[type.title, { color: c.textPrimary }]}>Hidden chats</Text></View>}
-        right={<Button size="md" variant="secondary" title={chats.length || ids.length ? 'Hide now' : 'Close'} onPress={() => navigation.goBack()} />}
+        right={<Button style={{ marginRight: 10 }} size="md" variant="secondary" title={chats.length || ids.length ? 'Hide now' : 'Close'} onPress={() => navigation.goBack()} />}
       />
       {total > 0 ? (
         <View style={{ paddingHorizontal: 20, paddingBottom: 10 }} accessible accessibilityLabel={`Hides again in ${left} seconds`}>
@@ -84,7 +88,7 @@ export default function HiddenChatsScreen({ navigation }: Props) {
                 first={i === 0}
                 icon={<Avatar uri={ch.avatarUrl} name={ch.name} size={32} />}
                 title={ch.name}
-                subtitle={ch.preview}
+                subtitle={plainPreview(ch.preview)}
                 onPress={() => open(ch)}
                 right={<Text accessibilityRole="button" accessibilityLabel={`Unhide ${ch.name}`} onPress={() => confirmUnhide(String(ch.id), ch.name)} style={{ minHeight: 44, minWidth: 44, textAlignVertical: 'center', paddingHorizontal: 6, color: c.primaryStrong, fontWeight: '700' }}>Unhide</Text>}
                 chevron={false}

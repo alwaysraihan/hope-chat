@@ -3,7 +3,8 @@
  * payment WebView used when the HopeChat balance is short.
  */
 import React from 'react';
-import { ActivityIndicator, Modal, Pressable, Text, View } from 'react-native';
+import SheetModal from '../../../ui/SheetModal';
+import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Check } from 'lucide-react-native';
 import { useColors } from '../../../context/ThemeContext';
@@ -85,13 +86,7 @@ export function PaySheet({ pay, sum, terms, onToggleTerms, canPay }: {
         onPaymentComplete={pay.onTopupComplete}
       />
 
-      <Modal
-        transparent
-        animationType="slide"
-        visible={!!pay.paymentSheet || pay.topping || pay.confirmingPayment}
-        onRequestClose={() => pay.setPaymentSheet(null)}
-      >
-        <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)' }} onPress={() => pay.setPaymentSheet(null)} accessibilityLabel="Close" />
+      <SheetModal visible={!!pay.paymentSheet || pay.topping || pay.confirmingPayment} onClose={() => pay.setPaymentSheet(null)}>
         <View style={{ backgroundColor: c.cardBg, borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingHorizontal: 20, paddingBottom: insets.bottom + 16 }}>
           <View style={{ width: 40, height: 4, borderRadius: 2, backgroundColor: c.surface2, alignSelf: 'center', marginTop: 10, marginBottom: 16 }} />
           {pay.topping || pay.confirmingPayment ? (
@@ -105,7 +100,7 @@ export function PaySheet({ pay, sum, terms, onToggleTerms, canPay }: {
             <TopupBody sheet={pay.paymentSheet} onGo={pay.startTopupWebView} onCancel={() => pay.setPaymentSheet(null)} />
           ) : null}
         </View>
-      </Modal>
+      </SheetModal>
     </>
   );
 }

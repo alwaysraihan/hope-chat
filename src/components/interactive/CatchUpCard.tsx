@@ -23,7 +23,7 @@ export default function CatchUpCard({ unread, messages, me, onOpenMessage, onDis
       </View>
       {!summary ? (
         <>
-          <Text style={{ color: c.textSecondary, fontSize: 13.5 }}>Get the main points, made on this phone from your unread messages. You can also just read.</Text>
+          <Text style={{ color: c.textSecondary, fontSize: 13.5 }}>Get the main points, made on this phone from the latest messages. You can also just read.</Text>
           <Button title="Catch up" size="md" onPress={() => setOpen(true)} />
         </>
       ) : (

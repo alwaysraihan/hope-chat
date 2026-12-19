@@ -1,5 +1,6 @@
 import React from 'react';
-import { Image, Modal, Pressable, Text, View, ScrollView } from 'react-native';
+import SheetModal from '../../ui/SheetModal';
+import { Image, Pressable, Text, View, ScrollView } from 'react-native';
 import { X, Package } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColors } from '../../context/ThemeContext';
@@ -23,9 +24,9 @@ export function ShopSheet({ visible, title, onClose, children, footer }: { visib
   const c = useColors();
   const insets = useSafeAreaInsets();
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.45)' }} onPress={onClose} accessibilityLabel="Close" accessibilityRole="button" />
-      <View style={{ backgroundColor: c.background, borderTopLeftRadius: 24, borderTopRightRadius: 24, maxHeight: '88%', paddingBottom: insets.bottom + 8 }}>
+    <SheetModal visible={visible} onClose={onClose}>
+      <View style={{ backgroundColor: c.cardBg, borderTopLeftRadius: 26, borderTopRightRadius: 26, maxHeight: '88%', paddingTop: 8, paddingBottom: insets.bottom + 8 }}>
+        <View style={{ alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: c.hairline }} />
         <View style={{ flexDirection: 'row', alignItems: 'center', paddingLeft: 20, paddingRight: 6, minHeight: 56 }}>
           <Text accessibilityRole="header" style={[type.title, { flex: 1, color: c.textPrimary }]} numberOfLines={2}>{title}</Text>
           <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
@@ -35,7 +36,7 @@ export function ShopSheet({ visible, title, onClose, children, footer }: { visib
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 12 }}>{children}</ScrollView>
         {footer ? <View style={{ paddingHorizontal: 16, paddingTop: 8, gap: 8 }}>{footer}</View> : null}
       </View>
-    </Modal>
+    </SheetModal>
   );
 }
 

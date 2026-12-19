@@ -13,7 +13,7 @@ import { ChevronLeft, Link, UserPlus, Users } from 'lucide-react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 
 import { IC_PROFILE } from '../assets';
-import { colorss } from '../theme';
+import { themedStyles, colorss } from '../theme';
 import type { RootStackNavigatorParamList } from '../types/navigators';
 import { useAppSelector } from '../hooks/redux';
 import { selectAuthToken } from '../redux/features/auth/authSlice';
@@ -134,7 +134,7 @@ export default function JoinGroupScreen({ navigation, route }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => StyleSheet.create({
   safe: { flex: 1, backgroundColor: colorss.background, paddingHorizontal: 24 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 32 },
   navBack: { paddingVertical: 14 },
@@ -192,4 +192,4 @@ const styles = StyleSheet.create({
     borderRadius: 10,
   },
   backBtnText: { color: colorss.textPrimary, fontWeight: '600' },
-});
+}));

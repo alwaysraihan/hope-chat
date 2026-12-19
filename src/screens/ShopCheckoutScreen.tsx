@@ -4,7 +4,8 @@
  * Route `ShopCheckout` params: { shopId: string }. No payment credentials are ever entered here.
  */
 import React, { useEffect, useMemo, useState } from 'react';
-import { ScrollView, Text, TextInput, View } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
+import { Text, TextInput, View } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Banknote, Check, CreditCard, Truck, Wallet, X } from 'lucide-react-native';
@@ -46,7 +47,10 @@ export default function ShopCheckoutScreen() {
   const shopId: string = params?.shopId;
   const token = useAppSelector(selectAuthToken);
   const { cart } = useShopStore();
-  const lines = useMemo(() => cart.filter(l => l.product.shopId === shopId), [cart, shopId]);
+  const [ordered, setOrdered] = useState<typeof cart | null>(null);
+  const inCart = useMemo(() => cart.filter(l => l.product.shopId === shopId), [cart, shopId]);
+  // Placing the order empties the cart, so the thank-you page keeps what was bought.
+  const lines = ordered ?? inCart;
   // MOCK(backend): saved address from the Hoppi profile; empty when mocks are off, the customer types it.
   const [form, setForm] = useState({ name: '', phone: '', address: '', district: '' });
   const [balance, setBalance] = useState<number | null>(null);
@@ -64,7 +68,9 @@ export default function ShopCheckoutScreen() {
   const pay = () => {
     if (!method || reason) return;
     setBusy(true);
-    setResult(placeOrder(shopId, method, form));
+    const r = placeOrder(shopId, method, form);
+    if (r.ok) setOrdered(inCart);
+    setResult(r);
     setBusy(false);
   };
   const field = { minHeight: 44, borderRadius: 12, backgroundColor: c.surface2, paddingHorizontal: 12, color: c.textPrimary, marginTop: 8 } as const;
@@ -109,7 +115,7 @@ export default function ShopCheckoutScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
       <NavHeader title="Checkout" onBack={() => nav.goBack()} />
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 140 }}>
+      <KeyboardAwareScrollView bottomOffset={24} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 140 }}>
         <SectionLabel>Deliver to</SectionLabel>
         <Card style={{ marginHorizontal: 14 }}>
           {([['name', 'Full name'], ['phone', 'Phone number'], ['address', 'House, road, area'], ['district', 'District']] as const).map(([k, p]) => (
@@ -137,7 +143,7 @@ export default function ShopCheckoutScreen() {
           <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><Text style={{ fontWeight: '800', color: c.textPrimary }}>Total</Text><Text style={{ fontWeight: '800', color: c.textPrimary }}>{tk(total)}</Text></View>
           <Text style={[type.caption, { color: c.textSecondary }]}>No extra fees: items, any offer, and delivery.</Text>
         </Card>
-      </ScrollView>
+      </KeyboardAwareScrollView>
       <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: 16, paddingBottom: insets.bottom + 12, backgroundColor: c.background, gap: 6 }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', paddingHorizontal: 4 }}>
           <Text style={[type.sub, { color: c.textSecondary }]}>Total{method === 'cod' ? ' · Cash on delivery' : ''}</Text>
