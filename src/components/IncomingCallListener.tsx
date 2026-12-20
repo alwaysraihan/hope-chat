@@ -801,11 +801,20 @@ const IncomingCallListener = () => {
     void (async () => {
       await ensureIncomingCallAndroidChannel();
 
+      // Each step on its own: a failed APNs registration (no network, the
+      // simulator) must never skip the permission prompt, or local
+      // notifications (reminders, message banners) can never show.
+      // Registration can also hang (never settle), so each step gets a cap.
+      const capped = (p: Promise<unknown>) =>
+        Promise.race([
+          p.catch(() => {}),
+          new Promise(resolve => setTimeout(resolve, 8_000)),
+        ]);
       if (Platform.OS === 'ios') {
-        await registerDeviceForRemoteMessages(messaging);
+        await capped(registerDeviceForRemoteMessages(messaging));
       }
 
-      await requestPermission(messaging);
+      await capped(requestPermission(messaging));
       const nSettings = await notifee.requestPermission({
         alert: true,
         sound: true,
