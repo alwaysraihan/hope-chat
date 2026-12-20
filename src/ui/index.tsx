@@ -278,8 +278,11 @@ export function Row({
   const c = useColors();
   return (
     <Pressable
-      onPress={onPress}
-      disabled={!onPress}
+      onPress={toggle ? () => !toggle.disabled && toggle.onChange(!toggle.value) : onPress}
+      disabled={toggle ? !!toggle.disabled : !onPress}
+      accessibilityRole={toggle ? 'switch' : onPress ? 'button' : undefined}
+      accessibilityLabel={toggle ? (subtitle ? `${title}, ${subtitle}` : title) : undefined}
+      accessibilityState={toggle ? { checked: toggle.value, disabled: !!toggle.disabled } : undefined}
       style={({ pressed }) => ({
         flexDirection: 'row',
         alignItems: 'center',
@@ -301,7 +304,7 @@ export function Row({
       {right ? <View style={{ alignSelf: 'center', alignItems: 'flex-end' }}>{right}</View> : null}
       {toggle ? (
         <View style={{ justifyContent: 'center', alignItems: 'center', alignSelf: 'center' }}>
-          <Switch value={toggle.value} onValueChange={toggle.onChange} disabled={toggle.disabled} trackColor={{ true: c.success, false: c.switchOff }} />
+          <Switch accessible={false} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden value={toggle.value} onValueChange={toggle.onChange} disabled={toggle.disabled} trackColor={{ true: c.success, false: c.switchOff }} />
         </View>
       ) : chevron ? (
         <ChevronRight size={18} color={c.textTertiary} />
