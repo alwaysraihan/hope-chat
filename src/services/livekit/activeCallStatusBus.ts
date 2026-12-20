@@ -29,8 +29,26 @@ export type ActiveCallStatusPayload = {
   connectedAtMs?: number;
 };
 
+/** When each room's call first connected; read at hangup to report talk time. */
+const connectedAtByRoom = new Map<string, number>();
+
 export function emitActiveCallStatus(payload: ActiveCallStatusPayload): void {
+  if (payload.connectedAtMs && !connectedAtByRoom.has(payload.liveKitRoom)) {
+    connectedAtByRoom.set(payload.liveKitRoom, payload.connectedAtMs);
+    // Rooms are reused by the same two people; keep the map small.
+    if (connectedAtByRoom.size > 20) {
+      connectedAtByRoom.delete(connectedAtByRoom.keys().next().value as string);
+    }
+  }
   DeviceEventEmitter.emit(ACTIVE_CALL_STATUS_EVENT, payload);
+}
+
+/** Seconds talked in this room's call, once; undefined if it never connected. */
+export function takeTalkSeconds(liveKitRoom: string, now = Date.now()): number | undefined {
+  const at = connectedAtByRoom.get(liveKitRoom);
+  connectedAtByRoom.delete(liveKitRoom);
+  if (!at || now < at) return undefined;
+  return Math.round((now - at) / 1000);
 }
 
 /** The call screen unmounted / the room disconnected — hide the banner. */
