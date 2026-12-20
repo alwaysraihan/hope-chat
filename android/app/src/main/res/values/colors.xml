@@ -1,5 +1,7 @@
 <resources>
     <color name="bootsplash_background">#FF4e8c</color>
     <color name="ic_launcher_background">#ffffff</color>
+    <!-- Small-icon tint for notifications (HopeChat pink, same as Hopenity). -->
+    <color name="notification_accent">#FF4E8C</color>
 </resources>
 

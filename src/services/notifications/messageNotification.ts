@@ -15,6 +15,8 @@ import {
 } from './notificationReply';
 
 export const MESSAGE_CHANNEL_ID = 'hopechat_messages_v1';
+/** Small-icon tint, the same pink Hopenity uses (res/values/colors.xml notification_accent). */
+const NOTIFICATION_ACCENT = '#FF4E8C';
 
 /**
  * ONE group for every chat notification, plus a summary row — the WhatsApp
@@ -91,6 +93,7 @@ async function refreshSummary(): Promise<void> {
       android: {
         channelId: MESSAGE_CHANNEL_ID,
         smallIcon: 'ic_stat_notification',
+        color: NOTIFICATION_ACCENT,
         groupId: MESSAGE_GROUP_ID,
         groupSummary: true,
         pressAction: { id: 'default', launchActivity: 'default' },
@@ -117,6 +120,8 @@ export async function ensureMessagesChannel(): Promise<void> {
     importance: AndroidImportance.HIGH,
     sound: 'default',
     vibration: true,
+    lights: true,
+    lightColor: NOTIFICATION_ACCENT,
   });
 }
 
@@ -126,6 +131,21 @@ function pick(data: Record<string, string>, ...keys: string[]): string {
     if (typeof v === 'string' && v.trim()) return v.trim();
   }
   return '';
+}
+
+const WIRE_ENVELOPE = /^HCG?[12]:/;
+
+/**
+ * Banner text when the device could not decrypt (same rule as the iOS
+ * extension): an encrypted message shows a generic "New message", never
+ * whatever the server put in the payload, and never an envelope. Only a chat
+ * that was never encrypted shows the server's preview.
+ */
+export function serverPreviewText(data: Record<string, string>): string {
+  const server = pick(data, 'message_preview', 'body', 'message', 'content');
+  const encrypted = pick(data, 'cipher').length > 0 || WIRE_ENVELOPE.test(server);
+  if (encrypted) return PRIVATE_PREVIEW_TEXT;
+  return server || 'You have a new message';
 }
 
 /** The page this message was addressed to, when the recipient manages one. */
@@ -192,7 +212,7 @@ export async function displayMessagingNotification(
    * leaves an empty circle. The launcher icon is a guaranteed local fallback so
    * every banner shows SOMETHING recognisable.
    */
-  const DEFAULT_LARGE_ICON = 'ic_launcher';
+  const DEFAULT_LARGE_ICON = 'ic_launcher_round';
   const avatarUrl = isGroup
     ? groupPhoto || senderAvatarUrl
     : senderAvatarUrl;
@@ -220,9 +240,7 @@ export async function displayMessagingNotification(
   const rawMessageText = isDonationRequest
     ? pick(data, 'text', 'body', 'message', 'content') ||
       'Someone is interested in your request.'
-    : decrypted ||
-      pick(data, 'message_preview', 'body', 'message', 'content') ||
-      'You have a new message';
+    : decrypted || serverPreviewText(data);
   // Hopenity's post-share wire format is JSON — never show that in a banner.
   const visibleText = hopenityPostIdFromContent(rawMessageText)
     ? '📝 Shared a post'
@@ -307,6 +325,7 @@ export async function displayMessagingNotification(
         // Without an explicit smallIcon Android falls back to the launcher icon and
         // flattens it to a silhouette — the empty ring beside HopeChat messages.
         smallIcon: 'ic_stat_notification',
+        color: NOTIFICATION_ACCENT,
         largeIcon,
         circularLargeIcon: true,
         // MESSAGING style renders it as a conversation with the sender.
@@ -373,6 +392,7 @@ export async function displayMessagingNotification(
           channelId: MESSAGE_CHANNEL_ID,
           importance: AndroidImportance.HIGH,
           smallIcon: 'ic_stat_notification',
+        color: NOTIFICATION_ACCENT,
           groupId: MESSAGE_GROUP_ID,
           pressAction: { id: 'default', launchActivity: 'default' },
         },
@@ -420,6 +440,7 @@ export async function showReplyFailure(
       android: {
         channelId: MESSAGE_CHANNEL_ID,
         smallIcon: 'ic_stat_notification',
+        color: NOTIFICATION_ACCENT,
         groupId: MESSAGE_GROUP_ID,
         onlyAlertOnce: true,
         pressAction: { id: 'default', launchActivity: 'default' },
