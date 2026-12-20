@@ -54,9 +54,12 @@ const StorageScreen: React.FC<Props> = ({ navigation }) => {
       <ScrollView showsVerticalScrollIndicator={false}>
         <Text
           accessibilityLabel={cats ? `${formatBytes(total)} used on this phone` : 'Calculating'}
-          style={[type.largeTitle, { fontSize: 34, textAlign: 'center', color: colors.textPrimary, paddingTop: 12, paddingBottom: 14 }]}
+          style={[type.largeTitle, { fontSize: 34, textAlign: 'center', color: colors.textPrimary, paddingTop: 12, paddingBottom: 2 }]}
         >
           {cats ? formatBytes(total) : '…'}
+        </Text>
+        <Text style={{ textAlign: 'center', fontSize: 13, color: colors.textSecondary, paddingBottom: 14 }}>
+          Used on this phone
         </Text>
         <Group>
           {(cats ?? []).map((c, i) => {

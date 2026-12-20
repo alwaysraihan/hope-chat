@@ -48,7 +48,7 @@ const DevicesScreen: React.FC<Props> = ({ navigation }) => {
       <ScrollView showsVerticalScrollIndicator={false}>
         <SectionLabel>This phone</SectionLabel>
         <Group>
-          <Row first iconBg="#1FB37A" icon={<Smartphone {...ic} />} title={thisDevice.name} subtitle="Active now" />
+          <Row first iconBg="#1FB37A" icon={<Smartphone {...ic} />} title={prettyDeviceName(thisDevice.name)} subtitle="Active now" />
         </Group>
 
         {others.length > 0 ? (
@@ -61,12 +61,12 @@ const DevicesScreen: React.FC<Props> = ({ navigation }) => {
                   first={i === 0}
                   iconBg="#0A84FF"
                   icon={d.kind === 'web' ? <Globe {...ic} /> : <Smartphone {...ic} />}
-                  title={d.name}
+                  title={prettyDeviceName(d.name)}
                   subtitle={[d.place, d.lastUsed].filter(Boolean).join(' · ')}
                   right={
                     <RowAction
                       label="Sign out"
-                      accessibilityLabel={`Sign out ${d.name}`}
+                      accessibilityLabel={`Sign out ${prettyDeviceName(d.name)}`}
                       busy={busyId === d.id}
                       onPress={() => setPending(d)}
                     />
@@ -84,7 +84,7 @@ const DevicesScreen: React.FC<Props> = ({ navigation }) => {
 
       <ConfirmSheet
         visible={!!pending}
-        title={`Sign out ${pending?.name ?? 'this device'}?`}
+        title={`Sign out ${pending ? prettyDeviceName(pending.name) : 'this device'}?`}
         message="It will be signed out of HopeChat. It needs approval from one of your devices to sign in again."
         confirmLabel="Sign out"
         cancelLabel="Cancel"
@@ -95,5 +95,10 @@ const DevicesScreen: React.FC<Props> = ({ navigation }) => {
     </View>
   );
 };
+
+/** Older builds stored the raw HTTP user agent as the device name. */
+function prettyDeviceName(name: string): string {
+  return /^hopeChat\/[\d.]+ CFNetwork/i.test(name) ? 'HopeChat on iPhone' : name;
+}
 
 export default DevicesScreen;

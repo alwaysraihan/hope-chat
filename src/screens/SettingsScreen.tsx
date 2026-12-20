@@ -9,7 +9,7 @@ import {
   Image as ImageIcon,
   LogOut,
   Phone,
-  Shield,
+  Flag,
 } from 'lucide-react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 
@@ -133,7 +133,7 @@ const SettingsScreen: React.FC<Props> = ({ navigation }) => {
             name={activePage ? activePage.name : profile?.displayName}
             size={58}
           />
-          <View style={{ flex: 1 }}>
+          <View style={{ flex: 1, marginLeft: -8 }}>
             <Row
               first
               title={
@@ -233,7 +233,7 @@ const SettingsScreen: React.FC<Props> = ({ navigation }) => {
         <Group>
           <Row
             first
-            {...tile('#8E8E99', <Shield {...ic} />)}
+            {...tile('#8E8E99', <Flag {...ic} />)}
             title={t.report_problem}
             onPress={() => navigation.navigate('ReportProblem')}
           />

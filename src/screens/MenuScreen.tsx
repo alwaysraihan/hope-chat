@@ -157,8 +157,8 @@ const MenuScreen: React.FC<Props> = ({ navigation }) => {
           padding: 14,
           gap: 4,
         },
-        familyName: { fontSize: 20, fontWeight: '800', letterSpacing: -0.6, color: colors.primary },
-        familyNameHoppi: { fontSize: 18, fontWeight: '800', letterSpacing: -0.5, color: colors.textPrimary },
+        familyName: { fontSize: 20, lineHeight: 26, fontWeight: '800', letterSpacing: -0.6, color: colors.primary },
+        familyNameHoppi: { fontSize: 20, lineHeight: 26, fontWeight: '800', letterSpacing: -0.5, color: colors.textPrimary },
         familySub: { fontSize: 13, color: colors.textSecondary },
         langRow: { flexDirection: 'row', gap: 6 },
       }),
@@ -246,13 +246,13 @@ const MenuScreen: React.FC<Props> = ({ navigation }) => {
             first
             iconBg="#FF9F0A"
             icon={<CalendarDays {...ic} />}
-            title="My Bookings"
+            title="My bookings"
             onPress={() => navigation.navigate('MyBookings')}
           />
           <Row
             iconBg="#FF4E8C"
             icon={<Phone {...ic} />}
-            title="Premium Calls"
+            title="Premium calls"
             onPress={() => navigation.navigate('PremiumCallSetup')}
           />
           <Row

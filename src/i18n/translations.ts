@@ -71,7 +71,7 @@ const translations = {
     got_it:                     'Got it!',
 
     // ── Blocked People ─────────────────────────────────────────────────────
-    blocked_people_title:       'Blocked people',
+    blocked_people_title:       'Blocked people & pages',
     blocked_empty_title:        'No blocked accounts',
     blocked_empty_body:         'People and pages you block will appear here.',
     blocked_label:              'Blocked',
