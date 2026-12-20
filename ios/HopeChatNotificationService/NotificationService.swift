@@ -61,6 +61,16 @@ final class NotificationService: UNNotificationServiceExtension {
     return (id.trimmingCharacters(in: .whitespacesAndNewlines), (obj["previews"] as? Bool) == true)
   }
 
+  /// A disappearing-timer message ("\u{2063}⏱ Disappearing messages: 24 hours [86400]")
+  /// without its invisible marker and machine-readable seconds.
+  static func readableTimerText(_ text: String) -> String {
+    let marker = "\u{2063}⏱ Disappearing messages: "
+    guard text.hasPrefix(marker) else { return text }
+    var rest = String(text.dropFirst(marker.count))
+    if let r = rest.range(of: #" \[\d{1,9}\]\s*$"#, options: .regularExpression) { rest.removeSubrange(r) }
+    return "⏱ Disappearing messages: " + rest
+  }
+
   static let replyCategoryId = "hc_message"
 
   /// Message pushes that may offer Reply: not redacted (locked or hidden chat),
@@ -90,6 +100,6 @@ final class NotificationService: UNNotificationServiceExtension {
       out = HopeChatCrypto.decryptDM(wire: cipher, localUserId: me, peerUserId: peer, chatId: chatId)
     }
     guard let text = out, !text.isEmpty, text != cipher else { return nil }
-    return text
+    return readableTimerText(text)
   }
 }

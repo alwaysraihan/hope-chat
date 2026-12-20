@@ -164,6 +164,25 @@ export function getEffectiveDisappearingTtlSec(
 
 export function setDisappearingGlobal(seconds: number): void {
   prefs().set(K_DIS_GLOBAL, Math.max(0, seconds));
+  // Messages sent before the default was turned on stay.
+  prefs().set(`${K_DIS_GLOBAL}_since`, Date.now());
+}
+
+/**
+ * The timer from this phone's own settings, for chats with no synced timer
+ * message: the old per-chat setting, else the global default. Settings saved
+ * before `since` existed apply as they always did (since 0).
+ */
+export function legacyDisappearingTimer(
+  conversationId: string | undefined,
+): { seconds: number; since: number } | null {
+  if (conversationId && prefs().contains(disappearKey(conversationId))) {
+    const seconds = Math.max(0, prefs().getNumber(disappearKey(conversationId)) ?? 0);
+    return seconds > 0 ? { seconds, since: 0 } : null;
+  }
+  const seconds = Math.max(0, prefs().getNumber(K_DIS_GLOBAL) ?? 0);
+  if (seconds <= 0) return null;
+  return { seconds, since: prefs().getNumber(`${K_DIS_GLOBAL}_since`) ?? 0 };
 }
 
 export function getDisappearingGlobalSeconds(): number {

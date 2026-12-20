@@ -66,7 +66,7 @@ export async function patchConversationDisappearing(
   if (!token) return false;
   try {
     const res = await fetch(
-      `${API_BASE_URL}/api/v1/chats/${encodeURIComponent(conversationId)}/disappearing-messages`,
+      `${API_BASE_URL}/api/v2/chats/${encodeURIComponent(conversationId)}/disappearing-messages`,
       {
         method: 'PATCH',
         headers: {

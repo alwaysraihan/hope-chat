@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useRef } from 'react';
-import { Animated, Dimensions, Easing, StyleSheet, Text } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { AccessibilityInfo, Animated, Dimensions, Easing, StyleSheet, Text } from 'react-native';
 
 const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get('window');
 const PARTICLE_COUNT = 14;
@@ -77,6 +77,38 @@ function Particle({ emoji, particle }: { emoji: string; particle: Particle }) {
   );
 }
 
+/** The system "Reduce Motion" setting, kept current. */
+function useReduceMotion(): boolean {
+  const [reduce, setReduce] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    AccessibilityInfo.isReduceMotionEnabled()
+      .then(v => {
+        if (alive) setReduce(v);
+      })
+      .catch(() => undefined);
+    const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduce);
+    return () => {
+      alive = false;
+      sub.remove();
+    };
+  }, []);
+  return reduce;
+}
+
+/** Reduce Motion: one emoji fades in and out in place, nothing flies. */
+function StillEmoji({ emoji }: { emoji: string }) {
+  const opacity = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.sequence([
+      Animated.timing(opacity, { toValue: 1, duration: 250, useNativeDriver: true }),
+      Animated.delay(900),
+      Animated.timing(opacity, { toValue: 0, duration: 400, useNativeDriver: true }),
+    ]).start();
+  }, [opacity]);
+  return <Animated.Text style={[styles.still, { opacity }]}>{emoji}</Animated.Text>;
+}
+
 /**
  * Floating-emoji burst played when a message contains a configured word effect.
  * `burstId` changes on every trigger so repeating the same word replays it.
@@ -93,13 +125,23 @@ const WordEffectOverlay = ({
     [emoji, burstId],
   );
 
+  const reduceMotion = useReduceMotion();
+
   if (!emoji) return null;
 
   return (
-    <Animated.View pointerEvents="none" style={styles.overlay}>
-      {particles.map(p => (
-        <Particle key={p.key} emoji={emoji} particle={p} />
-      ))}
+    <Animated.View
+      pointerEvents="none"
+      style={styles.overlay}
+      // Decoration only: screen readers skip it.
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      {reduceMotion ? (
+        <StillEmoji key={burstId} emoji={emoji} />
+      ) : (
+        particles.map(p => <Particle key={p.key} emoji={emoji} particle={p} />)
+      )}
     </Animated.View>
   );
 };
@@ -112,6 +154,12 @@ const styles = StyleSheet.create({
   particle: {
     position: 'absolute',
     bottom: 0,
+  },
+  still: {
+    position: 'absolute',
+    alignSelf: 'center',
+    top: SCREEN_H * 0.38,
+    fontSize: 72,
   },
 });
 

@@ -94,6 +94,15 @@ import {
 } from '../utils/messageMerge';
 import { buildGroupKeyring } from '../services/e2ee/groupKeyring';
 import { sealTextForChat } from '../services/e2ee/sealForChat';
+import {
+  applyTimerMessage,
+  DISAPPEARING_CHANGED_EVENT,
+  effectiveTimer,
+  isExpired,
+  nextExpiryInMs,
+  parseTimerText,
+  timerSystemLine,
+} from '../services/disappearing';
 import { handleGroupMembersObserved } from '../services/e2ee/groupRekey';
 import {
   readCachedGroupMembers,
@@ -137,7 +146,8 @@ import {
 import { fetchGroupInfo } from '../services/groupService';
 import {
   APPEARANCE_CHANGED_EVENT,
-  getEffectiveDisappearingTtlSec,
+  getAppLanguage,
+  legacyDisappearingTimer,
   getEffectiveQuickReaction,
   getEffectiveReactionPalette,
   hasConvReactionPalette,
@@ -347,6 +357,9 @@ function sendRefusalText(refusal: SendRefusal): string {
   if (/blocked/i.test(m)) return 'You can\'t send messages in this chat.';
   return m || 'This message could not be sent.';
 }
+
+/** Same effect again within this window is the same trigger, not a new one. */
+const WORD_EFFECT_DEDUPE_MS = 3000;
 
 export function InboxProvider({
   children,
@@ -572,16 +585,21 @@ export function InboxProvider({
 
   const shouldEncryptOutgoing = shouldEncryptOutgoingMessages() && (isGroup ? !!groupCryptoKey : !!dmCryptoKey);
 
-  const disappearingTtlSec = getEffectiveDisappearingTtlSec(_conversationId);
+  // Disappearing messages: the timer both phones agreed on through timer
+  // messages (see services/disappearing.ts), else this phone's older setting.
+  const [timerVersion, setTimerVersion] = useState(0);
+  const disappearingTimer = useMemo(
+    () => effectiveTimer(_conversationId, legacyDisappearingTimer(_conversationId)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [_conversationId, timerVersion],
+  );
   const [disappearPulse, setDisappearPulse] = useState(0);
   useEffect(() => {
-    if (disappearingTtlSec <= 0) return;
-    const id = setInterval(
-      () => setDisappearPulse(p => p + 1),
-      15000,
-    );
-    return () => clearInterval(id);
-  }, [disappearingTtlSec]);
+    const sub = DeviceEventEmitter.addListener(DISAPPEARING_CHANGED_EVENT, (chatId: string) => {
+      if (String(chatId) === String(_conversationId)) setTimerVersion(v => v + 1);
+    });
+    return () => sub.remove();
+  }, [_conversationId]);
 
   // ── Redux reply state
   const replyTo = useAppSelector(
@@ -623,8 +641,14 @@ export function InboxProvider({
   }>({ emoji: null, burstId: 0 });
 
   /** Play the burst locally; `burstId` bumps so the same word replays. */
+  // One message can trigger the same effect twice (my own saved word AND the
+  // sender's word-effect event): play it once.
+  const lastEffectRef = useRef<{ emoji: string; at: number }>({ emoji: '', at: 0 });
   const playWordEffect = useCallback((emoji: string) => {
     if (!emoji) return;
+    const now = Date.now();
+    if (lastEffectRef.current.emoji === emoji && now - lastEffectRef.current.at < WORD_EFFECT_DEDUPE_MS) return;
+    lastEffectRef.current = { emoji, at: now };
     setWordEffect(prev => ({ emoji, burstId: prev.burstId + 1 }));
   }, []);
   /** Last "typing" ping sent, for throttling. 0 = free to ping immediately. */
@@ -1030,8 +1054,17 @@ export function InboxProvider({
         ((hasRealName ? senderName : undefined) ?? knownProfile?.name ?? senderName);
       const displayAvatar = senderAvatar ?? knownProfile?.avatar;
 
+      // A disappearing-messages timer change: a system line, not a bubble.
+      const timerSeconds = parseTimerText(parsed.text);
+      if (timerSeconds != null) {
+        const byMe = idSame(resolvedUid, normalizeChatUserId(localUserIdStr) || localUserIdStr);
+        parsed.text = timerSystemLine(timerSeconds, byMe, String(displayName ?? ''), getAppLanguage());
+        parsed.messageKind = 'system';
+      }
+
       return {
         _id: id,
+        ...(timerSeconds != null ? { timerSeconds } : {}),
         // Already finalized once (earlier map, same session): keep the final
         // text instead of flashing "Decrypting…" again on every poll.
         text: settledPlaceholder(id, parsed.text, pendingCipherText),
@@ -1101,19 +1134,42 @@ export function InboxProvider({
   const seedMessagesRef = useRef(seedMessages);
   seedMessagesRef.current = seedMessages;
 
+  const sentAtOf = (m: ExtendedMessage) =>
+    m.createdAt instanceof Date
+      ? m.createdAt.getTime()
+      : new Date(m.createdAt as string | number | Date).getTime();
+
+  // Newest timer message in the thread -> the timer for this chat, on both phones.
+  useEffect(() => {
+    if (!_conversationId) return;
+    let newest: ExtendedMessage | null = null;
+    for (const m of messages) {
+      if (m.timerSeconds == null || m.pending || m.failed) continue;
+      if (!newest || sentAtOf(m) > sentAtOf(newest)) newest = m;
+    }
+    if (newest && applyTimerMessage(String(_conversationId), newest.timerSeconds!, sentAtOf(newest))) {
+      setTimerVersion(v => v + 1);
+    }
+  }, [messages, _conversationId]);
+
   const messagesForUi = useMemo(() => {
-    if (disappearingTtlSec <= 0) return messages;
+    if (!disappearingTimer) return messages;
     const now = Date.now();
-    const ttlMs = disappearingTtlSec * 1000;
     return messages.filter(m => {
       if (m.threadIntro || m._id === INTRO_MESSAGE_ID) return true;
-      const t =
-        m.createdAt instanceof Date
-          ? m.createdAt.getTime()
-          : new Date(m.createdAt as string | number | Date).getTime();
-      return now - t <= ttlMs;
+      return !isExpired(sentAtOf(m), disappearingTimer, now);
     });
-  }, [messages, disappearingTtlSec, disappearPulse]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [messages, disappearingTimer, disappearPulse]);
+
+  // One wake-up for the next message due to disappear (not a polling loop).
+  useEffect(() => {
+    const ms = nextExpiryInMs(messagesForUi.map(sentAtOf), disappearingTimer);
+    if (ms == null) return;
+    const t = setTimeout(() => setDisappearPulse(p => p + 1), Math.min(ms + 250, 2_147_000_000));
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [messagesForUi, disappearingTimer]);
   const updateConversationPreview = useCallback(
     (content: string, timestamp: string | Date | number) => {
       if (!_conversationId) return;

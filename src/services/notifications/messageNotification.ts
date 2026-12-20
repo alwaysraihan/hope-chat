@@ -4,6 +4,7 @@ import notifee, {
 } from '@notifee/react-native';
 
 import { decryptNotificationBody } from './decryptNotificationBody';
+import { readableTimerText } from '../disappearing';
 import { hopenityPostIdFromContent } from '../chatMessagePreview';
 import { getLockScreenPreviews, PRIVATE_PREVIEW_TEXT } from '../v2/notifPrefs';
 import {
@@ -235,7 +236,8 @@ export async function displayMessagingNotification(
   // "🔒 New message" for an encrypted chat, so without this the banner is
   // permanently useless — while WhatsApp/Telegram show the real message by
   // decrypting locally, which is exactly what this does.
-  const decrypted = isDonationRequest ? null : decryptNotificationBody(data);
+  const decryptedRaw = isDonationRequest ? null : decryptNotificationBody(data);
+  const decrypted = decryptedRaw ? readableTimerText(decryptedRaw) : decryptedRaw;
 
   const rawMessageText = isDonationRequest
     ? pick(data, 'text', 'body', 'message', 'content') ||

@@ -154,7 +154,15 @@ type RootStackNavigatorParamList = AuthNavigatorParamList & {
   RestrictUser: { conversationId: string; peerName: string; peerUserId?: string };
   ReportProblem: undefined;
   MessagePermissions: undefined;
-  DisappearingMessages: { conversationId?: string } | undefined;
+  DisappearingMessages:
+    | {
+        conversationId?: string;
+        /** Chat context so the timer message is sealed and sent like any message. */
+        isGroup?: boolean;
+        peerUserId?: string;
+        isV1Chat?: boolean;
+      }
+    | undefined;
   Settings: undefined;
   MessageRequests: undefined;
   /** Encryption passphrase: first-time setup, or unlock on a new device. */

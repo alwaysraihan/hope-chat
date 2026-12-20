@@ -42,4 +42,7 @@ check("DM body needs our id",
       NotificationService.decryptedBody(
         userInfo: ["type": "MESSAGE", "chatId": "chat-1", "cipher": dmWire, "sender_user_id": "user-100"],
         localUserId: "") == nil)
+check("timer message reads cleanly",
+      NotificationService.readableTimerText("\u{2063}⏱ Disappearing messages: 24 hours [86400]") == "⏱ Disappearing messages: 24 hours")
+check("ordinary text untouched", NotificationService.readableTimerText("hi [5]") == "hi [5]")
 exit(failed == 0 ? 0 : 1)

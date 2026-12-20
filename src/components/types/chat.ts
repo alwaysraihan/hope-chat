@@ -89,6 +89,8 @@ export interface ExtendedMessage extends Omit<IMessage, 'reactions'> {
     | 'booking_card'
     | 'story_reply'
     | 'system';
+  /** A disappearing-messages timer change (seconds; 0 = off). Renders as a system line. */
+  timerSeconds?: number;
   donationRequest?: DonationRequestPayload;
   bookingCard?: BookingCardPayload;
   storyReply?: StoryReplyPayload;

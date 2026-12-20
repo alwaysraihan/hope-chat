@@ -13,6 +13,8 @@ import { AppState, DeviceEventEmitter } from 'react-native';
 import { CHAT_READ_LOCALLY_EVENT, isChatOpen } from '../services/openChat';
 
 /** Emitting this event from anywhere (e.g. FCM handler) triggers an immediate inbox reload. */
+import { disappearingPreview } from '../services/disappearing';
+import { legacyDisappearingTimer } from '../services/chatPrefs';
 export const RELOAD_CHAT_LIST_EVENT = 'hopechat:reload_chat_list';
 const POLL_INTERVAL_MS = 30_000;
 /**
@@ -752,16 +754,21 @@ export function mapChatItemToSummary(
   if (typeof lastForPreview?.content === 'string') {
     lastForPreview = {
       ...lastForPreview,
-      content: decryptPreviewContent(lastForPreview.content, {
-        chatId: String(chat.id ?? ''),
-        messageId: (lastForPreview as { id?: string | number }).id ?? null,
-        isGroup,
-        localId,
-        peerUserId: peerUserNorm,
-        memberIds: (chat.participants ?? [])
-          .map(p => String((p as any).userId ?? p.user_id ?? (p as any).id ?? ''))
-          .filter(Boolean),
-      }) as string,
+      content: disappearingPreview(
+        String(chat.id ?? ''),
+        decryptPreviewContent(lastForPreview.content, {
+          chatId: String(chat.id ?? ''),
+          messageId: (lastForPreview as { id?: string | number }).id ?? null,
+          isGroup,
+          localId,
+          peerUserId: peerUserNorm,
+          memberIds: (chat.participants ?? [])
+            .map(p => String((p as any).userId ?? p.user_id ?? (p as any).id ?? ''))
+            .filter(Boolean),
+        }),
+        created ? new Date(created as string | number).getTime() : NaN,
+        legacyDisappearingTimer(String(chat.id ?? '')),
+      ) as string,
     };
   }
 
@@ -1477,13 +1484,23 @@ export function ChatsProvider({ children }: { children: React.ReactNode }) {
         // thread shows, never the ciphertext or a lock placeholder.
         const decrypted = {
           ...raw,
-          content: decryptPreviewContent(raw.content, {
-            chatId: id,
-            messageId: raw.id ?? null,
-            isGroup: !!target.isGroup,
-            localId: activePageIdRef.current ?? localId,
-            peerUserId: target.peerUserId ?? null,
-          }) as string | undefined,
+          content: disappearingPreview(
+            id,
+            decryptPreviewContent(raw.content, {
+              chatId: id,
+              messageId: raw.id ?? null,
+              isGroup: !!target.isGroup,
+              localId: activePageIdRef.current ?? localId,
+              peerUserId: target.peerUserId ?? null,
+            }),
+            (() => {
+              const at = (raw as { createdAt?: string | number; created_at?: string | number }).createdAt ??
+                (raw as { created_at?: string | number }).created_at;
+              const t = at != null ? new Date(at).getTime() : NaN;
+              return Number.isFinite(t) ? t : Date.now();
+            })(),
+            legacyDisappearingTimer(id),
+          ) as string | undefined,
         };
         const preview = formatChatListPreview(decrypted, localId);
         const open = isChatOpen(id);
