@@ -1,6 +1,6 @@
 import React from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
-import { ChevronDown, Mail, SquarePen, Users } from 'lucide-react-native';
+import { ChevronDown, Mail, SquarePen } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColors } from '../../context/ThemeContext';
 import { useIsFocused, useNavigation } from '@react-navigation/native';
@@ -31,12 +31,17 @@ const Header = ({ onSearch, onNewChat, onSwitchInbox, switchAvatar, chips, onHop
   return (
     <View style={{ paddingTop: insets.top + 6, backgroundColor: c.white }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', paddingLeft: 8, paddingRight: 12, minHeight: 44 }}>
-        <IconButton onPress={() => nav.navigate('NewGroup')} label="New group" icon={<Users size={22} color={c.primary} />} />
-        <IconButton onPress={() => nav.navigate('Chirkut')} label="Chithi inbox" icon={<Mail size={22} color={c.primary} />} />
-        <Text style={[type.largeTitle, { color: c.textPrimary, flex: 1, textAlign: 'center' }]} numberOfLines={1} accessibilityRole="header">
-          Chats
+        {/* HopeChat wordmark: "Hope" in ink, "Chat" in the primary pink. */}
+        <Text
+          accessibilityRole="header"
+          accessibilityLabel="HopeChat"
+          numberOfLines={1}
+          style={{ flex: 1, paddingLeft: 8, fontSize: 28, fontWeight: '800', letterSpacing: -0.8, color: c.textPrimary }}
+        >
+          Hope<Text style={{ color: c.primary }}>Chat</Text>
         </Text>
-        <IconButton onPress={onNewChat} label="New message" icon={<SquarePen size={21} color={c.textPrimary} />} />
+        <IconButton onPress={() => nav.navigate('Chirkut')} label="Chithi inbox" icon={<Mail size={22} color={c.textPrimary} strokeWidth={1.9} />} />
+        <IconButton onPress={onNewChat} label="New message" icon={<SquarePen size={21} color={c.textPrimary} strokeWidth={1.9} />} />
         {onSwitchInbox ? (
           <Pressable
             onPress={onSwitchInbox}
