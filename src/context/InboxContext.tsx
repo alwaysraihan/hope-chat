@@ -26,13 +26,18 @@ import { emitSendBlocked, sendStateFromRefusal } from '../services/v2/groupAdmin
 import { reportUserFlow } from '../services/reportAbuse';
 import {
   decryptIncoming,
-  encryptGroupOutgoing,
   isV2Envelope,
   rememberOwnMessage,
 } from '../services/e2ee/secureMessaging';
+import {
+  SENDER_KEYS_INSTALLED_EVENT,
+  sealGroupMessage,
+  syncSenderKeys,
+  syncSenderKeysOnMiss,
+} from '../services/e2ee/groupSenderKeys';
 import { cachePlaintext, readPlaintext } from '../services/e2ee/sessionStore';
 import { getLocalNickname } from '../services/nicknameCache';
-import { isSenderKeyEnvelope } from '../services/e2ee/senderKey';
+import { isSenderKeyEnvelope, senderKeyCacheId } from '../services/e2ee/senderKey';
 import {
   cachedPeerDeviceId,
   sealDirectMessage,
@@ -525,6 +530,34 @@ export function InboxProvider({
     }
   }, [groupCryptoKey]);
 
+  /**
+   * Seal one group payload (text, media URL, edit). HCG2 sender keys when
+   * every member device supports them, HCG1 otherwise; null means do not send
+   * (a group that already uses HCG2 could not hand out its key).
+   * `ownId` caches our own plaintext: our sender-key chain only moves forward.
+   */
+  const sealForGroup = useCallback(
+    async (plain: string, ownId?: string): Promise<string | null> => {
+      const gk = await resolveGroupKey(); // also waits for the live roster
+      if (_conversationId && localUserIdStr && token) {
+        const members = readCachedGroupMembers(_conversationId) ?? [];
+        const r = await sealGroupMessage(token, _conversationId, localUserIdStr, members, plain);
+        if (r.kind === 'refuse') return null;
+        if (r.kind === 'sealed') {
+          if (ownId) rememberOwnMessage(ownId, plain);
+          return r.wire;
+        }
+      }
+      return gk ? encryptGroupMessage(plain, gk) : plain;
+    },
+    [resolveGroupKey, _conversationId, localUserIdStr, token],
+  );
+
+  // Pending sender keys for this device: fetch them when a group opens.
+  useEffect(() => {
+    if (isGroup && token) void syncSenderKeys(token);
+  }, [isGroup, token, _conversationId]);
+
   const shouldEncryptOutgoing = shouldEncryptOutgoingMessages() && (isGroup ? !!groupCryptoKey : !!dmCryptoKey);
 
   const disappearingTtlSec = getEffectiveDisappearingTtlSec(_conversationId);
@@ -686,13 +719,24 @@ export function InboxProvider({
         // New scheme. decryptIncoming reads the plaintext cache first, so this
         // is a cache hit for every message after the first — which is what
         // keeps a long thread instant instead of re-walking the ratchet.
+        const isEdited = Boolean(raw.editedAt ?? raw.edited_at);
+        const cacheId = isSenderKeyEnvelope(rawContent)
+          ? senderKeyCacheId(id, rawContent, isEdited)
+          : id;
         rawObj.content = decryptIncoming(
-          id,
+          cacheId,
           _conversationId ?? '',
           cachedPeerDeviceId(peerUserId ?? '') ?? '',
           rawContent,
           { dm: dmCryptoKey, group: groupCryptoKey },
+          { senderUserId: senderId },
         );
+        if (isSenderKeyEnvelope(rawContent) && readPlaintext(cacheId) == null) {
+          // The sender's key has not reached this device yet. Keep the envelope
+          // so it can be retried once the key is installed, and fetch it now.
+          pendingCipherText = rawContent;
+          if (token) syncSenderKeysOnMiss(token);
+        }
       } else if (dmCryptoKey && rawContent.startsWith('HC1:')) {
         rawObj.content = maybeDecryptContent(rawContent, dmCryptoKey);
       } else if (groupCryptoKey && rawContent.startsWith('HCG1:')) {
@@ -731,31 +775,46 @@ export function InboxProvider({
       const parsed = mapApiMessageToTimeline(rawObj);
 
       let media = parsed.media;
+      let pendingMediaCipher: { remoteUri?: string; url?: string } | undefined;
       // HC2 media, decrypted through the same path (and the same cache) as text.
       if (media?.remoteUri && (isV2Envelope(media.remoteUri) || isSenderKeyEnvelope(media.remoteUri))) {
+        const envelope = media.remoteUri;
         media = {
           ...media,
           remoteUri: decryptIncoming(
             `${id}:remote`,
             _conversationId ?? '',
             cachedPeerDeviceId(peerUserId ?? '') ?? '',
-            media.remoteUri,
+            envelope,
             { dm: dmCryptoKey, group: groupCryptoKey },
+            { senderUserId: senderId },
           ),
         };
+        if (isSenderKeyEnvelope(envelope) && readPlaintext(`${id}:remote`) == null) {
+          // Key not here yet: no URL rather than a placeholder string as a URL.
+          media = { ...media, remoteUri: undefined };
+          pendingMediaCipher = { ...pendingMediaCipher, remoteUri: envelope };
+        }
       }
       if (media?.url && (isV2Envelope(media.url) || isSenderKeyEnvelope(media.url))) {
+        const envelope = media.url;
         media = {
           ...media,
           url: decryptIncoming(
             `${id}:url`,
             _conversationId ?? '',
             cachedPeerDeviceId(peerUserId ?? '') ?? '',
-            media.url,
+            envelope,
             { dm: dmCryptoKey, group: groupCryptoKey },
+            { senderUserId: senderId },
           ),
         };
+        if (isSenderKeyEnvelope(envelope) && readPlaintext(`${id}:url`) == null) {
+          media = { ...media, url: undefined };
+          pendingMediaCipher = { ...pendingMediaCipher, url: envelope };
+        }
       }
+      if (pendingMediaCipher && token) syncSenderKeysOnMiss(token);
       if (dmCryptoKey && media?.remoteUri?.startsWith('HC1:')) {
         media = {
           ...media,
@@ -971,6 +1030,7 @@ export function InboxProvider({
         outgoingHint: hint,
         replyTo: replyToMapped,
         pendingCipherText,
+        ...(pendingMediaCipher ? { pendingMediaCipher } : {}),
         ...(Array.isArray(raw.reactions)
           ? {
               reactions: (raw.reactions as Array<Record<string, unknown>>).map(r => ({
@@ -998,7 +1058,7 @@ export function InboxProvider({
     // keeps closing over the earlier `null`, decryption is silently skipped,
     // and messages that had already been decrypted (via the retro-decrypt
     // pass below) flip back to raw ciphertext on the next 15s poll.
-    [_conversationId, dmCryptoKey, groupCryptoKey, localUserIdStr, peerUserId, isGroup, rememberSenderProfile],
+    [_conversationId, dmCryptoKey, groupCryptoKey, localUserIdStr, peerUserId, isGroup, rememberSenderProfile, token],
   );
 
   // Always-fresh handle to mapHopenityMessage that doesn't itself trigger
@@ -1728,6 +1788,65 @@ export function InboxProvider({
     
   }, [groupCryptoKey, isGroup, threadIntroPeer]);
 
+  // ─── Sender keys arrived (HCG2): retry messages that were waiting on them.
+  useEffect(() => {
+    if (!isGroup || !_conversationId) return;
+    const groupId = String(_conversationId);
+    const retry = (m: ExtendedMessage): ExtendedMessage => {
+      const sender = String(m.user?._id ?? '');
+      const open = (msgId: string, wire: string) => {
+        const out = decryptIncoming(msgId, groupId, '', wire, undefined, { senderUserId: sender });
+        return readPlaintext(msgId) != null ? out : null;
+      };
+      let next = m;
+      const cipher = m.pendingCipherText;
+      if (cipher && isSenderKeyEnvelope(cipher)) {
+        const plain = open(senderKeyCacheId(String(m._id), cipher, Boolean(m.editedAt)), cipher);
+        if (plain != null) next = { ...next, text: plain, pendingCipherText: undefined };
+      }
+      const pm = m.pendingMediaCipher;
+      if (pm) {
+        const remoteUri = pm.remoteUri ? open(`${m._id}:remote`, pm.remoteUri) : null;
+        const url = pm.url ? open(`${m._id}:url`, pm.url) : null;
+        const still = {
+          ...(pm.remoteUri && remoteUri == null ? { remoteUri: pm.remoteUri } : {}),
+          ...(pm.url && url == null ? { url: pm.url } : {}),
+        };
+        if (remoteUri != null || url != null) {
+          next = {
+            ...next,
+            media: next.media
+              ? {
+                  ...next.media,
+                  ...(remoteUri != null ? { remoteUri } : {}),
+                  ...(url != null ? { url } : {}),
+                }
+              : next.media,
+            pendingMediaCipher: Object.keys(still).length > 0 ? still : undefined,
+          };
+        }
+      }
+      return next;
+    };
+    const sub = DeviceEventEmitter.addListener(
+      SENDER_KEYS_INSTALLED_EVENT,
+      (e: { groupIds?: string[] } | undefined) => {
+        if (!e?.groupIds?.includes(groupId)) return;
+        setAllMessages(prev => {
+          let changed = false;
+          const out = prev.map(m => {
+            if (!m.pendingCipherText && !m.pendingMediaCipher) return m;
+            const r = retry(m);
+            if (r !== m) changed = true;
+            return r;
+          });
+          return changed ? out : prev;
+        });
+      },
+    );
+    return () => sub.remove();
+  }, [isGroup, _conversationId]);
+
   // ─── Backfill sender profiles ─────────────────────────────────────────────
   // Once the member list (or a later message) teaches us someone's name/photo,
   // patch bubbles of theirs that rendered without one.
@@ -1878,10 +1997,21 @@ export function InboxProvider({
 
       if (!_conversationId || !token) return;
       let wire = plain;
-      if (shouldEncryptOutgoing) {
-        wire = isGroup
-          ? encryptGroupMessage(plain, groupCryptoKey!)
-          : encryptMessagePayload(plain, dmCryptoKey!);
+      if (isGroup && shouldEncryptOutgoingMessages()) {
+        // Same scheme as a new message: an edit must not drop an HCG2 group
+        // back to the legacy key.
+        const sealed = await sealForGroup(plain);
+        if (sealed == null) {
+          updateMessage(target._id, { text: prevText, editedAt: prevEditedAt });
+          Toast.error('Could not send securely. Try again in a moment.');
+          return;
+        }
+        if (isSenderKeyEnvelope(sealed)) {
+          rememberOwnMessage(senderKeyCacheId(String(target._id), sealed, true), plain);
+        }
+        wire = sealed;
+      } else if (shouldEncryptOutgoing) {
+        wire = encryptMessagePayload(plain, dmCryptoKey!);
       }
       const { ok, editedAt, error } = await editHopenityChatMessage(
         target._id,
@@ -1903,7 +2033,7 @@ export function InboxProvider({
       token,
       shouldEncryptOutgoing,
       isGroup,
-      groupCryptoKey,
+      sealForGroup,
       dmCryptoKey,
       useV2Messages,
     ],
@@ -1944,17 +2074,9 @@ export function InboxProvider({
     async (plain: string, ownId?: string): Promise<string | null> => {
       if (!shouldEncryptOutgoingMessages() || plain.length === 0) return plain;
       if (isGroup) {
-        // Sender keys (HCG2) when available; the legacy group key is a fallback
-        // for members who have not updated yet.
-        const sealed = _conversationId && localUserIdStr
-          ? encryptGroupOutgoing(_conversationId, localUserIdStr, plain)
-          : null;
-        if (sealed) {
-          if (ownId) rememberOwnMessage(ownId, plain);
-          return sealed;
-        }
-        const gk = await resolveGroupKey();
-        return gk ? encryptGroupMessage(plain, gk) : plain;
+        // Sender keys (HCG2) when every member device can read them; the legacy
+        // group key for groups with members who have not updated yet.
+        return sealForGroup(plain, ownId);
       }
       if (peerUserId && token && _conversationId) {
         // HC2 only when every peer device supports it; never downgrade a chat
@@ -1968,7 +2090,7 @@ export function InboxProvider({
       }
       return dmCryptoKey ? encryptMessagePayload(plain, dmCryptoKey) : plain;
     },
-    [isGroup, _conversationId, localUserIdStr, resolveGroupKey, peerUserId, token, dmCryptoKey],
+    [isGroup, sealForGroup, peerUserId, token, _conversationId, dmCryptoKey],
   );
 
   const deliverMessage = useCallback(
@@ -2244,8 +2366,11 @@ export function InboxProvider({
               // said and leaked every photo, video and voice note in it — worse
               // than not claiming protection at all.
               let sealedMedia: string | null = null;
-              if (isGroup && _conversationId && localUserIdStr) {
-                sealedMedia = encryptGroupOutgoing(_conversationId, localUserIdStr, remoteUri);
+              if (isGroup && _conversationId) {
+                sealedMedia = await sealForGroup(remoteUri);
+                if (sealedMedia == null) {
+                  throw new Error('e2ee-downgrade-refused');
+                }
               } else if (peerUserId && token && _conversationId) {
                 const r = await sealDirectMessage(token, _conversationId, peerUserId, remoteUri);
                 if (r.kind === 'refuse') {
@@ -2370,8 +2495,11 @@ export function InboxProvider({
               // said and leaked every photo, video and voice note in it — worse
               // than not claiming protection at all.
               let sealedMedia: string | null = null;
-              if (isGroup && _conversationId && localUserIdStr) {
-                sealedMedia = encryptGroupOutgoing(_conversationId, localUserIdStr, remoteUri);
+              if (isGroup && _conversationId) {
+                sealedMedia = await sealForGroup(remoteUri);
+                if (sealedMedia == null) {
+                  throw new Error('e2ee-downgrade-refused');
+                }
               } else if (peerUserId && token && _conversationId) {
                 const r = await sealDirectMessage(token, _conversationId, peerUserId, remoteUri);
                 if (r.kind === 'refuse') {

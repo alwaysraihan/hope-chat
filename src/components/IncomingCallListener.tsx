@@ -54,6 +54,7 @@ import {
 import { postFcmTokenToHopenity } from '../services/registerFcmDeviceToken';
 import { postVoipTokenToHopenity, rememberVoipToken } from '../services/registerVoipDeviceToken';
 import { publishKeys } from '../services/e2ee/keyDirectory';
+import { syncSenderKeys } from '../services/e2ee/groupSenderKeys';
 import { scheduleArchiveSync } from '../services/e2ee/archive';
 import {
   getActiveCall,
@@ -677,7 +678,10 @@ const IncomingCallListener = () => {
     // server upserts and one-time prekeys only top up when low.
     {
       const apiToken = store.getState().auth.token;
-      if (apiToken) void publishKeys(apiToken);
+      if (apiToken) {
+        // Then pick up any group sender keys (HCG2) that arrived while away.
+        void publishKeys(apiToken).then(() => syncSenderKeys(apiToken));
+      }
     }
 
     const messaging = getMessaging(getApp());
