@@ -108,7 +108,7 @@ const ChithiReplyScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
               on={anonymous}
               onPress={() => setAnonymous(true)}
               title={L('Send anonymously', 'নাম গোপন রেখে পাঠাও')}
-              note={L("They won't see who you are.", 'তারা জানবে না তুমি কে।')}
+              note={L("They won't see your name or profile.", 'তারা তোমার নাম বা প্রোফাইল দেখবে না।')}
               testID="chithi-reply-anon"
             />
             <Option
