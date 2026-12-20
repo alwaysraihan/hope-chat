@@ -14,6 +14,7 @@ import {
 import { normalizeHopenityPersistedBlob } from '../services/hopenitySessionNormalize';
 import { isAutoLoginAcked } from '../services/chatPrefs';
 import { syncNotificationSharedStore } from '../services/notifications/notificationShared';
+import { getLockScreenPreviews } from '../services/v2/notifPrefs';
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
 
@@ -66,7 +67,7 @@ const AuthBootstrap = () => {
   // Share our user id with the iOS Notification Service Extension (see
   // notificationShared.ts); cleared on logout.
   useEffect(() => {
-    void syncNotificationSharedStore(nseUserId);
+    void syncNotificationSharedStore(nseUserId, getLockScreenPreviews());
   }, [nseUserId]);
 
   // ── Cold-start auto-login ──────────────────────────────────────────────────

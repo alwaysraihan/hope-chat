@@ -14,6 +14,7 @@ import {
   NSE_APP_GROUP,
   NSE_SHARED_FILE,
   syncNotificationSharedStore,
+  syncNotificationPreviews,
 } from '../src/services/notifications/notificationShared';
 
 const mockFs = RNFS as jest.Mocked<typeof RNFS>;
@@ -24,12 +25,27 @@ describe('notification extension shared store', () => {
     Platform.OS = 'ios';
   });
 
-  it('writes only {v:1,userId} into the app group container', async () => {
+  it('writes only {v:1,userId,previews} into the app group container (previews off by default)', async () => {
     await syncNotificationSharedStore(' u-42 ');
     expect(mockFs.pathForGroup).toHaveBeenCalledWith(NSE_APP_GROUP);
     expect(mockFs.writeFile).toHaveBeenCalledWith(
       `/group/${NSE_SHARED_FILE}`,
-      '{"v":1,"userId":"u-42"}',
+      '{"v":1,"userId":"u-42","previews":false}',
+      'utf8',
+    );
+  });
+
+  it('carries the previews setting, and a later toggle rewrites it', async () => {
+    await syncNotificationSharedStore('u-42', true);
+    expect(mockFs.writeFile).toHaveBeenLastCalledWith(
+      `/group/${NSE_SHARED_FILE}`,
+      '{"v":1,"userId":"u-42","previews":true}',
+      'utf8',
+    );
+    await syncNotificationPreviews(false);
+    expect(mockFs.writeFile).toHaveBeenLastCalledWith(
+      `/group/${NSE_SHARED_FILE}`,
+      '{"v":1,"userId":"u-42","previews":false}',
       'utf8',
     );
   });

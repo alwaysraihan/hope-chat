@@ -2,6 +2,8 @@ import { getApp } from '@react-native-firebase/app';
 import { getMessaging, setBackgroundMessageHandler } from '@react-native-firebase/messaging';
 import notifee, { EventType } from '@notifee/react-native';
 import { DeviceEventEmitter } from 'react-native';
+import { handleMessageNotificationAction } from '../notifications/notificationReply';
+import { registerMessageNotificationCategory } from '../notifications/messageNotification';
 
 import { store } from '../../redux/store';
 import { HANGUP_ACTION_ID, stopLiveKitCallForeground } from '../livekit/liveKitCallForeground';
@@ -81,6 +83,17 @@ async function suppressAutoDisplayedNotification(): Promise<void> {
 notifee.onBackgroundEvent(async ({ type, detail }) => {
   const actionId = detail.pressAction?.id;
   const notifId = detail.notification?.id;
+
+  // Reply / Mark as read on a message notification (Android headless task when
+  // the app is in the background or killed).
+  if (type === EventType.ACTION_PRESS) {
+    const handled = await handleMessageNotificationAction(
+      actionId,
+      detail.notification?.data as Record<string, string> | undefined,
+      detail.input,
+    ).catch(() => false);
+    if (handled) return;
+  }
 
   if (type === EventType.DISMISSED) {
     stopIncomingCallRingtone();
@@ -368,3 +381,17 @@ setBackgroundMessageHandler(messaging, async remoteMessage => {
     console.error('[HopeChat BG] displayMessagingNotification failed — message notification dropped:', e);
   }
 });
+
+// Reply / Mark as read while the app is open (notifee delivers actions on the
+// notification to the foreground listener then, not the background one).
+notifee.onForegroundEvent(({ type, detail }) => {
+  if (type !== EventType.ACTION_PRESS) return;
+  void handleMessageNotificationAction(
+    detail.pressAction?.id,
+    detail.notification?.data as Record<string, string> | undefined,
+    detail.input,
+  ).catch(() => undefined);
+});
+
+// iOS: the category that carries Reply / Mark as read on message pushes.
+void registerMessageNotificationCategory();

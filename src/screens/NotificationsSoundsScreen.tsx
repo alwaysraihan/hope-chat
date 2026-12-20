@@ -12,6 +12,7 @@ import { Group, NavHeader, Row } from '../ui';
 
 type Props = NativeStackScreenProps<RootStackNavigatorParamList, 'NotificationsSounds'>;
 
+import { syncNotificationPreviews } from '../services/notifications/notificationShared';
 const NotificationsSoundsScreen: React.FC<Props> = ({ navigation }) => {
   const colors = useColors();
   const [prefs, setPrefsState] = useState(() => getNotifPrefs());
@@ -25,6 +26,8 @@ const NotificationsSoundsScreen: React.FC<Props> = ({ navigation }) => {
   const onPreviews = (v: boolean) => {
     setPreviews(v);
     setLockScreenPreviews(v);
+    // iOS banners are rewritten by the extension, which reads this from the App Group.
+    void syncNotificationPreviews(v);
   };
 
   const ic = { size: 18, color: '#FFFFFF' };

@@ -6,6 +6,13 @@ import notifee, {
 import { decryptNotificationBody } from './decryptNotificationBody';
 import { hopenityPostIdFromContent } from '../chatMessagePreview';
 import { getLockScreenPreviews, PRIVATE_PREVIEW_TEXT } from '../v2/notifPrefs';
+import {
+  canReplyFromNotification,
+  MARK_READ_ACTION_ID,
+  MESSAGE_CATEGORY_ID,
+  REPLY_ACTION_ID,
+  replyActionLabels,
+} from './notificationReply';
 
 export const MESSAGE_CHANNEL_ID = 'hopechat_messages_v1';
 
@@ -267,6 +274,21 @@ export async function displayMessagingNotification(
     },
   ].slice(-MAX_HISTORY);
 
+  // Reply (RemoteInput) and Mark as read, like WhatsApp. Not for donation
+  // requests, the official account, or a locked/hidden chat.
+  const replyable = !isDonationRequest && canReplyFromNotification(data);
+  const labels = replyActionLabels();
+  const androidActions = replyable
+    ? [
+        {
+          title: labels.reply,
+          pressAction: { id: REPLY_ACTION_ID },
+          input: { allowFreeFormInput: true, placeholder: labels.placeholder },
+        },
+        { title: labels.markRead, pressAction: { id: MARK_READ_ACTION_ID } },
+      ]
+    : undefined;
+
   await ensureMessagesChannel();
   try {
     await notifee.displayNotification({
@@ -321,8 +343,10 @@ export async function displayMessagingNotification(
             },
         groupId: MESSAGE_GROUP_ID,
         pressAction: { id: 'default', launchActivity: 'default' },
+        ...(androidActions ? { actions: androidActions } : {}),
       },
       ios: {
+        ...(replyable ? { categoryId: MESSAGE_CATEGORY_ID } : {}),
         attachments: avatarUrl ? [{ url: avatarUrl }] : undefined,
         threadId: chatId ? `chat_${chatId}` : undefined,
         // iOS rolls its own summary up from the thread id.
@@ -372,5 +396,59 @@ export async function clearChatNotification(chatId: string): Promise<void> {
     await refreshSummary();
   } catch {
     /* best-effort */
+  }
+}
+
+/**
+ * A reply from the notification failed: say so in the same notification, so
+ * the user is not left believing it went (Android also needs the notification
+ * re-posted to stop the reply spinner).
+ */
+export async function showReplyFailure(
+  data: Record<string, string>,
+  message: string,
+): Promise<void> {
+  const chatId = notificationChatId(data);
+  if (!chatId) return;
+  try {
+    await ensureMessagesChannel();
+    await notifee.displayNotification({
+      id: `msg_${chatId}`,
+      title: pick(data, 'group_name', 'groupName', 'sender_name', 'senderName') || 'HopeChat',
+      body: message,
+      data: { ...data, history: '' },
+      android: {
+        channelId: MESSAGE_CHANNEL_ID,
+        smallIcon: 'ic_stat_notification',
+        groupId: MESSAGE_GROUP_ID,
+        onlyAlertOnce: true,
+        pressAction: { id: 'default', launchActivity: 'default' },
+      },
+      ios: { threadId: `chat_${chatId}` },
+    });
+  } catch {
+    /* best-effort */
+  }
+}
+
+/** iOS: register the category that carries Reply / Mark as read. */
+export async function registerMessageNotificationCategory(): Promise<void> {
+  try {
+    const labels = replyActionLabels();
+    await notifee.setNotificationCategories([
+      {
+        id: MESSAGE_CATEGORY_ID,
+        actions: [
+          {
+            id: REPLY_ACTION_ID,
+            title: labels.reply,
+            input: { placeholderText: labels.placeholder, buttonText: labels.reply },
+          },
+          { id: MARK_READ_ACTION_ID, title: labels.markRead },
+        ],
+      },
+    ]);
+  } catch {
+    /* Android ignores categories; iOS then just shows no actions */
   }
 }

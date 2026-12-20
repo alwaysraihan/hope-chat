@@ -29,4 +29,17 @@ check("HC2 / junk fails closed",
       HopeChatCrypto.decryptDM(wire: "HC2:abcd", localUserId: "a", peerUserId: "b", chatId: "c") == nil
       && HopeChatCrypto.decryptGroup(wire: "HCG1:@@@", groupId: "g") == nil
       && HopeChatCrypto.decryptGroup(wire: "HCG1:AAAA", groupId: "g") == nil)
+// NotificationService helpers
+let grpInfo: [AnyHashable: Any] = ["type": "MESSAGE", "chatId": "grp-xyz", "cipher": grWire]
+check("reply category on a message push", NotificationService.replyCategory(userInfo: grpInfo) == "hc_message")
+check("no reply on a redacted push",
+      NotificationService.replyCategory(userInfo: ["type": "MESSAGE", "chatId": "5", "redacted": "true"]) == nil)
+check("no reply on the official account",
+      NotificationService.replyCategory(userInfo: ["type": "MESSAGE", "chatId": "hopechat-official"]) == nil)
+check("no reply on other types", NotificationService.replyCategory(userInfo: ["type": "CALL", "chatId": "5"]) == nil)
+check("group body decrypts", NotificationService.decryptedBody(userInfo: grpInfo, localUserId: "") == msg)
+check("DM body needs our id",
+      NotificationService.decryptedBody(
+        userInfo: ["type": "MESSAGE", "chatId": "chat-1", "cipher": dmWire, "sender_user_id": "user-100"],
+        localUserId: "") == nil)
 exit(failed == 0 ? 0 : 1)

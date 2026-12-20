@@ -93,6 +93,7 @@ import {
   isWithinEditWindow,
 } from '../utils/messageMerge';
 import { buildGroupKeyring } from '../services/e2ee/groupKeyring';
+import { sealTextForChat } from '../services/e2ee/sealForChat';
 import { handleGroupMembersObserved } from '../services/e2ee/groupRekey';
 import {
   readCachedGroupMembers,
@@ -549,13 +550,15 @@ export function InboxProvider({
     async (plain: string, ownId?: string): Promise<string | null> => {
       const gk = await resolveGroupKey(); // also waits for the live roster
       if (_conversationId && localUserIdStr && token) {
-        const members = readCachedGroupMembers(_conversationId) ?? [];
-        const r = await sealGroupMessage(token, _conversationId, localUserIdStr, members, plain);
-        if (r.kind === 'refuse') return null;
-        if (r.kind === 'sealed') {
-          if (ownId) rememberOwnMessage(ownId, plain);
-          return r.wire;
-        }
+        // Same code as a notification reply (sealForChat.ts).
+        return sealTextForChat({
+          token,
+          chatId: String(_conversationId),
+          isGroup: true,
+          localUserId: localUserIdStr,
+          plain,
+          ownId,
+        });
       }
       return gk ? encryptGroupMessage(plain, gk) : plain;
     },
@@ -2117,13 +2120,16 @@ export function InboxProvider({
       }
       if (peerUserId && token && _conversationId) {
         // HC2 only when every peer device supports it; never downgrade a chat
-        // that already used it.
-        const sealed = await sealDirectMessage(token, _conversationId, peerUserId, plain);
-        if (sealed.kind === 'refuse') return null;
-        if (sealed.kind === 'sealed') {
-          if (ownId) rememberOwnMessage(ownId, plain);
-          return sealed.wire;
-        }
+        // that already used it. Same code as a notification reply.
+        return sealTextForChat({
+          token,
+          chatId: String(_conversationId),
+          isGroup: false,
+          localUserId: localUserIdStr,
+          peerUserId,
+          plain,
+          ownId,
+        });
       }
       return dmCryptoKey ? encryptMessagePayload(plain, dmCryptoKey) : plain;
     },

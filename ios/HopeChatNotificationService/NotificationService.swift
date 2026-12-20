@@ -18,10 +18,18 @@ final class NotificationService: UNNotificationServiceExtension {
     self.contentHandler = contentHandler
     let mutable = request.content.mutableCopy() as? UNMutableNotificationContent
     bestAttempt = mutable
-    if let mutable = mutable,
-      let text = NotificationService.decryptedBody(userInfo: request.content.userInfo)
+    let info = request.content.userInfo
+    let shared = NotificationService.sharedState()
+    // "Show previews" is off by default: then the banner keeps the server's
+    // generic text, as on Android.
+    if let mutable = mutable, shared.previews,
+      let text = NotificationService.decryptedBody(userInfo: info, localUserId: shared.userId)
     {
       mutable.body = text
+    }
+    // Reply / Mark as read (the app registers the category's actions).
+    if let mutable = mutable, let category = NotificationService.replyCategory(userInfo: info) {
+      mutable.categoryIdentifier = category
     }
     contentHandler(mutable ?? request.content)
   }
@@ -40,19 +48,33 @@ final class NotificationService: UNNotificationServiceExtension {
     return ""
   }
 
-  static func localUserId() -> String {
+  /// What the app shares with us. A file from an older app build has no
+  /// `previews` key: treat it as off, the app's default.
+  static func sharedState() -> (userId: String, previews: Bool) {
     guard
       let dir = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup),
       let data = try? Data(contentsOf: dir.appendingPathComponent(sharedFile)),
       let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
       (obj["v"] as? Int) == 1,
       let id = obj["userId"] as? String
-    else { return "" }
-    return id.trimmingCharacters(in: .whitespacesAndNewlines)
+    else { return ("", false) }
+    return (id.trimmingCharacters(in: .whitespacesAndNewlines), (obj["previews"] as? Bool) == true)
   }
 
-  /// Pure of side effects apart from reading the shared file; nil = keep server text.
-  static func decryptedBody(userInfo: [AnyHashable: Any]) -> String? {
+  static let replyCategoryId = "hc_message"
+
+  /// Message pushes that may offer Reply: not redacted (locked or hidden chat),
+  /// not the official account, and naming a chat.
+  static func replyCategory(userInfo: [AnyHashable: Any]) -> String? {
+    guard str(userInfo, "type").uppercased() == "MESSAGE" else { return nil }
+    if str(userInfo, "redacted").lowercased() == "true" { return nil }
+    let chatId = str(userInfo, "chatId", "chat_id")
+    guard !chatId.isEmpty, chatId != "hopechat-official" else { return nil }
+    return replyCategoryId
+  }
+
+  /// No side effects; nil = keep server text.
+  static func decryptedBody(userInfo: [AnyHashable: Any], localUserId me: String) -> String? {
     guard str(userInfo, "type").uppercased() == "MESSAGE" else { return nil }
     if str(userInfo, "redacted").lowercased() == "true" { return nil }
     let cipher = str(userInfo, "cipher")
@@ -64,7 +86,6 @@ final class NotificationService: UNNotificationServiceExtension {
       out = HopeChatCrypto.decryptGroup(wire: cipher, groupId: chatId)
     } else if cipher.hasPrefix(HopeChatCrypto.dmPrefix) {
       let peer = str(userInfo, "sender_user_id", "senderUserId")
-      let me = localUserId()
       guard !peer.isEmpty, !me.isEmpty else { return nil }
       out = HopeChatCrypto.decryptDM(wire: cipher, localUserId: me, peerUserId: peer, chatId: chatId)
     }
