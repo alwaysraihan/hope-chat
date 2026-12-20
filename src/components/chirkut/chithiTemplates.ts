@@ -375,8 +375,8 @@ function decorBody(decor: string, W: number, H: number): string {
       const by = W * 0.17;
       const bs = W * 0.055;
       out += `<path d="M${f(bx)},${f(by + bs * 1.3)} q${f(-bs * 0.4)},${f(bs * 1.2)} ${f(bs * 0.1)},${f(bs * 2.6)}" fill="none" stroke="#9E7B6B" stroke-width="1"/>` +
-        `<ellipse cx="${f(bx)}" cy="${f(by)}" rx="${f(bs)}" ry="${f(bs * 1.25)}" fill="#F48FB1" stroke="#C2185B" stroke-width="1"/>` +
-        `<path d="M${f(bx - bs * 0.15)},${f(by + bs * 1.25)} L${f(bx + bs * 0.15)},${f(by + bs * 1.25)} L${f(bx)},${f(by + bs * 1.45)} Z" fill="#C2185B"/>` +
+        `<ellipse cx="${f(bx)}" cy="${f(by)}" rx="${f(bs)}" ry="${f(bs * 1.25)}" fill="#F48FB1" stroke="#FF4E8C" stroke-width="1"/>` +
+        `<path d="M${f(bx - bs * 0.15)},${f(by + bs * 1.25)} L${f(bx + bs * 0.15)},${f(by + bs * 1.25)} L${f(bx)},${f(by + bs * 1.45)} Z" fill="#FF4E8C"/>` +
         `<ellipse cx="${f(bx - bs * 0.35)}" cy="${f(by - bs * 0.45)}" rx="${f(bs * 0.18)}" ry="${f(bs * 0.32)}" fill="#fff" opacity="0.5"/>`;
       return out;
     }
@@ -629,7 +629,7 @@ function decorBody(decor: string, W: number, H: number): string {
     }
     case 'rickshaw': {
       const b = W * 0.045;
-      let out = `<path fill-rule="evenodd" fill="#E91E63" d="M0,0 H${f(W)} V${f(H)} H0 Z M${f(b)},${f(b)} V${f(H - b)} H${f(W - b)} V${f(b)} Z"/>`;
+      let out = `<path fill-rule="evenodd" fill="#FF4E8C" d="M0,0 H${f(W)} V${f(H)} H0 Z M${f(b)},${f(b)} V${f(H - b)} H${f(W - b)} V${f(b)} Z"/>`;
       out += `<rect x="${f(b + 3)}" y="${f(b + 3)}" width="${f(W - b * 2 - 6)}" height="${f(H - b * 2 - 6)}" fill="none" stroke="#1B8A3A" stroke-width="3"/>`;
       for (let x = b; x < W; x += 14) out += `<circle cx="${f(x)}" cy="${f(b / 2)}" r="2.4" fill="#FFD600"/><circle cx="${f(x)}" cy="${f(H - b / 2)}" r="2.4" fill="#FFD600"/>`;
       for (let y = b; y < H; y += 14) out += `<circle cx="${f(b / 2)}" cy="${f(y)}" r="2.4" fill="#FFD600"/><circle cx="${f(W - b / 2)}" cy="${f(y)}" r="2.4" fill="#FFD600"/>`;
@@ -781,7 +781,7 @@ function decorBody(decor: string, W: number, H: number): string {
       const hx = W * 0.5;
       const hy = H - W * 0.14;
       const hs = W * 0.09;
-      out += `<path transform="translate(${f(hx)},${f(hy)}) scale(${f(hs / 20)})" d="M0,6 C-2,-2 -12,-2 -10,6 C-8,12 -2,15 0,19 C2,15 8,12 10,6 C12,-2 2,-2 0,6Z" fill="#F48FB1" stroke="#C2185B" stroke-width="1.2"/>`;
+      out += `<path transform="translate(${f(hx)},${f(hy)}) scale(${f(hs / 20)})" d="M0,6 C-2,-2 -12,-2 -10,6 C-8,12 -2,15 0,19 C2,15 8,12 10,6 C12,-2 2,-2 0,6Z" fill="#F48FB1" stroke="#FF4E8C" stroke-width="1.2"/>`;
       out += `<g transform="rotate(-30 ${f(hx)} ${f(hy + hs * 0.4)})"><rect x="${f(hx - hs * 0.55)}" y="${f(hy + hs * 0.28)}" width="${f(hs * 1.1)}" height="${f(hs * 0.26)}" rx="${f(hs * 0.12)}" fill="#F5D6B8" stroke="#B08A68" stroke-width="0.8"/><circle cx="${f(hx - 2)}" cy="${f(hy + hs * 0.41)}" r="0.9" fill="#B08A68"/><circle cx="${f(hx + 2)}" cy="${f(hy + hs * 0.41)}" r="0.9" fill="#B08A68"/></g>`;
       return out;
     }

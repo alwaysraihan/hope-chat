@@ -49,7 +49,7 @@ export default function ShopCallShowing({ customerName, products, bottomOffset =
         </Pressable>
         {products.length > 1 ? (
           <Pressable onPress={() => setI(n => (n + 1) % products.length)} accessibilityRole="button" accessibilityLabel="Next product"
-            style={{ flex: 1, minHeight: 44, borderRadius: 22, backgroundColor: '#D62A68', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4 }}>
+            style={{ flex: 1, minHeight: 44, borderRadius: 22, backgroundColor: '#FF4E8C', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4 }}>
             <Text style={{ color: '#fff', fontWeight: '700' }}>Next product</Text>
             <ChevronRight size={18} color="#fff" />
           </Pressable>

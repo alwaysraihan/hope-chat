@@ -46,7 +46,7 @@ const ICON: Record<Key, { Icon: typeof Clock; bg: string }> = {
   minNoticeHours: { Icon: Clock, bg: '#0A84FF' },
   windowDays: { Icon: CalendarDays, bg: '#7C5CFF' },
   breakMinutes: { Icon: Coffee, bg: '#FF9F0A' },
-  maxCallsPerDay: { Icon: Flag, bg: '#D62A68' }, // primaryStrong: white icon needs 3:1
+  maxCallsPerDay: { Icon: Flag, bg: '#FF4E8C' }, // primaryStrong: white icon needs 3:1
   changeCutoffHours: { Icon: CalendarClock, bg: '#1FB37A' },
   refundCutoffHours: { Icon: Undo2, bg: '#FF9F0A' },
 };

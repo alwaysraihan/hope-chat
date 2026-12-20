@@ -113,7 +113,7 @@ function resolveBackgroundColor(bg?: string | null): string {
     'bg-red-500': '#ef4444',
     'bg-green-500': '#22c55e',
     'bg-purple-500': '#a855f7',
-    'bg-pink-500': '#ec4899',
+    'bg-pink-500': '#FF4E8C',
     'bg-orange-500': '#f97316',
     'bg-zinc-900': '#18181b',
     'bg-indigo-500': '#6366f1',

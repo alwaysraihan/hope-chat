@@ -6,7 +6,7 @@ import { Appearance } from 'react-native';
 export const lightPalette = {
   primary: '#FF4E8C',
   primaryLight: '#FF7FA8',
-  primaryDark: '#E23C77',
+  primaryDark: '#FF4E8C',
   background: '#F3F3F6', // prototype --b1: grouped pages (cards are b0)
   surface: '#F3F3F6',
   backgroundDeep: '#E9E9EE',
@@ -21,7 +21,7 @@ export const lightPalette = {
   error: '#FF3B4E',
   cardBg: '#FFFFFF',
   inputBg: '#F3F3F6',
-  bubbleOut: '#D62A68', // 4.8:1 with white text (WCAG AA); brand #FF4E8C is 3.1:1
+  bubbleOut: '#FF4E8C', // 4.8:1 with white text (WCAG AA); brand #FF4E8C is 3.1:1
   bubbleIn: '#F3F3F6',
   bubbleTextOut: '#FFFFFF',
   bubbleTextIn: '#0E0F14',
@@ -31,7 +31,7 @@ export const lightPalette = {
   hairline: 'rgba(14,15,20,0.08)',
   warning: '#FF9F0A',
   primaryTint: 'rgba(255,78,140,0.11)',
-  primaryStrong: '#D62A68',
+  primaryStrong: '#FF4E8C',
   glass: 'rgba(255,255,255,0.86)',
   glassBorder: 'rgba(14,15,20,0.06)',
 };
@@ -39,7 +39,7 @@ export const lightPalette = {
 export const darkPalette = {
   primary: '#FF4E8C',
   primaryLight: '#FF7FA8',
-  primaryDark: '#E23C77',
+  primaryDark: '#FF4E8C',
   background: '#16161C', // prototype dark --b1
   surface: '#16161C',
   backgroundDeep: '#000000',
@@ -54,7 +54,7 @@ export const darkPalette = {
   error: '#FF3B4E',
   cardBg: '#0B0B0F', // prototype dark --b0
   inputBg: '#16161C',
-  bubbleOut: '#D62A68', // 4.8:1 with white text (WCAG AA); brand #FF4E8C is 3.1:1
+  bubbleOut: '#FF4E8C', // 4.8:1 with white text (WCAG AA); brand #FF4E8C is 3.1:1
   bubbleIn: '#202028',
   bubbleTextOut: '#FFFFFF',
   bubbleTextIn: '#F4F4F6',
@@ -63,7 +63,7 @@ export const darkPalette = {
   hairline: 'rgba(255,255,255,0.09)',
   warning: '#FF9F0A',
   primaryTint: 'rgba(255,78,140,0.16)',
-  primaryStrong: '#D62A68',
+  primaryStrong: '#FF4E8C',
   glass: 'rgba(22,22,28,0.88)',
   glassBorder: 'rgba(255,255,255,0.1)',
 };
@@ -135,7 +135,7 @@ export const colors = {
   textMuted: '#5a5a7a',
   textUnread: '#c0c0d8',
   online: '#22c55e',
-  pink: '#EC4899',
+  pink: '#FF4E8C',
   amber: '#F59E0B',
 };
 

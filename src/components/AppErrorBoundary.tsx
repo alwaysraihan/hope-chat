@@ -76,7 +76,7 @@ const styles = StyleSheet.create({
     lineHeight: 22,
   },
   button: {
-    backgroundColor: '#D62A68',
+    backgroundColor: '#FF4E8C',
     borderRadius: 26,
     paddingVertical: 14,
     paddingHorizontal: 36,

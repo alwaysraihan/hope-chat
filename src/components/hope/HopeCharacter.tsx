@@ -80,7 +80,7 @@ export default function HopeCharacter({ size, cheer = 0, gaze, tiny, still }: { 
       {tiny ? null : (
         <Animated.View style={[{ position: 'absolute', left: 22 * u, right: 22 * u, bottom: -13 * u, height: 7 * u }, ground]}>
           <Svg width="100%" height="100%" viewBox="0 0 56 7" preserveAspectRatio="none">
-            <Defs><RadialGradient id="hpGround" cx="50%" cy="50%" rx="50%" ry="50%"><Stop offset="0" stopColor="#D62A68" stopOpacity={0.35} /><Stop offset="1" stopColor="#D62A68" stopOpacity={0} /></RadialGradient></Defs>
+            <Defs><RadialGradient id="hpGround" cx="50%" cy="50%" rx="50%" ry="50%"><Stop offset="0" stopColor="#FF4E8C" stopOpacity={0.35} /><Stop offset="1" stopColor="#FF4E8C" stopOpacity={0} /></RadialGradient></Defs>
             <Ellipse cx={28} cy={3.5} rx={28} ry={3.5} fill="url(#hpGround)" />
           </Svg>
         </Animated.View>
