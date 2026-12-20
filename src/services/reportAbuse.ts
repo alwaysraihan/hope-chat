@@ -12,7 +12,7 @@ import { Dialog } from '../components/AppDialog';
  * and block abusive users. Both are offered here in one flow.
  */
 
-const REASONS = [
+export const REPORT_REASONS = [
   'Harassment or bullying',
   'Hate speech or symbols',
   'Nudity or sexual content',
@@ -21,7 +21,7 @@ const REASONS = [
   'Something else',
 ];
 
-async function sendReport(
+export async function sendReport(
   token: string,
   userId: string,
   reason: string,
@@ -59,7 +59,7 @@ export function reportUserFlow(opts: {
     opts.message ? 'Report message' : `Report ${name}`,
     'Why are you reporting? Our team reviews every report within 24 hours.',
     [
-      ...REASONS.map(reason => ({
+      ...REPORT_REASONS.map(reason => ({
         text: reason,
         onPress: async () => {
           const description = opts.message

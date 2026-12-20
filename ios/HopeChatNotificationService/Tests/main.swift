@@ -45,4 +45,12 @@ check("DM body needs our id",
 check("timer message reads cleanly",
       NotificationService.readableTimerText("\u{2063}⏱ Disappearing messages: 24 hours [86400]") == "⏱ Disappearing messages: 24 hours")
 check("ordinary text untouched", NotificationService.readableTimerText("hi [5]") == "hi [5]")
+check("muted chat id is muted",
+      NotificationService.isMuted(userInfo: ["type": "MESSAGE", "chat_id": "c1"], muted: ["c0", "c1"]))
+check("other chat is not muted",
+      !NotificationService.isMuted(userInfo: ["type": "MESSAGE", "chatId": "c2"], muted: ["c1"]))
+check("calls ring even in a muted chat",
+      !NotificationService.isMuted(userInfo: ["type": "CALL", "chatId": "c1"], muted: ["c1"]))
+check("no chat id is never muted",
+      !NotificationService.isMuted(userInfo: ["type": "MESSAGE"], muted: ["c1"]))
 exit(failed == 0 ? 0 : 1)

@@ -31,7 +31,22 @@ final class NotificationService: UNNotificationServiceExtension {
     if let mutable = mutable, let category = NotificationService.replyCategory(userInfo: info) {
       mutable.categoryIdentifier = category
     }
+    // Muted chat: a push CANNOT be dropped from this extension (that needs the
+    // restricted com.apple.developer.usernotifications.filtering entitlement),
+    // so a muted chat still appears in the list, but without sound and
+    // without lighting the screen.
+    if let mutable = mutable, NotificationService.isMuted(userInfo: info, muted: shared.muted) {
+      mutable.sound = nil
+      if #available(iOS 15.0, *) { mutable.interruptionLevel = .passive }
+    }
     contentHandler(mutable ?? request.content)
+  }
+
+  /// Message pushes for a chat the user muted. Calls and other types still ring.
+  static func isMuted(userInfo: [AnyHashable: Any], muted: [String]) -> Bool {
+    guard str(userInfo, "type").uppercased() == "MESSAGE" else { return false }
+    let chatId = str(userInfo, "chatId", "chat_id")
+    return !chatId.isEmpty && muted.contains(chatId)
   }
 
   override func serviceExtensionTimeWillExpire() {
@@ -49,16 +64,18 @@ final class NotificationService: UNNotificationServiceExtension {
   }
 
   /// What the app shares with us. A file from an older app build has no
-  /// `previews` key: treat it as off, the app's default.
-  static func sharedState() -> (userId: String, previews: Bool) {
+  /// `previews` key (treated as off, the app's default) and no `muted` key (none muted).
+  static func sharedState() -> (userId: String, previews: Bool, muted: [String]) {
     guard
       let dir = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup),
       let data = try? Data(contentsOf: dir.appendingPathComponent(sharedFile)),
       let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
       (obj["v"] as? Int) == 1,
       let id = obj["userId"] as? String
-    else { return ("", false) }
-    return (id.trimmingCharacters(in: .whitespacesAndNewlines), (obj["previews"] as? Bool) == true)
+    else { return ("", false, []) }
+    let muted = (obj["muted"] as? [Any])?.compactMap { ($0 as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) }
+      .filter { !$0.isEmpty } ?? []
+    return (id.trimmingCharacters(in: .whitespacesAndNewlines), (obj["previews"] as? Bool) == true, muted)
   }
 
   /// A disappearing-timer message ("\u{2063}⏱ Disappearing messages: 24 hours [86400]")

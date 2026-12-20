@@ -64,7 +64,7 @@ const WordEffectsScreen: React.FC<Props> = ({ navigation }) => {
           ListHeaderComponent={
             <>
               <Group style={{ marginTop: 6 }}>
-                <Row first title="Play word effects" subtitle="New messages only. Plays once, never repeats." toggle={{ value: prefs.wordEffectsEnabled, onChange: v => patch({ wordEffectsEnabled: v }) }} />
+                <Row first title="Play word effects" subtitle="Applies to all your chats. New messages only. Plays once, never repeats." toggle={{ value: prefs.wordEffectsEnabled, onChange: v => patch({ wordEffectsEnabled: v }) }} />
               </Group>
               <SectionLabel>Words</SectionLabel>
               <Group>

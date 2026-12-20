@@ -53,7 +53,7 @@ import {
   patchConversationMute,
   patchConversationPin,
 } from '../services/userSettingsService';
-import { deleteConversationForMe, fetchHopenityChatDirectory } from '../services/chatService';
+import { blockHopeChatUser, deleteConversationForMe, fetchHopenityChatDirectory } from '../services/chatService';
 import PromptModal from '../components/PromptModal';
 import QuickActions from '../components/chatinfo/QuickActions';
 import BlockReportSheet from '../components/chatinfo/BlockReportSheet';
@@ -73,12 +73,16 @@ import {
 import {
   addArchivedConversation,
   addHiddenConversation,
+  removeArchivedConversation,
+  removeHiddenConversation,
   clearThreadMessagesCache,
   writeChatDirectoryCache,
 } from '../services/offlineCache';
 import { useAppSelector as useSel } from '../hooks/redux';
 import { selectHopenityProfile } from '../redux/features/auth/authSlice';
-import { reportUserFlow } from '../services/reportAbuse';
+import { sendReport } from '../services/reportAbuse';
+import ReportSheet from '../components/chatinfo/ReportSheet';
+import { Toast } from '../components/Toast';
 
 import { Dialog } from '../components/AppDialog';
 import { isChatLocked } from '../services/v2/chatLock';
@@ -118,6 +122,8 @@ const ConversationActionScreen: React.FC<Props> = ({ navigation, route }) => {
   const cancelPending = bookingCancelStatus === 'REQUESTED';
   const [prompt, setPrompt] = useState<'cancel' | 'report' | null>(null);
   const [blockSheet, setBlockSheet] = useState(false);
+  const [reportSheet, setReportSheet] = useState(false);
+  const [reporting, setReporting] = useState(false);
   const [muted, setMuted] = useState(initialMuted);
   const [pinned, setPinned] = useState(initialPinned);
   const [messagingEnabled, setMessagingEnabled] = useState(initialMessagingEnabled);
@@ -171,10 +177,14 @@ const ConversationActionScreen: React.FC<Props> = ({ navigation, route }) => {
         ...updated.filter(c => !c.pinned),
       ];
     });
-    // Fire server update best-effort (endpoint may not be live yet).
-    if (token) {
-      patchConversationPin(conversationId, next, token).catch(() => {});
-    }
+    const revert = () => {
+      setPinnedConversation(conversationId, !next);
+      setPinned(!next);
+      setConversations(prev => prev.map(c => (c.id === conversationId ? { ...c, pinned: !next } : c)));
+      Toast.error(next ? 'Could not pin this chat. Try again.' : 'Could not unpin this chat. Try again.');
+    };
+    if (!token) { revert(); return; }
+    patchConversationPin(conversationId, next, token).then(ok => { if (!ok) revert(); }).catch(revert);
   };
 
   const handleMute = async () => {
@@ -196,7 +206,7 @@ const ConversationActionScreen: React.FC<Props> = ({ navigation, route }) => {
       setConversations(prev =>
         prev.map(c => c.id === conversationId ? { ...c, isMuted: !next } : c),
       );
-      Dialog.alert('Error', 'Could not update mute. Try again.');
+      Toast.error(next ? 'Could not mute this chat. Try again.' : 'Could not unmute this chat. Try again.');
     }
   };
 
@@ -211,9 +221,17 @@ const ConversationActionScreen: React.FC<Props> = ({ navigation, route }) => {
           // network round-trip, and so unarchiving can restore it exactly.
           const existing = conversations.find(c => c.id === conversationId);
           if (existing) addArchivedConversation(existing);
-          // Optimistic: hide immediately, fire API best-effort.
+          // Optimistic: hide immediately; if the server refuses, bring it back.
           removeConversationLocally();
-          patchConversationArchive(conversationId, true, token).catch(() => {});
+          patchConversationArchive(conversationId, true, token)
+            .then(ok => {
+              if (ok) return;
+              removeArchivedConversation(conversationId);
+              removeHiddenConversation(conversationId);
+              if (existing) setConversations(prev => (prev.some(c => c.id === conversationId) ? prev : [existing, ...prev]));
+              Toast.error('Could not archive this chat. It is back in your list.');
+            })
+            .catch(() => Toast.error('Could not archive this chat. Check your connection.'));
           navigation.navigate('BottomTab', { screen: 'Home' });
         },
       },
@@ -325,6 +343,29 @@ const ConversationActionScreen: React.FC<Props> = ({ navigation, route }) => {
     );
   };
 
+  const submitReport = async (reason: string, alsoBlock: boolean) => {
+    if (!token || !peerUserId) {
+      Toast.error('Could not send the report. Try again in a moment.');
+      return;
+    }
+    setReporting(true);
+    const ok = await sendReport(token, String(peerUserId), reason, `HopeChat chat ${conversationId}`);
+    if (!ok) {
+      setReporting(false);
+      Toast.error('Could not send the report. Check your connection and try again.');
+      return;
+    }
+    let blockFailed = false;
+    if (alsoBlock) {
+      const blocked = await blockHopeChatUser(conversationId, token, useV2Block).catch(() => false);
+      if (blocked) setIsBlocked(true);
+      else blockFailed = true;
+    }
+    setReporting(false);
+    setReportSheet(false);
+    Toast.success(blockFailed ? 'Report sent. We could not block them, try Block.' : 'Report sent to HopeChat for review.');
+  };
+
   const handleBlock = () => {
     navigation.navigate('BlockedUser', {
       chatId: conversationId,
@@ -409,11 +450,16 @@ const ConversationActionScreen: React.FC<Props> = ({ navigation, route }) => {
         }}
         onReport={() => {
           setBlockSheet(false);
-          reportUserFlow({
-            token, userId: peerUserId ?? null, name: conversationName, chatId: conversationId,
-            useV2: useV2Block, onBlocked: () => setIsBlocked(true),
-          });
+          setReportSheet(true);
         }}
+      />
+      <ReportSheet
+        visible={reportSheet}
+        name={conversationName}
+        canBlock={!isBlocked}
+        submitting={reporting}
+        onClose={() => { if (!reporting) setReportSheet(false); }}
+        onSubmit={submitReport}
       />
       <NavHeader title="" onBack={() => navigation.goBack()} />
       <ScrollView contentContainerStyle={{ paddingBottom: 36 }} showsVerticalScrollIndicator={false}>
@@ -429,7 +475,7 @@ const ConversationActionScreen: React.FC<Props> = ({ navigation, route }) => {
         <SectionLabel>Customise</SectionLabel>
         <Group>
           <Row first icon={tile(Palette, '')} iconBg={colorss.primary} title="Theme" onPress={() => navigation.navigate('Theme', { conversationId })} />
-          <Row icon={tile(Smile, '')} iconBg={colorss.warning} title="Word effects" onPress={() => navigation.navigate('WordEffects')} />
+          <Row icon={tile(Smile, '')} iconBg={colorss.warning} title="Word effects · all chats" subtitle="Applies to every chat, not just this one" onPress={() => navigation.navigate('WordEffects')} />
           {!isGroup ? <Row icon={tile(ThumbsUp, '')} iconBg="#FFC83D" title="Quick reaction" onPress={() => navigation.navigate('Reactions', { conversationId })} /> : null}
           {!isGroup ? <Row icon={tile(AtSign, '')} iconBg="#7C5CFF" title="Nicknames" onPress={() => navigation.navigate('Nicknames', { conversationId })} /> : null}
           {isGroup ? <Row icon={tile(UserPlus, '')} iconBg="#7C5CFF" title="Add members" onPress={handleAddMembers} /> : null}
@@ -483,7 +529,7 @@ const ConversationActionScreen: React.FC<Props> = ({ navigation, route }) => {
           ) : null}
           {!isGroup ? (
             <Row icon={tile(Flag, '')} iconBg={colorss.error} destructive title="Report"
-              onPress={run('reportUser', () => setBlockSheet(true))}
+              onPress={run('reportUser', () => setReportSheet(true))}
               />
           ) : null}
           {isGroup ? <Row icon={tile(LogOut, '')} iconBg={colorss.error} destructive title="Leave group" onPress={run('leave', handleLeave)} /> : null}

@@ -35,6 +35,8 @@ import ForwardModal from '../components/message/ForwardModal';
 import MessageHeader from '../components/message/MessageHeader';
 import CustomInputToolbar from '../components/message/CustomInputToolbar';
 import { useColors } from '../hooks/useColors';
+import { useAppTheme } from '../context/ThemeContext';
+import { getWallpaperSettings, DEFAULT_WALLPAPER } from '../services/v2/expression';
 import { RootStackNavigatorParamList } from '../types/navigators';
 import type { ConversationSummary } from '../context/ChatsContext';
 import { useChats } from '../context/ChatsContext';
@@ -114,6 +116,7 @@ const InboxScreenInner: React.FC<
   Props & { conversation: ConversationSummary; onRequestAccepted: () => void }
 > = ({ navigation, route, conversation, onRequestAccepted }) => {
   const colorss = useColors();
+  const { isDark: wpIsDark } = useAppTheme();
   const acceptStyles = useMemo(() => StyleSheet.create({
     banner: {
       paddingHorizontal: 14,
@@ -1307,12 +1310,32 @@ const InboxScreenInner: React.FC<
           </View>
         );
 
+        // Saved by Theme > Wallpaper (colour / blur / dim): the thread must match its preview.
+        const wp = getWallpaperSettings(conversation.id);
+        const wpCustom =
+          !!wp.color || wp.blur !== DEFAULT_WALLPAPER.blur || wp.dim !== DEFAULT_WALLPAPER.dim ||
+          wp.darkDim !== DEFAULT_WALLPAPER.darkDim;
+        const wpDimPct = Math.min(90, wp.dim + (wpIsDark ? wp.darkDim : 0));
+        const wpDim = wpCustom && wpDimPct > 0 ? (
+          <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: `rgba(0,0,0,${wpDimPct / 100})` }} />
+        ) : null;
+        if (wp.color && !chatWallpaperSource) {
+          return (
+            <View style={{ flex: 1, backgroundColor: wp.color }}>
+              {wpDim}
+              {messagingRestrictedBanner}
+              {chatHost}
+            </View>
+          );
+        }
         return chatWallpaperSource ? (
           <ImageBackground
             source={chatWallpaperSource}
-            style={{ flex: 1, backgroundColor: colorss.cardBg }}
-            imageStyle={{ opacity: 0.4 }}
+            style={{ flex: 1, backgroundColor: wp.color ?? colorss.cardBg }}
+            imageStyle={{ opacity: wpCustom ? 1 : 0.4 }}
+            blurRadius={wpCustom ? wp.blur : 0}
           >
+            {wpDim}
             <View
               style={{ flex: 1, backgroundColor: 'rgba(255,255,255,0.02)' }}
             >

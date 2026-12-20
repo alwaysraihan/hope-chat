@@ -289,6 +289,14 @@ const NicknamesScreen: React.FC<Props> = ({ navigation, route }) => {
               <Text style={styles.modalSubtitle}>
                 Everyone in this chat will see this nickname. Leave blank to remove.
               </Text>
+              <View style={{ alignSelf: 'flex-start', marginBottom: 14 }}>
+                <Text style={{ fontSize: 12, color: colorss.textSecondary, marginBottom: 4 }}>
+                  {draft.trim() || editing?.name || ''}
+                </Text>
+                <View style={{ paddingHorizontal: 14, paddingVertical: 8, borderRadius: 16, backgroundColor: colorss.backgroundDeep }}>
+                  <Text style={{ color: colorss.textPrimary, fontSize: 15 }}>Hello!</Text>
+                </View>
+              </View>
               <TextInput
                 value={draft}
                 onChangeText={setDraft}

@@ -1,9 +1,10 @@
+import { useEffect, useState } from 'react';
 import { createMMKV } from 'react-native-mmkv';
 import { V2_MOCKS_ENABLED } from './mockFlag';
 import { enc, mapFailure, v2Request, type V2Reply } from './v2Http';
 import {
   CatchUpMessage, CatchUpSummary, DataSaverSettings, DEFAULT_DATA_SAVER, DEFAULT_QUICK_REPLIES, IndexedMessage,
-  Member, PollData, SearchKind, buildCatchUp, cleanQuickReplies, searchIndex, QUICK_REPLY_LIMIT,
+  Member, PollData, SearchKind, shouldAutoDownload, buildCatchUp, cleanQuickReplies, searchIndex, QUICK_REPLY_LIMIT,
 } from './interactiveCore';
 
 export * from './interactiveCore';
@@ -221,6 +222,33 @@ export function getDataSaver(): DataSaverSettings {
 }
 export function setDataSaver(s: DataSaverSettings) {
   write('datasaver', s);
+}
+
+export type AutoDownloadKind = 'photo' | 'video' | 'file' | 'voice';
+const AUTO_KIND: Record<AutoDownloadKind, 'photos' | 'videos' | 'files' | 'voice'> = {
+  photo: 'photos', video: 'videos', file: 'files', voice: 'voice',
+};
+
+/**
+ * Should this kind of media download by itself right now? Honours Settings > Data saver.
+ * Returns true when Data saver is off. While the connection type is not known yet (or
+ * on cellular) it is treated as NOT Wi-Fi, so 'Wi-Fi only' stays conservative.
+ * 'Ask first' never auto-downloads; the bubble should show a tap-to-download state.
+ * Usage: const auto = useAutoDownload('photo'); if (!auto) render blurred + size, tap to fetch.
+ */
+export function useAutoDownload(kind: AutoDownloadKind): boolean {
+  const [isWifi, setIsWifi] = useState(false);
+  useEffect(() => {
+    // Lazy: the native module only exists on a device build.
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const NetInfo = require('@react-native-community/netinfo').default as typeof import('@react-native-community/netinfo').default;
+    const wifi = (t: string | null | undefined) => t === 'wifi' || t === 'ethernet';
+    let alive = true;
+    NetInfo.fetch().then(st => { if (alive) setIsWifi(wifi(st.type)); }).catch(() => undefined);
+    const off = NetInfo.addEventListener(st => setIsWifi(wifi(st.type)));
+    return () => { alive = false; off(); };
+  }, []);
+  return shouldAutoDownload(AUTO_KIND[kind], isWifi, getDataSaver());
 }
 
 /* ───────── Per-chat translation setting (local) ───────── */

@@ -30,7 +30,7 @@ describe('notification extension shared store', () => {
     expect(mockFs.pathForGroup).toHaveBeenCalledWith(NSE_APP_GROUP);
     expect(mockFs.writeFile).toHaveBeenCalledWith(
       `/group/${NSE_SHARED_FILE}`,
-      '{"v":1,"userId":"u-42","previews":false}',
+      '{"v":1,"userId":"u-42","previews":false,"muted":[]}',
       'utf8',
     );
   });
@@ -39,13 +39,13 @@ describe('notification extension shared store', () => {
     await syncNotificationSharedStore('u-42', true);
     expect(mockFs.writeFile).toHaveBeenLastCalledWith(
       `/group/${NSE_SHARED_FILE}`,
-      '{"v":1,"userId":"u-42","previews":true}',
+      '{"v":1,"userId":"u-42","previews":true,"muted":[]}',
       'utf8',
     );
     await syncNotificationPreviews(false);
     expect(mockFs.writeFile).toHaveBeenLastCalledWith(
       `/group/${NSE_SHARED_FILE}`,
-      '{"v":1,"userId":"u-42","previews":false}',
+      '{"v":1,"userId":"u-42","previews":false,"muted":[]}',
       'utf8',
     );
   });

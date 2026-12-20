@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { NavHeader, Button } from '../ui';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -58,6 +58,17 @@ export default function ReactionsScreen({ navigation, route }: Props) {
         </ScrollView>
       ) : (
         <>
+          <View accessibilityLabel={`Preview: one-tap reaction ${quick}`} style={{ margin: 16, marginBottom: 4, padding: 14, borderRadius: 16, backgroundColor: c.cardBg }}>
+            <View style={{ alignSelf: 'flex-start', maxWidth: '80%' }}>
+              <View style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: 16, backgroundColor: c.surface2 }}>
+                <Text style={{ color: c.textPrimary, fontSize: 15 }}>See you at 5?</Text>
+              </View>
+              <View style={{ position: 'absolute', right: -6, bottom: -10, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 12, backgroundColor: c.cardBg, borderWidth: 1, borderColor: c.hairline }}>
+                <Text style={{ fontSize: 14 }}>{quick}</Text>
+              </View>
+            </View>
+            <Text style={{ color: c.textSecondary, fontSize: 12, marginTop: 18 }}>Preview: the one-tap reaction on a message.</Text>
+          </View>
           <View style={{ flex: 1 }}>
             <QuickReactionsEditor palette={palette} quickReaction={quick} onPaletteChange={setPalette} onQuickChange={setQuick} onReset={reset} />
           </View>

@@ -12,7 +12,7 @@ const KINDS: { key: 'photos' | 'videos' | 'voice' | 'files'; title: string }[] =
 
 /**
  * Data saver: photos show blurred with their size, voice notes with duration, and you choose what to download.
- * Settings are stored on this phone; the thread reads shouldAutoDownload(kind, isWifi, getDataSaver()).
+ * Settings are stored on this phone; chat bubbles read useAutoDownload(kind).
  * Size and type always stay visible. Tap a row to cycle Wi-Fi only, Ask first, Always.
  */
 export default function DataSaverScreen({ navigation }: { navigation: any }) {

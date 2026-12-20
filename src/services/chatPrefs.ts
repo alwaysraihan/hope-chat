@@ -1,6 +1,7 @@
 import { serverAllowsE2ee } from './appConfig';
 import { createMMKV, type MMKV } from 'react-native-mmkv';
 import { DeviceEventEmitter } from 'react-native';
+import { syncNotificationMuted } from './notifications/notificationShared';
 
 let _prefs: MMKV | null = null;
 function prefs(): MMKV {
@@ -266,6 +267,8 @@ export function setMutedConversation(id: string, muted: boolean): void {
     ? Array.from(new Set([...current, id]))
     : current.filter(x => x !== id);
   prefs().set(K_MUTED_IDS, JSON.stringify(next));
+  // Let the iOS notification extension know (it cannot read MMKV).
+  void syncNotificationMuted(next).catch(() => undefined);
 }
 
 export function isConversationMuted(id: string): boolean {

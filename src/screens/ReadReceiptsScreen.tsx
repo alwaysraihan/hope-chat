@@ -51,8 +51,8 @@ const ReadReceiptsScreen: React.FC<Props> = ({ navigation }) => {
         </View>
         <Text style={styles.desc}>
           {enabled
-            ? 'Read receipts are on. Other users will see when you have read their messages.'
-            : 'Read receipts are off. Others will not see when you have read their messages, and you will not see theirs.'}
+            ? 'Read receipts are on. Other users can see when you have read their messages.'
+            : 'Your choice is saved to your account. For now the app still tells the server when you open a chat (this keeps your unread count right), so others may still see that you read their messages.'}
         </Text>
       </View>
     </SafeAreaView>

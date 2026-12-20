@@ -19,20 +19,58 @@ import RNFS from 'react-native-fs';
 export const NSE_APP_GROUP = 'group.com.hopenity.shared';
 export const NSE_SHARED_FILE = 'hopechat-nse-v1.json';
 
-export type NseSharedPayload = { v: 1; userId: string; previews: boolean };
+export type NseSharedPayload = { v: 1; userId: string; previews: boolean; muted: string[] };
 
-export function buildNseSharedPayload(userId: string, previews = false): NseSharedPayload {
-  return { v: 1, userId, previews: previews === true };
+/** `muted` = chat ids the user muted; the extension plays those silently. */
+export function buildNseSharedPayload(
+  userId: string,
+  previews = false,
+  muted: readonly string[] = [],
+): NseSharedPayload {
+  const ids = Array.from(
+    new Set(muted.map(m => String(m ?? '').trim()).filter(m => m.length > 0)),
+  );
+  return { v: 1, userId, previews: previews === true, muted: ids };
+}
+
+/**
+ * Should this push be shown quietly (no sound, low importance)? Only chat
+ * MESSAGE pushes are ever muted: calls and donation requests must still ring.
+ */
+export function shouldSilenceNotification(
+  type: string | undefined,
+  chatId: string | undefined,
+  mutedIds: readonly string[],
+): boolean {
+  if ((type ?? '').toUpperCase() !== 'MESSAGE') return false;
+  const id = String(chatId ?? '').trim();
+  return id.length > 0 && mutedIds.includes(id);
 }
 
 let lastUserId = '';
+let lastPreviews = false;
+let lastMuted: string[] | null = null;
+
+function currentMuted(): string[] {
+  if (lastMuted) return lastMuted;
+  try {
+    // Lazy: chatPrefs imports this module to push mute changes.
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    return (require('../chatPrefs').getMutedConversationIds() as string[]) ?? [];
+  } catch {
+    return [];
+  }
+}
 
 /** Write (or, with a falsy id, remove) the extension's shared file. Best-effort. */
 export async function syncNotificationSharedStore(
   userId: string | null | undefined,
   previews = false,
+  muted?: readonly string[],
 ): Promise<void> {
   lastUserId = String(userId ?? '').trim();
+  lastPreviews = previews === true;
+  if (muted) lastMuted = [...muted];
   if (Platform.OS !== 'ios') return;
   try {
     const dir = await RNFS.pathForGroup(NSE_APP_GROUP);
@@ -43,7 +81,7 @@ export async function syncNotificationSharedStore(
       if (await RNFS.exists(path)) await RNFS.unlink(path);
       return;
     }
-    await RNFS.writeFile(path, JSON.stringify(buildNseSharedPayload(id, previews)), 'utf8');
+    await RNFS.writeFile(path, JSON.stringify(buildNseSharedPayload(id, previews, currentMuted())), 'utf8');
   } catch {
     // The banner simply keeps the server's text if this cannot be written.
   }
@@ -53,4 +91,11 @@ export async function syncNotificationSharedStore(
 export async function syncNotificationPreviews(previews: boolean): Promise<void> {
   if (!lastUserId) return;
   await syncNotificationSharedStore(lastUserId, previews);
+}
+
+/** The muted chat list changed: rewrite the file for the signed-in user. */
+export async function syncNotificationMuted(muted: readonly string[]): Promise<void> {
+  lastMuted = [...muted];
+  if (!lastUserId) return;
+  await syncNotificationSharedStore(lastUserId, lastPreviews);
 }

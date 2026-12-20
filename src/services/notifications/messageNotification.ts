@@ -6,6 +6,7 @@ import notifee, {
 import { decryptNotificationBody } from './decryptNotificationBody';
 import { readableTimerText } from '../disappearing';
 import { hopenityPostIdFromContent } from '../chatMessagePreview';
+import { shouldSilenceNotification } from './notificationShared';
 import { getLockScreenPreviews, PRIVATE_PREVIEW_TEXT } from '../v2/notifPrefs';
 import {
   canReplyFromNotification,
@@ -16,6 +17,8 @@ import {
 } from './notificationReply';
 
 export const MESSAGE_CHANNEL_ID = 'hopechat_messages_v1';
+/** Muted chats: shown, but no sound / no heads-up. */
+export const MUTED_CHANNEL_ID = 'hopechat_messages_muted_v1';
 /** Small-icon tint, the same pink Hopenity uses (res/values/colors.xml notification_accent). */
 const NOTIFICATION_ACCENT = '#FF4E8C';
 
@@ -123,6 +126,12 @@ export async function ensureMessagesChannel(): Promise<void> {
     vibration: true,
     lights: true,
     lightColor: NOTIFICATION_ACCENT,
+  });
+  await notifee.createChannel({
+    id: MUTED_CHANNEL_ID,
+    name: 'Muted chats',
+    importance: AndroidImportance.LOW,
+    vibration: false,
   });
 }
 
@@ -309,6 +318,17 @@ export async function displayMessagingNotification(
       ]
     : undefined;
 
+  // Muted chat: still listed in the shade, but silent and never a heads-up.
+  // Lazy: chatPrefs needs MMKV, which a headless/background start may not have yet.
+  let mutedIds: string[] = [];
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    mutedIds = require('../chatPrefs').getMutedConversationIds() as string[];
+  } catch { /* treat as not muted */ }
+  const silent = shouldSilenceNotification(type, chatId, mutedIds);
+  const channelId = silent ? MUTED_CHANNEL_ID : MESSAGE_CHANNEL_ID;
+  const importance = silent ? AndroidImportance.LOW : AndroidImportance.HIGH;
+
   await ensureMessagesChannel();
   try {
     await notifee.displayNotification({
@@ -319,8 +339,8 @@ export async function displayMessagingNotification(
       body,
       data: { ...data, history: JSON.stringify(history) },
       android: {
-        channelId: MESSAGE_CHANNEL_ID,
-        importance: AndroidImportance.HIGH,
+        channelId,
+        importance,
         timestamp: sentAt,
         showTimestamp: true,
         // Round avatar next to the message, like Messenger.
@@ -368,6 +388,9 @@ export async function displayMessagingNotification(
       },
       ios: {
         ...(replyable ? { categoryId: MESSAGE_CATEGORY_ID } : {}),
+        // No `sound` is set, so a muted chat is silent; passive also keeps the
+        // screen dark.
+        ...(silent ? { interruptionLevel: 'passive' as const } : {}),
         attachments: avatarUrl ? [{ url: avatarUrl }] : undefined,
         threadId: chatId ? `chat_${chatId}` : undefined,
         // iOS rolls its own summary up from the thread id.
@@ -391,8 +414,8 @@ export async function displayMessagingNotification(
         body,
         data: { ...data },
         android: {
-          channelId: MESSAGE_CHANNEL_ID,
-          importance: AndroidImportance.HIGH,
+          channelId,
+          importance,
           smallIcon: 'ic_stat_notification',
         color: NOTIFICATION_ACCENT,
           groupId: MESSAGE_GROUP_ID,

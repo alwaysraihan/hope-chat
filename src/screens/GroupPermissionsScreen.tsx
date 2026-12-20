@@ -5,7 +5,7 @@ import { Group, NavHeader, Row, SectionLabel, type } from '../ui';
 import { Toast } from '../components/Toast';
 import { Choice } from '../components/group/Choice';
 import { GroupSheet, SheetButtons, SheetTitle } from '../components/group/GroupSheet';
-import { getGroupPermissions, SLOW_OPTIONS, slowLabel, updateGroupPermissions, type Permissions, type Who } from '../services/v2/groupAdmin';
+import { getGroupPermissions, groupWriteFailureText, SLOW_OPTIONS, slowLabel, updateGroupPermissions, type Permissions, type Who } from '../services/v2/groupAdmin';
 
 const WHO: { id: Who; title: string; sub?: string }[] = [{ id: 'ALL', title: 'Everyone' }, { id: 'ADMINS', title: 'Only admins' }];
 const SEND: { id: Who; title: string; sub?: string }[] = [
@@ -28,7 +28,7 @@ const GroupPermissionsScreen = ({ navigation, route }: any) => {
     const prev = p;
     setP({ ...p, ...patch });
     const r = await updateGroupPermissions(groupId, patch);
-    if (!r.ok) { setP(prev); Toast.error('Changing permissions is not available yet'); }
+    if (!r.ok) { setP(prev); Toast.error(groupWriteFailureText(r, 'Changing permissions')); }
   };
   const body = (t: string) => <Text style={[type.caption, { color: c.textSecondary, marginHorizontal: 30, marginTop: 6 }]}>{t}</Text>;
   return (

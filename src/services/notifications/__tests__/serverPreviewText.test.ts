@@ -1,3 +1,4 @@
+jest.mock('react-native-fs', () => ({}));
 jest.mock('@notifee/react-native', () => ({ __esModule: true, default: {}, AndroidImportance: {}, AndroidStyle: {} }));
 jest.mock('../../disappearing', () => ({ readableTimerText: (t: string) => t }));
 jest.mock('../notificationReply', () => ({}));

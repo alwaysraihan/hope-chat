@@ -99,6 +99,18 @@ export type GroupAction = { id: string; kind: 'Members' | 'Settings' | 'Messages
 /* ───────── In-memory sample state (mocks only) ───────── */
 const unavailable: Result = { ok: false, reason: 'unavailable' };
 const ok: Result = { ok: true };
+
+/**
+ * Honest toast text for a failed group write. 'unavailable' (release build, the
+ * server has no such endpoint yet) says so plainly; any other failure says it
+ * could not be saved and may succeed on a retry. Never a silent no-op.
+ */
+export function groupWriteFailureText(r: Result, what = 'This change'): string {
+  if (r.ok) return '';
+  if (r.reason === 'unavailable') return `${what} is not available yet. Nothing was changed.`;
+  if (r.reason === 'forbidden') return `You do not have permission to change this.`;
+  return `${what} could not be saved. Try again.`;
+}
 type Store = {
   rights: Record<string, Rights>;
   mutes: Record<string, number>;

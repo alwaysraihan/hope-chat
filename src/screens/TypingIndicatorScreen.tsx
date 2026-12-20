@@ -42,7 +42,9 @@ const TypingIndicatorScreen: React.FC<Props> = ({ navigation }) => {
           <View style={styles.rowText}>
             <Text style={styles.label}>Show typing indicator</Text>
             <Text style={styles.subLabel}>
-              {enabled ? 'Others can see when you are typing.' : 'Others cannot see when you are typing.'}
+              {enabled
+                ? 'Others can see when you are typing, and you can see when they are.'
+                : 'Others cannot see when you are typing, and you will not see when they are.'}
             </Text>
           </View>
           <Switch
@@ -54,7 +56,7 @@ const TypingIndicatorScreen: React.FC<Props> = ({ navigation }) => {
           />
         </View>
         <Text style={styles.desc}>
-          When this is off, you will also not see others' typing indicators.
+          Typing indicators work both ways: if you hide yours, you will not see anyone else's either.
         </Text>
       </View>
     </SafeAreaView>
