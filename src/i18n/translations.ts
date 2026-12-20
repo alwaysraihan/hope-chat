@@ -140,7 +140,7 @@ const translations = {
     // ── Archive ────────────────────────────────────────────────────────────
     archive:                    'Archive',
     no_archived_chats:          'No archived chats',
-    archived_empty_body:        'Archived conversations will appear here when that folder is available from your account.',
+    archived_empty_body:        'Chats you archive are kept here, out of your main list.',
 
     // ── Edit Search History ────────────────────────────────────────────────
     edit_search_history:        'Edit search history',
@@ -297,7 +297,7 @@ const translations = {
     // ── Archive ────────────────────────────────────────────────────────────
     archive:                    'আর্কাইভ',
     no_archived_chats:          'কোনো আর্কাইভ চ্যাট নেই',
-    archived_empty_body:        'আপনার অ্যাকাউন্ট থেকে ফোল্ডার পাওয়া গেলে আর্কাইভ হওয়া কথোপকথন এখানে দেখাবে।',
+    archived_empty_body:        'আপনি যে চ্যাট আর্কাইভ করবেন তা মূল তালিকার বাইরে এখানে থাকবে।',
 
     // ── Edit Search History ────────────────────────────────────────────────
     edit_search_history:        'অনুসন্ধান ইতিহাস সম্পাদনা',

@@ -66,11 +66,11 @@ export default function SavedMessagesScreen({ navigation }: { navigation: any })
                   subtitle={`${r.chatName} · ${formatWhen(r.remindAt)}`}
                   chevron={false}
                   right={
-                    <View style={{ flexDirection: 'row' }}>
-                      <Pressable onPress={() => { snoozeReminder(r.id); refresh(); }} accessibilityRole="button" accessibilityLabel="Snooze one hour" style={{ minHeight: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center' }}>
+                    <View style={{ flexDirection: 'row', gap: 4 }}>
+                      <Pressable onPress={() => { snoozeReminder(r.id); refresh(); }} accessibilityRole="button" accessibilityLabel="Snooze one hour" style={{ minHeight: 44, minWidth: 56, alignItems: 'center', justifyContent: 'center' }}>
                         <Text style={{ color: c.primaryStrong, fontWeight: '600' }}>Snooze</Text>
                       </Pressable>
-                      <Pressable onPress={() => { completeReminder(r.id); refresh(); }} accessibilityRole="button" accessibilityLabel="Mark reminder done" style={{ minHeight: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center' }}>
+                      <Pressable onPress={() => { completeReminder(r.id); refresh(); }} accessibilityRole="button" accessibilityLabel="Mark reminder done" style={{ minHeight: 44, minWidth: 56, alignItems: 'center', justifyContent: 'center' }}>
                         <Text style={{ color: c.primaryStrong, fontWeight: '600' }}>Done</Text>
                       </Pressable>
                     </View>

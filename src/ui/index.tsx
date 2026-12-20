@@ -227,7 +227,7 @@ export function ChipRow({
   onChange: (key: string) => void;
 }) {
   return (
-    <View style={{ flexDirection: 'row', flexWrap: 'nowrap', gap: 8, paddingHorizontal: 16, paddingBottom: 8 }}>
+    <View style={{ flexDirection: 'row', flexWrap: 'nowrap', gap: 8, paddingHorizontal: 16, paddingTop: 6, paddingBottom: 8 }}>
       {items.map(i => (
         <Chip key={i.key} label={i.label} active={i.key === active} onPress={() => onChange(i.key)} />
       ))}

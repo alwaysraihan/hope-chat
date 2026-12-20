@@ -82,7 +82,7 @@ const CallHistoryScreen: React.FC<Props> = ({ navigation }) => {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.cardBg }}>
-      <NavHeader title="Calls" onBack={() => navigation.goBack()} />
+      <NavHeader title="Calls" onBack={() => navigation.goBack()} background={colors.cardBg} />
       <ChipRow
         items={[
           { key: 'all', label: 'All' },

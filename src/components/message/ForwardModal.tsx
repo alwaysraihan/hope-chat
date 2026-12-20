@@ -12,7 +12,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import FastImage from '@d11/react-native-fast-image';
-import { X, Check, Send } from 'lucide-react-native';
+import { X, Check } from 'lucide-react-native';
 
 import { useColors } from '../../hooks/useColors';
 import { useChats } from '../../context/ChatsContext';
@@ -273,22 +273,14 @@ const ForwardModal: React.FC<Props> = ({ message, onClose }) => {
               <X size={22} color={colorss.textSecondary} />
             </TouchableOpacity>
             <Text style={styles.title}>Forward to…</Text>
-            <TouchableOpacity
-              onPress={handleSend}
-              disabled={selected.size === 0 || sending || sent}
-              hitSlop={8}
-            >
+            {/* The bottom button is the one way to send; this slot only shows progress. */}
+            <View style={{ width: 22, alignItems: 'center' }}>
               {sending ? (
                 <ActivityIndicator size="small" color={colorss.primary} />
               ) : sent ? (
                 <Check size={22} color={colorss.success} />
-              ) : (
-                <Send
-                  size={22}
-                  color={selected.size > 0 ? colorss.primary : colorss.border}
-                />
-              )}
-            </TouchableOpacity>
+              ) : null}
+            </View>
           </View>
 
           {/* Message preview */}

@@ -681,7 +681,7 @@ export default function PremiumCallSetupScreen({ navigation }: Props) {
                       );
                     })}
                   </View>
-                  <Text style={{ fontSize: 12.5, color: c.textSecondary, width: 112, textAlign: 'right' }} numberOfLines={1}>{summarise(slots)}</Text>
+                  <Text style={{ fontSize: 12.5, color: c.textSecondary, width: 140, textAlign: 'right' }} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>{summarise(slots)}</Text>
                   <ChevronDown size={16} color={c.textTertiary} style={{ transform: [{ rotate: open ? '180deg' : '0deg' }] }} />
                 </TouchableOpacity>
 

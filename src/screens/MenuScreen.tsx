@@ -250,12 +250,6 @@ const MenuScreen: React.FC<Props> = ({ navigation }) => {
             onPress={() => navigation.navigate('MyBookings')}
           />
           <Row
-            iconBg="#FF4E8C"
-            icon={<Phone {...ic} />}
-            title="Premium calls"
-            onPress={() => navigation.navigate('PremiumCallSetup')}
-          />
-          <Row
             iconBg="#C68A3E"
             icon={<Mail {...ic} />}
             title="চিঠি"
