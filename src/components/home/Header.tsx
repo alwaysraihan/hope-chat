@@ -1,10 +1,12 @@
 import React from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
-import { ChevronDown, SquarePen } from 'lucide-react-native';
+import { ChevronDown, Mail, SquarePen, Users } from 'lucide-react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColors } from '../../context/ThemeContext';
-import { useIsFocused } from '@react-navigation/native';
+import { useIsFocused, useNavigation } from '@react-navigation/native';
 import HopeCharacter from '../hope/HopeCharacter';
-import { Avatar, Chip, IconButton, LargeTitleHeader, SearchField } from '../../ui';
+import { Avatar, Chip, IconButton, SearchField, type } from '../../ui';
+import { Text } from 'react-native';
 
 export type HeaderChip = { key: string; label: string; active: boolean; onPress: () => void };
 
@@ -24,33 +26,38 @@ const Header = ({ onSearch, onNewChat, onSwitchInbox, switchAvatar, chips, onHop
   const c = useColors();
   // Hope rests while another tab or screen is in front.
   const focused = useIsFocused();
+  const nav = useNavigation<any>();
+  const insets = useSafeAreaInsets();
   return (
-    <LargeTitleHeader
-      title="Chats"
-      right={
-        <>
-          {onSwitchInbox ? (
-            <Pressable
-              onPress={onSwitchInbox}
-              accessibilityRole="button"
-              accessibilityLabel="Switch inbox"
-              style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 4, paddingLeft: 4, paddingRight: 6, borderRadius: 20, backgroundColor: c.surface }}
-            >
-              <Avatar uri={switchAvatar?.uri} name={switchAvatar?.name} size={30} />
-              <ChevronDown size={16} color={c.textSecondary} />
-            </Pressable>
-          ) : null}
-          <IconButton onPress={onNewChat} label="New message" icon={<SquarePen size={21} color={c.textPrimary} />} />
-        </>
-      }
-    >
+    <View style={{ paddingTop: insets.top + 6, backgroundColor: c.white }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', paddingLeft: 8, paddingRight: 12, minHeight: 44 }}>
+        <IconButton onPress={() => nav.navigate('NewGroup')} label="New group" icon={<Users size={22} color={c.primary} />} />
+        <IconButton onPress={() => nav.navigate('Chirkut')} label="Chithi inbox" icon={<Mail size={22} color={c.primary} />} />
+        <Text style={[type.largeTitle, { color: c.textPrimary, flex: 1, textAlign: 'center' }]} numberOfLines={1} accessibilityRole="header">
+          Chats
+        </Text>
+        <IconButton onPress={onNewChat} label="New message" icon={<SquarePen size={21} color={c.textPrimary} />} />
+        {onSwitchInbox ? (
+          <Pressable
+            onPress={onSwitchInbox}
+            hitSlop={{ top: 7, bottom: 7 }}
+            accessibilityRole="button"
+            accessibilityLabel="Switch inbox"
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 44, paddingLeft: 4, paddingRight: 6, marginLeft: 2 }}
+          >
+            <Avatar uri={switchAvatar?.uri} name={switchAvatar?.name} size={30} />
+            <ChevronDown size={16} color={c.textSecondary} />
+          </Pressable>
+        ) : null}
+      </View>
+      <View style={{ paddingTop: 8 }}>
       <View>
         <SearchField placeholder="Search messages and people" onPress={onSearch} />
         {onHope ? (
           <Pressable
             onPress={onHope}
             accessibilityRole="button"
-            accessibilityLabel="Hope, your personal AI agent. Coming soon"
+            accessibilityLabel="Hope AI, your personal AI agent"
             style={({ pressed }) => ({ position: 'absolute', right: 16, top: -2, width: 48, height: 44, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}
           >
             <HopeCharacter size={28} tiny still={!focused} />
@@ -62,7 +69,8 @@ const Header = ({ onSearch, onNewChat, onSwitchInbox, switchAvatar, chips, onHop
           <Chip key={ch.key} label={ch.label} active={ch.active} onPress={ch.onPress} />
         ))}
       </ScrollView>
-    </LargeTitleHeader>
+      </View>
+    </View>
   );
 };
 
