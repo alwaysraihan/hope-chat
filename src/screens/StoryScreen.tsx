@@ -15,11 +15,12 @@ import {
   ListRenderItem,
   RefreshControl,
   DeviceEventEmitter,
+  ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import LinearGradient from 'react-native-linear-gradient';
 import { Camera, Plus } from 'lucide-react-native';
-import { IconButton, LargeTitleHeader } from '../ui';
+import { EmptyState, ErrorState, IconButton, LargeTitleHeader } from '../ui';
 import FastImage from '@d11/react-native-fast-image';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -30,7 +31,7 @@ import { resolveLiveKitRoomName } from '../utils/livekitRoomId';
 import { normalizeChatUserId } from '../utils/chatUserId';
 import { setStoryFeedRings, type StoryRing } from '../data/storyFeedCache';
 import { storyRingsFromConversations } from '../services/story/buildStoryRings';
-import { fetchStoryFeed } from '../services/story/storyApi';
+import { fetchStoryFeedOrThrow } from '../services/story/storyApi';
 import { STORY_DELETED_EVENT, STORY_POSTED_EVENT } from '../services/story/storyEvents';
 import type { RootStackNavigatorParamList } from '../types/navigators';
 import { useAppSelector } from '../hooks/redux';
@@ -124,6 +125,7 @@ const StoriesScreen = () => {
 
   const [apiRings, setApiRings] = useState<StoryRing[]>([]);
   const [refreshing, setRefreshing] = useState(false);
+  const [feedState, setFeedState] = useState<'loading' | 'ok' | 'error'>('loading');
   const cacheLoaded = useRef(false);
 
   // Restore persisted rings before the network request completes
@@ -137,13 +139,15 @@ const StoriesScreen = () => {
   const loadStories = useCallback(async () => {
     setRefreshing(true);
     try {
-      const fetched = await fetchStoryFeed(token);
+      const fetched = await fetchStoryFeedOrThrow(token);
+      setFeedState('ok');
       if (fetched.length > 0) {
         setApiRings(fetched);
         writeStoryFeedCache(userId, fetched);
       }
     } catch {
-      /* keep existing */
+      // Keep whatever is already shown; an empty feed with a failed load shows an error, never "No stories yet".
+      setFeedState('error');
     } finally {
       setRefreshing(false);
     }
@@ -422,6 +426,16 @@ const StoriesScreen = () => {
     );
   };
 
+  const hasRealStories = apiRings.length > 0;
+  const storiesNote =
+    feedState === 'error' && !hasRealStories ? (
+      <ErrorState onRetry={() => void loadStories()} />
+    ) : feedState === 'loading' && !hasRealStories ? (
+      <ActivityIndicator style={{ marginVertical: 24 }} color={colors.primary} />
+    ) : feedState === 'ok' && !hasRealStories ? (
+      <EmptyState title="No stories yet" body="When your friends share stories, they show up here." />
+    ) : null;
+
   const header = (
     <View>
       <View style={styles.grid}>
@@ -429,6 +443,7 @@ const StoriesScreen = () => {
           <React.Fragment key={tl.id}>{renderTile({ item: tl, index: 0, separators: null as any })}</React.Fragment>
         ))}
       </View>
+      {people.length > 0 ? storiesNote : null}
       <Text style={styles.section}>{activeCount > 0 ? `Active now (${activeCount})` : 'Your people'}</Text>
     </View>
   );
@@ -444,6 +459,7 @@ const StoriesScreen = () => {
         keyExtractor={c => c.id}
         renderItem={renderPerson}
         ListHeaderComponent={header}
+        ListEmptyComponent={storiesNote ?? undefined}
         contentContainerStyle={{ paddingBottom: 24 }}
         contentInsetAdjustmentBehavior="automatic"
         initialNumToRender={14}

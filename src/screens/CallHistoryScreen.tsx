@@ -5,7 +5,7 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
 import type { RootStackNavigatorParamList } from '../types/navigators';
 import { useColors, useAppTheme } from '../context/ThemeContext';
-import { Avatar, ChipRow, EmptyState, NavHeader, type } from '../ui';
+import { Avatar, ChipRow, EmptyState, ErrorState, NavHeader, type } from '../ui';
 import {
   fetchCallHistory,
   sortAndFilterCalls,
@@ -24,17 +24,20 @@ const CallHistoryScreen: React.FC<Props> = ({ navigation }) => {
   const colors = useColors();
   const { isDark } = useAppTheme();
   const [calls, setCalls] = useState<CallRecord[] | null>(null);
+  const [failed, setFailed] = useState(false);
   const [filter, setFilter] = useState<CallFilter>('all');
 
-  useEffect(() => {
+  const load = useCallback(() => {
     let alive = true;
+    setFailed(false);
     fetchCallHistory()
       .then(r => alive && setCalls(r))
-      .catch(() => alive && setCalls([]));
+      .catch(() => alive && setFailed(true));
     return () => {
       alive = false;
     };
   }, []);
+  useEffect(() => load(), [load]);
 
   const rows = useMemo(() => sortAndFilterCalls(calls ?? [], filter), [calls, filter]);
   const missedColor = isDark ? colors.error : MISSED_LIGHT;
@@ -91,7 +94,9 @@ const CallHistoryScreen: React.FC<Props> = ({ navigation }) => {
         active={filter}
         onChange={k => setFilter(k as CallFilter)}
       />
-      {calls === null ? (
+      {failed && calls === null ? (
+        <ErrorState onRetry={() => { load(); }} />
+      ) : calls === null ? (
         <ActivityIndicator style={{ marginTop: 40 }} color={colors.primary} />
       ) : (
         <FlatList

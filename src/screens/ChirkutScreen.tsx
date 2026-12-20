@@ -27,7 +27,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { CHITHI_CHANGED_EVENT } from '../services/chithiEvents';
 import { markChirkutTabSeen, setChirkutUnread } from '../services/chirkutBadge';
 import { useAppTheme, useColors } from '../context/ThemeContext';
-import { LargeTitleHeader, NavHeader, SectionLabel, Button } from '../ui';
+import { LargeTitleHeader, NavHeader, SectionLabel, Button, EmptyState } from '../ui';
 import { useChithiLang, type ChithiLang } from '../services/chithiLang';
 import { paperLook, chirkutFont, chirkutFontSize } from '../components/chirkut/ChirkutPaper';
 import SealedChithiTile from '../components/chirkut/SealedChithiTile';
@@ -114,6 +114,7 @@ const ChirkutScreen: React.FC<{ navigation: any; route: any; asTab?: boolean }> 
   const [cursor, setCursor] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
   const pagingRef = useRef(false);
   const [refreshing, setRefreshing] = useState(false);
   // "৫ মিনিট আগে" is now minus the sent time: redraw once a minute so it keeps counting while the list is open.
@@ -129,11 +130,13 @@ const ChirkutScreen: React.FC<{ navigation: any; route: any; asTab?: boolean }> 
     async (reset: boolean) => {
       if (!token) return;
       try {
+        setLoadFailed(false);
         const res = await fetchChirkutInbox(token, { pageId, cursor: reset ? null : cursor, limit: 20 });
         setItems((prev) => (reset ? res.items : [...prev, ...res.items.filter((n) => !prev.some((p) => p.id === n.id))]));
         setCursor(res.nextCursor);
         setUnread(res.unread);
       } catch (e: any) {
+        setLoadFailed(true);
         Toast.error(e?.message || `Could not load ${chirkutLabel}`);
       } finally {
         setLoading(false);
@@ -375,6 +378,13 @@ const ChirkutScreen: React.FC<{ navigation: any; route: any; asTab?: boolean }> 
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void load(true); }} tintColor={PINK} />}
           ListFooterComponent={loadingMore ? <ActivityIndicator color={PINK} style={{ marginVertical: 16 }} /> : null}
           ListEmptyComponent={
+            loadFailed ? (
+              <EmptyState
+                title={L("Couldn't load", 'লোড করা যায়নি')}
+                body={L('Check your connection and try again.', 'ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন।')}
+                action={<Button title={L('Try again', 'আবার চেষ্টা করুন')} variant="secondary" onPress={() => { setLoading(true); void load(true); }} />}
+              />
+            ) : (
             <View style={st.empty}>
               <WaxSeal size={64} />
               <Text style={[st.emptyTitle, d('emptyTitle')]}>{lang === 'bn' ? `এখনো কোনো ${chirkutLabel} আসেনি` : 'No letters yet'}</Text>
@@ -387,6 +397,7 @@ const ChirkutScreen: React.FC<{ navigation: any; route: any; asTab?: boolean }> 
                 <Text style={[st.emptySub, d('subtitle')]}>{lang === 'bn' ? 'চিঠি বন্ধ আছে। Hopenity: Settings → Privacy থেকে চালু করুন।' : 'Chithi is off. Turn it on in Hopenity: Settings → Privacy.'}</Text>
               )}
             </View>
+            )
           }
         />
       )}

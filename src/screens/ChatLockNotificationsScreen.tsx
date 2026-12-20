@@ -42,7 +42,7 @@ export default function ChatLockNotificationsScreen({ navigation, route }: Props
           <Text style={{ fontSize: 14, lineHeight: 20, color: INK, paddingHorizontal: 22, paddingBottom: 6 }}>{`Preview of the plan. ${NOTIFICATION_PENDING_TEXT} Until then notifications still show the name.`}</Text>
         ) : null}
         <Label>Normal chat</Label>
-        <Card title="Sadia Islam" body="A sample message" />
+        <Card title="Contact name" body="A sample message" />
         <Label>{`Locked chat${name ? ` (${name})` : ''}`}</Label>
         <Card title="New message" />
         <Label>Hidden chat</Label>

@@ -50,6 +50,7 @@ export function mapCallItem(x: any): CallRecord | null {
 
 const MAX_PAGES = 3;
 // GET /api/v2/calls?filter=all|missed&cursor= -> { items, nextCursor }. Reads up to MAX_PAGES pages.
+// Rejects when the first page cannot be loaded (callers show an error state, never the empty one).
 export async function fetchCallHistory(now: number = Date.now()): Promise<CallRecord[]> {
   const out: CallRecord[] = [];
   let cursor: string | null = null;
@@ -57,6 +58,8 @@ export async function fetchCallHistory(now: number = Date.now()): Promise<CallRe
     const r = await v2Request('GET', `/api/v2/calls?filter=all${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`);
     if (!r.ok) {
       if (i === 0 && r.unavailable && V2_MOCKS_ENABLED) return sampleCalls(now);
+      // A later page failing keeps what we have; a first-page failure is a failed load, not "no calls".
+      if (i === 0) throw new Error('call history failed to load');
       break;
     }
     const items = Array.isArray(r.data?.items) ? r.data.items : Array.isArray(r.data) ? r.data : [];

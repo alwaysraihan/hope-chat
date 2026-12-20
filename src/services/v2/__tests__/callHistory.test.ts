@@ -30,7 +30,14 @@ it('reads pages through the cursor', async () => {
   expect(r.map(x => x.id)).toEqual(['1', '2']);
   expect(lastUrl()).toBe('https://api.test/api/v2/calls?filter=all&cursor=c2');
 });
-it('missing endpoint: empty in release, sample in dev', async () => {
-  reply(404); expect(await fetchCallHistory()).toEqual([]);
+it('a failed first page rejects (never an empty list); a later page failing keeps the first', async () => {
+  reply(500); await expect(fetchCallHistory()).rejects.toThrow();
+  reply(200, { items: [{ id: 1, direction: 'out', status: 'answered', startedAt: '2026-01-01T00:00:00Z' }], nextCursor: 'c2' });
+  reply(500);
+  expect((await fetchCallHistory()).map(x => x.id)).toEqual(['1']);
+  reply(200, { items: [] }); expect(await fetchCallHistory()).toEqual([]);
+});
+it('missing endpoint: error in release, sample in dev', async () => {
+  reply(404); await expect(fetchCallHistory()).rejects.toThrow();
   mocks = true; reply(404); expect((await fetchCallHistory()).length).toBeGreaterThan(0);
 });

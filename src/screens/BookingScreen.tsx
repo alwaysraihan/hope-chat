@@ -20,7 +20,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { createMMKV } from 'react-native-mmkv';
 import { CalendarCheck } from 'lucide-react-native';
 import { useColors } from '../context/ThemeContext';
-import { Chip, CountBadge, IconButton, LargeTitleHeader, SearchField } from '../ui';
+import { Chip, CountBadge, ErrorState, IconButton, LargeTitleHeader, SearchField } from '../ui';
 import { ProfileRow } from '../components/booking/browse/ProfileRow';
 import { nextFreeLine } from '../components/booking/browse/nextFree';
 import { HopeWishRow } from '../components/booking/browse/HopeWishRow';
@@ -59,6 +59,7 @@ const BookingScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const [dir, setDir] = useState<PremiumDirectory | null>(readCached);
   const [loading, setLoading] = useState(dir == null);
   const [refreshing, setRefreshing] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [cat, setCat] = useState<number>(ALL);
   const [activeBookings, setActiveBookings] = useState(0);
   const [query, setQuery] = useState('');
@@ -66,6 +67,7 @@ const BookingScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
 
   const load = useCallback(async () => {
     const d = await fetchPremiumDirectory();
+    setLoadFailed(!d);
     if (d) {
       setDir(d);
       try {
@@ -212,6 +214,9 @@ const BookingScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
             />
           }
           ListEmptyComponent={
+            loadFailed && !dir ? (
+              <ErrorState onRetry={() => { setLoading(true); void load(); }} />
+            ) : (
             <View style={s.center}>
               <Text style={[s.emptyTitle, { color: colors.textPrimary }]}>
                 {lang === 'bn' ? 'এখনো কেউ নেই' : 'No one here yet'}
@@ -220,6 +225,7 @@ const BookingScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
                 {lang === 'bn' ? 'শীঘ্রই প্রিমিয়াম প্রোফাইল আসছে।' : 'Premium profiles will show up here soon.'}
               </Text>
             </View>
+            )
           }
         />
       )}

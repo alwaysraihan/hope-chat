@@ -281,17 +281,23 @@ export function mapMention(x: any, chatId: string): MentionItem | null {
   };
 }
 // GET /api/v2/chats/:chatId/mentions. Without a chat id there is no cross-chat list on the server yet.
-export async function getMentions(chatId?: string): Promise<MentionItem[]> {
+export type MentionsResult = { ok: true; items: MentionItem[] } | { ok: false };
+/** Tells "failed to load" apart from "no mentions". */
+export async function fetchMentions(chatId?: string): Promise<MentionsResult> {
   if (chatId) {
     const r = await v2Request('GET', `/api/v2/chats/${enc(chatId)}/mentions`);
     if (r.ok) {
       const rows = Array.isArray(r.data) ? r.data : Array.isArray(r.data?.items) ? r.data.items : [];
-      return rows.map((x: any) => mapMention(x, chatId)).filter(Boolean) as MentionItem[];
+      return { ok: true, items: rows.map((x: any) => mapMention(x, chatId)).filter(Boolean) as MentionItem[] };
     }
-    if (!r.unavailable) return [];
+    if (!r.unavailable) return { ok: false };
   }
-  if (!V2_MOCKS_ENABLED) return [];
-  return [{ id: 'm1', chatId: 'c1', chatName: 'Friends', sender: 'Rafi Hasan', text: '@Me Friday te ashbi to?', at: Date.now() - 3_600_000 }];
+  if (!V2_MOCKS_ENABLED) return chatId ? { ok: false } : { ok: true, items: [] };
+  return { ok: true, items: [{ id: 'm1', chatId: 'c1', chatName: 'Friends', sender: 'Rafi Hasan', text: '@Me Friday te ashbi to?', at: Date.now() - 3_600_000 }] };
+}
+export async function getMentions(chatId?: string): Promise<MentionItem[]> {
+  const r = await fetchMentions(chatId);
+  return r.ok ? r.items : [];
 }
 // MOCK(backend): members come from the chat's participant list; sample only.
 export function sampleMembers(): Member[] {

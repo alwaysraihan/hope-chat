@@ -20,7 +20,7 @@ import { useSealedChithi } from '../components/home/useSealedChithi';
 import type { Chirkut } from '../services/chirkutService';
 import { OfficialAvatar, OfficialBadge } from '../components/official/OfficialAvatar';
 import { getOfficialAccount, officialAvailable, refreshOfficial } from '../services/v2/officialAccount';
-import { Avatar } from '../ui';
+import { Avatar, ErrorState } from '../ui';
 import { Lock } from 'lucide-react-native';
 import { useShakeToReveal } from '../components/privacy/useShakeToReveal';
 import { isChatHidden, isChatInMainList, isChatLocked, isChatUnlocked, lockedChatIds, usePrivacyVersion } from '../services/v2/chatLock';
@@ -41,7 +41,7 @@ import type { ConversationSummary } from '../context/ChatsContext';
 import { useFocusEffect } from '@react-navigation/native';
 import FastImage from '@d11/react-native-fast-image';
 import { setStoryFeedRings, type StoryRing } from '../data/storyFeedCache';
-import { fetchMyFriends, type HopenityFriend } from '../services/friendsService';
+import { fetchMyFriendsOrThrow, type HopenityFriend } from '../services/friendsService';
 import { storyRingsFromConversations } from '../services/story/buildStoryRings';
 import { fetchStoryFeed } from '../services/story/storyApi';
 import { STORY_DELETED_EVENT, STORY_POSTED_EVENT } from '../services/story/storyEvents';
@@ -181,6 +181,9 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
   const [activeFilter, setActiveFilter] = useState<ChatFilter>('all');
   const [friends, setFriends] = useState<HopenityFriend[]>([]);
   const [friendsLoading, setFriendsLoading] = useState(false);
+  // First page answered (even with zero friends) vs. the request failed. Keeps "no friends" and "couldn't load" apart.
+  const [friendsLoaded, setFriendsLoaded] = useState(false);
+  const [friendsError, setFriendsError] = useState(false);
   /** null until the first page lands; false once the server runs out. */
   const [friendsHasMore, setFriendsHasMore] = useState(true);
 
@@ -673,9 +676,10 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
       if (!reset && !friendsHasMore) return;
 
       setFriendsLoading(true);
+      setFriendsError(false);
       try {
         const offset = reset ? 0 : friends.length;
-        const page = await fetchMyFriends(myId, token, {
+        const page = await fetchMyFriendsOrThrow(myId, token, {
           limit: FRIENDS_PAGE_SIZE,
           offset,
         });
@@ -690,11 +694,14 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
           );
         });
 
+        setFriendsLoaded(true);
         const received = offset + page.friends.length;
         setFriendsHasMore(
           page.friends.length >= FRIENDS_PAGE_SIZE &&
             (page.total == null || received < page.total),
         );
+      } catch {
+        setFriendsError(true);
       } finally {
         setFriendsLoading(false);
       }
@@ -705,9 +712,9 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
   // First page loads when the tab is opened.
   useEffect(() => {
     if (activeFilter !== 'friends') return;
-    if (friends.length > 0 || friendsLoading) return;
+    if (friends.length > 0 || friendsLoading || friendsLoaded || friendsError) return;
     void loadFriends(true);
-  }, [activeFilter, friends.length, friendsLoading, loadFriends]);
+  }, [activeFilter, friends.length, friendsLoading, friendsLoaded, friendsError, loadFriends]);
 
   const openFriendChat = useCallback(
     (friend: HopenityFriend) => {
@@ -1074,11 +1081,17 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
               ) : undefined
             }
             ListEmptyComponent={
-              <View style={styles.emptyState}>
-                <Text style={styles.emptyText}>
-                  {friendsLoading ? '…' : 'No friends found.'}
-                </Text>
-              </View>
+              friendsError ? (
+                <ErrorState onRetry={() => void loadFriends(true)} />
+              ) : friendsLoading || !friendsLoaded ? (
+                <View style={styles.emptyState}>
+                  <ActivityIndicator color={colorss.primary} accessibilityLabel="Loading" />
+                </View>
+              ) : (
+                <View style={styles.emptyState}>
+                  <Text style={styles.emptyText}>No friends found.</Text>
+                </View>
+              )
             }
           />
         ) : (
@@ -1109,6 +1122,11 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
               ) : undefined
             }
             ListEmptyComponent={
+              listLoading && allConversations.length === 0 ? (
+                <View style={styles.emptyState}>
+                  <ActivityIndicator color={colorss.primary} accessibilityLabel="Loading" />
+                </View>
+              ) : (
               <View style={styles.emptyState}>
                 <Text style={styles.emptyText}>
                   {activeFilter === 'all'
@@ -1116,6 +1134,7 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
                     : 'Nothing here yet.'}
                 </Text>
               </View>
+              )
             }
           />
         )}

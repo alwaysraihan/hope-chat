@@ -64,7 +64,8 @@ export type FriendsPage = {
   total?: number;
 };
 
-export async function fetchMyFriends(
+/** Like fetchMyFriends, but rejects when the request fails so a screen can show an error instead of "no friends". */
+export async function fetchMyFriendsOrThrow(
   currentUserId: string,
   token: string | null,
   params?: { limit?: number; offset?: number },
@@ -75,12 +76,12 @@ export async function fetchMyFriends(
   if (params?.limit != null) sp.set('limit', String(params.limit));
   if (params?.offset != null) sp.set('offset', String(params.offset));
 
-  try {
+  {
     const res = await fetch(
       `${API_BASE_URL}/api/v1/friendships/friends?${sp.toString()}`,
       { headers: token ? { Authorization: `Bearer ${token}` } : undefined },
     );
-    if (!res.ok) return { friends: [] };
+    if (!res.ok) throw new Error(`friends ${res.status}`);
 
     const json = await res.json();
     const payload = json?.responseObject ?? json;
@@ -90,7 +91,7 @@ export async function fetchMyFriends(
         ? payload
         : [];
 
-    if (!Array.isArray(rows)) return { friends: [] };
+    if (!Array.isArray(rows)) throw new Error('friends: bad payload');
 
     return {
       friends: rows
@@ -98,6 +99,16 @@ export async function fetchMyFriends(
         .filter((f): f is HopenityFriend => f != null),
       total: typeof payload?.total === 'number' ? payload.total : undefined,
     };
+  }
+}
+
+export async function fetchMyFriends(
+  currentUserId: string,
+  token: string | null,
+  params?: { limit?: number; offset?: number },
+): Promise<FriendsPage> {
+  try {
+    return await fetchMyFriendsOrThrow(currentUserId, token, params);
   } catch {
     return { friends: [] };
   }

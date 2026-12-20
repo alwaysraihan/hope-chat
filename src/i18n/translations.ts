@@ -158,6 +158,9 @@ const translations = {
     logout_confirm_title:       'Log out',
     logout_confirm_message:     'Are you sure you want to log out?',
     message_requests_label:     'Message requests',
+    load_failed_title: 'Couldn\'t load',
+    load_failed_body:  'Check your connection and try again.',
+    try_again:         'Try again',
   },
 
   bn: {
@@ -315,6 +318,9 @@ const translations = {
     logout_confirm_title:       'লগ আউট',
     logout_confirm_message:     'আপনি কি সত্যিই লগ আউট করতে চান?',
     message_requests_label:     'মেসেজ অনুরোধ',
+    load_failed_title: 'লোড করা যায়নি',
+    load_failed_body:  'ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন।',
+    try_again:         'আবার চেষ্টা করুন',
   },
 } as const;
 

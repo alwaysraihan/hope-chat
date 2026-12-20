@@ -3,9 +3,9 @@ import { ActivityIndicator, ScrollView, Text, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { Check, UserPlus } from 'lucide-react-native';
 import { useColors } from '../hooks/useColors';
-import { Avatar, Button, EmptyState, Group, NavHeader, SectionLabel, type } from '../ui';
+import { Avatar, Button, EmptyState, ErrorState, Group, NavHeader, SectionLabel, type } from '../ui';
 import { Toast } from '../components/Toast';
-import { decideJoinRequests, getJoinRequests, type JoinRequest } from '../services/v2/groupAdmin';
+import { decideJoinRequests, fetchJoinRequests, type JoinRequest } from '../services/v2/groupAdmin';
 
 /** grprequests, grprequestsdone, grprequestsempty. Route: GroupRequests { groupId, conversationId? } */
 const GroupRequestsScreen = ({ navigation, route }: any) => {
@@ -13,7 +13,9 @@ const GroupRequestsScreen = ({ navigation, route }: any) => {
   const c = useColors();
   const [list, setList] = useState<JoinRequest[] | null>(null);
   const [done, setDone] = useState<string[] | null>(null);
-  useFocusEffect(useCallback(() => { void getJoinRequests(groupId).then(setList); }, [groupId]));
+  const [failed, setFailed] = useState(false);
+  const load = useCallback(() => { setFailed(false); void fetchJoinRequests(groupId).then(r => (r ? setList(r) : setFailed(true))); }, [groupId]);
+  useFocusEffect(useCallback(() => { load(); }, [load]));
 
   const decide = async (ids: string[], decision: 'approve' | 'decline') => {
     const names = (list ?? []).filter(r => ids.includes(r.id)).map(r => r.name.split(' ')[0]);
@@ -36,7 +38,7 @@ const GroupRequestsScreen = ({ navigation, route }: any) => {
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
       <NavHeader title={`Join requests${list?.length ? ` · ${list.length}` : ''}`} onBack={back} />
-      {!list ? <ActivityIndicator style={{ marginTop: 40 }} color={c.primary} /> : list.length === 0 ? (
+      {!list && failed ? <ErrorState onRetry={load} /> : !list ? <ActivityIndicator style={{ marginTop: 40 }} color={c.primary} /> : list.length === 0 ? (
         <EmptyState icon={<UserPlus size={34} color={c.textSecondary} />} title="No requests right now" body="When people ask to join with your invite link, you will see them here."
           action={<Button title="Open invite link" variant="secondary" onPress={() => navigation.navigate('GroupInvite', route.params)} />} />
       ) : (

@@ -38,7 +38,7 @@ import {
 import { API_BASE_URL } from '../config/env';
 import { useT } from '../hooks/useT';
 import { AppColors, useAppTheme } from '../context/ThemeContext';
-import { Button, ChipRow, LargeTitleHeader } from '../ui';
+import { Button, ChipRow, ErrorState, LargeTitleHeader } from '../ui';
 import { fetchMockAlerts, type MockAlert } from '../services/v2/alerts';
 
 type Props = CompositeScreenProps<
@@ -246,6 +246,7 @@ async function loadNotifications(token: string | null): Promise<NotifItem[]> {
     `${API_BASE_URL}/api/v1/notifications?page=1&limit=50`,
     token,
   );
+  if (!res.ok) throw new Error(`notifications ${res.status}`);
   const json = await res.json();
   const list = json?.responseObject ?? json?.data ?? json?.notifications ?? [];
   return Array.isArray(list) ? list : [];
@@ -276,6 +277,7 @@ const NotificationsScreen: React.FC<Props> = ({ navigation }) => {
 
   const [items, setItems] = useState<NotifItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [filter, setFilter] = useState('all');
   const [mocks, setMocks] = useState<MockAlert[]>([]);
@@ -292,12 +294,14 @@ const NotificationsScreen: React.FC<Props> = ({ navigation }) => {
       if (isRefresh) setRefreshing(true);
       else setLoading(true);
       if (isRefresh) void fetchMockAlerts().then(setMocks);
+      setLoadFailed(false);
       try {
         const data = await loadNotifications(token);
         setItems(data);
         writeNotificationsCache(userId, data);
       } catch {
-        /* keep existing list on error */
+        // Keep any items already on screen; with none, the screen shows an error (not the empty state).
+        setLoadFailed(true);
       } finally {
         setLoading(false);
         setRefreshing(false);
@@ -466,7 +470,9 @@ const NotificationsScreen: React.FC<Props> = ({ navigation }) => {
         <ChipRow items={FILTERS} active={filter} onChange={setFilter} />
       </LargeTitleHeader>
 
-      {grouped.length === 0 ? (
+      {grouped.length === 0 && loadFailed && items.length === 0 ? (
+        <ErrorState onRetry={() => void load()} />
+      ) : grouped.length === 0 ? (
         <View style={styles.empty}>
           <BellOff size={44} color={colors.placeholder} />
           <Text style={styles.emptyText}>{t.no_notifications}</Text>

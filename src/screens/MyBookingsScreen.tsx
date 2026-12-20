@@ -75,6 +75,7 @@ export default function MyBookingsScreen({ navigation }: Props) {
   const [loadingBooked, setLoadingBooked] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
   const [loadingReceived, setLoadingReceived] = useState(true);
+  const [receivedFailed, setReceivedFailed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
   // Cache of peer name/avatar by userId — fed from cached conversations first,
@@ -112,7 +113,12 @@ export default function MyBookingsScreen({ navigation }: Props) {
   const loadReceived = useCallback(async () => {
     if (!token) return;
     try {
-      const data = (await fetchMyBookingsOrNull('callee', token)) ?? [];
+      const data = await fetchMyBookingsOrNull('callee', token);
+      setReceivedFailed(data == null);
+      if (data == null) {
+        setLoadingReceived(false);
+        return;
+      }
       setReceivedList(
         data.sort(
           (a, b) =>
@@ -120,7 +126,9 @@ export default function MyBookingsScreen({ navigation }: Props) {
             new Date(a.scheduledAt).getTime(),
         ),
       );
-    } catch {}
+    } catch {
+      setReceivedFailed(true);
+    }
     setLoadingReceived(false);
   }, [token]);
 
@@ -590,7 +598,20 @@ export default function MyBookingsScreen({ navigation }: Props) {
           contentContainerStyle={s.list}
           showsVerticalScrollIndicator={false}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={c.primary} />}
-          ListEmptyComponent={emptyBox('No requests yet', 'When someone books a call with you, it will appear here.')}
+          ListEmptyComponent={
+            receivedFailed ? (
+              <View style={s.empty}>
+                <Text style={s.emptyTitle}>Couldn’t load your requests</Text>
+                <Text style={s.emptySub}>Check your connection and try again.</Text>
+                <Button
+                  variant="secondary"
+                  title="Try again"
+                  onPress={() => { setLoadingReceived(true); loadReceived(); }}
+                  style={{ marginTop: 14, alignSelf: 'center', minWidth: 160 }}
+                />
+              </View>
+            ) : emptyBox('No requests yet', 'When someone books a call with you, it will appear here.')
+          }
         />
       )}
     </View>

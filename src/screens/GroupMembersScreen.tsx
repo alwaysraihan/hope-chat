@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, Text, View } from 'react-native';
 import { useColors } from '../hooks/useColors';
-import { Avatar, ChipRow, Group, NavHeader, Row, SearchField, EmptyState, SectionLabel, type } from '../ui';
+import { Avatar, ChipRow, Group, NavHeader, Row, SearchField, EmptyState, ErrorState, SectionLabel, type } from '../ui';
 import { useGroup } from '../components/group/useGroup';
 import { RoleBadge } from '../components/group/RoleBadge';
 import { MemberSheets } from '../components/group/MemberSheets';
@@ -41,7 +41,7 @@ const GroupMembersScreen = ({ navigation, route }: any) => {
         right={g.isAdmin ? <Pressable accessibilityRole="button" accessibilityLabel="Add members" onPress={() => navigation.navigate('AddGroupMembers', { groupId, conversationId: route.params.conversationId, existingMemberIds: all.map(m => m.userId) })} style={{ minHeight: 44, minWidth: 44, paddingHorizontal: 10, justifyContent: 'center' }}><Text style={{ color: c.primaryStrong, fontSize: 16, fontWeight: '600' }}>Add</Text></Pressable> : undefined} />
       <SearchField style={{ backgroundColor: c.cardBg }} value={q} onChangeText={setQ} placeholder={total ? `Search ${total} members` : 'Search members'} />
       <ChipRow items={FILTERS.map(f => ({ key: f, label: f }))} active={FILTERS[filter]} onChange={k => setFilter(FILTERS.indexOf(k))} />
-      {g.loading ? <ActivityIndicator style={{ marginTop: 30 }} color={c.primary} /> : (
+      {g.loading ? <ActivityIndicator style={{ marginTop: 30 }} color={c.primary} /> : !g.info ? <ErrorState onRetry={() => void g.reload()} /> : (
         <FlatList
           data={rows}
           keyExtractor={m => m.userId}

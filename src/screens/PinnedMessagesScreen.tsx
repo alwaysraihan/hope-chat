@@ -3,10 +3,10 @@ import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-nati
 import { useFocusEffect } from '@react-navigation/native';
 import { Clock, Lock, Pin as PinIcon } from 'lucide-react-native';
 import { useColors } from '../hooks/useColors';
-import { Avatar, Button, EmptyState, Group, NavHeader, type } from '../ui';
+import { Avatar, Button, EmptyState, ErrorState, Group, NavHeader, type } from '../ui';
 import { Dialog } from '../components/AppDialog';
 import { Toast } from '../components/Toast';
-import { expiryLabel, getPins, scopeLabel, unpinAll, unpinMessage, type Pin } from '../services/v2/pinnedMessages';
+import { expiryLabel, fetchPins, scopeLabel, unpinAll, unpinMessage, type Pin } from '../services/v2/pinnedMessages';
 
 /**
  * grppinned, grpdmpinned, grpunpin, grpunpinall, grppinnedempty.
@@ -17,7 +17,8 @@ const PinnedMessagesScreen = ({ navigation, route }: any) => {
   const c = useColors();
   const { chatId = '', kind = 'DM', canUnpin = true } = route.params ?? {};
   const [pins, setPins] = useState<Pin[] | null>(null);
-  const load = useCallback(() => getPins(chatId).then(setPins), [chatId]);
+  const [failed, setFailed] = useState(false);
+  const load = useCallback(() => fetchPins(chatId).then(r => { if (r.ok) { setPins(r.pins); setFailed(false); } else setFailed(true); }), [chatId]);
   useFocusEffect(useCallback(() => { void load(); }, [load]));
 
   const unpin = (p: Pin) => Dialog.alert('Unpin this message?', `It stays in the chat and just leaves the pinned list${p.scope === 'SELF' ? '' : ' for everyone'}.`, [
@@ -33,7 +34,7 @@ const PinnedMessagesScreen = ({ navigation, route }: any) => {
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
       <NavHeader title="Pinned messages" onBack={() => navigation.goBack()} />
-      {!pins ? <ActivityIndicator style={{ marginTop: 40 }} color={c.primary} /> : pins.length === 0 ? (
+      {!pins && failed ? <ErrorState onRetry={() => { setFailed(false); void load(); }} /> : !pins ? <ActivityIndicator style={{ marginTop: 40 }} color={c.primary} /> : pins.length === 0 ? (
         <EmptyState icon={<PinIcon size={34} color={c.textSecondary} />} title="Nothing pinned" body="Press and hold a message, then choose Pin to keep it at the top of this chat."
           action={<Button title="Back to chat" variant="secondary" onPress={() => navigation.goBack()} />} />
       ) : (

@@ -18,7 +18,7 @@ import { mapChatItemToSummary } from '../context/ChatsContext';
 import { normalizeChatUserId } from '../utils/chatUserId';
 import { useT } from '../hooks/useT';
 import { useColors } from '../context/ThemeContext';
-import { Avatar, EmptyState, Group, NavHeader, Row } from '../ui';
+import { Avatar, EmptyState, ErrorState, Group, NavHeader, Row } from '../ui';
 import { Footnote, RowAction } from '../components/settings/parts';
 
 type Props = NativeStackScreenProps<
@@ -50,6 +50,7 @@ const BlockedPeopleScreen: React.FC<Props> = ({ navigation }) => {
   const [loading, setLoading] = useState(true);
   const [unblockingId, setUnblockingId] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
 
   const load = useCallback(async () => {
     if (!token) {
@@ -57,6 +58,7 @@ const BlockedPeopleScreen: React.FC<Props> = ({ navigation }) => {
       return;
     }
     setLoading(true);
+    setLoadFailed(false);
     try {
       const { chats } = await fetchHopenityChatDirectory(token, {
         status: 'blocked',
@@ -64,7 +66,7 @@ const BlockedPeopleScreen: React.FC<Props> = ({ navigation }) => {
       });
       setBlocked(chats.map(c => mapChatItemToSummary(c, localUser)));
     } catch {
-      setBlocked([]);
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
@@ -98,6 +100,8 @@ const BlockedPeopleScreen: React.FC<Props> = ({ navigation }) => {
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
           <ActivityIndicator color={colors.textSecondary} size="large" accessibilityLabel="Loading" />
         </View>
+      ) : loadFailed && blocked.length === 0 ? (
+        <ErrorState onRetry={() => void load()} />
       ) : blocked.length === 0 ? (
         <EmptyState
           icon={<UserX size={48} color={colors.textSecondary} />}

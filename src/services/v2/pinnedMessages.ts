@@ -48,10 +48,12 @@ export function pinPreviewText(preview: string, chatId: string, messageId: strin
 const chatPath = (chatId: string) => `/api/v2/chats/${enc(chatId)}`;
 
 // GET /api/v2/chats/:chatId/pins -> [{ messageId, pinnedById, scope, expiresAt, createdAt, preview }]
-export async function getPins(chatId: string, peerUserId?: string): Promise<Pin[]> {
+export type PinsResult = { ok: true; pins: Pin[] } | { ok: false };
+/** Like getPins but tells "failed to load" apart from "no pins". */
+export async function fetchPins(chatId: string, peerUserId?: string): Promise<PinsResult> {
   const r = await v2Request('GET', `${chatPath(chatId)}/pins`);
   if (r.ok && Array.isArray(r.data)) {
-    return activePins(r.data.map((p: any): Pin => ({
+    return { ok: true, pins: activePins(r.data.map((p: any): Pin => ({
       messageId: String(p.messageId),
       text: pinPreviewText(String(p.preview ?? ''), chatId, String(p.messageId), peerUserId),
       senderName: String(p.senderName ?? ''),
@@ -59,9 +61,15 @@ export async function getPins(chatId: string, peerUserId?: string): Promise<Pin[
       scope: p.scope === 'SELF' ? 'SELF' : 'EVERYONE',
       expiresAt: p.expiresAt ? new Date(p.expiresAt).getTime() : null,
       createdAt: p.createdAt ? new Date(p.createdAt).getTime() : Date.now(),
-    })));
+    }))) };
   }
-  return r.unavailable && V2_MOCKS_ENABLED ? activePins(mem[chatId] ?? []) : [];
+  if (r.unavailable && V2_MOCKS_ENABLED) return { ok: true, pins: activePins(mem[chatId] ?? []) };
+  return { ok: false };
+}
+/** Pins for places that only need a best-effort list (badges, sheets). A failure reads as none. */
+export async function getPins(chatId: string, peerUserId?: string): Promise<Pin[]> {
+  const r = await fetchPins(chatId, peerUserId);
+  return r.ok ? r.pins : [];
 }
 
 // POST /api/v2/chats/:chatId/messages/:mid/pin { scope, duration, replaceOldest } (409 PIN_LIMIT, 403 PIN_DENIED)

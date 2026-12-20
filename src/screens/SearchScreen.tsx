@@ -39,6 +39,7 @@ import { normalizeChatUserId } from '../utils/chatUserId';
 import { resolveLiveKitRoomName } from '../utils/livekitRoomId';
 import { API_BASE_URL } from '../config/env';
 import { useChats } from '../context/ChatsContext';
+import { ErrorState } from '../ui';
 import { useT } from '../hooks/useT';
 import { getOrCreatePeerChat } from '../services/chatService';
 import {
@@ -151,6 +152,7 @@ async function fetchUsers(
     `${API_BASE_URL}/api/v1/search/users?${params.toString()}`,
     { headers: token ? { Authorization: `Bearer ${token}` } : {} },
   );
+  if (!res.ok) throw new Error(`search ${res.status}`);
   const json = await res.json();
   const results =
     json?.responseObject?.results ??
@@ -195,6 +197,8 @@ const SearchScreen: React.FC<Props> = ({ navigation }) => {
     [results, hiddenPeers],
   );
   const [searchLoading, setSearchLoading] = useState(false);
+  const [searchFailed, setSearchFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -221,20 +225,23 @@ const SearchScreen: React.FC<Props> = ({ navigation }) => {
   useEffect(() => {
     if (!query.trim() || secretMatch) {
       setResults([]);
+      setSearchFailed(false);
       return;
     }
     if (debounceRef.current) clearTimeout(debounceRef.current);
+    // Loading from the first keystroke, so "no results" never flashes while the debounce waits.
+    setSearchLoading(true);
+    setSearchFailed(false);
     debounceRef.current = setTimeout(() => {
-      setSearchLoading(true);
       fetchUsers(query.trim(), token, 30)
         .then(setResults)
-        .catch(() => setResults([]))
+        .catch(() => { setResults([]); setSearchFailed(true); })
         .finally(() => setSearchLoading(false));
     }, 400);
     return () => {
       if (debounceRef.current) clearTimeout(debounceRef.current);
     };
-  }, [query, token, secretMatch]);
+  }, [query, token, secretMatch, attempt]);
 
   const openChat = useCallback(
     async (user: UserResult | SearchHistoryEntry) => {
@@ -395,6 +402,8 @@ const SearchScreen: React.FC<Props> = ({ navigation }) => {
               <SkeletonRow key={i} />
             ))}
           </View>
+        ) : searchFailed ? (
+          <ErrorState onRetry={() => setAttempt(a => a + 1)} />
         ) : visibleResults.length === 0 ? (
           <View style={styles.empty}>
             <Text style={styles.emptyText}>

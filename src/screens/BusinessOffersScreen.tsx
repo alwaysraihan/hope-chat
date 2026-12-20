@@ -4,7 +4,7 @@ import { useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Megaphone, Settings, ShieldCheck } from 'lucide-react-native';
 import { useColors } from '../context/ThemeContext';
-import { Button, EmptyState, IconButton, NavHeader, type } from '../ui';
+import { Button, EmptyState, ErrorState, IconButton, NavHeader, type } from '../ui';
 import { Toast } from '../components/Toast';
 import { AdLogo, SponsoredTag } from '../components/ads/AdBits';
 import WhyThisAdSheet from '../components/ads/WhyThisAdSheet';
@@ -21,7 +21,8 @@ export default function BusinessOffersScreen() {
   const [offers, setOffers] = useState<Ad[] | null>(null);
   const [why, setWhy] = useState<Ad | null>(null);
   const limited = getAdPreferences().limitAds;
-  const load = useCallback(() => { getBusinessOffers().then(setOffers).catch(() => setOffers([])); }, []);
+  const [failed, setFailed] = useState(false);
+  const load = useCallback(() => { setFailed(false); getBusinessOffers().then(setOffers).catch(() => setFailed(true)); }, []);
   useEffect(load, [load]);
   const prefs = () => nav.navigate('AdPreferences');
   const hide = (ad: Ad) => {
@@ -43,7 +44,9 @@ export default function BusinessOffersScreen() {
         }
         right={<IconButton label="Ad preferences" onPress={prefs} icon={<Settings size={22} color={c.textPrimary} />} />}
       />
-      {offers === null ? (
+      {offers === null && failed ? (
+        <ErrorState onRetry={load} />
+      ) : offers === null ? (
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color={c.textSecondary} accessibilityLabel="Loading offers" /></View>
       ) : (
         <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 24, gap: 12 }}>

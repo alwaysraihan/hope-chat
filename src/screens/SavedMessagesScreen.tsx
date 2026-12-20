@@ -17,13 +17,16 @@ export default function SavedMessagesScreen({ navigation }: { navigation: any })
   const [reminders, setReminders] = useState<Reminder[]>([]);
   const [filter, setFilter] = useState('all');
   const [undo, setUndo] = useState<SavedMessage | null>(null);
+  const [syncFailed, setSyncFailed] = useState(false);
   const refresh = () => { setItems(listSaved()); setReminders(listReminders().filter(r => !r.doneAt)); };
-  useFocusEffect(useCallback(() => {
-    refresh();
+  const sync = useCallback(() => {
     let live = true;
-    Promise.all([syncSaved(), syncReminders()]).then(() => { if (live) refresh(); });
+    Promise.all([syncSaved(), syncReminders()])
+      .then(ok => { if (live) { setSyncFailed(ok.some(x => !x)); refresh(); } })
+      .catch(() => { if (live) setSyncFailed(true); });
     return () => { live = false; };
-  }, []));
+  }, []);
+  useFocusEffect(useCallback(() => { refresh(); return sync(); }, [sync]));
   const shown = items.filter(i => filter === 'all' || i.kind === filter);
 
   const open = (m: SavedMessage) => navigation.navigate({ name: 'Inbox', params: { jumpToMessageId: m.messageId, chatId: m.chatId }, merge: true });
@@ -33,6 +36,14 @@ export default function SavedMessagesScreen({ navigation }: { navigation: any })
     <View style={{ flex: 1, backgroundColor: c.background }}>
       <NavHeader title="Saved messages" onBack={() => navigation.goBack()} />
       <ScrollView>
+        {syncFailed ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', marginHorizontal: 16, marginTop: 8, paddingLeft: 14, borderRadius: 12, backgroundColor: c.surface2 }}>
+            <Text style={{ flex: 1, color: c.textSecondary, fontSize: 13 }}>Couldn't sync. Showing what is on this phone.</Text>
+            <Pressable onPress={() => { sync(); }} accessibilityRole="button" accessibilityLabel="Try syncing again" style={{ minHeight: 44, paddingHorizontal: 14, justifyContent: 'center' }}>
+              <Text style={{ color: c.primaryStrong, fontWeight: '600' }}>Try again</Text>
+            </Pressable>
+          </View>
+        ) : null}
         <ChipRow items={FILTERS} active={filter} onChange={setFilter} />
         {shown.length === 0 ? (
           <EmptyState icon={<Bookmark size={40} color={c.textSecondary} />} title="Nothing saved" body="Long-press a message and choose Save." />
@@ -54,9 +65,11 @@ export default function SavedMessagesScreen({ navigation }: { navigation: any })
             </Group>
           </>
         )}
-        {reminders.length ? (
+        <SectionLabel>Reminders</SectionLabel>
+        {reminders.length === 0 ? (
+          <Text style={{ marginHorizontal: 30, color: c.textSecondary, fontSize: 14 }}>No reminders</Text>
+        ) : (
           <>
-            <SectionLabel>Reminders</SectionLabel>
             <Group>
               {reminders.map((r, i) => (
                 <Row
@@ -79,7 +92,7 @@ export default function SavedMessagesScreen({ navigation }: { navigation: any })
               ))}
             </Group>
           </>
-        ) : null}
+        )}
         <View style={{ flexDirection: 'row', gap: 6, marginHorizontal: 30, marginTop: 14, marginBottom: 30 }}>
           <Lock size={13} color={c.textSecondary} style={{ marginTop: 3 }} />
           <Text style={{ flex: 1, color: c.textSecondary, fontSize: 13, lineHeight: 18 }}>

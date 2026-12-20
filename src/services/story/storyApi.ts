@@ -69,14 +69,15 @@ function pickStr(...vals: (string | number | null | undefined)[]): string {
  * Endpoint: GET /api/v1/stories
  * Response shape: { responseObject: { stories: StoryGroup[] } }
  */
-export async function fetchStoryFeed(token: string | null): Promise<StoryRing[]> {
+/** Rejects when the feed cannot be loaded, so a screen can show an error instead of "no stories". */
+export async function fetchStoryFeedOrThrow(token: string | null): Promise<StoryRing[]> {
   if (!token) return [];
-  try {
+  {
     const base = API_BASE_URL.replace(/\/+$/, '');
     const res = await fetch(`${base}/api/v1/stories?limit=30&page=1`, {
       headers: { Authorization: `Bearer ${token}` },
     });
-    if (!res.ok) return [];
+    if (!res.ok) throw new Error(`stories ${res.status}`);
     const json = await res.json();
 
     // The API wraps groups under responseObject.stories (an array of StoryGroup).
@@ -176,6 +177,12 @@ export async function fetchStoryFeed(token: string | null): Promise<StoryRing[]>
     }
 
     return rings;
+  }
+}
+
+export async function fetchStoryFeed(token: string | null): Promise<StoryRing[]> {
+  try {
+    return await fetchStoryFeedOrThrow(token);
   } catch {
     return [];
   }

@@ -1,9 +1,9 @@
-import React, { useEffect, useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useState } from 'react';
+import { ActivityIndicator, ScrollView, Text, View } from 'react-native';
 import { Clock, Link, Lock, Pin, ShieldCheck, UserMinus, BellOff } from 'lucide-react-native';
 import { useColors } from '../hooks/useColors';
-import { Chip, EmptyState, Group, NavHeader, Row, SectionLabel, type } from '../ui';
-import { getGroupActions, type GroupAction } from '../services/v2/groupAdmin';
+import { Chip, EmptyState, ErrorState, Group, NavHeader, Row, SectionLabel, type } from '../ui';
+import { fetchGroupActions, type GroupAction } from '../services/v2/groupAdmin';
 
 const TILE = { userx: '#FF3B4E', mute: '#FF9F0A', pin: '#FF4E8C', shield: '#0A84FF', lock: '#1FB37A', link: '#14B8A6' } as const;
 const FILTERS = ['All', 'Members', 'Settings', 'Messages'] as const;
@@ -13,7 +13,9 @@ const GroupLogScreen = ({ navigation, route }: any) => {
   const c = useColors();
   const [items, setItems] = useState<GroupAction[] | null>(null);
   const [f, setF] = useState<(typeof FILTERS)[number]>('All');
-  useEffect(() => { void getGroupActions(route.params.groupId).then(setItems); }, [route.params.groupId]);
+  const [failed, setFailed] = useState(false);
+  const load = useCallback(() => { setFailed(false); void fetchGroupActions(route.params.groupId).then(r => (r ? setItems(r) : setFailed(true))); }, [route.params.groupId]);
+  useEffect(() => { load(); }, [load]);
   const icons = { userx: UserMinus, mute: BellOff, pin: Pin, shield: ShieldCheck, lock: Lock, link: Link };
   const shown = (items ?? []).filter(a => f === 'All' || a.kind === f);
   return (
@@ -22,7 +24,7 @@ const GroupLogScreen = ({ navigation, route }: any) => {
       <View style={{ flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingBottom: 8 }}>
         {FILTERS.map(x => <Chip key={x} label={x} active={f === x} onPress={() => setF(x)} />)}
       </View>
-      {items && shown.length === 0 ? <EmptyState icon={<Clock size={34} color={c.textSecondary} />} title="No recent actions" body="What admins do in this group shows here for 30 days." /> : (
+      {!items ? (failed ? <ErrorState onRetry={load} /> : <ActivityIndicator style={{ marginTop: 40 }} color={c.primary} />) : shown.length === 0 ? <EmptyState icon={<Clock size={34} color={c.textSecondary} />} title="No recent actions" body="What admins do in this group shows here for 30 days." /> : (
         <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
           {(['Today', 'Yesterday'] as const).map(day => {
             const rows = shown.filter(a => a.day === day);

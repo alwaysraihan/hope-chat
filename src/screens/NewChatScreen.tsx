@@ -3,7 +3,7 @@ import { ActivityIndicator, FlatList, Pressable, Text, View } from 'react-native
 import { useNavigation } from '@react-navigation/native';
 import { Users, Video } from 'lucide-react-native';
 import { useColors } from '../context/ThemeContext';
-import { Avatar, Group, NavHeader, Row, SearchField, SectionLabel } from '../ui';
+import { Avatar, ErrorState, Group, NavHeader, Row, SearchField, SectionLabel } from '../ui';
 import { useAppSelector } from '../hooks/redux';
 import { selectHopenityProfile } from '../redux/features/auth/authSlice';
 import { useChats } from '../context/ChatsContext';
@@ -11,7 +11,7 @@ import { API_BASE_URL } from '../config/env';
 import { normalizeChatUserId } from '../utils/chatUserId';
 import { resolveLiveKitRoomName } from '../utils/livekitRoomId';
 import { getOrCreatePeerChat } from '../services/chatService';
-import { fetchMyFriends, type HopenityFriend } from '../services/friendsService';
+import { fetchMyFriendsOrThrow, type HopenityFriend } from '../services/friendsService';
 
 type Person = { userId: string; name: string; avatarUrl: string | null; sub?: string; online?: boolean };
 
@@ -20,6 +20,7 @@ async function searchUsers(term: string, token: string | null): Promise<Person[]
   const res = await fetch(`${API_BASE_URL}/api/v1/search/users?${params.toString()}`, {
     headers: token ? { Authorization: `Bearer ${token}` } : {},
   });
+  if (!res.ok) throw new Error(`search ${res.status}`);
   const json = await res.json();
   const list = json?.responseObject?.results ?? json?.data?.users?.results ?? json?.results ?? [];
   return (Array.isArray(list) ? list : []).map((u: any) => ({
@@ -45,15 +46,19 @@ export default function NewChatScreen() {
   const [results, setResults] = useState<Person[]>([]);
   const [loading, setLoading] = useState(false);
   const [friends, setFriends] = useState<HopenityFriend[]>([]);
+  const [friendsState, setFriendsState] = useState<'loading' | 'ok' | 'error'>('loading');
+  const [searchFailed, setSearchFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     const myId = normalizeChatUserId(profile?.userId);
-    if (!myId) return;
-    fetchMyFriends(myId, token, { limit: 20, offset: 0 })
-      .then(p => setFriends(p.friends))
-      .catch(() => undefined);
-  }, [profile?.userId, token]);
+    if (!myId) { setFriendsState('ok'); return; }
+    setFriendsState('loading');
+    fetchMyFriendsOrThrow(myId, token, { limit: 20, offset: 0 })
+      .then(p => { setFriends(p.friends); setFriendsState('ok'); })
+      .catch(() => setFriendsState('error'));
+  }, [profile?.userId, token, attempt]);
 
   const suggested = useMemo<Person[]>(() => {
     const recent: Person[] = conversations
@@ -69,20 +74,22 @@ export default function NewChatScreen() {
   useEffect(() => {
     if (!query.trim()) {
       setResults([]);
+      setSearchFailed(false);
       return;
     }
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => {
       setLoading(true);
+      setSearchFailed(false);
       searchUsers(query, token)
         .then(setResults)
-        .catch(() => setResults([]))
+        .catch(() => { setResults([]); setSearchFailed(true); })
         .finally(() => setLoading(false));
     }, 400);
     return () => {
       if (timer.current) clearTimeout(timer.current);
     };
-  }, [query, token]);
+  }, [query, token, attempt]);
 
   const open = useCallback(
     async (p: Person) => {
@@ -154,7 +161,15 @@ export default function NewChatScreen() {
           loading ? (
             <ActivityIndicator style={{ marginTop: 24 }} color={c.primary} />
           ) : searching ? (
-            <Text style={{ textAlign: 'center', color: c.textSecondary, marginTop: 32 }}>No results for "{query}"</Text>
+            searchFailed ? (
+              <ErrorState onRetry={() => setAttempt(a => a + 1)} />
+            ) : (
+              <Text style={{ textAlign: 'center', color: c.textSecondary, marginTop: 32 }}>No results for "{query}"</Text>
+            )
+          ) : friendsState === 'loading' ? (
+            <ActivityIndicator style={{ marginTop: 24 }} color={c.primary} />
+          ) : friendsState === 'error' ? (
+            <ErrorState onRetry={() => setAttempt(a => a + 1)} />
           ) : undefined
         }
       />

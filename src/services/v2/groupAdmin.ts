@@ -226,12 +226,16 @@ function ago(iso: unknown): string {
   return h < 24 ? `${h}h ago` : `${Math.round(h / 24)}d ago`;
 }
 // GET /api/v2/groups/:groupId/join-requests -> [{ id, userId, name, createdAt }]
-export async function getJoinRequests(g: string): Promise<JoinRequest[]> {
+/** null = the load failed (not the same as an empty list). */
+export async function fetchJoinRequests(g: string): Promise<JoinRequest[] | null> {
   const r = await v2Request('GET', `${base(g)}/join-requests`);
   if (r.ok && Array.isArray(r.data)) {
     return r.data.map((x: any) => ({ id: String(x.id), userId: String(x.userId), name: String(x.name ?? 'Someone'), note: ago(x.createdAt) }));
   }
-  return r.unavailable && V2_MOCKS_ENABLED ? [...store.requests] : [];
+  return r.unavailable && V2_MOCKS_ENABLED ? [...store.requests] : null;
+}
+export async function getJoinRequests(g: string): Promise<JoinRequest[]> {
+  return (await fetchJoinRequests(g)) ?? [];
 }
 // POST /api/v2/groups/:groupId/join-requests/decide { ids, decision }
 export async function decideJoinRequests(g: string, ids: string[], decision: 'approve' | 'decline'): Promise<Result> {
@@ -245,7 +249,8 @@ const ICONS: Record<string, GroupAction['icon']> = {
 };
 const KINDS = ['Members', 'Settings', 'Messages'];
 // GET /api/v2/groups/:groupId/actions?cursor= (admins only, 30 days)
-export async function getGroupActions(g: string): Promise<GroupAction[]> {
+/** null = the load failed (not the same as an empty list). */
+export async function fetchGroupActions(g: string): Promise<GroupAction[] | null> {
   const r = await v2Request('GET', `${base(g)}/actions`);
   if (r.ok && Array.isArray(r.data?.actions)) {
     const startOfToday = new Date().setHours(0, 0, 0, 0);
@@ -263,7 +268,7 @@ export async function getGroupActions(g: string): Promise<GroupAction[]> {
       };
     });
   }
-  if (!(r.unavailable && V2_MOCKS_ENABLED)) return [];
+  if (!(r.unavailable && V2_MOCKS_ENABLED)) return null;
   // MOCK(backend): sample actions shown only while the endpoint is missing, in dev builds.
   return [
     { id: 'a1', kind: 'Members', icon: 'userx', text: 'An admin removed a member', by: 'Admin', day: 'Today', time: '10:42 AM' },
@@ -273,6 +278,9 @@ export async function getGroupActions(g: string): Promise<GroupAction[]> {
     { id: 'a5', kind: 'Settings', icon: 'lock', text: 'The owner turned on Approve new members', by: 'Owner', day: 'Yesterday', time: '6:18 PM' },
     { id: 'a6', kind: 'Settings', icon: 'link', text: 'The owner reset the invite link', by: 'Owner', day: 'Yesterday', time: '4:02 PM' },
   ];
+}
+export async function getGroupActions(g: string): Promise<GroupAction[]> {
+  return (await fetchGroupActions(g)) ?? [];
 }
 
 /* ───────── Can I send here? (announcement mode and mute) ───────── */

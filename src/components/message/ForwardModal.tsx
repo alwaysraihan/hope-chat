@@ -24,7 +24,7 @@ import {
   selectActivePage,
 } from '../../redux/features/auth/authSlice';
 import type { ExtendedMessage } from '../types/chat';
-import { SearchField } from '../../ui';
+import { EmptyState, SearchField } from '../../ui';
 import { Toast } from '../Toast';
 import { isChatHidden } from '../../services/v2/chatLock';
 import { fonts, spacing, radius } from '../../theme';
@@ -38,7 +38,7 @@ interface Props {
 
 const ForwardModal: React.FC<Props> = ({ message, onClose }) => {
   const colorss = useColors();
-  const { conversations } = useChats();
+  const { conversations, listLoading } = useChats();
   const token = useAppSelector(selectAuthToken);
   const activePage = useAppSelector(selectActivePage);
 
@@ -309,6 +309,13 @@ const ForwardModal: React.FC<Props> = ({ message, onClose }) => {
             renderItem={renderItem}
             contentContainerStyle={{ paddingBottom: 16, paddingTop: 8 }}
             showsVerticalScrollIndicator={false}
+            ListEmptyComponent={
+              listLoading && conversations.length === 0 ? (
+                <ActivityIndicator style={{ marginTop: 32 }} color={colorss.primary} />
+              ) : (
+                <EmptyState title="No chats found" body="Try a different name." />
+              )
+            }
           />
           <TouchableOpacity
             style={[styles.sendBtn, (selected.size === 0 || sent) && styles.sendBtnOff]}

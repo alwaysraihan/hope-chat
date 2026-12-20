@@ -2,11 +2,11 @@ import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, ScrollView, Text, View } from 'react-native';
 import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
 import { useColors } from '../context/ThemeContext';
-import { Avatar, Button, EmptyState, NavHeader } from '../ui';
+import { Avatar, Button, EmptyState, ErrorState, NavHeader } from '../ui';
 import { OutlineButton, SummaryCard } from '../components/booking/creator';
 import { useAppSelector } from '../hooks/redux';
 import { selectAuthToken, selectHopenityProfile } from '../redux/features/auth/authSlice';
-import { confirmBooking, fetchMyBookings, rejectBooking } from '../services/premiumCallService';
+import { confirmBooking, fetchMyBookingsOrNull, rejectBooking } from '../services/premiumCallService';
 import { currencyForCountry, convertFromUSD } from '../utils/currency';
 import { CAN_SUGGEST_TIMES, getRequestDeadline, getSampleRequest, suggestAnotherTime, type RequestDetail } from '../services/v2/bookingCreator';
 import { Toast } from '../components/Toast';
@@ -27,13 +27,21 @@ export default function BookingRequestScreen() {
   const [req, setReq] = useState<RequestDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [answered, setAnswered] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState<null | 'accept' | 'suggest' | 'decline'>(null);
 
   useEffect(() => {
     (async () => {
+      setLoadFailed(false);
       const bid = params?.bookingId != null ? Number(params.bookingId) : null;
       if (bid != null && token) {
-        const list = await fetchMyBookings('callee', token);
+        const list = await fetchMyBookingsOrNull('callee', token);
+        if (!list) {
+          setLoadFailed(true);
+          setLoading(false);
+          return;
+        }
         const b = list.find(x => x.id === bid);
         if (b && b.status !== 'PENDING') {
           setAnswered(true);
@@ -59,7 +67,7 @@ export default function BookingRequestScreen() {
       setReq(await getSampleRequest());
       setLoading(false);
     })();
-  }, [params?.bookingId, token]);
+  }, [params?.bookingId, token, attempt]);
 
   const price = req ? convertFromUSD(req.amountUSD, currency).display : '';
 
@@ -109,10 +117,12 @@ export default function BookingRequestScreen() {
       <NavHeader title="A booking to approve" onBack={() => nav.goBack()} />
       {loading ? (
         <ActivityIndicator style={{ marginTop: 40 }} color={c.primary} accessibilityLabel="Loading the request" />
+      ) : loadFailed ? (
+        <ErrorState onRetry={() => { setLoading(true); setAttempt(a => a + 1); }} />
       ) : answered ? (
         <EmptyState title="Already answered" body="This booking is no longer waiting for you." />
       ) : !req ? (
-        <EmptyState title="Request not found" body="It may have been answered or refunded already." />
+        <EmptyState title="Booking not found" body="It may have been answered or refunded already." />
       ) : (
         <ScrollView contentContainerStyle={{ paddingTop: 20, paddingBottom: 40 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 20, marginBottom: 14 }}>

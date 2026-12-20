@@ -23,6 +23,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ChevronLeft, ChevronRight, Search } from 'lucide-react-native';
 import { useAppTheme, useColors } from '../context/ThemeContext';
 import { ONLINE, radius, type } from './tokens';
+import { useT } from '../hooks/useT';
 
 export * from './tokens';
 
@@ -475,4 +476,10 @@ export function EmptyState({ icon, title, body, action, good }: { icon?: React.R
       {action ? <View style={{ marginTop: 14, alignSelf: 'stretch' }}>{action}</View> : null}
     </View>
   );
+}
+
+/** A failed load. Never use EmptyState for this: "no data" and "could not load" must read differently. */
+export function ErrorState({ title, body, onRetry }: { title?: string; body?: string; onRetry: () => void }) {
+  const t = useT();
+  return <EmptyState title={title ?? t.load_failed_title} body={body ?? t.load_failed_body} action={<Button title={t.try_again} variant="secondary" onPress={onRetry} />} />;
 }
