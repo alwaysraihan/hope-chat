@@ -1,10 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useSyncExternalStore } from 'react';
 import { createMMKV } from 'react-native-mmkv';
 import { V2_MOCKS_ENABLED } from './mockFlag';
 import { enc, mapFailure, v2Request, type V2Reply } from './v2Http';
 import {
   CatchUpMessage, CatchUpSummary, DataSaverSettings, DEFAULT_DATA_SAVER, DEFAULT_QUICK_REPLIES, IndexedMessage,
-  Member, PollData, SearchKind, shouldAutoDownload, buildCatchUp, cleanQuickReplies, searchIndex, QUICK_REPLY_LIMIT,
+  Member, PollData, createDownloadGate, SearchKind, shouldAutoDownload, buildCatchUp, cleanQuickReplies, searchIndex, QUICK_REPLY_LIMIT,
 } from './interactiveCore';
 
 export * from './interactiveCore';
@@ -222,6 +222,7 @@ export function getDataSaver(): DataSaverSettings {
 }
 export function setDataSaver(s: DataSaverSettings) {
   write('datasaver', s);
+  gate.set(s);
 }
 
 export type AutoDownloadKind = 'photo' | 'video' | 'file' | 'voice';
@@ -236,19 +237,30 @@ const AUTO_KIND: Record<AutoDownloadKind, 'photos' | 'videos' | 'files' | 'voice
  * 'Ask first' never auto-downloads; the bubble should show a tap-to-download state.
  * Usage: const auto = useAutoDownload('photo'); if (!auto) render blurred + size, tap to fetch.
  */
-export function useAutoDownload(kind: AutoDownloadKind): boolean {
-  const [isWifi, setIsWifi] = useState(false);
-  useEffect(() => {
+const gate = createDownloadGate(getDataSaver);
+let netStarted = false;
+function startNet() {
+  if (netStarted) return;
+  netStarted = true;
+  try {
     // Lazy: the native module only exists on a device build.
     // eslint-disable-next-line @typescript-eslint/no-var-requires
     const NetInfo = require('@react-native-community/netinfo').default as typeof import('@react-native-community/netinfo').default;
     const wifi = (t: string | null | undefined) => t === 'wifi' || t === 'ethernet';
-    let alive = true;
-    NetInfo.fetch().then(st => { if (alive) setIsWifi(wifi(st.type)); }).catch(() => undefined);
-    const off = NetInfo.addEventListener(st => setIsWifi(wifi(st.type)));
-    return () => { alive = false; off(); };
-  }, []);
-  return shouldAutoDownload(AUTO_KIND[kind], isWifi, getDataSaver());
+    NetInfo.fetch().then(st => gate.setWifi(wifi(st.type))).catch(() => undefined);
+    NetInfo.addEventListener(st => gate.setWifi(wifi(st.type)));
+  } catch {
+    netStarted = false;
+  }
+}
+function subscribeGate(cb: () => void) {
+  startNet();
+  return gate.subscribe(cb);
+}
+
+export function useAutoDownload(kind: AutoDownloadKind): boolean {
+  const k = AUTO_KIND[kind];
+  return useSyncExternalStore(subscribeGate, () => gate.get(k), () => gate.get(k));
 }
 
 /* ───────── Per-chat translation setting (local) ───────── */

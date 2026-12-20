@@ -308,6 +308,27 @@ export function shouldAutoDownload(kind: keyof Omit<DataSaverSettings, 'enabled'
   return m === 'always' || (m === 'wifi' && isWifi);
 }
 
+/**
+ * One shared gate for auto-download: a single settings snapshot + a single Wi-Fi flag,
+ * so hundreds of bubbles read plain values instead of each hitting storage/NetInfo.
+ * `get(kind)` returns a boolean (stable for useSyncExternalStore); listeners fire only
+ * when the settings or the Wi-Fi state really change.
+ */
+export function createDownloadGate(load: () => DataSaverSettings) {
+  let settings = load();
+  let wifi = false;
+  const subs = new Set<() => void>();
+  const emit = () => subs.forEach(f => f());
+  return {
+    get: (kind: keyof Omit<DataSaverSettings, 'enabled'>) => shouldAutoDownload(kind, wifi, settings),
+    setWifi(v: boolean) { if (v !== wifi) { wifi = v; emit(); } },
+    reload() { settings = load(); emit(); },
+    set(s: DataSaverSettings) { settings = s; emit(); },
+    subscribe(f: () => void) { subs.add(f); return () => { subs.delete(f); }; },
+    size: () => subs.size,
+  };
+}
+
 /* ───────── Quick replies ───────── */
 
 export const QUICK_REPLY_LIMIT = 10;

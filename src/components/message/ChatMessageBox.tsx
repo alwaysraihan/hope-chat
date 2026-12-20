@@ -406,6 +406,9 @@ const sheet = themedStyles(() => StyleSheet.create({
 
 // ─── Component ────────────────────────────────────────────────────────────────
 
+/** Message ids the user tapped to download while auto-download was off. */
+const forcedMedia = new Set<string>();
+
 function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
   const { currentMessage, position, onPressReactions, isGroup, onSenderPress } = props;
   const { handlePressReplyPreview, handleDelete } = useInboxRowActions();
@@ -420,7 +423,14 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
   const autoPhoto = useAutoDownload('photo');
   const autoVideo = useAutoDownload('video');
   const autoFile = useAutoDownload('file');
-  const [mediaForced, setMediaForced] = useState(false);
+  const autoVoice = useAutoDownload('voice');
+  // Tapped-to-download items stay downloaded across remounts (scroll / reopen).
+  const forcedKey = String((msg as { _id?: string | number })._id ?? '');
+  const [mediaForced, setMediaForcedState] = useState(() => forcedMedia.has(forcedKey));
+  const setMediaForced = useCallback((v: boolean) => {
+    if (v && forcedKey) forcedMedia.add(forcedKey);
+    setMediaForcedState(v);
+  }, [forcedKey]);
   // Modals mount on first use (not per row up front) and then STAY mounted, so
   // their close animation still plays.
   const [previewEverOpened, setPreviewEverOpened] = useState(false);
@@ -748,6 +758,9 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
               {ReplySnippet}
             </View>
           )}
+          {!isOwn && !autoVoice && !mediaForced && !media.localUri ? (
+            <DownloadPlaceholder label="Voice message" sizeBytes={media.size} height="auto" onPress={() => setMediaForced(true)} />
+          ) : (
           <AudioPlayer
             audioPath={audioUri}
             duration={media.duration ?? 0}
@@ -756,6 +769,7 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
             createdAt={msg.createdAt as Date}
             isOwn={isOwn}
           />
+          )}
         </View>
       </Reaction>
     );
