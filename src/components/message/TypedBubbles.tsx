@@ -1,0 +1,137 @@
+import React from 'react';
+import { Image, Linking, Pressable, Text, View } from 'react-native';
+import { Download, FileText, Forward, Phone, UserRound } from 'lucide-react-native';
+import { useColors } from '../../context/ThemeContext';
+import { formatBytes } from '../../services/v2/storage';
+
+type Meta = Record<string, unknown> | undefined;
+
+const str = (m: Meta, ...keys: string[]): string => {
+  for (const k of keys) {
+    const v = m?.[k];
+    if (typeof v === 'string' && v.trim()) return v.trim();
+  }
+  return '';
+};
+const num = (m: Meta, ...keys: string[]): number | undefined => {
+  for (const k of keys) {
+    const v = m?.[k];
+    if (typeof v === 'number' && Number.isFinite(v)) return v;
+  }
+  return undefined;
+};
+
+/** Small italic "Forwarded" line above a forwarded message. */
+export function ForwardedLabel({ light }: { light?: boolean }) {
+  const c = useColors();
+  const color = light ? 'rgba(255,255,255,0.8)' : c.textSecondary;
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: 2 }} accessible accessibilityLabel="Forwarded">
+      <Forward size={12} color={color} strokeWidth={2} accessible={false} />
+      <Text style={{ color, fontSize: 11.5, fontStyle: 'italic' }} maxFontSizeMultiplier={1.3}>Forwarded</Text>
+    </View>
+  );
+}
+
+/** Shown instead of a photo, video or file when Data saver says not to download by itself. */
+export function DownloadPlaceholder({
+  label, sizeBytes, onPress, width = 210, height = 210,
+}: { label: string; sizeBytes?: number; onPress: () => void; width?: number; height?: number | 'auto' }) {
+  const c = useColors();
+  const size = sizeBytes ? ` · ${formatBytes(sizeBytes)}` : '';
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`Download ${label}${size}`}
+      style={{ width, height: height === 'auto' ? undefined : height, minHeight: 64, borderRadius: 14, backgroundColor: c.surface2, alignItems: 'center', justifyContent: 'center', gap: 8, padding: 12 }}
+    >
+      <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: c.primaryStrong, alignItems: 'center', justifyContent: 'center' }}>
+        <Download size={22} color="#fff" strokeWidth={2.2} accessible={false} />
+      </View>
+      <Text style={{ color: c.textPrimary, fontSize: 13, fontWeight: '600' }}>{`${label}${size}`}</Text>
+    </Pressable>
+  );
+}
+
+export function FileBubble({ meta, isOwn, autoDownload }: { meta: Meta; isOwn: boolean; autoDownload: boolean }) {
+  const c = useColors();
+  const [forced, setForced] = React.useState(false);
+  const name = str(meta, 'name', 'fileName', 'filename') || 'File';
+  const url = str(meta, 'url', 'remoteUri');
+  const size = num(meta, 'size', 'bytes');
+  if (!isOwn && !autoDownload && !forced) {
+    return <DownloadPlaceholder label={name} sizeBytes={size} onPress={() => setForced(true)} width={240} height="auto" />;
+  }
+  return (
+    <Pressable
+      onPress={() => { if (url) void Linking.openURL(url).catch(() => undefined); }}
+      disabled={!url}
+      accessibilityRole="button"
+      accessibilityLabel={`File ${name}${size ? `, ${formatBytes(size)}` : ''}${url ? '. Tap to open' : ''}`}
+      style={{ width: 250, flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 16, backgroundColor: isOwn ? c.bubbleOut : c.surface }}
+    >
+      <View style={{ width: 40, height: 40, borderRadius: 10, backgroundColor: 'rgba(127,127,127,0.18)', alignItems: 'center', justifyContent: 'center' }}>
+        <FileText size={22} color={isOwn ? '#fff' : c.textPrimary} accessible={false} />
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text numberOfLines={1} style={{ color: isOwn ? '#fff' : c.textPrimary, fontWeight: '600', fontSize: 14.5 }}>{name}</Text>
+        {size ? <Text style={{ color: isOwn ? 'rgba(255,255,255,0.8)' : c.textSecondary, fontSize: 12.5 }}>{formatBytes(size)}</Text> : null}
+      </View>
+    </Pressable>
+  );
+}
+
+export function ContactBubble({ meta, isOwn }: { meta: Meta; isOwn: boolean }) {
+  const c = useColors();
+  const name = str(meta, 'name', 'displayName') || 'Contact';
+  const phone = str(meta, 'phone', 'number');
+  const fg = isOwn ? '#fff' : c.textPrimary;
+  const sub = isOwn ? 'rgba(255,255,255,0.8)' : c.textSecondary;
+  return (
+    <Pressable
+      onPress={() => { if (phone) void Linking.openURL(`tel:${phone.replace(/\s+/g, '')}`).catch(() => undefined); }}
+      disabled={!phone}
+      accessibilityRole="button"
+      accessibilityLabel={`Contact ${name}${phone ? `, ${phone}. Tap to call` : ''}`}
+      style={{ width: 250, flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 16, backgroundColor: isOwn ? c.bubbleOut : c.surface }}
+    >
+      <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(127,127,127,0.18)', alignItems: 'center', justifyContent: 'center' }}>
+        <UserRound size={22} color={fg} accessible={false} />
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text numberOfLines={1} style={{ color: fg, fontWeight: '600', fontSize: 14.5 }}>{name}</Text>
+        {phone ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+            <Phone size={12} color={sub} accessible={false} />
+            <Text numberOfLines={1} style={{ color: sub, fontSize: 12.5 }}>{phone}</Text>
+          </View>
+        ) : null}
+      </View>
+    </Pressable>
+  );
+}
+
+/** Sticker or GIF: the image alone, no bubble background. */
+export function StickerBubble({ meta, isGif, isOwn, autoDownload }: { meta: Meta; isGif: boolean; isOwn: boolean; autoDownload: boolean }) {
+  const [forced, setForced] = React.useState(false);
+  const url = str(meta, 'url', 'remoteUri');
+  const w = num(meta, 'width', 'w') ?? 1;
+  const h = num(meta, 'height', 'h') ?? 1;
+  const side = isGif ? 220 : 140;
+  const width = w >= h ? side : Math.round((side * w) / h);
+  const height = w >= h ? Math.round((side * h) / w) : side;
+  if (!url) return null;
+  if (!isOwn && !autoDownload && !forced) {
+    return <DownloadPlaceholder label={isGif ? 'GIF' : 'Sticker'} sizeBytes={num(meta, 'size', 'bytes')} onPress={() => setForced(true)} width={width} height={height} />;
+  }
+  return (
+    <Image
+      source={{ uri: url }}
+      style={{ width, height }}
+      resizeMode="contain"
+      accessible
+      accessibilityLabel={isGif ? 'GIF' : 'Sticker'}
+    />
+  );
+}

@@ -13,6 +13,8 @@ export interface MediaPayload {
   thumbnail?: string;
   width?: number;
   height?: number;
+  /** Bytes, when known — shown on the Data saver download placeholder. */
+  size?: number;
 }
 
 export interface ReactionItem {
@@ -117,6 +119,11 @@ export interface ExtendedMessage extends Omit<IMessage, 'reactions'> {
   failed?: boolean;
   /** Set when the server refused this message for a reason a retry cannot fix (announcement mode, muted). Shown in place of "Tap to retry". */
   retryBlockedReason?: string;
+  /** HopeChat 2.0 typed kind (file, location, contact, sticker, gif, ...) and its plaintext meta. */
+  kind?: string;
+  kindMeta?: Record<string, unknown>;
+  /** Forwarded from another chat (shown as a small "Forwarded" label). */
+  forwarded?: boolean;
   /** ISO timestamp set by the server once the sender edits the text. */
   editedAt?: string;
   reactions?: ReactionItem[];

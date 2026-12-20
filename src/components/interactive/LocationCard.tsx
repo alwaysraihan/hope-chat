@@ -12,7 +12,9 @@ import {
 
 export type LocationCardState =
   | { status: 'live'; expiresAt: number; who: string; mine: boolean; coords?: Coords }
-  | { status: 'ended'; who: string };
+  | { status: 'ended'; who: string }
+  /** A one-off shared place (not live). */
+  | { status: 'shared'; who: string; mine?: boolean; coords?: Coords; label?: string };
 
 const confirmStop = (who: string, stop: () => void) =>
   Dialog.alert('Stop sharing?', `${who} will no longer get your live location. Sharing also ends by itself when the time is up.`, [
@@ -32,16 +34,18 @@ const LIVE_SHARING_READY: boolean = false;
 export default function LocationCard({ state, onStop }: { state: LocationCardState; onStop?: () => void }) {
   const c = useColors();
   const live = state.status === 'live';
-  const coords = live ? state.coords : undefined;
+  const shared = state.status === 'shared';
+  const coords = live || shared ? state.coords : undefined;
   return (
-    <View style={{ width: 270, borderRadius: 20, backgroundColor: c.cardBg, padding: 14, gap: 8 }} accessibilityLabel={live ? `${state.who} is sharing live location` : `${state.who} stopped sharing location`}>
+    <View style={{ width: 270, borderRadius: 20, backgroundColor: c.cardBg, padding: 14, gap: 8 }} accessibilityLabel={live ? `${state.who} is sharing live location` : shared ? `${state.who} shared a location` : `${state.who} stopped sharing location`}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         <MapPin size={18} color={c.textPrimary} />
-        <Text style={{ color: c.textPrimary, fontWeight: '700', flex: 1 }}>{live && state.mine ? 'Your live location' : `${state.who}'s location`}</Text>
-        <Text style={{ color: live ? '#fff' : c.textSecondary, backgroundColor: live ? c.primaryStrong : c.surface2, fontSize: 12, fontWeight: '800', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 13, overflow: 'hidden' }}>{live ? 'LIVE' : 'Ended'}</Text>
+        <Text style={{ color: c.textPrimary, fontWeight: '700', flex: 1 }}>{live && state.mine ? 'Your live location' : shared && state.mine ? 'Your location' : `${state.who}'s location`}</Text>
+        {shared ? null : <Text style={{ color: live ? '#fff' : c.textSecondary, backgroundColor: live ? c.primaryStrong : c.surface2, fontSize: 12, fontWeight: '800', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 13, overflow: 'hidden' }}>{live ? 'LIVE' : 'Ended'}</Text>}
       </View>
+      {shared && state.label ? <Text style={{ color: c.textPrimary, fontSize: 14 }}>{state.label}</Text> : null}
       {coords ? <Text selectable style={{ color: c.textPrimary, fontSize: 15 }}>{formatCoords(coords)}</Text> : null}
-      <Text style={{ color: c.textSecondary, fontSize: 13 }}>{live ? `Ends ${formatWhen(state.expiresAt)}` : 'Sharing has stopped. The last place is not kept.'}</Text>
+      {shared ? null : <Text style={{ color: c.textSecondary, fontSize: 13 }}>{live ? `Ends ${formatWhen(state.expiresAt)}` : 'Sharing has stopped. The last place is not kept.'}</Text>}
       {coords ? <Button title="Open in Maps" variant="secondary" size="md" onPress={() => openInMaps(coords)} /> : null}
       {live && state.mine && onStop ? <Button title="Stop sharing" variant="secondary" size="md" onPress={() => confirmStop('Everyone in this chat', onStop)} /> : null}
     </View>

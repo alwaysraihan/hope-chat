@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import { View, Text, Pressable } from 'react-native';
 import VerifiedBadge from '../VerifiedBadge';
-import { BellOff, Pin, Phone, PhoneMissed, Video, Image as ImageIcon, Mic, Headphones, FileText, Heart, Droplet, Utensils, Package, Reply, Ban, CalendarCheck } from 'lucide-react-native';
+import { BellOff, Pin, Phone, PhoneMissed, Video, Image as ImageIcon, Mic, Headphones, FileText, Heart, Droplet, Utensils, Package, Reply, Ban, CalendarCheck, Paperclip, MapPin, UserRound } from 'lucide-react-native';
 import { splitPreviewIcon, type PreviewIconKey } from './previewIcon';
 import { useColors } from '../../context/ThemeContext';
 import { Avatar, CountBadge } from '../../ui';
@@ -21,6 +21,9 @@ const ICONS: Record<PreviewIconKey, React.ComponentType<any>> = {
   reply: Reply,
   deleted: Ban,
   booking: CalendarCheck,
+  file: Paperclip,
+  location: MapPin,
+  contact: UserRound,
 };
 
 type Item = {

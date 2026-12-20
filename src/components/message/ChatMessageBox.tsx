@@ -50,6 +50,9 @@ import { Ban, Phone, PhoneMissed, Video as VideoIcon } from 'lucide-react-native
 
 import { Dialog } from '../AppDialog';
 import PollMessage from '../interactive/PollMessage';
+import LocationCard from '../interactive/LocationCard';
+import { ContactBubble, DownloadPlaceholder, FileBubble, ForwardedLabel, StickerBubble } from './TypedBubbles';
+import { useAutoDownload } from '../../services/v2/interactive';
 import { useLanguage } from '../../context/LanguageContext';
 import { isDecryptPlaceholder, localizeDecryptPlaceholder } from '../../services/e2ee/decryptState';
 const CALL_LOG_TEXT = /^(📹|📞) (Missed )?(video|voice) call\b/i;
@@ -413,6 +416,11 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
   const [sheetType, setSheetType] = useState<'image' | 'video'>('image');
   const { isDark, colors } = useAppTheme();
   const { lang } = useLanguage();
+  // Data saver: photos and videos from others wait for a tap when auto-download is off.
+  const autoPhoto = useAutoDownload('photo');
+  const autoVideo = useAutoDownload('video');
+  const autoFile = useAutoDownload('file');
+  const [mediaForced, setMediaForced] = useState(false);
   // Modals mount on first use (not per row up front) and then STAY mounted, so
   // their close animation still plays.
   const [previewEverOpened, setPreviewEverOpened] = useState(false);
@@ -479,7 +487,7 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
     media?.type === 'image'
       ? media.url ?? media.remoteUri ?? media.localUri ?? ''
       : '';
-  const canAutoSave = !!autoSaveUri && !isOwn && !media?.uploading;
+  const canAutoSave = !!autoSaveUri && !isOwn && !media?.uploading && autoPhoto;
   useEffect(() => {
     if (AUTO_SAVE_DISABLED) return;
     if (!canAutoSave || !getAutoSavePhotos()) return;
@@ -586,9 +594,14 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
   // ── Poll (text from the encrypted message, counts from the server) ─────────
   if (msg.poll) {
     return (
-      <View style={{ alignSelf: isOwn ? 'flex-end' : 'flex-start', marginVertical: 4, marginHorizontal: 12, maxWidth: '85%' }}>
-        <PollMessage pollId={msg.poll.pollId} question={msg.poll.question} options={msg.poll.options} />
-      </View>
+      <Reaction {...reactionProps}>
+        <View style={[styles.column, bubbleWidthStyle, isOwn ? styles.alignRight : leftAlign, runGap]}>
+          {SenderHeader}
+          {AvatarBeside}
+          {msg.forwarded ? <ForwardedLabel /> : null}
+          <PollMessage pollId={msg.poll.pollId} question={msg.poll.question} options={msg.poll.options} width={liveBubbleMax} />
+        </View>
+      </Reaction>
     );
   }
 
@@ -678,6 +691,42 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
     );
   }
 
+  // ── Typed kinds: file, location, contact, sticker, GIF ────────────────────
+
+  if (msg.kind && ['file', 'location', 'location_live', 'contact', 'sticker', 'gif'].includes(msg.kind)) {
+    const km = msg.kindMeta;
+    const who = senderName || String(msg.user?.name ?? '') || 'Someone';
+    const lat = typeof km?.lat === 'number' ? km.lat : typeof km?.latitude === 'number' ? km.latitude : undefined;
+    const lng = typeof km?.lng === 'number' ? km.lng : typeof km?.longitude === 'number' ? km.longitude : undefined;
+    const coords = lat != null && lng != null ? { lat, lng } : undefined;
+    const bare = msg.kind === 'sticker' || msg.kind === 'gif';
+    return (
+      <Reaction {...reactionProps}>
+        <View style={[styles.column, bubbleWidthStyle, isOwn ? styles.alignRight : leftAlign, runGap]}>
+          {SenderHeader}
+          {AvatarBeside}
+          {msg.forwarded && !bare ? <ForwardedLabel /> : null}
+          {ReplySnippet && !bare ? (
+            <View style={[styles.replyWrap, isOwn ? styles.replyOwn : styles.replyOther]}>{ReplySnippet}</View>
+          ) : null}
+          {msg.kind === 'file' ? <FileBubble meta={km} isOwn={isOwn} autoDownload={autoFile} /> : null}
+          {msg.kind === 'contact' ? <ContactBubble meta={km} isOwn={isOwn} /> : null}
+          {bare ? <StickerBubble meta={km} isGif={msg.kind === 'gif'} isOwn={isOwn} autoDownload={autoPhoto} /> : null}
+          {msg.kind === 'location' ? (
+            <LocationCard state={{ status: 'shared', who, mine: isOwn, coords, label: typeof km?.label === 'string' ? km.label : undefined }} />
+          ) : null}
+          {msg.kind === 'location_live' ? (
+            typeof km?.expiresAt === 'number' && km.expiresAt > Date.now() ? (
+              <LocationCard state={{ status: 'live', who, mine: isOwn, expiresAt: km.expiresAt, coords }} />
+            ) : (
+              <LocationCard state={{ status: 'ended', who }} />
+            )
+          ) : null}
+        </View>
+      </Reaction>
+    );
+  }
+
   // ── Voice ──────────────────────────────────────────────────────────────────
 
   if (media?.type === 'voice') {
@@ -733,6 +782,10 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
               {ReplySnippet}
             </View>
           )}
+          {msg.forwarded ? <ForwardedLabel /> : null}
+          {!isOwn && !autoPhoto && !mediaForced && !media.localUri ? (
+            <DownloadPlaceholder label="Photo" sizeBytes={media.size} onPress={() => setMediaForced(true)} />
+          ) : (
           <TouchableOpacity
             onPress={() =>
               !media.uploading && imageUri && openPreview(imageUri, 'image')
@@ -759,6 +812,7 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
               </View>
             )}
           </TouchableOpacity>
+          )}
         </View>
         {previewEverOpened ? (
 
@@ -796,6 +850,10 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
         >
           {SenderHeader}
           {AvatarBeside}
+          {msg.forwarded ? <ForwardedLabel /> : null}
+          {!isOwn && !autoVideo && !mediaForced && !media.localUri ? (
+            <DownloadPlaceholder label="Video" sizeBytes={media.size} onPress={() => setMediaForced(true)} />
+          ) : (
           <TouchableOpacity
             style={styles.mediaWrapper}
             onPress={() =>
@@ -832,6 +890,7 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
               </View>
             )}
           </TouchableOpacity>
+          )}
           {previewEverOpened ? (
 
             <MediaPreviewModal
@@ -1016,6 +1075,7 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
             msg.failed && styles.dimmed,
           ]}
         >
+          {msg.forwarded ? <ForwardedLabel light={isOwn} /> : null}
           {ReplySnippet}
           {hideUrlText ? null : (
             <View style={CallLogIcon ? styles.callLogRow : undefined}>

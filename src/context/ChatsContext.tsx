@@ -1,3 +1,4 @@
+import { shouldShowIncomingTyping } from '../services/typingGate';
 import React, {
   createContext,
   useCallback,
@@ -14,7 +15,7 @@ import { CHAT_READ_LOCALLY_EVENT, isChatOpen } from '../services/openChat';
 
 /** Emitting this event from anywhere (e.g. FCM handler) triggers an immediate inbox reload. */
 import { disappearingPreview } from '../services/disappearing';
-import { legacyDisappearingTimer } from '../services/chatPrefs';
+import { getTypingIndicator, legacyDisappearingTimer } from '../services/chatPrefs';
 export const RELOAD_CHAT_LIST_EVENT = 'hopechat:reload_chat_list';
 const POLL_INTERVAL_MS = 30_000;
 /**
@@ -43,6 +44,9 @@ import {
 } from '../services/chatService';
 import { callSocket } from '../services/callSocket';
 import { formatChatListPreview } from '../services/chatMessagePreview';
+import { settleGroupPreview } from '../services/groupPreviewSettle';
+import { withMockGroup } from '../services/v2/mockGroup';
+import { QUOTE_UNREADABLE_TEXT } from '../services/e2ee/decryptState';
 import type { ApiLastMessageLike } from '../services/chatMessagePreview';
 import {
   deriveConversationMessageKey,
@@ -144,6 +148,8 @@ export type ConversationSummary = {
   sortAt?: number;
   peerStoryCount?: number;
   unviewedStoryCount?: number;
+  /** Group-only: userId -> display name, used for "Name: message" previews. */
+  groupMemberNames?: Record<string, string>;
   /** Group-only: total member count (including self). */
   groupMemberCount?: number;
   /** Group-only: how many members are currently online. */
@@ -645,6 +651,15 @@ function extractPeerVerified(
  */
 const UNREADABLE_PREVIEW = 'Sent a message';
 
+/** Group rows use the app's lock placeholder; "Sent a message" says nothing true there. */
+function unreadablePreview(isGroup: boolean | undefined): string {
+  return isGroup ? QUOTE_UNREADABLE_TEXT : UNREADABLE_PREVIEW;
+}
+
+export function isUnreadablePreview(text: unknown): boolean {
+  return text === UNREADABLE_PREVIEW || text === QUOTE_UNREADABLE_TEXT;
+}
+
 /**
  * Previews that already failed on this device, keyed by message id. A failed
  * group decrypt walks every known roster plus "roster minus one/two member"
@@ -692,8 +707,8 @@ export function decryptPreviewContent(
   const cached = messageId ? readPlaintext(messageId) : null;
   if (cached) return cached;
   // HC2 and HCG2 keys move forward only: the list reads the cache, never the chain.
-  if (isV2Envelope(content) || isSenderKeyEnvelope(content)) return UNREADABLE_PREVIEW;
-  if (messageId && failedPreviewIds.has(messageId)) return UNREADABLE_PREVIEW;
+  if (isV2Envelope(content) || isSenderKeyEnvelope(content)) return unreadablePreview(ctx.isGroup);
+  if (messageId && failedPreviewIds.has(messageId)) return unreadablePreview(ctx.isGroup);
 
   let out: string = content;
   try {
@@ -723,7 +738,7 @@ export function decryptPreviewContent(
       if (failedPreviewIds.size > 500) failedPreviewIds.clear();
       failedPreviewIds.add(messageId);
     }
-    return UNREADABLE_PREVIEW;
+    return unreadablePreview(ctx.isGroup);
   }
   if (messageId) cachePlaintext(messageId, out);
   return out;
@@ -772,7 +787,37 @@ export function mapChatItemToSummary(
     };
   }
 
-  const preview = formatChatListPreview(lastForPreview, localId);
+  const lastSenderId = String(
+    (lastRaw as { senderId?: string; sender_id?: string }).senderId ??
+      (lastRaw as { sender_id?: string }).sender_id ??
+      '',
+  );
+  const lastSenderName = isGroup
+    ? ((lastRaw as { sender?: { name?: string } }).sender?.name ??
+        (lastSenderId
+          ? (chat.participants ?? []).find(
+              p => normalizeChatUserId(String((p as any).user_id ?? (p as any).userId ?? '')) === normalizeChatUserId(lastSenderId),
+            )?.name
+          : undefined))
+    : undefined;
+  const groupMemberNames: Record<string, string> = {};
+  if (isGroup) {
+    for (const p of chat.participants ?? []) {
+      const uid = normalizeChatUserId(String((p as any).user_id ?? (p as any).userId ?? ''));
+      if (uid && p.name) groupMemberNames[uid] = p.name;
+    }
+  }
+  let preview = formatChatListPreview(lastForPreview, localId, { isGroup, senderName: lastSenderName });
+  if (isGroup) {
+    preview = settleGroupPreview(
+      String(chat.id ?? ''),
+      String((lastRaw as { id?: string | number }).id ?? ''),
+      lastRaw as ApiLastMessageLike,
+      preview,
+      isUnreadablePreview(lastForPreview.content),
+      true,
+    );
+  }
   const time = formatChatTime(created);
 
   const isRequested = String(chat.status ?? '').toUpperCase() === 'REQUESTED';
@@ -848,6 +893,7 @@ export function mapChatItemToSummary(
     groupAdminUserIds: isGroup ? (chat.groupAdminUserIds ?? []) : undefined,
     groupMemberCount,
     groupOnlineCount,
+    groupMemberNames: isGroup && Object.keys(groupMemberNames).length > 0 ? groupMemberNames : undefined,
     isUnread: !isChatOpen(chatIdStr) && (chat.unreadCount ?? 0) > 0,
     avatarUrl: isGroup ? (chat.groupPhotoUrl ?? avatarUrl) : avatarUrl,
     isOnline: isGroup ? undefined : presence.isOnline,
@@ -1298,6 +1344,8 @@ export function ChatsProvider({ children }: { children: React.ReactNode }) {
       const id = String(chatId);
       // Our own typing must never light up our own row.
       if (localUser?._id && String(userId) === String(localUser._id)) return;
+      // Typing indicator off: I don't see anyone else's either (Settings → Typing indicator).
+      if (!shouldShowIncomingTyping(getTypingIndicator())) return;
       setTyping(id, true);
       const existing = timers.get(id);
       if (existing) clearTimeout(existing);
@@ -1502,7 +1550,21 @@ export function ChatsProvider({ children }: { children: React.ReactNode }) {
             legacyDisappearingTimer(id),
           ) as string | undefined,
         };
-        const preview = formatChatListPreview(decrypted, localId);
+        const senderName =
+          (raw as { sender?: { name?: string } }).sender?.name ??
+          (senderId ? target.groupMemberNames?.[normalizeChatUserId(senderId) || senderId] : undefined);
+        let preview = formatChatListPreview(decrypted, localId, { isGroup: !!target.isGroup, senderName });
+        if (target.isGroup) {
+          preview = settleGroupPreview(
+            id,
+            String(raw.id ?? ''),
+            raw,
+            preview,
+            isUnreadablePreview(decrypted.content),
+            true,
+            target.preview,
+          );
+        }
         const open = isChatOpen(id);
         const updated: ConversationSummary = {
           ...target,
@@ -1716,9 +1778,12 @@ export function ChatsProvider({ children }: { children: React.ReactNode }) {
     writeRequestsSeenCount(String(localUser._id ?? ''), rawRequestCount);
   }, [rawRequestCount, localUser._id]);
 
+  // Dev builds only: a demo group with one message of every kind (see mockGroup.ts).
+  const shownConversations = useMemo(() => withMockGroup(conversations), [conversations]);
+
   const value = useMemo(
     () => ({
-      conversations,
+      conversations: shownConversations,
       setConversations,
       bumpUnread,
       reloadConversations,
@@ -1731,7 +1796,7 @@ export function ChatsProvider({ children }: { children: React.ReactNode }) {
     }),
     [
       bumpUnread,
-      conversations,
+      shownConversations,
       hasMoreConversations,
       listLoading,
       loadMoreConversations,

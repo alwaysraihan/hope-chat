@@ -1,3 +1,4 @@
+import { isMockGroupId, mockGroupMessages } from '../services/v2/mockGroup';
 import React, {
   createContext,
   Dispatch,
@@ -151,7 +152,9 @@ import {
   getEffectiveReactionPalette,
   hasConvReactionPalette,
   shouldEncryptOutgoingMessages,
+  getTypingIndicator,
 } from '../services/chatPrefs';
+import { shouldEmitTyping, shouldShowIncomingTyping } from '../services/typingGate';
 import { acceptRelayedEffect, effectForText } from '../services/wordEffectMatch';
 
 import { CHAT_SCREEN_WIDTH } from '../data/chatTemplates';
@@ -1076,6 +1079,8 @@ export function InboxProvider({
         media,
         messageKind: parsed.messageKind,
         poll: parsed.poll,
+        ...(parsed.kind ? { kind: parsed.kind, kindMeta: parsed.kindMeta } : {}),
+        ...(parsed.forwarded ? { forwarded: true } : {}),
         donationRequest: parsed.donationRequest,
         bookingCard: parsed.bookingCard,
         storyReply: parsed.storyReply,
@@ -1258,6 +1263,14 @@ export function InboxProvider({
       : cached?.length
         ? cached
         : [];
+
+    // Dev-only demo group: seed its sample messages and never hit the server.
+    if (isMockGroupId(_conversationId)) {
+      setAllMessages(mockGroupMessages(localUserIdStr));
+      setHasMore(false);
+      setLoadingMore(false);
+      return;
+    }
 
     setLoadingMore(false);
     // Provider is keyed per conversation, so anything already in state is this
@@ -1985,6 +1998,7 @@ export function InboxProvider({
     };
 
     const unsubTyping = callSocket.onUserTyping(({ chatId, userId }) => {
+      if (!shouldShowIncomingTyping(getTypingIndicator())) return;
       if (String(chatId) !== String(_conversationId)) return;
       if (localUserIdStr && String(userId) === String(localUserIdStr)) return;
       const uid = normalizeChatUserId(String(userId ?? '')) || String(userId ?? '');
@@ -2046,6 +2060,7 @@ export function InboxProvider({
       // exactly the same thing — the peer's indicator is refreshed well inside
       // its own 5s safety timeout.
       const now = Date.now();
+      if (!shouldEmitTyping(getTypingIndicator())) return;
       if (now - lastTypingPingRef.current > TYPING_PING_MS) {
         lastTypingPingRef.current = now;
         callSocket.emitTyping(_conversationId, localUserIdStr);

@@ -27,6 +27,11 @@ export type ApiLastMessageLike = {
   missed?: boolean;
   callKind?: 'audio' | 'video' | string;
   metadata?: Record<string, unknown>;
+  /** HopeChat 2.0 typed-message plaintext meta (file name, contact name, ...). */
+  meta?: Record<string, unknown>;
+  deletedAt?: string | null;
+  deleted_at?: string | null;
+  deleted?: boolean;
   /** Present on a story-reply message — mirrors Hopenity web's `m.story`. */
   story?: {
     id?: string | number;
@@ -111,7 +116,89 @@ export function normalizeHopenityWireContent(text: string): string {
 /** Inbox / home list subtitle — matches WhatsApp-style call + voice lines when API sends types.
  * Backend: set `messageType`, durations, `missed`, `callKind` on `lastMessage`.
  */
+export type ChatListPreviewContext = {
+  isGroup?: boolean;
+  /** Display name of whoever sent the last message (group chats only). */
+  senderName?: string | null;
+};
+
+/** First name only, capped so "Raihan: Photo" stays readable on one line. */
+export function previewSenderFirstName(name: string | null | undefined): string {
+  const first = String(name ?? '').trim().split(/\s+/)[0] ?? '';
+  return first ? truncateForPreview(first, 14) : '';
+}
+
+function metaString(m: Record<string, unknown> | undefined, ...keys: string[]): string {
+  if (!m) return '';
+  for (const k of keys) {
+    const v = m[k];
+    if (typeof v === 'string' && v.trim()) return v.trim();
+  }
+  return '';
+}
+
+/** Typed kinds and tombstones. Returns null when the row is an ordinary one. */
+function typedKindPreview(last: ApiLastMessageLike, senderIsLocal: boolean): { text: string; noPrefix?: boolean } | null {
+  if (last.deleted === true || last.deletedAt || last.deleted_at) {
+    return { text: senderIsLocal ? 'You unsent a message' : 'Message deleted', noPrefix: true };
+  }
+  const t = String(last.messageType ?? last.type ?? last.kind ?? '').toLowerCase();
+  if (t === 'system') {
+    return { text: String(last.content ?? '').trim(), noPrefix: true };
+  }
+  const meta = last.meta ?? last.metadata ?? {};
+  switch (t) {
+    case 'file': {
+      const name = metaString(meta, 'name', 'fileName', 'filename');
+      return { text: name ? `📎 File · ${truncateForPreview(name, 40)}` : '📎 File' };
+    }
+    case 'location':
+      return { text: '📍 Location' };
+    case 'location_live':
+      return { text: '📍 Live location' };
+    case 'contact': {
+      const name = metaString(meta, 'name', 'displayName');
+      return { text: name ? `👤 Contact · ${truncateForPreview(name, 40)}` : '👤 Contact' };
+    }
+    case 'sticker':
+      return { text: 'Sticker' };
+    case 'gif':
+      return { text: 'GIF' };
+    default:
+      return null;
+  }
+}
+
+/**
+ * Chat-list subtitle. In a group, someone else's message gets their first name
+ * ("Raihan: 📷 Sent a photo") and your own gets "You: ". System lines and
+ * deleted-message tombstones never get a name.
+ */
 export function formatChatListPreview(
+  last: ApiLastMessageLike,
+  localUserId: string,
+  ctx?: ChatListPreviewContext,
+): string {
+  const local0 = normalizeChatUserId(localUserId) || String(localUserId ?? '');
+  const sender0 = last.senderId ?? (last as { sender_id?: string }).sender_id;
+  const own = !!sender0 && normalizeChatUserId(sender0) === local0;
+  const typed = typedKindPreview(last, own);
+  if (typed) {
+    if (typed.noPrefix) return typed.text;
+    const body = typed.text;
+    if (own) return `You: ${body}`;
+    const first = ctx?.isGroup ? previewSenderFirstName(ctx.senderName) : '';
+    return first ? `${first}: ${body}` : body;
+  }
+  const base = formatChatListPreviewBase(last, localUserId);
+  if (!ctx?.isGroup || own || !base) return base;
+  const first = previewSenderFirstName(ctx.senderName);
+  // Call rows are about the call, not a person's message.
+  if (!first || /^(📞|📹)/.test(base)) return base;
+  return `${first}: ${base}`;
+}
+
+function formatChatListPreviewBase(
   last: ApiLastMessageLike,
   localUserId: string,
 ): string {
@@ -307,12 +394,29 @@ export type ParsedApiMessage = {
   kindMeta?: Record<string, unknown>;
   poll?: { pollId: string; question: string; options: string[] };
   fallbackText?: string;
+  forwarded?: boolean;
 };
+
+/** Typed kinds with a bubble renderer in ChatMessageBox (meta shapes: see typedMessageMeta). */
+export const RENDERED_TYPED_KINDS = ['file', 'location', 'location_live', 'contact', 'sticker', 'gif'] as const;
+
+/** Text shown as the bubble `text` / copy / reply quote for a typed message. */
+export function typedKindLabel(kind: string, meta?: Record<string, unknown>): string {
+  const m = meta ?? {};
+  switch (kind) {
+    case 'file': { const n = metaString(m, 'name', 'fileName', 'filename'); return n ? `📎 File · ${n}` : '📎 File'; }
+    case 'location': return '📍 Location';
+    case 'location_live': return '📍 Live location';
+    case 'contact': { const n = metaString(m, 'name', 'displayName'); return n ? `👤 Contact · ${n}` : '👤 Contact'; }
+    case 'sticker': return 'Sticker';
+    case 'gif': return 'GIF';
+    default: return '';
+  }
+}
 
 /** Typed kinds (X-HopeChat-Kinds: 1). Remove a kind from this list when its renderer ships. */
 const KINDS_WITHOUT_RENDERER: Record<string, string> = {
   poll: 'Poll',
-  location_live: 'Live location',
   product_cards: 'Shared products',
   offer: 'Special offer',
   order_update: 'Order update',
@@ -458,6 +562,19 @@ export function mapApiMessageToTimeline(
         delivery,
       };
     }
+  }
+
+  const rawMetaObj = raw.meta && typeof raw.meta === 'object' && !Array.isArray(raw.meta) ? (raw.meta as Record<string, unknown>) : undefined;
+  const forwarded = raw.forwarded === true || raw.isForwarded === true || rawMetaObj?.forwarded === true || meta.forwarded === true ? true : undefined;
+  if ((RENDERED_TYPED_KINDS as readonly string[]).includes(rawType)) {
+    return {
+      text: typedKindLabel(rawType, rawMetaObj),
+      messageKind: 'text',
+      kind: rawType,
+      kindMeta: rawMetaObj,
+      forwarded,
+      delivery,
+    };
   }
 
   // HopeChat 2.0 typed kinds with no renderer yet: never blank, show the server fallback text.
@@ -631,5 +748,5 @@ export function mapApiMessageToTimeline(
     };
   }
 
-  return { text: messageText, messageKind: 'text', delivery };
+  return { text: messageText, messageKind: 'text', delivery, ...(forwarded ? { forwarded } : {}) };
 }
