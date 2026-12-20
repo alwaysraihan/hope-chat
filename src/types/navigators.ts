@@ -141,6 +141,7 @@ type RootStackNavigatorParamList = AuthNavigatorParamList & {
   Chirkut: { id?: string | number; pageId?: string | number } | undefined;
   /** One চিঠি on its own screen: pass the note (from the list) or its id (from a notification). */
   ChithiReply: { id: number };
+  HopeAI: undefined;
   ChirkutNote: { note?: import('../services/chirkutService').Chirkut; id?: string | number; link?: string | null; accept?: boolean; sealed?: boolean };
   TypingIndicator: undefined;
   BlockedUser: {
