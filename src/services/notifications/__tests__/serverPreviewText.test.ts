@@ -1,4 +1,5 @@
 jest.mock('@notifee/react-native', () => ({ __esModule: true, default: {}, AndroidImportance: {}, AndroidStyle: {} }));
+jest.mock('../../disappearing', () => ({ readableTimerText: (t: string) => t }));
 jest.mock('../notificationReply', () => ({}));
 jest.mock('../decryptNotificationBody', () => ({ decryptNotificationBody: () => null }));
 jest.mock('../../chatMessagePreview', () => ({ hopenityPostIdFromContent: () => null }));

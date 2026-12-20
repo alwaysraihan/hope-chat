@@ -135,6 +135,7 @@ export type ReplyOutcome =
 export async function sendNotificationReply(
   data: Record<string, string>,
   text: string,
+  opts?: { clientId?: string },
 ): Promise<ReplyOutcome> {
   const plain = String(text ?? '').trim();
   if (!plain) return { ok: false, reason: 'empty' };
@@ -150,7 +151,9 @@ export async function sendNotificationReply(
   const target = resolveReplyTarget(data, directory);
   if (!target) return { ok: false, reason: 'unknown_chat' };
 
-  const clientId = `nr_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  // A stable id from the caller (the iOS queue) makes a retry idempotent on
+  // the server: the same reply can never be stored twice.
+  const clientId = opts?.clientId || `nr_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   let wire: string | null;
   try {
     wire = await sealTextForChat({

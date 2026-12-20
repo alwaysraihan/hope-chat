@@ -46,6 +46,10 @@ class AppDelegate: UIResponder, UIApplicationDelegate, PKPushRegistryDelegate {
       FirebaseApp.configure()
     }
     LivekitReactNative.setup()
+    // Reply / Mark as read on message notifications: must be the first
+    // notification delegate, installed before this method returns
+    // (see HopeChatReplyRelay.swift).
+    HopeChatReplyRelay.install()
     // The window and React Native itself start in SceneDelegate (UIScene life
     // cycle, required for apps built with the iOS 27 SDK).
 

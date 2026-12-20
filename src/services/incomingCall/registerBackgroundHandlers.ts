@@ -3,6 +3,7 @@ import { getMessaging, setBackgroundMessageHandler } from '@react-native-firebas
 import notifee, { EventType } from '@notifee/react-native';
 import { DeviceEventEmitter } from 'react-native';
 import { handleMessageNotificationAction } from '../notifications/notificationReply';
+import { startIosReplyQueue } from '../notifications/iosReplyQueue';
 import { registerMessageNotificationCategory } from '../notifications/messageNotification';
 
 import { store } from '../../redux/store';
@@ -393,5 +394,7 @@ notifee.onForegroundEvent(({ type, detail }) => {
   ).catch(() => undefined);
 });
 
-// iOS: the category that carries Reply / Mark as read on message pushes.
+// iOS: the category that carries Reply / Mark as read on message pushes, and
+// the queue HopeChatReplyRelay.swift fills when one is used.
 void registerMessageNotificationCategory();
+startIosReplyQueue();

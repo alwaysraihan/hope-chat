@@ -31,7 +31,6 @@ import {
 } from '../services/e2ee/secureMessaging';
 import {
   SENDER_KEYS_INSTALLED_EVENT,
-  sealGroupMessage,
   syncSenderKeys,
   syncSenderKeysOnMiss,
 } from '../services/e2ee/groupSenderKeys';
@@ -1168,7 +1167,6 @@ export function InboxProvider({
     if (ms == null) return;
     const t = setTimeout(() => setDisappearPulse(p => p + 1), Math.min(ms + 250, 2_147_000_000));
     return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [messagesForUi, disappearingTimer]);
   const updateConversationPreview = useCallback(
     (content: string, timestamp: string | Date | number) => {
