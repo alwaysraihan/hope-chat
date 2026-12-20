@@ -971,8 +971,8 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
             item={{
               id: official.id,
               name: official.name,
-              preview: official.lastPreview,
-              time: official.lastTime,
+              preview: official.lastPreview || 'Official HopeChat updates',
+              time: official.lastPreview ? official.lastTime : '',
               unreadCount: official.unread,
               pinned: true,
             }}

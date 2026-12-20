@@ -108,7 +108,7 @@ export function mapOfficialAccount(x: any): OfficialAccount {
     tagline: String(x?.tagline || 'Official updates from the HopeChat team'),
     verified: true,
     lastPreview: String(x?.lastPreview ?? ''),
-    lastTime: Number.isFinite(t) ? new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : String(x?.lastTime ?? ''),
+    lastTime: Number.isFinite(t) ? new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '',
     unread: Math.max(0, Number(x?.unread) || 0),
   };
 }
