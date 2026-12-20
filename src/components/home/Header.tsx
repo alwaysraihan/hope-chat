@@ -1,6 +1,8 @@
 import React from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { Image, Pressable, ScrollView, View } from 'react-native';
 import { ChevronDown, Mail, SquarePen } from 'lucide-react-native';
+
+const WORDMARK = require('../../assets/hopechat-wordmark.png');
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColors } from '../../context/ThemeContext';
 import { useIsFocused, useNavigation } from '@react-navigation/native';
@@ -31,15 +33,10 @@ const Header = ({ onSearch, onNewChat, onSwitchInbox, switchAvatar, chips, onHop
   return (
     <View style={{ paddingTop: insets.top + 6, backgroundColor: c.white }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', paddingLeft: 8, paddingRight: 12, minHeight: 44 }}>
-        {/* HopeChat wordmark: "Hope" in ink, "Chat" in the primary pink. */}
-        <Text
-          accessibilityRole="header"
-          accessibilityLabel="HopeChat"
-          numberOfLines={1}
-          style={{ flex: 1, paddingLeft: 8, fontSize: 28, fontWeight: '800', letterSpacing: -0.8, color: c.textPrimary }}
-        >
-          Hope<Text style={{ color: c.primary }}>Chat</Text>
-        </Text>
+        {/* HopeChat wordmark (brand artwork, 1453×409). */}
+        <View style={{ flex: 1, paddingLeft: 10 }} accessible accessibilityRole="header" accessibilityLabel="HopeChat">
+          <Image source={WORDMARK} style={{ height: 30, width: 30 * (1453 / 409) }} resizeMode="contain" />
+        </View>
         <IconButton onPress={() => nav.navigate('Chirkut')} label="Chithi inbox" icon={<Mail size={22} color={c.textPrimary} strokeWidth={1.9} />} />
         <IconButton onPress={onNewChat} label="New message" icon={<SquarePen size={21} color={c.textPrimary} strokeWidth={1.9} />} />
         {onSwitchInbox ? (
