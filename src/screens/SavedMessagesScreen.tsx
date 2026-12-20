@@ -31,11 +31,11 @@ export default function SavedMessagesScreen({ navigation }: { navigation: any })
 
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
-      <NavHeader title="Saved" onBack={() => navigation.goBack()} />
+      <NavHeader title="Saved messages" onBack={() => navigation.goBack()} />
       <ScrollView>
         <ChipRow items={FILTERS} active={filter} onChange={setFilter} />
         {shown.length === 0 ? (
-          <EmptyState icon={<Bookmark size={40} color={c.textSecondary} />} title="Nothing saved" body="Long-press a message and choose Save. Saved messages stay on this phone and only you can see them." />
+          <EmptyState icon={<Bookmark size={40} color={c.textSecondary} />} title="Nothing saved" body="Long-press a message and choose Save." />
         ) : (
           <>
             <SectionLabel>{`Saved by you · ${shown.length} ${shown.length === 1 ? 'item' : 'items'}`}</SectionLabel>
@@ -83,7 +83,7 @@ export default function SavedMessagesScreen({ navigation }: { navigation: any })
         <View style={{ flexDirection: 'row', gap: 6, marginHorizontal: 30, marginTop: 14, marginBottom: 30 }}>
           <Lock size={13} color={c.textSecondary} style={{ marginTop: 3 }} />
           <Text style={{ flex: 1, color: c.textSecondary, fontSize: 13, lineHeight: 18 }}>
-            Only you can see this. The sender is not told. If the sender deletes a message for everyone, your saved copy goes too.
+            Saved messages stay on this phone and only you can see them. The sender is not told. If the sender deletes a message for everyone, your saved copy goes too.
           </Text>
         </View>
       </ScrollView>

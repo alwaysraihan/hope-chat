@@ -78,7 +78,7 @@ export default function HiddenChatsScreen({ navigation }: Props) {
         {ids.length === 0 ? (
           <View style={{ alignItems: 'center', padding: 28 }}>
             <Text style={{ fontSize: 16, fontWeight: '700', color: c.textPrimary }}>Nothing hidden right now</Text>
-            <Text style={[type.sub, { color: c.textSecondary, marginTop: 6, textAlign: 'center', fontSize: 14 }]}>Open a chat's info and choose Hide this chat.</Text>
+            <Text style={[type.sub, { color: c.textSecondary, marginTop: 6, textAlign: 'center', fontSize: 14 }]}>Open a chat's info and choose Hide chat.</Text>
           </View>
         ) : (
           <Group>

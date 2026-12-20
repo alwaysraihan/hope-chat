@@ -116,8 +116,10 @@ export function formatChatListPreview(
   localUserId: string,
 ): string {
   const local = normalizeChatUserId(localUserId) || String(localUserId ?? '');
+  // Some payloads (group rows) carry the snake_case key.
+  const lastSender = last.senderId ?? (last as { sender_id?: string }).sender_id;
   const senderIsLocal =
-    !!last.senderId && normalizeChatUserId(last.senderId) === local;
+    !!lastSender && normalizeChatUserId(lastSender) === local;
 
   // Polls: the question is inside the decrypted content. Never show the
   // server's "update HopeChat" text meant for old apps.

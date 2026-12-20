@@ -19,10 +19,10 @@ export default function ChatLockedChatsScreen({ navigation }: Props) {
   const ids = lockedChatIds();
   const chats = useMemo(() => conversations.filter(x => ids.includes(String(x.id))), [conversations, ids.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <View style={{ flex: 1, backgroundColor: c.cardBg }}>
-      <NavHeader background={c.cardBg} title="Locked chats" onBack={() => navigation.goBack()} />
+    <View style={{ flex: 1, backgroundColor: ids.length === 0 ? c.background : c.cardBg }}>
+      <NavHeader background={ids.length === 0 ? c.background : c.cardBg} title="Locked chats" onBack={() => navigation.goBack()} />
       {ids.length === 0 ? (
-        <EmptyState icon={<FolderLock size={36} color={c.textSecondary} />} title="No locked chats" body="Open a chat's info and choose Lock this chat." />
+        <EmptyState icon={<FolderLock size={36} color={c.textSecondary} />} title="No locked chats" body="Open a chat's info and choose Lock chat." />
       ) : (
         <ScrollView contentContainerStyle={{ paddingBottom: 32 }}>
           <Text style={[type.sub, { color: c.textSecondary, paddingHorizontal: 20, paddingBottom: 12, lineHeight: 20 }]}>Each chat has its own passcode. A chat locks again after the time set in its Lock settings.</Text>

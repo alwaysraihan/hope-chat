@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
-import { Pressable, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { ArrowDown, ArrowUp, X } from 'lucide-react-native';
 import { useColors } from '../context/ThemeContext';
 import { Button, Group, NavHeader, SectionLabel } from '../ui';
@@ -23,7 +23,7 @@ export default function QuickRepliesScreen({ navigation }: { navigation: any }) 
         <SectionLabel>{`Your replies · ${list.length} of ${QUICK_REPLY_LIMIT}`}</SectionLabel>
         <Group>
           {list.map((r, i) => (
-            <View key={`${r}${i}`} style={{ flexDirection: 'row', alignItems: 'center', minHeight: 56, paddingLeft: 4 }}>
+            <View key={`${r}${i}`} style={{ flexDirection: 'row', alignItems: 'center', minHeight: 56, paddingLeft: 4, borderTopWidth: i === 0 ? 0 : StyleSheet.hairlineWidth, borderTopColor: c.hairline }}>
               {icon(`Delete reply: ${r}`, () => save(list.filter((_, j) => j !== i)), <X size={20} color={c.error} />)}
               <Text style={{ flex: 1, color: c.textPrimary, fontSize: 15.5, paddingVertical: 12 }}>{r}</Text>
               {icon('Move up', () => move(i, -1), <ArrowUp size={18} color={c.textSecondary} />, i === 0)}

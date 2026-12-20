@@ -78,10 +78,16 @@ export default function StickerStoreScreen({ navigation }: { navigation: any }) 
               const got = installed.has(p.id);
               return (
                 <View key={p.id} style={{ minHeight: 76, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, gap: 12, borderTopWidth: i ? 0.5 : 0, borderTopColor: c.hairline }}>
-                  <View style={{ width: 48, alignItems: 'center' }}><AnimatedGlyph glyph={p.emoji} size={30} animate={p.animated && prefs.animateStickers} /></View>
+                  <View style={{ width: 48, alignItems: 'center' }}>
+                    {Array.from(p.emoji).length > 3 ? (
+                      <Text numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.5} style={{ fontSize: 17, lineHeight: 22, textAlign: 'center', fontWeight: '700', color: c.textPrimary }}>{p.emoji}</Text>
+                    ) : (
+                      <AnimatedGlyph glyph={p.emoji} size={30} animate={p.animated && prefs.animateStickers} />
+                    )}
+                  </View>
                   <View style={{ flex: 1 }}>
                     <Text style={{ color: c.textPrimary, fontSize: 15.5, fontWeight: '600' }}>{p.name}</Text>
-                    <Text style={{ color: c.textSecondary, fontSize: 13 }} numberOfLines={1}>{`${p.stickers.slice(0, 4).join(' ')} · ${p.sizeMb} MB${p.animated ? ' · Animated' : ''}`}</Text>
+                    <Text style={{ color: c.textSecondary, fontSize: 13 }} numberOfLines={1}>{`${p.stickers.slice(0, 4).join(' ')}${p.sizeMb ? ` · ${p.sizeMb} MB` : ''}${p.animated ? ' · Animated' : ''}`}</Text>
                   </View>
                   <Pressable onPress={() => void get(p)} disabled={got} accessibilityRole="button" accessibilityLabel={got ? `${p.name}, added` : `Get ${p.name}, ${p.sizeMb} megabytes`} accessibilityState={{ disabled: got }} style={{ minHeight: 44, minWidth: 76, paddingHorizontal: 14, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: got ? c.surface2 : c.primaryStrong }}>
                     <Text style={{ color: got ? c.textPrimary : '#FFFFFF', fontWeight: '700', fontSize: 14 }}>{got ? 'Added' : 'Get'}</Text>
