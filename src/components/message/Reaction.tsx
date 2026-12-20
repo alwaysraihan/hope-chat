@@ -10,6 +10,7 @@ import {
   Animated,
   Platform,
   Clipboard,
+  Keyboard,
 } from 'react-native';
 import Swipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
 import Reanimated, { SharedValue, useAnimatedStyle, interpolate } from 'react-native-reanimated';
@@ -158,6 +159,10 @@ export default function Reaction({
 
   const [trayVisible, setTrayVisible] = useState(false);
   const [anchor, setAnchor] = useState<Anchor | null>(null);
+  // Height of the lifted copy itself: the measured anchor also holds the time
+  // line under the bubble, which the copy does not show, so the action list sat
+  // a full line too low.
+  const [liftedH, setLiftedH] = useState<number | null>(null);
   const [reactorListVisible, setReactorListVisible] = useState(false);
   const [pickerVisible, setPickerVisible] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
@@ -272,10 +277,30 @@ export default function Reaction({
   //  Long press → open tray
   const handleLongPress = useCallback(() => {
     swipeRef.current?.close();
-    wrapRef.current?.measure((_x, _y, w, h, pageX, pageY) => {
-      setAnchor({ pageX, pageY, w, h });
-      openTray();
-    });
+    const measureAndOpen = () => {
+      wrapRef.current?.measure((_x, _y, w, h, pageX, pageY) => {
+        setLiftedH(null);
+        setAnchor({ pageX, pageY, w, h });
+        openTray();
+      });
+    };
+    // With the keyboard up the list moves when it closes, which left the lifted
+    // copy (and the action list) far from the real bubble. Close it first and
+    // measure once the list has settled.
+    if (Keyboard.isVisible()) {
+      let done = false;
+      const go = () => {
+        if (done) return;
+        done = true;
+        sub.remove();
+        setTimeout(measureAndOpen, 60);
+      };
+      const sub = Keyboard.addListener('keyboardDidHide', go);
+      setTimeout(go, 700);
+      Keyboard.dismiss();
+      return;
+    }
+    measureAndOpen();
   }, [openTray]);
 
   //  Swipe to reply
@@ -408,13 +433,14 @@ export default function Reaction({
   // When the block would run off the bottom (a message near the composer),
   // the whole block moves up, so the card never covers the message or tray.
   const TRAY_SPACE = 68;
-  const GAP = 10;
+  const GAP = 6;
   const cardH = actions.length * 46;
+  const bodyH = anchor ? (currentMessage.text && !media && liftedH != null ? liftedH : anchor.h) : 0;
   const bottomLimit = SCREEN_HEIGHT - 34;
   const liftedTop = anchor
     ? Math.max(
         50 + TRAY_SPACE,
-        anchor.pageY - Math.max(0, anchor.pageY + anchor.h + GAP + cardH - bottomLimit),
+        anchor.pageY - Math.max(0, anchor.pageY + bodyH + GAP + cardH - bottomLimit),
       )
     : 0;
 
@@ -430,7 +456,7 @@ export default function Reaction({
   // Action card sits under the lifted message, aligned to its side, and is
   // kept on screen.
   const cardTop = anchor
-    ? Math.max(60, Math.min(liftedTop + anchor.h + GAP, bottomLimit - cardH))
+    ? Math.max(60, Math.min(liftedTop + bodyH + GAP, bottomLimit - cardH))
     : 0;
   const cardStyle = anchor
     ? {
@@ -531,6 +557,7 @@ export default function Reaction({
         {anchor && currentMessage.text && !media ? (
           <View
             pointerEvents="none"
+            onLayout={e => setLiftedH(e.nativeEvent.layout.height)}
             style={[
               styles.lifted,
               { top: liftedTop, width: anchor.w },
