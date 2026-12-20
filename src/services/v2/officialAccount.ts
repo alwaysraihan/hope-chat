@@ -33,6 +33,8 @@ export type OfficialAccount = {
   /** Row preview in the chat list. */
   lastPreview: string;
   lastTime: string;
+  /** Epoch ms of the newest update (0 when none); used to sort the row among chats. */
+  lastAt: number;
   unread: number;
 };
 
@@ -109,6 +111,7 @@ export function mapOfficialAccount(x: any): OfficialAccount {
     verified: true,
     lastPreview: String(x?.lastPreview ?? ''),
     lastTime: Number.isFinite(t) ? new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '',
+    lastAt: Number.isFinite(t) ? t : 0,
     unread: Math.max(0, Number(x?.unread) || 0),
   };
 }
@@ -120,6 +123,7 @@ const SAMPLE_ACCOUNT: OfficialAccount = {
   verified: true,
   lastPreview: 'Safety: Watch out for fake “HopeChat Support”',
   lastTime: '10:00',
+  lastAt: Date.now(),
   unread: 0,
 };
 const EMPTY_ACCOUNT: OfficialAccount = { ...SAMPLE_ACCOUNT, lastPreview: '' };

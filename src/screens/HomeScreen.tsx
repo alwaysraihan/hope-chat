@@ -1,4 +1,3 @@
-import HopeSheet from '../components/hope/HopeSheet';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   DeviceEventEmitter,
@@ -92,7 +91,18 @@ const TABS: ChatTab[] = [
 ];
 
 /** A sealed Chithi letter placed among the chats by time. */
-type ListRow = ConversationSummary | { chithi: Chirkut } | { ad: Ad };
+type ListRow = ConversationSummary | { chithi: Chirkut } | { ad: Ad } | { official: true };
+
+const rowAt = (r: ListRow): number =>
+  'chithi' in r ? new Date(r.chithi.createdAt).getTime() || 0 : 'ad' in r || 'official' in r ? 0 : r.sortAt ?? 0;
+
+/** The official account slots in by its newest update, like any chat (never pinned). */
+function withOfficial(rows: ListRow[], at: number): ListRow[] {
+  const i = rows.findIndex(r => !('ad' in r) && !('official' in r) && !(('id' in r) && r.pinned) && rowAt(r) < at);
+  const out = rows.slice();
+  out.splice(i < 0 ? out.length : i, 0, { official: true });
+  return out;
+}
 
 /**
  * Letters join the chat rows in time order. Pinned chats stay on top; chats
@@ -599,7 +609,20 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
 
   const renderConversation = useCallback(
     ({ item }: { item: ListRow }) =>
-      'chithi' in item ? (
+      'official' in item ? (
+        <ConversationItem
+          item={{
+            id: official.id,
+            name: official.name,
+            preview: official.lastPreview || 'Official HopeChat updates',
+            time: official.lastPreview ? official.lastTime : '',
+            unreadCount: official.unread,
+          }}
+          avatarNode={<OfficialAvatar size={54} />}
+          nameSuffix={<OfficialBadge />}
+          onPress={() => navigation.navigate('OfficialChat')}
+        />
+      ) : 'chithi' in item ? (
         <ChithiCard
           note={item.chithi}
           onPress={() => navigation.navigate('ChirkutNote', { note: item.chithi, link: chithiLink, sealed: true })}
@@ -633,7 +656,7 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
       />
     ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [navigation, navigateInbox, chithiLink, sp.row, colorss, privacyVersion],
+    [navigation, navigateInbox, chithiLink, sp.row, colorss, privacyVersion, official],
   );
 
   const unreadChatCount = useMemo(
@@ -654,13 +677,14 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
       case 'groups':
         return conversations.filter(c => !!c.isGroup);
       default: {
-        const rows = withSealedLetters(conversations, sealedLetters);
+        let rows = withSealedLetters(conversations, sealedLetters);
+        if (officialAvailable() && !activePage) rows = withOfficial(rows, official.lastAt);
         // One sponsored row, only on the plain "All" list.
         if (!sp.ad) return rows;
         return placeSponsored(rows as any[], sp.ad).map(p => (p.kind === 'ad' ? { ad: p.ad } : p.row)) as ListRow[];
       }
     }
-  }, [activeFilter, conversations, sealedLetters, sp.ad]);
+  }, [activeFilter, conversations, sealedLetters, sp.ad, official, activePage]);
 
   const FRIENDS_PAGE_SIZE = 30;
 
@@ -972,22 +996,6 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
             onPress={() => navigation.navigate('ChatLockedChats')}
           />
         ) : null}
-        {/* Pinned official HopeChat account (mock adapter) */}
-        {officialAvailable() && !activePage && activeFilter === 'all' ? (
-          <ConversationItem
-            item={{
-              id: official.id,
-              name: official.name,
-              preview: official.lastPreview || 'Official HopeChat updates',
-              time: official.lastPreview ? official.lastTime : '',
-              unreadCount: official.unread,
-              pinned: true,
-            }}
-            avatarNode={<OfficialAvatar size={54} />}
-            nameSuffix={<OfficialBadge />}
-            onPress={() => navigation.navigate('OfficialChat')}
-          />
-        ) : null}
       </>
     ),
     [
@@ -1019,7 +1027,6 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
     [openFriendChat, styles.friendName, styles.friendRow, colorss.surface],
   );
 
-  const [hopeOpen, setHopeOpen] = useState(false);
   const chips: HeaderChip[] = TABS.filter(
     tab =>
       // A page has no friends of its own, and no message-request queue.
@@ -1051,9 +1058,8 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
           name: activePage ? activePage.name : profile?.displayName,
         }}
         chips={chips}
-        onHope={() => setHopeOpen(true)}
+        onHope={() => navigation.navigate('HopeAI')}
       />
-      <HopeSheet visible={hopeOpen} userId={String(profile?.userId ?? '')} onClose={() => setHopeOpen(false)} />
       <View style={styles.container}>
         {activeFilter === 'friends' ? (
           <FlatList<HopenityFriend>
@@ -1098,7 +1104,7 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
           <FlatList<ListRow>
             data={filteredConversations}
             renderItem={renderConversation}
-            keyExtractor={item => ('chithi' in item ? `chithi_${item.chithi.id}` : 'ad' in item ? `ad_${item.ad.adId}` : String(item.id))}
+            keyExtractor={item => ('chithi' in item ? `chithi_${item.chithi.id}` : 'ad' in item ? `ad_${item.ad.adId}` : 'official' in item ? 'official' : String(item.id))}
             contentInsetAdjustmentBehavior="automatic"
             initialNumToRender={12}
             windowSize={9}
