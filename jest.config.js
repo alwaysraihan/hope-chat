@@ -1,8 +1,12 @@
 module.exports = {
 
-  preset: 'react-native',
+  preset: '@react-native/jest-preset',
 
   setupFiles: ['<rootDir>/jest.setup.js'],
+
+  /** Agent worktrees under .claude/ hold stale copies of the app; never test or map them. */
+  testPathIgnorePatterns: ['/node_modules/', '<rootDir>/.claude/'],
+  modulePathIgnorePatterns: ['<rootDir>/.claude/'],
 
   moduleNameMapper: {
 
@@ -22,7 +26,7 @@ module.exports = {
 
   transformIgnorePatterns: [
 
-    'node_modules/(?!(@react-native|react-native|@react-navigation|@reduxjs|immer)/)',
+    'node_modules/(?!(@react-native|react-native|@react-navigation|@reduxjs|immer|@noble)/)',
 
   ],
 

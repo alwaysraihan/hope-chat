@@ -72,7 +72,7 @@ export function decryptNotificationBody(
     // context would consume a key the chat thread still needs and desync the
     // session. If the thread has already decrypted this message the plaintext
     // cache has it; otherwise the placeholder stands until the app opens.
-    if (cipher.startsWith('HC2:')) {
+    if (cipher.startsWith('HC2:') || cipher.startsWith('HCG2:')) {
       const messageId = String(data.messageId ?? data.message_id ?? '').trim();
       return messageId ? readPlaintext(messageId) : null;
     }

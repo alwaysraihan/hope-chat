@@ -5,7 +5,7 @@
  * A note can come with a real gift: Accept (give a delivery address) or Decline, from the tile or the open note.
  * Not accepted in 7 days, or declined: the sender is refunded. The sender's contact is never shown here.
  */
-import { ArrowLeft, Check, Link as LinkIcon } from 'lucide-react-native';
+import { Check, Link as LinkIcon } from 'lucide-react-native';
 import FastImage from '@d11/react-native-fast-image';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -26,7 +26,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { CHITHI_CHANGED_EVENT } from '../services/chithiEvents';
 import { markChirkutTabSeen, setChirkutUnread } from '../services/chirkutBadge';
-import { useAppTheme } from '../context/ThemeContext';
+import { useAppTheme, useColors } from '../context/ThemeContext';
+import { LargeTitleHeader, NavHeader, SectionLabel, Button } from '../ui';
 import { useChithiLang, type ChithiLang } from '../services/chithiLang';
 import { paperLook, chirkutFont, chirkutFontSize } from '../components/chirkut/ChirkutPaper';
 import SealedChithiTile from '../components/chirkut/SealedChithiTile';
@@ -85,6 +86,7 @@ const ChirkutScreen: React.FC<{ navigation: any; route: any; asTab?: boolean }> 
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const { isDark } = useAppTheme();
+  const colors = useColors();
   const { lang, setLang } = useChithiLang();
   const L = (en: string, bn: string) => (lang === 'en' ? en : bn);
   const someone = L('Someone', 'একজন অচেনা মানুষ');
@@ -285,24 +287,8 @@ const ChirkutScreen: React.FC<{ navigation: any; route: any; asTab?: boolean }> 
     );
   };
 
-  return (
-    <View style={[st.root, d('root'), { paddingTop: insets.top }]}>
-      <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
-      <View style={st.header}>
-        {asTab ? null : (
-          <Pressable onPress={() => navigation.goBack()} hitSlop={12} accessibilityRole="button" accessibilityLabel="Back">
-            <ArrowLeft size={24} color={isDark ? '#F3F4F6' : '#1F2937'} />
-          </Pressable>
-        )}
-        <View style={{ flex: 1, marginLeft: asTab ? 4 : 12 }}>
-          <Text style={st.title}>{chirkutLabel}</Text>
-          {activePage?.name || unread > 0 ? (
-            <Text style={[st.subtitle, d('subtitle')]}>
-              {activePage?.name ? `${activePage.name}${unread > 0 ? ' · ' : ''}` : ''}
-              {unread > 0 ? L(`${unread} new`, `${unread} নতুন`) : ''}
-            </Text>
-          ) : null}
-        </View>
+  const rightEl = (
+    <>
         {link ? (
           // Your চিঠি link: tap to copy it (long-press to share it).
           <Pressable
@@ -324,7 +310,42 @@ const ChirkutScreen: React.FC<{ navigation: any; route: any; asTab?: boolean }> 
             </Pressable>
           ))}
         </View>
-      </View>
+    </>
+  );
+  const sub = activePage?.name || unread > 0 ? `${activePage?.name ? `${activePage.name}${unread > 0 ? ' · ' : ''}` : ''}${unread > 0 ? L(`${unread} new`, `${unread} নতুন`) : ''}` : undefined;
+  const headerEl = asTab ? (
+    <LargeTitleHeader title={chirkutLabel} right={rightEl} />
+  ) : (
+    <NavHeader title={chirkutLabel} subtitle={sub} onBack={() => navigation.goBack()} right={rightEl} />
+  );
+  const sortedItems = [...items].sort((x, y) => Number(x.read) - Number(y.read));
+  const sealedCount = items.filter((n) => !n.read).length;
+  const listHeader = (
+    <View>
+      {link ? (
+        <Pressable
+          onPress={copyLink}
+          onLongPress={() => void Share.share({ message: shareMessage(link) })}
+          style={{ marginHorizontal: 14, marginBottom: 14, borderRadius: 20, backgroundColor: colors.cardBg, padding: 14, flexDirection: 'row', alignItems: 'center', gap: 12 }}
+          accessibilityRole="button"
+          accessibilityLabel={L('Copy my Chithi link', 'আমার চিঠি লিংক কপি করো')}
+        >
+          <Text style={{ fontSize: 28 }}>🔗</Text>
+          <View style={{ flex: 1 }}>
+            <Text style={{ fontSize: 15, fontWeight: '700', color: colors.textPrimary }} numberOfLines={1}>{link.replace(/^https?:\/\//, '')}</Text>
+            <Text style={{ fontSize: 13, color: colors.textSecondary }}>{L('Share it so people can write to you', 'শেয়ার করো, চিঠি পাও')}</Text>
+          </View>
+          <Button title={L('Share', 'শেয়ার')} size="sm" onPress={() => void Share.share({ message: shareMessage(link) })} />
+        </Pressable>
+      ) : null}
+      {sealedCount > 0 ? <SectionLabel>{L(`Sealed · ${sealedCount}`, `বন্ধ · ${sealedCount}`)}</SectionLabel> : null}
+    </View>
+  );
+
+  return (
+    <View style={[st.root, { backgroundColor: colors.background }]}>
+      <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
+      {headerEl}
 
       {loading ? (
         <View style={st.center}>
@@ -332,11 +353,12 @@ const ChirkutScreen: React.FC<{ navigation: any; route: any; asTab?: boolean }> 
         </View>
       ) : (
         <FlatList
-          data={items}
+          data={sortedItems}
+          ListHeaderComponent={listHeader}
           keyExtractor={(n) => String(n.id)}
           numColumns={2}
           columnWrapperStyle={{ gap: 16, paddingHorizontal: 16 }}
-          contentContainerStyle={{ paddingTop: 16, paddingBottom: insets.bottom + 24, gap: 22, flexGrow: 1 }}
+          contentContainerStyle={{ paddingTop: 12, paddingBottom: insets.bottom + 24, gap: 22, flexGrow: 1 }}
           renderItem={renderItem}
           extraData={nowTick}
           onEndReachedThreshold={0.4}

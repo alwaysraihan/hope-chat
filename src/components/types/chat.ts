@@ -70,7 +70,8 @@ export type BookingCardStatus =
   /** Ended by a participant — read-only history. */
   | 'CLOSED';
 
-export interface ExtendedMessage extends IMessage {
+// gifted-chat 3.6 added its own `reactions` shape; ours (ReactionItem[]) replaces it.
+export interface ExtendedMessage extends Omit<IMessage, 'reactions'> {
   /** Synthetic full-width welcome card at top of thread (Hopenity UX). */
   threadIntro?: {
     peerName: string;
@@ -78,6 +79,8 @@ export interface ExtendedMessage extends IMessage {
     avatarUrl?: string | null;
   };
   /** Server-originated category — drives timeline styling for calls / voice / donation. */
+  /** A poll: decrypted text plus the server poll id (counts come from the server). */
+  poll?: { pollId: string; question: string; options: string[] };
   messageKind?:
     | 'call_log'
     | 'voice_note'
@@ -106,8 +109,12 @@ export interface ExtendedMessage extends IMessage {
    * raw envelope in the meantime.
    */
   pendingCipherText?: string;
+  /** HCG2 media URLs whose sender key had not arrived; retried when it does. */
+  pendingMediaCipher?: { remoteUri?: string; url?: string };
   pending?: boolean;
   failed?: boolean;
+  /** Set when the server refused this message for a reason a retry cannot fix (announcement mode, muted). Shown in place of "Tap to retry". */
+  retryBlockedReason?: string;
   /** ISO timestamp set by the server once the sender edits the text. */
   editedAt?: string;
   reactions?: ReactionItem[];

@@ -125,7 +125,7 @@ export default function PromptModal({
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.4)' },
+  backdrop: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.4)' },
   centerWrap: { flex: 1, justifyContent: 'center', paddingHorizontal: 28 },
   card: { borderRadius: 16, padding: 20 },
   title: { fontSize: 17, fontWeight: '700' },

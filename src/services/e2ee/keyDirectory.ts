@@ -11,7 +11,7 @@ import {
   remainingOneTimePreKeys,
   ONE_TIME_PREKEY_BATCH,
 } from './identity';
-import type { PeerBundle } from './x3dh';
+import { E2EE_PROTOCOL_VERSION, type PeerBundle } from './x3dh';
 
 /** Below this, top up: running out weakens forward secrecy for new sessions. */
 const PREKEY_LOW_WATER = 20;
@@ -38,7 +38,13 @@ export async function publishKeys(token: string): Promise<boolean> {
     const res = await fetch(`${API_BASE_URL}/api/v1/e2ee/keys`, {
       method: 'POST',
       headers: auth(token),
-      body: JSON.stringify({ ...publicBundle(), oneTimePreKeys }),
+      body: JSON.stringify({
+        ...publicBundle(),
+        // Capability flag: tells senders this device can decrypt HC2. The server
+        // must store it per device and echo it in GET /e2ee/keys/:userId.
+        protocol: E2EE_PROTOCOL_VERSION,
+        oneTimePreKeys,
+      }),
     });
     if (!res.ok) {
       console.warn('[e2ee] publishKeys failed HTTP', res.status);

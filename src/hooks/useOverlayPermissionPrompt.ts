@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { Alert, Platform } from 'react-native';
+import { Platform } from 'react-native';
 
 import {
   hasOverlayPermission,
@@ -8,6 +8,7 @@ import {
   setOverlayPromptOptedOut,
 } from '../services/incomingCall/overlayPermission';
 
+import { Dialog } from '../components/AppDialog';
 /**
  * Asks for "Display over other apps" once per install (Android only), the first time the user
  * is on a call screen. The actual floating mini-call window is a follow-up; for now this lets
@@ -28,9 +29,9 @@ export function useOverlayPermissionPrompt(): void {
         if (isOverlayPromptOptedOut()) return;
         const granted = await hasOverlayPermission();
         if (granted || cancelled) return;
-        Alert.alert(
+        Dialog.alert(
           'Stay on calls while you use other apps',
-          'Hope Chat can show a small call bubble over other apps when you minimise. Grant "Display over other apps" to enable it.',
+          'HopeChat can show a small call bubble over other apps when you minimise. Grant "Display over other apps" to enable it.',
           [
             {
               text: 'Not now',

@@ -8,11 +8,11 @@
  */
 import { CameraRoll } from '@react-native-camera-roll/camera-roll';
 import FastImage from '@d11/react-native-fast-image';
-import { ArrowLeft, Download, Flag, Gift, MoreVertical, Share2, Trash2, UserX, X } from 'lucide-react-native';
+import { Download, Flag, Gift, MoreVertical, Reply, Share2, Trash2, UserX, X } from 'lucide-react-native';
+import { NavHeader, IconButton, Button } from '../ui';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   DeviceEventEmitter,
   Image,
   KeyboardAvoidingView,
@@ -53,6 +53,7 @@ import {
   type ChirkutGift,
 } from '../services/chirkutService';
 
+import { Dialog } from '../components/AppDialog';
 const PINK = '#FF4E8C';
 const HOPENITY_ICON = require('../assets/hopenity.png');
 
@@ -169,7 +170,7 @@ const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
 
   const decline = () => {
     if (!token || !note) return;
-    Alert.alert(L("Don't want the gift?", 'উপহারটা নেবে না?'), L(`The sender gets their money back. They won't be told who you are, and your ${label} stays.`, 'পাঠানো মানুষ টাকা ফেরত পাবে। তুমি কে তা জানানো হবে না, আর চিঠিটা থাকবে।'), [
+    Dialog.alert(L("Don't want the gift?", 'উপহারটা নেবে না?'), L(`The sender gets their money back. They won't be told who you are, and your ${label} stays.`, 'পাঠানো মানুষ টাকা ফেরত পাবে। তুমি কে তা জানানো হবে না, আর চিঠিটা থাকবে।'), [
       { text: L('Cancel', 'বাতিল'), style: 'cancel' },
       {
         text: L('Decline', 'নেবো না'),
@@ -227,7 +228,7 @@ const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
       report: [`Report this ${label}?`, 'It is removed and our team reviews it within 24 hours. The sender is not told.', 'Report'],
       block: ['Block the sender?', `They can not send you ${label} any more. You still won't see who it is.`, 'Block'],
     }[kind];
-    Alert.alert(copy[0], copy[1], [
+    Dialog.alert(copy[0], copy[1], [
       { text: 'Cancel', style: 'cancel' },
       {
         text: copy[2],
@@ -283,11 +284,11 @@ const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
   return (
     <View style={[s.root, { backgroundColor: bg }]}>
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
-      <View style={[s.header, { paddingTop: insets.top + 6 }]}>
-        <Pressable onPress={() => navigation.goBack()} hitSlop={12} accessibilityRole="button" accessibilityLabel="Back">
-          <ArrowLeft size={24} color={ink} />
-        </Pressable>
-        <Text style={s.title}>{label}</Text>
+      <NavHeader
+        title={label}
+        onBack={() => navigation.goBack()}
+        right={
+          <>
         <View style={s.langSeg}>
           {(['bn', 'en'] as const).map((l) => (
             <Pressable key={l} onPress={() => setLang(l)} style={[s.langBtn, lang === l && s.langOn]} accessibilityRole="button" accessibilityState={{ selected: lang === l }}>
@@ -295,10 +296,10 @@ const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
             </Pressable>
           ))}
         </View>
-        <Pressable onPress={() => setMenu((m) => !m)} hitSlop={12} accessibilityRole="button" accessibilityLabel="More">
-          <MoreVertical size={22} color={ink} />
-        </Pressable>
-      </View>
+            <IconButton icon={<MoreVertical size={22} color={ink} />} onPress={() => setMenu((m) => !m)} label="More" />
+          </>
+        }
+      />
 
 
       {!note ? (
@@ -382,6 +383,16 @@ const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
                   </View>
                 ) : null}
               </View>
+            </View>
+          ) : null}
+          {/* Reply / Report / Block sender sit under the letter, not in a menu. */}
+          {!unfolding && note ? (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, justifyContent: 'center', paddingTop: 18 }}>
+              {note.sender?.userKey ? (
+                <Button title={L('Reply', 'উত্তর দাও')} size="md" icon={<Reply size={18} color="#FFFFFF" />} onPress={() => navigation.navigate('NewChat')} />
+              ) : null}
+              <Button title="Report" size="md" variant="secondary" icon={<Flag size={18} color={ink} />} onPress={() => act('report')} style={{ backgroundColor: isDark ? '#2A241D' : '#FFFFFF' }} />
+              <Button title="Block sender" size="md" variant="secondary" icon={<UserX size={18} color="#FF3B4E" />} onPress={() => act('block')} style={{ backgroundColor: isDark ? '#2A241D' : '#FFFFFF' }} />
             </View>
           ) : null}
         </Animated.ScrollView>

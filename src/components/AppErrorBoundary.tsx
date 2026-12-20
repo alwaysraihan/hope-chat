@@ -58,7 +58,7 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#0f172a',
+    backgroundColor: '#16161C',
     paddingHorizontal: 32,
   },
   title: {
@@ -76,8 +76,8 @@ const styles = StyleSheet.create({
     lineHeight: 22,
   },
   button: {
-    backgroundColor: '#22c55e',
-    borderRadius: 12,
+    backgroundColor: '#D62A68',
+    borderRadius: 26,
     paddingVertical: 14,
     paddingHorizontal: 36,
   },

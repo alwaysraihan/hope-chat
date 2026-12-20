@@ -1,0 +1,117 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { Pressable, ScrollView, Text, View } from 'react-native';
+import { useNavigation } from '@react-navigation/native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { BellOff, Bell, Info, Lock, Megaphone } from 'lucide-react-native';
+import { useColors } from '../context/ThemeContext';
+import { IconButton, NavHeader, type } from '../ui';
+import { OfficialAvatar, OfficialBadge } from '../components/official/OfficialAvatar';
+import UpdateCard from '../components/official/UpdateCard';
+import {
+  getOfficialAccount,
+  getOfficialMuted,
+  getOfficialUpdates,
+  myOfficialReactions,
+  refreshOfficial,
+  setOfficialMuted,
+  toggleOfficialReaction,
+} from '../services/v2/officialAccount';
+
+/** Official HopeChat account: verified, read-only thread of update cards. */
+export default function OfficialChatScreen() {
+  const c = useColors();
+  const nav = useNavigation<any>();
+  const insets = useSafeAreaInsets();
+  const [, force] = useState(0);
+  const account = getOfficialAccount();
+  const updates = getOfficialUpdates();
+  const [muted, setMuted] = useState(getOfficialMuted());
+  useEffect(() => {
+    let live = true;
+    refreshOfficial().then(ok => { if (live && ok) { setMuted(getOfficialMuted()); force(n => n + 1); } });
+    return () => { live = false; };
+  }, []);
+
+  const react = useCallback((id: string, emoji: string) => {
+    toggleOfficialReaction(id, emoji);
+    force(n => n + 1);
+  }, []);
+
+  let lastDay = '';
+  return (
+    <View style={{ flex: 1, backgroundColor: c.background }}>
+      <NavHeader
+        onBack={() => nav.goBack()}
+        left={
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <OfficialAvatar size={38} />
+            <View>
+              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <Text style={[type.headline, { color: c.textPrimary }]}>{account.name}</Text>
+                <OfficialBadge />
+              </View>
+              <Text style={[type.caption, { color: c.textSecondary }]}>Official · updates only</Text>
+            </View>
+          </View>
+        }
+        right={<IconButton label="About this account" onPress={() => nav.navigate('OfficialInfo')} icon={<Info size={22} color={c.textPrimary} />} />}
+      />
+      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 24, gap: 10 }}>
+        <View style={{ alignItems: 'center', paddingVertical: 8, gap: 4 }}>
+          <OfficialAvatar size={72} />
+          <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 6 }}>
+            <Text style={{ fontSize: 19, fontWeight: '800', color: c.textPrimary }}>{account.name}</Text>
+            <OfficialBadge size={18} />
+          </View>
+          <Text style={{ fontSize: 13, color: c.textSecondary }}>{account.tagline}</Text>
+        </View>
+        <Pressable onPress={() => nav.navigate('BusinessOffers')} accessibilityRole="button" accessibilityLabel="Business offers, sponsored and read-only" style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, paddingHorizontal: 14, borderRadius: 16, backgroundColor: c.surface }}>
+          <Megaphone size={20} color={c.textPrimary} />
+          <View style={{ flex: 1 }}>
+            <Text style={[type.rowTitle, { color: c.textPrimary }]}>Business offers</Text>
+            <Text style={[type.caption, { color: c.textSecondary }]}>Sponsored · read-only</Text>
+          </View>
+        </Pressable>
+        {updates.map(u => {
+          const showDay = u.day !== lastDay;
+          lastDay = u.day;
+          return (
+            <View key={u.id} style={{ gap: 10 }}>
+              {showDay ? <Text style={{ textAlign: 'center', fontSize: 12.5, color: c.textSecondary, marginTop: 6 }}>{u.day}</Text> : null}
+              <UpdateCard
+                update={u}
+                mine={myOfficialReactions(u.id)}
+                onReact={e => react(u.id, e)}
+                onAction={() => (u.action?.route === 'booking' ? nav.navigate('Booking') : u.action?.route === 'info' ? nav.navigate('OfficialInfo') : undefined)}
+              />
+            </View>
+          );
+        })}
+      </ScrollView>
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 12,
+          paddingHorizontal: 16,
+          paddingTop: 12,
+          paddingBottom: Math.max(insets.bottom, 12),
+          backgroundColor: c.glass,
+          borderTopWidth: 0.5,
+          borderTopColor: c.glassBorder,
+        }}
+      >
+        <Lock size={18} color={c.textSecondary} />
+        <Text style={{ flex: 1, fontSize: 13.5, lineHeight: 18, color: c.textSecondary }}>Only HopeChat can send messages here. You can react.</Text>
+        <Pressable
+          onPress={() => setMuted(setOfficialMuted(!muted))}
+          accessibilityRole="button"
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 6, height: 36, paddingHorizontal: 14, borderRadius: 18, backgroundColor: c.surface }}
+        >
+          {muted ? <Bell size={16} color={c.textPrimary} /> : <BellOff size={16} color={c.textPrimary} />}
+          <Text style={{ fontWeight: '600', fontSize: 14, color: c.textPrimary }}>{muted ? 'Unmute' : 'Mute'}</Text>
+        </Pressable>
+      </View>
+    </View>
+  );
+}

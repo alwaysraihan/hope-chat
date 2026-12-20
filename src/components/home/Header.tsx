@@ -1,119 +1,68 @@
-import React, { useMemo } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
-import { spacing, radius } from '../../theme';
-import { Mail, PenSquare } from 'lucide-react-native';
-import { useChirkutBadge } from '../../services/chirkutBadge';
-import Hopenity from '../../assets/hopenity-logo.png';
-import FastImage from '@d11/react-native-fast-image';
-import { useAppTheme } from '../../context/ThemeContext';
-import { useLanguage } from '../../context/LanguageContext';
+import React from 'react';
+import { Pressable, ScrollView, View } from 'react-native';
+import { ChevronDown, SquarePen } from 'lucide-react-native';
+import { useColors } from '../../context/ThemeContext';
+import { useIsFocused } from '@react-navigation/native';
+import HopeCharacter from '../hope/HopeCharacter';
+import { Avatar, Chip, IconButton, LargeTitleHeader, SearchField } from '../../ui';
+
+export type HeaderChip = { key: string; label: string; active: boolean; onPress: () => void };
 
 type HeaderProps = {
-  /** চিরকুট inbox (left of the camera). */
-  onChirkut?: () => void;
-  onNewGroup?: () => void;
+  onSearch: () => void;
+  onNewChat: () => void;
+  /** Own avatar / active page: opens the inbox switcher. */
+  onSwitchInbox?: () => void;
+  switchAvatar?: { uri?: string | null; name?: string };
+  chips: HeaderChip[];
+  /** Opens Hope, the AI agent that sits at the end of the search bar. */
+  onHope?: () => void;
 };
 
-const Header = ({ onChirkut, onNewGroup }: HeaderProps) => {
-  const { colors: colorss, isDark } = useAppTheme();
-  const { lang } = useLanguage();
-  const chirkutLabel = lang === 'bn' ? 'চিঠি' : 'Chithi';
-  const chirkut = useChirkutBadge();
-  const styles = useMemo(() => {
-    return StyleSheet.create({
-      container: {
-        flexDirection: 'row',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        paddingHorizontal: spacing.xl,
-        paddingVertical: spacing.md,
-      },
-      actions: {
-        flexDirection: 'row',
-        gap: 10,
-        alignItems: 'center',
-      },
-      iconBtn: {
-        width: 40,
-        height: 40,
-        borderRadius: radius.full,
-        backgroundColor: colorss.background,
-        alignItems: 'center',
-        justifyContent: 'center',
-      },
-      chirkut: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 6,
-        height: 36,
-        paddingLeft: 11,
-        paddingRight: 13,
-        borderRadius: 18,
-        borderWidth: 1,
-      },
-      chirkutText: { color: colorss.primary, fontFamily: 'Galada-Regular', fontSize: 17, lineHeight: 30, paddingTop: 3 },
-      count: { backgroundColor: colorss.primary, minWidth: 18, right: -4 },
-      tag: {
-        position: 'absolute',
-        top: -7,
-        right: -6,
-        paddingHorizontal: 5,
-        height: 16,
-        borderRadius: 8,
-        borderWidth: 1.5,
-        borderColor: colorss.background,
-        backgroundColor: '#F59E0B',
-        alignItems: 'center',
-        justifyContent: 'center',
-      },
-      tagText: { color: '#FFFFFF', fontSize: 8.5, fontWeight: '800', letterSpacing: 0.4 },
-    });
-  }, [colorss.background, colorss.primary]);
+/** HopeChat 2.0 Chats header: large title, inbox switcher, new chat, search, filter chips. */
+const Header = ({ onSearch, onNewChat, onSwitchInbox, switchAvatar, chips, onHope }: HeaderProps) => {
+  const c = useColors();
+  // Hope rests while another tab or screen is in front.
+  const focused = useIsFocused();
   return (
-    <View style={styles.container}>
-      <FastImage
-        source={Hopenity}
-        resizeMode="contain"
-        style={{ width: 112, height: 37 }}
-      />
-      <View style={styles.actions}>
-        {onChirkut ? (
-          <TouchableOpacity
-            style={[styles.chirkut, { backgroundColor: isDark ? 'rgba(255,78,140,0.16)' : '#FFEFF5', borderColor: isDark ? 'rgba(255,78,140,0.35)' : '#FFD3E3' }]}
-            onPress={onChirkut}
-            activeOpacity={0.8}
+    <LargeTitleHeader
+      title="Chats"
+      right={
+        <>
+          {onSwitchInbox ? (
+            <Pressable
+              onPress={onSwitchInbox}
+              accessibilityRole="button"
+              accessibilityLabel="Switch inbox"
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 4, paddingLeft: 4, paddingRight: 6, borderRadius: 20, backgroundColor: c.surface }}
+            >
+              <Avatar uri={switchAvatar?.uri} name={switchAvatar?.name} size={30} />
+              <ChevronDown size={16} color={c.textSecondary} />
+            </Pressable>
+          ) : null}
+          <IconButton onPress={onNewChat} label="New message" icon={<SquarePen size={21} color={c.textPrimary} />} />
+        </>
+      }
+    >
+      <View>
+        <SearchField placeholder="Search messages and people" onPress={onSearch} />
+        {onHope ? (
+          <Pressable
+            onPress={onHope}
             accessibilityRole="button"
-            accessibilityLabel={
-              chirkut.unread > 0 ? `${chirkutLabel}, ${chirkut.unread} new` : chirkut.isNew ? `${chirkutLabel}, new` : chirkutLabel
-            }
+            accessibilityLabel="Hope, your personal AI agent. Coming soon"
+            style={({ pressed }) => ({ position: 'absolute', right: 16, top: -2, width: 48, height: 44, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}
           >
-            <Mail color={colorss.primary} size={16} strokeWidth={2.2} />
-            <Text style={styles.chirkutText}>{chirkutLabel}</Text>
-            {chirkut.isNew ? (
-              <View style={styles.tag}>
-                <Text style={styles.tagText}>NEW</Text>
-              </View>
-            ) : chirkut.unread > 0 ? (
-              <View style={[styles.tag, styles.count]}>
-                <Text style={[styles.tagText, { fontSize: 10 }]}>
-                  {chirkut.unread > 99 ? '99+' : chirkut.unread}
-                </Text>
-              </View>
-            ) : null}
-          </TouchableOpacity>
+            <HopeCharacter size={28} tiny still={!focused} />
+          </Pressable>
         ) : null}
-
-        <TouchableOpacity
-          style={[styles.iconBtn, { backgroundColor: colorss.surface }]}
-          onPress={onNewGroup}
-          activeOpacity={0.7}
-          accessibilityRole="button"
-          accessibilityLabel="Create new group"
-        >
-          <PenSquare color={colorss.textPrimary} size={19} />
-        </TouchableOpacity>
       </View>
-    </View>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 16, paddingBottom: 8 }}>
+        {chips.map(ch => (
+          <Chip key={ch.key} label={ch.label} active={ch.active} onPress={ch.onPress} />
+        ))}
+      </ScrollView>
+    </LargeTitleHeader>
   );
 };
 

@@ -298,6 +298,30 @@ export async function fetchMyBookings(
   }
 }
 
+/**
+ * Like fetchMyBookings, but null when the request fails, so a screen can tell
+ * "you have no bookings" apart from "we couldn't load them".
+ */
+export async function fetchMyBookingsOrNull(
+  role: 'caller' | 'callee',
+  token: string,
+): Promise<CallBooking[] | null> {
+  try {
+    const res = await fetch(`${BASE}/bookings?role=${role}`, {
+      headers: { Authorization: bearer(token) },
+    });
+    if (!res.ok) {
+      if (__DEV__) console.warn('[bookings] load failed', role, res.status);
+      return null;
+    }
+    const json = await res.json();
+    return Array.isArray(json?.responseObject) ? json.responseObject : [];
+  } catch (e) {
+    if (__DEV__) console.warn('[bookings] load failed', role, String(e));
+    return null;
+  }
+}
+
 export async function fetchAvailableSlots(userId: string, date: string): Promise<{
   profile: PremiumCallProfile;
   existingBookings: { scheduledAt: string; durationMinutes: number }[];

@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet } from 'react-native';
+import { Group, Row, SectionLabel } from '../ui';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useColors } from '../hooks/useColors';
@@ -21,25 +22,13 @@ const MessagePermissionsScreen = ({ navigation }: { navigation: any }) => {
 
   const styles = useMemo(() => StyleSheet.create({
     safeArea: { flex: 1, backgroundColor: colorss.background },
-    content: { padding: 20 },
-    sectionTitle: {
-      fontSize: 13, fontWeight: '600', color: colorss.textSecondary,
-      textTransform: 'uppercase', letterSpacing: 0.4, marginBottom: 16,
-    },
-    option: {
-      flexDirection: 'row', alignItems: 'flex-start', gap: 14, paddingVertical: 14,
-      borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colorss.border,
-    },
+    hint: { color: colorss.textSecondary, fontSize: 13, lineHeight: 18, marginHorizontal: 30, marginTop: 12 },
     radio: {
       width: 22, height: 22, borderRadius: 11, borderWidth: 2,
-      borderColor: colorss.border, justifyContent: 'center', alignItems: 'center', marginTop: 1,
+      borderColor: colorss.textTertiary, justifyContent: 'center', alignItems: 'center',
     },
-    radioSelected: { borderColor: colorss.accent },
-    radioDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: colorss.accent },
-    optionText: { flex: 1 },
-    optionLabel: { color: colorss.textPrimary, fontSize: 16, fontWeight: '500', marginBottom: 3 },
-    optionSub: { color: colorss.textSecondary, fontSize: 13, lineHeight: 18 },
-    hint: { color: colorss.textSecondary, fontSize: 12, lineHeight: 18, marginTop: 20 },
+    radioSelected: { borderColor: colorss.primary },
+    radioDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: colorss.primary },
   }), [colorss]);
 
   const handleSelect = (value: MessageOpenTo) => {
@@ -51,23 +40,27 @@ const MessagePermissionsScreen = ({ navigation }: { navigation: any }) => {
   return (
     <SafeAreaView style={styles.safeArea}>
       <BackHeader title="Message Permissions" navigation={navigation} />
-      <View style={styles.content}>
-        <Text style={styles.sectionTitle}>Who can send you messages?</Text>
-        {OPTIONS.map(opt => (
-          <TouchableOpacity key={opt.value} style={styles.option} onPress={() => handleSelect(opt.value)} activeOpacity={0.7}>
-            <View style={[styles.radio, selected === opt.value && styles.radioSelected]}>
-              {selected === opt.value && <View style={styles.radioDot} />}
-            </View>
-            <View style={styles.optionText}>
-              <Text style={styles.optionLabel}>{opt.label}</Text>
-              <Text style={styles.optionSub}>{opt.sub}</Text>
-            </View>
-          </TouchableOpacity>
+      <SectionLabel>Who can send you messages?</SectionLabel>
+      <Group>
+        {OPTIONS.map((opt, i) => (
+          <Row
+            key={opt.value}
+            first={i === 0}
+            title={opt.label}
+            subtitle={opt.sub}
+            onPress={() => handleSelect(opt.value)}
+            chevron={false}
+            right={
+              <View style={[styles.radio, selected === opt.value && styles.radioSelected]}>
+                {selected === opt.value && <View style={styles.radioDot} />}
+              </View>
+            }
+          />
         ))}
-        <Text style={styles.hint}>
-          Changing this setting affects who can start a new conversation with you. Existing accepted chats are not affected.
-        </Text>
-      </View>
+      </Group>
+      <Text style={styles.hint}>
+        Changing this setting affects who can start a new conversation with you. Existing accepted chats are not affected.
+      </Text>
     </SafeAreaView>
   );
 };

@@ -11,7 +11,7 @@ import {
 } from 'react-native';
 import { BellRing, PhoneIncoming } from 'lucide-react-native';
 
-import { colorss } from '../theme';
+import { themedStyles, colorss } from '../theme';
 import {
   CALL_RELIABILITY_PROMPT_EVENT,
   openCallReliabilitySettings,
@@ -121,7 +121,7 @@ const CallReliabilityPrompt: React.FC = () => {
 
 export default CallReliabilityPrompt;
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => StyleSheet.create({
   backdrop: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.55)',
@@ -184,4 +184,4 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     fontSize: 15,
   },
-});
+}));

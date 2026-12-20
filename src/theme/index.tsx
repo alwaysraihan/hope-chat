@@ -6,49 +6,66 @@ import { Appearance } from 'react-native';
 export const lightPalette = {
   primary: '#FF4E8C',
   primaryLight: '#FF7FA8',
-  primaryDark: '#CC3E70',
-  background: '#F8F8F8',
-  surface: '#F8FAFC',
-  backgroundDeep: '#e2e5ea',
-  darkBg: '#1a1a2e',
+  primaryDark: '#E23C77',
+  background: '#F3F3F6', // prototype --b1: grouped pages (cards are b0)
+  surface: '#F3F3F6',
+  backgroundDeep: '#E9E9EE',
+  darkBg: '#0E0F14',
   white: '#FFFFFF',
-  border: '#E5E5EA',
-  textPrimary: '#10182B',
-  textSecondary: '#4A5568',
-  placeholder: '#A0AEC0',
+  border: '#E9E9EE',
+  textPrimary: '#0E0F14',
+  textSecondary: '#5D6170',
+  placeholder: '#9A9EAB',
   accent: '#FF4E8C',
-  success: '#22C55E',
-  error: '#EF4444',
+  success: '#1FB37A',
+  error: '#FF3B4E',
   cardBg: '#FFFFFF',
-  inputBg: '#F8F8F8',
-  bubbleOut: '#FF4E8C',
-  bubbleIn: '#eaeef3',
+  inputBg: '#F3F3F6',
+  bubbleOut: '#D62A68', // 4.8:1 with white text (WCAG AA); brand #FF4E8C is 3.1:1
+  bubbleIn: '#F3F3F6',
   bubbleTextOut: '#FFFFFF',
-  bubbleTextIn: '#10182B',
+  bubbleTextIn: '#0E0F14',
+  // HopeChat 2.0 kit tokens (prototype: --b2, --t3, --ln, --warn, --pt, glass)
+  surface2: '#E9E9EE',
+  textTertiary: '#9A9EAB',
+  hairline: 'rgba(14,15,20,0.08)',
+  warning: '#FF9F0A',
+  primaryTint: 'rgba(255,78,140,0.11)',
+  primaryStrong: '#D62A68',
+  glass: 'rgba(255,255,255,0.86)',
+  glassBorder: 'rgba(14,15,20,0.06)',
 };
 
 export const darkPalette = {
   primary: '#FF4E8C',
   primaryLight: '#FF7FA8',
-  primaryDark: '#CC3E70',
-  background: '#000000',
-  surface: '#111111',
+  primaryDark: '#E23C77',
+  background: '#16161C', // prototype dark --b1
+  surface: '#16161C',
   backgroundDeep: '#000000',
   darkBg: '#000000',
-  white: '#0A0A0A',
-  border: '#1E1E1E',
-  textPrimary: '#FFFFFF',
-  textSecondary: '#8E8E93',
-  placeholder: '#48484A',
+  white: '#0B0B0F',
+  border: '#202028',
+  textPrimary: '#F4F4F6',
+  textSecondary: '#A3A6B2',
+  placeholder: '#6C7080',
   accent: '#FF4E8C',
-  success: '#22C55E',
-  error: '#EF4444',
-  cardBg: '#111111',
-  inputBg: '#1A1A1A',
-  bubbleOut: '#CC3E70',
-  bubbleIn: '#1E1E1E',
+  success: '#1FB37A',
+  error: '#FF3B4E',
+  cardBg: '#0B0B0F', // prototype dark --b0
+  inputBg: '#16161C',
+  bubbleOut: '#D62A68', // 4.8:1 with white text (WCAG AA); brand #FF4E8C is 3.1:1
+  bubbleIn: '#202028',
   bubbleTextOut: '#FFFFFF',
-  bubbleTextIn: '#FFFFFF',
+  bubbleTextIn: '#F4F4F6',
+  surface2: '#202028',
+  textTertiary: '#6C7080',
+  hairline: 'rgba(255,255,255,0.09)',
+  warning: '#FF9F0A',
+  primaryTint: 'rgba(255,78,140,0.16)',
+  primaryStrong: '#D62A68',
+  glass: 'rgba(22,22,28,0.88)',
+  glassBorder: 'rgba(255,255,255,0.1)',
 };
 
 /**
@@ -57,8 +74,8 @@ export const darkPalette = {
  * render time (inline styles, useMemo) always get the current palette.
  *
  * ⚠️  Module-level StyleSheet.create bakes values in at module-init time and
- * will NOT react to palette changes.  Move those StyleSheets inside the
- * component with useMemo(() => StyleSheet.create({…}), [colorss]).
+ * will NOT react to palette changes.  Wrap them in `themedStyles(() => StyleSheet.create({…}))`
+ * or move them inside the component with useMemo(() => StyleSheet.create({…}), [colorss]).
  */
 function resolveInitialPalette() {
   // Lazily read MMKV only when the module is first imported (avoids import-time
@@ -78,7 +95,26 @@ export const colorss = { ...resolveInitialPalette() };
 
 /** Called by ThemeContext when the user switches themes at runtime. */
 export function applyThemePalette(dark: boolean): void {
-  Object.assign(colorss, dark ? darkPalette : lightPalette);
+  const next = dark ? darkPalette : lightPalette;
+  if (colorss.background === next.background) return;
+  Object.assign(colorss, next);
+  paletteVersion += 1;
+}
+
+let paletteVersion = 0;
+/** Module-level styles that follow dark / light: rebuilt on first use after the theme changes. */
+export function themedStyles<T extends object>(make: () => T): T {
+  let built: T | null = null;
+  let version = -1;
+  return new Proxy({} as T, {
+    get(_, key) {
+      if (!built || version !== paletteVersion) {
+        built = make();
+        version = paletteVersion;
+      }
+      return (built as any)[key];
+    },
+  });
 }
 
 // ─── Misc exports (unchanged) ─────────────────────────────────────────────────

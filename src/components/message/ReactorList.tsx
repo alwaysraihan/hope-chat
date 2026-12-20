@@ -13,7 +13,7 @@ import {
 import Animated, { FadeInUp } from 'react-native-reanimated';
 import { X } from 'lucide-react-native';
 
-import { colorss } from '../../theme';
+import { themedStyles, colorss } from '../../theme';
 import { useAppSelector } from '../../hooks/redux';
 import { selectAuthToken } from '../../redux/features/auth/authSlice';
 import { fetchMessageReactions } from '../../services/chatService';
@@ -224,7 +224,7 @@ export default function ReactorList({
 
 //  Styles
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => StyleSheet.create({
   overlay: {
     flex: 1,
     justifyContent: 'flex-end',
@@ -284,7 +284,7 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
   activeChip: {
-    backgroundColor: colorss.success,
+    backgroundColor: colorss.textPrimary,
   },
   activeChipText: {
     color: colorss.white,
@@ -340,4 +340,4 @@ const styles = StyleSheet.create({
   emoji: {
     fontSize: 22,
   },
-});
+}));

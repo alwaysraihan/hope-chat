@@ -16,7 +16,9 @@ import { CommonActions } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Phone, PhoneOff, Video as VideoIcon } from 'lucide-react-native';
 
-import { colorss } from '../theme';
+import { useReducedMotion } from 'react-native-reanimated';
+import CallBackdrop from '../components/call/CallBackdrop';
+import CallButton from '../components/call/CallButton';
 import { useT } from '../hooks/useT';
 import type { RootStackNavigatorParamList } from '../types/navigators';
 import {
@@ -64,6 +66,7 @@ const IncomingCallScreen: React.FC<Props> = ({ navigation, route }) => {
   const titleName = isGroupRing ? (groupName as string) : displayName;
   const ringAvatarUrl = isGroupRing ? (groupPhotoUrl ?? avatarUrl) : avatarUrl;
   const pulse = useRef(new Animated.Value(1)).current;
+  const reduceMotion = useReducedMotion();
   const acceptedRef = useRef(false);
 
   /** Ring for at most this long. Protects against a cancel signal that never
@@ -285,6 +288,11 @@ const IncomingCallScreen: React.FC<Props> = ({ navigation, route }) => {
   }, [navigation, callKind, conversationId, callerId, displayName]);
 
   useEffect(() => {
+    // Ring pulse is decoration only: stay still when Reduce Motion is on.
+    if (reduceMotion) {
+      pulse.setValue(1);
+      return;
+    }
     const loop = Animated.loop(
       Animated.sequence([
         Animated.timing(pulse, {
@@ -303,91 +311,111 @@ const IncomingCallScreen: React.FC<Props> = ({ navigation, route }) => {
     );
     loop.start();
     return () => loop.stop();
-  }, [pulse]);
+  }, [pulse, reduceMotion]);
 
   const Icon = callKind === 'video' ? VideoIcon : Phone;
 
   return (
-    <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
-      <Text style={styles.small}>{callKind === 'video' ? t.incoming_video_call : t.incoming_audio_call}</Text>
-      <Text style={styles.name}>{titleName}</Text>
-      {isGroupRing ? (
-        <Text style={styles.subtitle}>{`${displayName} started a call in ${groupName}`}</Text>
-      ) : null}
-      <Animated.View
-        style={[styles.avatarWrap, { transform: [{ scale: pulse }] }]}
-      >
-        {ringAvatarUrl ? (
-          <FastImage
-            source={{ uri: ringAvatarUrl }}
-            style={styles.avatarImage}
-            resizeMode={FastImage.resizeMode.cover}
-          />
-        ) : (
-          <Icon size={48} color={colorss.white} />
-        )}
-      </Animated.View>
+    <View style={styles.root}>
+      <CallBackdrop avatarUrl={ringAvatarUrl} />
+      <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+        <View style={styles.top}>
+          <Animated.View
+            style={[styles.avatarRing, { transform: [{ scale: pulse }] }]}
+          >
+            <View style={styles.avatarWrap}>
+              {ringAvatarUrl ? (
+                <FastImage
+                  source={{ uri: ringAvatarUrl }}
+                  style={styles.avatarImage}
+                  resizeMode={FastImage.resizeMode.cover}
+                />
+              ) : (
+                <Icon size={48} color={'#FFFFFF'} />
+              )}
+            </View>
+          </Animated.View>
+          <Text style={styles.name}>{titleName}</Text>
+          {isGroupRing ? (
+            <Text style={styles.subtitle}>{`${displayName} started a call in ${groupName}`}</Text>
+          ) : null}
+          <Text style={styles.small}>
+            {callKind === 'video' ? t.incoming_video_call : t.incoming_audio_call}
+          </Text>
+        </View>
 
-      <View style={styles.actions}>
-        <TouchableOpacity
-          style={[styles.circle, styles.reject]}
-          onPress={decline}
-          accessibilityRole="button"
-          accessibilityLabel={t.decline_call}
-        >
-          <PhoneOff color={'white'} size={30} />
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.circle, styles.accept]}
-          onPress={accept}
-          accessibilityRole="button"
-          accessibilityLabel={t.accept_call}
-        >
-          <Phone color={'white'} size={30} />
-        </TouchableOpacity>
-      </View>
-    </SafeAreaView>
+        <View style={styles.actions}>
+          <CallButton
+            icon={c => <PhoneOff color={c} size={30} />}
+            label="Decline"
+            tone="end"
+            size={72}
+            onPress={decline}
+            accessibilityLabel={t.decline_call}
+          />
+          <CallButton
+            icon={c => <Icon color={c} size={30} />}
+            label="Accept"
+            tone="accept"
+            size={72}
+            onPress={accept}
+            accessibilityLabel={t.accept_call}
+          />
+        </View>
+      </SafeAreaView>
+    </View>
   );
 };
 
 export default IncomingCallScreen;
 
 const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+    backgroundColor: '#14141A',
+  },
   safe: {
     flex: 1,
-    backgroundColor: colorss.primaryDark,
+    justifyContent: 'space-between',
+    paddingHorizontal: 40,
+    paddingBottom: 36,
+  },
+  top: {
     alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 28,
+    paddingTop: 80,
   },
   small: {
-    color: 'rgba(255,255,255,0.72)',
-    fontSize: 15,
-    marginBottom: 8,
+    color: 'rgba(255,255,255,0.85)',
+    fontSize: 16,
+    marginTop: 4,
   },
   name: {
     color: 'white',
-    fontSize: 28,
+    fontSize: 32,
     fontWeight: '800',
+    letterSpacing: -0.6,
     textAlign: 'center',
-    marginBottom: 36,
+    marginTop: 26,
   },
   subtitle: {
     color: 'rgba(255,255,255,0.72)',
     fontSize: 15,
     textAlign: 'center',
-    marginTop: -24,
-    marginBottom: 36,
+    marginTop: 4,
     paddingHorizontal: 16,
+  },
+  avatarRing: {
+    borderRadius: 80,
+    padding: 10,
+    backgroundColor: 'rgba(255,255,255,0.1)',
   },
   avatarWrap: {
     width: 120,
     height: 120,
     borderRadius: 60,
-    backgroundColor: 'rgba(255,255,255,0.14)',
+    backgroundColor: 'rgba(255,255,255,0.25)',
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 56,
     overflow: 'hidden',
   },
   avatarImage: {
@@ -396,20 +424,7 @@ const styles = StyleSheet.create({
   },
   actions: {
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: 72,
-  },
-  circle: {
-    width: 74,
-    height: 74,
-    borderRadius: 37,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  reject: {
-    backgroundColor: colorss.error,
-  },
-  accept: {
-    backgroundColor: '#22c55e',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
   },
 });

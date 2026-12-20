@@ -1,18 +1,11 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  View,
-  Alert,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  ActivityIndicator,
-  FlatList,
-} from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { ArrowLeft } from 'lucide-react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, FlatList, Pressable, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Defs, FeGaussianBlur, Filter, Text as SvgText } from 'react-native-svg';
+import { Mail } from 'lucide-react-native';
+import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 
-import FastImage from '@d11/react-native-fast-image';
 import { RootStackNavigatorParamList } from '../types/navigators';
 import { useT } from '../hooks/useT';
 import {
@@ -33,8 +26,13 @@ import { mapChatItemToSummary, useChats } from '../context/ChatsContext';
 import type { ConversationSummary } from '../context/ChatsContext';
 import { normalizeChatUserId } from '../utils/chatUserId';
 import { resolveLiveKitRoomName } from '../utils/livekitRoomId';
-import { AppColors, useAppTheme } from '../context/ThemeContext';
+import { useAppTheme, useColors } from '../context/ThemeContext';
+import { Avatar, Button, EmptyState, NavHeader, Pill } from '../ui';
+import { RequestActions, confirmDeleteRequest } from '../components/message/RequestCard';
+import { isRequestDeleted } from '../services/v2/deletedRequests';
+import { Toast } from '../components/Toast';
 
+import { Dialog } from '../components/AppDialog';
 type Props = NativeStackScreenProps<
   RootStackNavigatorParamList,
   'MessageRequests'
@@ -61,78 +59,62 @@ type RequestRowData = {
 type RequestRowProps = {
   row: RequestRowData;
   busy: boolean;
-  styles: ReturnType<typeof stylesFunc>;
-  acceptLabel: string;
   onAccept: (row: RequestRowData) => void;
+  onDelete: (row: RequestRowData) => void;
+  onBlock: (row: RequestRowData) => void;
   onOpen: (row: RequestRowData) => void;
-  onLongPress: (row: RequestRowData) => void;
 };
 
 /**
- * Memoized row: the screen re-renders on every accept-spinner tick and requests
- * refetch — without memo every FastImage/label in the list re-rendered each time,
- * which is what made opening Message Requests feel slow on long request lists.
+ * Memoized card: the screen re-renders on every accept-spinner tick and requests
+ * refetch. The preview stays blurred until the request is opened.
  */
-const RequestRow = React.memo(function RequestRow({
-  row,
-  busy,
-  styles,
-  acceptLabel,
-  onAccept,
-  onOpen,
-  onLongPress,
-}: RequestRowProps) {
+const RequestRow = React.memo(function RequestRow({ row, busy, onAccept, onDelete, onBlock, onOpen }: RequestRowProps) {
+  const c = useColors();
   const { summary, incoming, previewText, secondaryTime } = row;
   return (
-    <View style={styles.item}>
-      {summary.avatarUrl ? (
-        <FastImage source={{ uri: summary.avatarUrl }} style={styles.avatar} />
-      ) : (
-        <View style={[styles.avatar, styles.avatarInitialWrap]}>
-          <Text style={styles.avatarInitial}>
-            {(summary.name ?? '?').trim().charAt(0).toUpperCase() || '?'}
-          </Text>
-        </View>
-      )}
-
-      <TouchableOpacity
-        style={styles.itemContent}
-        onLongPress={() => onLongPress(row)}
+    <View style={{ marginHorizontal: 14, marginBottom: 10, borderRadius: 20, backgroundColor: c.cardBg, padding: 14 }}>
+      <Pressable
         onPress={() => onOpen(row)}
+        accessibilityRole="button"
+        accessibilityLabel={incoming ? `${summary.name}, message request, ${secondaryTime}. Open to read it.` : `${summary.name}, request you sent, waiting`}
+        style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
       >
-        <Text style={styles.itemName}>{summary.name}</Text>
-        <Text style={styles.itemMsg} numberOfLines={1}>
-          {previewText}{' '}
-          {secondaryTime ? (
-            <Text style={styles.itemTime}>· {secondaryTime}</Text>
-          ) : null}
-        </Text>
-      </TouchableOpacity>
-
-      {incoming ? (
-        <TouchableOpacity
-          style={[styles.acceptPill, busy && styles.acceptPillDisabled]}
-          onPress={() => onAccept(row)}
-          disabled={busy}
-        >
-          {busy ? (
-            <ActivityIndicator size="small" color="#fff" />
-          ) : (
-            <Text style={styles.acceptPillLabel}>{acceptLabel}</Text>
-          )}
-        </TouchableOpacity>
-      ) : (
-        <View style={styles.pendingPill}>
-          <Text style={styles.pendingPillLabel}>Pending</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          <Avatar uri={summary.avatarUrl} name={summary.name} size={48} />
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={{ color: c.textPrimary, fontSize: 15.5, fontWeight: '700' }} numberOfLines={1}>{summary.name}</Text>
+            <Text style={{ color: c.textSecondary, fontSize: 13, marginTop: 1 }} numberOfLines={1}>
+              {`${incoming ? 'Wants to chat' : 'You sent a request'}${secondaryTime ? ` · ${secondaryTime}` : ''}`}
+            </Text>
+          </View>
+          {incoming ? null : <Pill label="Waiting" />}
         </View>
-      )}
+        <View style={{ marginTop: 10, paddingVertical: 10, paddingHorizontal: 12, borderRadius: 14, backgroundColor: c.background, overflow: 'hidden' }}>
+          {incoming ? (
+            <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ height: 20 }}>
+              <Svg width="100%" height={20}>
+                <Defs><Filter id="requestBlur" x="-5%" y="-50%" width="110%" height="200%"><FeGaussianBlur stdDeviation={3.5} /></Filter></Defs>
+                <SvgText x={2} y={15} fontSize={14.5} fill={c.textSecondary} filter="url(#requestBlur)">{previewText.slice(0, 60)}</SvgText>
+              </Svg>
+            </View>
+          ) : (
+            <Text numberOfLines={1} style={{ fontSize: 14.5, color: c.textSecondary }}>{previewText}</Text>
+          )}
+        </View>
+      </Pressable>
+      {incoming ? (
+        <View style={{ marginTop: 12 }}>
+          <RequestActions busy={busy} onAccept={() => onAccept(row)} onDelete={() => onDelete(row)} onBlock={() => onBlock(row)} />
+        </View>
+      ) : null}
     </View>
   );
 });
 
 const MessageRequestsScreen: React.FC<Props> = ({ navigation }) => {
   const { colors } = useAppTheme();
-  const styles = useMemo(() => stylesFunc(colors), [colors]);
+  const insets = useSafeAreaInsets();
   const t = useT();
   const dispatch = useAppDispatch();
   const token = useAppSelector(selectAuthToken);
@@ -156,8 +138,8 @@ const MessageRequestsScreen: React.FC<Props> = ({ navigation }) => {
   useEffect(() => {
     markRequestsSeen();
   }, [markRequestsSeen]);
-  const [activeTab, setActiveTab] = useState<'know' | 'spam'>('know');
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [requested, setRequested] = useState<HopenityChatItem[]>(() => {
     const cached = readRequestsCache(
       normalizeChatUserId(giftedChatUser?._id) ||
@@ -174,6 +156,7 @@ const MessageRequestsScreen: React.FC<Props> = ({ navigation }) => {
   const loadRequested = useCallback(async (silent = false) => {
     if (!token) {
       setRequested([]);
+      setLoading(false);
       return;
     }
     if (!silent) setLoading(true);
@@ -186,14 +169,20 @@ const MessageRequestsScreen: React.FC<Props> = ({ navigation }) => {
         setRequested([]);
         return;
       }
+      if (httpStatus < 200 || httpStatus >= 300) {
+        setLoadFailed(true);
+        return;
+      }
+      setLoadFailed(false);
       setRequested(chats);
       setHasMore(more);
       setNextOffset(nOffset);
       writeRequestsCache(localUser._id, chats);
     } catch (e) {
-      console.error('[MessageRequestsScreen] load requested:', e);
+      console.warn('[MessageRequestsScreen] load requested:', e);
+      setLoadFailed(true);
     } finally {
-      if (!silent) setLoading(false);
+      setLoading(false);
     }
   }, [dispatch, token, localUser._id, activePage?.id]);
 
@@ -226,30 +215,36 @@ const MessageRequestsScreen: React.FC<Props> = ({ navigation }) => {
     }
   }, [token, hasMore, loadingMore, activePage?.id, nextOffset, dispatch, localUser._id]);
 
-  useEffect(() => {
-    if (activeTab === 'know') {
-      // If we already have cached data, fetch silently in the background
-      const hasCached = requested.length > 0;
-      loadRequested(hasCached);
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTab, loadRequested]);
+  // Re-read on every focus: a request opened from here may have been accepted,
+  // deleted or blocked in the thread.
+  const hasRowsRef = useRef(requested.length > 0);
+  hasRowsRef.current = requested.length > 0;
+  useFocusEffect(
+    useCallback(() => {
+      void loadRequested(hasRowsRef.current);
+      return undefined;
+    }, [loadRequested]),
+  );
 
   const rows = useMemo<RequestRowData[]>(() => {
-    return requested.map(chat => {
+    const isV2 = (chat: HopenityChatItem) =>
+      (chat as { _source?: string })._source === 'v2' || (chat as { conversationKey?: unknown }).conversationKey == null;
+    const visible = requested.filter(
+      chat => !isRequestDeleted(String(chat.id), isV2(chat), chat.messages?.[0]?.createdAt ?? chat.messages?.[0]?.created_at),
+    );
+    return visible.map(chat => {
       const summary = mapChatItemToSummary(chat, localUser);
       const incoming = isIncoming(chat, localUser._id);
       const lastTs = chat.messages?.[0]?.createdAt ?? chat.messages?.[0]?.created_at;
+      // Trimmed: a whitespace-only preview drew an empty grey box.
       const previewText =
-        summary.preview ||
-        chat.messages?.[0]?.content ||
+        String(summary.preview ?? '').trim() ||
+        String(chat.messages?.[0]?.content ?? '').trim() ||
         (incoming ? 'Sent you a message request' : 'Your request is pending');
       return {
         summary,
         incoming,
-        preferV2:
-          (chat as { _source?: string })._source === 'v2' ||
-          (chat as { conversationKey?: unknown }).conversationKey == null,
+        preferV2: isV2(chat),
         previewText,
         secondaryTime: formatChatTime(lastTs),
       };
@@ -267,9 +262,10 @@ const MessageRequestsScreen: React.FC<Props> = ({ navigation }) => {
           { preferV2: row.preferV2 },
         );
         if (ok) {
-          await Promise.all([loadRequested(), reloadConversations()]);
+          Toast.success(`You can chat with ${row.summary.name} now`);
+          await Promise.all([loadRequested(true), reloadConversations()]);
         } else {
-          Alert.alert(
+          Dialog.alert(
             'Could not accept',
             message ?? 'The request could not be accepted. Please try again.',
           );
@@ -299,286 +295,73 @@ const MessageRequestsScreen: React.FC<Props> = ({ navigation }) => {
     [navigation, localUser._id],
   );
 
-  const onRowLongPress = useCallback(
-    (row: RequestRowData) => {
-      Alert.alert(row.summary.name, '', [
-        ...(row.incoming
-          ? [{ text: t.accept, onPress: () => onAccept(row) }]
-          : []),
-        {
-          text: t.delete_request,
-          style: 'destructive' as const,
-          onPress: () =>
-            setRequested(prev =>
-              prev.filter(c => String(c.id) !== row.summary.id),
-            ),
+  const onDelete = useCallback(
+    (row: RequestRowData) =>
+      confirmDeleteRequest({
+        chatId: row.summary.id,
+        name: row.summary.name,
+        v2: row.preferV2,
+        token,
+        onDeleted: () => {
+          setRequested(prev => {
+            const next = prev.filter(x => String(x.id) !== row.summary.id);
+            writeRequestsCache(localUser._id, next);
+            return next;
+          });
+          void reloadConversations();
         },
-        { text: t.cancel, style: 'cancel' as const },
-      ]);
-    },
-    [t, onAccept],
+      }),
+    [token, localUser._id, reloadConversations],
+  );
+
+  const onBlock = useCallback(
+    (row: RequestRowData) =>
+      navigation.navigate('BlockedUser', { chatId: row.summary.id, peerName: row.summary.name, isBlocked: false, useV2: row.preferV2 }),
+    [navigation],
   );
 
   const renderItem = useCallback(
     ({ item }: { item: RequestRowData }) => (
-      <RequestRow
-        row={item}
-        busy={acceptingId === item.summary.id}
-        styles={styles}
-        acceptLabel={t.accept}
-        onAccept={onAccept}
-        onOpen={onOpen}
-        onLongPress={onRowLongPress}
-      />
+      <RequestRow row={item} busy={acceptingId === item.summary.id} onAccept={onAccept} onDelete={onDelete} onBlock={onBlock} onOpen={onOpen} />
     ),
-    [acceptingId, styles, t.accept, onAccept, onOpen, onRowLongPress],
+    [acceptingId, onAccept, onDelete, onBlock, onOpen],
   );
 
-  const keyExtractor = useCallback(
-    (item: RequestRowData) => item.summary.id,
-    [],
-  );
-
-  const Separator = useMemo(
-    () =>
-      function RequestRowSeparator() {
-        return <View style={styles.divider} />;
-      },
-    [styles],
-  );
+  const keyExtractor = useCallback((item: RequestRowData) => item.summary.id, []);
 
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <View style={styles.navBar}>
-        <TouchableOpacity onPress={() => navigation.goBack()}>
-          <ArrowLeft size={22} color={colors.textPrimary} />
-        </TouchableOpacity>
-
-        <Text style={styles.navTitle}>{t.message_requests}</Text>
-
-        <TouchableOpacity
-          onPress={() => {
-            Alert.alert(t.message_requests, '', [
-              {
-                text: t.delete_all_requests,
-                style: 'destructive',
-                onPress: () => {
-                  Alert.alert(t.delete_all_requests, t.delete_all_confirm, [
-                    { text: t.cancel, style: 'cancel' },
-                    {
-                      text: t.delete,
-                      style: 'destructive',
-                      onPress: () => setRequested([]),
-                    },
-                  ]);
-                },
-              },
-              { text: t.cancel, style: 'cancel' },
-            ]);
-          }}
-        >
-          {/* <MoreVertical size={22} color={C.textPrimary} /> */}
-        </TouchableOpacity>
-      </View>
-
-      <View style={styles.tabBar}>
-        {(['know', 'spam'] as const).map(tab => (
-          <TouchableOpacity
-            key={tab}
-            style={styles.tab}
-            onPress={() => setActiveTab(tab)}
-          >
-            <Text
-              style={[
-                styles.tabText,
-                activeTab === tab && styles.tabTextActive,
-              ]}
-            >
-              {tab === 'know' ? t.tab_you_may_know : t.tab_spam}
-            </Text>
-            {activeTab === tab && <View style={styles.tabIndicator} />}
-          </TouchableOpacity>
-        ))}
-      </View>
-
-      {loading && activeTab === 'know' ? (
-        <View style={styles.loading}>
-          <ActivityIndicator size="small" color={colors.primary} />
-        </View>
-      ) : null}
-
-      {!token ? (
-        <View style={styles.emptyWrap}>
-          <Text style={styles.emptyText}>{t.signin_to_see_requests}</Text>
-        </View>
-      ) : activeTab === 'spam' ? (
-        <View style={styles.emptyWrap}>
-          <Text style={styles.emptyText}>{t.spam_empty}</Text>
-        </View>
-      ) : (
-        <FlatList
-          data={rows}
-          renderItem={renderItem}
-          keyExtractor={keyExtractor}
-          extraData={acceptingId}
-          showsVerticalScrollIndicator={false}
-          initialNumToRender={12}
-          windowSize={7}
-          removeClippedSubviews
-          ItemSeparatorComponent={Separator}
-          ListHeaderComponent={
-            <View style={styles.infoBanner}>
-              <Text style={styles.infoText}>{t.requests_info}</Text>
-            </View>
-          }
-          ListEmptyComponent={
-            !loading ? (
-              <View style={styles.emptyWrap}>
-                <Text style={styles.emptyText}>{t.no_pending_requests}</Text>
-              </View>
-            ) : null
-          }
-          onEndReached={loadMoreRequested}
-          onEndReachedThreshold={0.4}
-          ListFooterComponent={
-            loadingMore ? (
-              <View style={styles.loading}>
-                <ActivityIndicator size="small" color={colors.primary} />
-              </View>
-            ) : (
-              <View style={{ height: 30 }} />
-            )
-          }
-        />
-      )}
-    </SafeAreaView>
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
+      <NavHeader title={t.message_requests} onBack={() => navigation.goBack()} />
+      <FlatList
+        data={rows}
+        renderItem={renderItem}
+        keyExtractor={keyExtractor}
+        extraData={acceptingId}
+        showsVerticalScrollIndicator={false}
+        initialNumToRender={6}
+        windowSize={7}
+        removeClippedSubviews
+        contentContainerStyle={{ paddingBottom: insets.bottom + 24, flexGrow: 1 }}
+        ListHeaderComponent={
+          rows.length ? (
+            <Text style={{ paddingHorizontal: 20, paddingTop: 4, paddingBottom: 12, fontSize: 13.5, lineHeight: 19, color: colors.textSecondary }}>{t.requests_info}</Text>
+          ) : undefined
+        }
+        ListEmptyComponent={
+          loading ? (
+            <View style={{ paddingVertical: 48 }}><ActivityIndicator color={colors.primary} /></View>
+          ) : loadFailed ? (
+            <EmptyState title="Couldn’t load requests" body="Check your connection and try again." action={<Button variant="secondary" title="Try again" onPress={() => loadRequested()} />} />
+          ) : (
+            <EmptyState icon={<Mail size={34} color={colors.textSecondary} />} title={t.no_pending_requests} body="When someone new writes to you, it lands here instead of your chats." />
+          )
+        }
+        onEndReached={loadMoreRequested}
+        onEndReachedThreshold={0.4}
+        ListFooterComponent={loadingMore ? <View style={{ paddingVertical: 12 }}><ActivityIndicator size="small" color={colors.primary} /></View> : undefined}
+      />
+    </View>
   );
 };
 
 export default MessageRequestsScreen;
-
-const stylesFunc = (C: AppColors) =>
-  StyleSheet.create({
-    safeArea: { flex: 1, backgroundColor: C.background },
-    loading: { paddingVertical: 12 },
-    emptyWrap: { paddingHorizontal: 24, paddingVertical: 24 },
-    emptyText: { color: C.textSecondary, fontSize: 14, textAlign: 'center' },
-
-    navBar: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      paddingHorizontal: 16,
-      paddingVertical: 12,
-      borderBottomWidth: 1,
-      borderBottomColor: C.border,
-    },
-    navTitle: {
-      color: C.textPrimary,
-      fontSize: 18,
-      fontWeight: '600',
-    },
-
-    tabBar: {
-      flexDirection: 'row',
-      borderBottomWidth: 1,
-      borderBottomColor: C.border,
-    },
-    tab: {
-      flex: 1,
-      alignItems: 'center',
-      paddingVertical: 13,
-    },
-    tabText: {
-      color: C.textSecondary,
-      fontSize: 13,
-      fontWeight: '600',
-    },
-    tabTextActive: {
-      color: C.textPrimary,
-      fontWeight: '700',
-    },
-    tabIndicator: {
-      position: 'absolute',
-      bottom: 0,
-      left: 16,
-      right: 16,
-      height: 2.5,
-      backgroundColor: C.textPrimary,
-    },
-
-    infoBanner: {
-      paddingHorizontal: 16,
-      paddingVertical: 14,
-      borderBottomWidth: 1,
-      borderBottomColor: C.border,
-    },
-    infoText: {
-      color: C.textSecondary,
-      fontSize: 13,
-      lineHeight: 19,
-    },
-    link: {
-      color: C.primary,
-      fontWeight: '500',
-    },
-
-    item: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      paddingHorizontal: 16,
-      paddingVertical: 10,
-      gap: 10,
-    },
-    avatar: { width: 52, height: 52, borderRadius: 26 },
-    itemContent: { flex: 1 },
-    itemName: {
-      color: C.textPrimary,
-      fontSize: 15,
-      fontWeight: '600',
-    },
-    itemMsg: {
-      color: C.textSecondary,
-      fontSize: 13,
-    },
-    itemTime: {
-      color: C.textSecondary,
-      fontSize: 13,
-    },
-
-    divider: {
-      height: 1,
-      backgroundColor: C.border,
-      marginLeft: 88,
-    },
-
-    acceptPill: {
-      paddingHorizontal: 12,
-      paddingVertical: 7,
-      borderRadius: 16,
-      backgroundColor: C.primary,
-      minWidth: 72,
-      alignItems: 'center',
-    },
-    acceptPillDisabled: { opacity: 0.65 },
-    acceptPillLabel: { color: '#fff', fontWeight: '700', fontSize: 13 },
-    pendingPill: {
-      paddingHorizontal: 12,
-      paddingVertical: 7,
-      borderRadius: 16,
-      backgroundColor: '#F1F5F9',
-      minWidth: 72,
-      alignItems: 'center',
-    },
-    pendingPillLabel: { color: '#64748B', fontWeight: '600', fontSize: 13 },
-    avatarInitialWrap: {
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: C.primary,
-    },
-    avatarInitial: {
-      color: '#fff',
-      fontSize: 18,
-      fontWeight: '700',
-    },
-  });

@@ -30,6 +30,7 @@ import { clearOfflineCacheForLogout } from './offlineCache';
 import { clearAllE2eeData } from './e2ee/sessionStore';
 import { clearPeerIdentities } from './e2ee/safetyNumber';
 import { clearSenderKeys } from './e2ee/senderKey';
+import { clearGroupSenderKeyState } from './e2ee/groupSenderKeys';
 import { clearPeerBundles } from './e2ee/peerSession';
 import { lockArchive } from './e2ee/archive';
 import { getActiveCall } from './livekit/activeCallRegistry';
@@ -117,6 +118,7 @@ export function performLogout(dispatch: AppDispatch): void {
   // them behind on a shared device would let the next account's owner decrypt
   // the previous user's group traffic.
   clearSenderKeys();
+  clearGroupSenderKeyState();
   clearPeerBundles();
   // Drop the in-memory master key so the archive cannot be re-uploaded or read
   // under the next session.

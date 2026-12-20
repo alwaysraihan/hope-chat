@@ -20,9 +20,9 @@
  * holds a private key, so it can never compute SK.
  */
 import { x25519 } from '@noble/curves/ed25519.js';
-import { hkdf } from '@noble/hashes/hkdf';
-import { sha256 } from '@noble/hashes/sha2';
-import { randomBytes } from '@noble/hashes/utils';
+import { hkdf } from '@noble/hashes/hkdf.js';
+import { sha256 } from '@noble/hashes/sha2.js';
+import { randomBytes } from '@noble/hashes/utils.js';
 
 import {
   b64,
@@ -33,7 +33,26 @@ import {
   verifySignedPreKey,
 } from './identity';
 
+/**
+ * Wire-protocol level this build can READ and WRITE, published with the key
+ * bundle so a sender can tell "has keys" apart from "can decrypt HC2".
+ *   2  HC2 direct messages (X3DH + double ratchet)
+ *   3  also HCG2 group messages (sender keys, see groupSenderKeys.ts)
+ * A device that published keys but carries no `protocol` (an older build) is
+ * treated as neither.
+ */
+export const E2EE_PROTOCOL_VERSION = 3;
+
+/** Lowest protocol that reads HC2 direct messages. */
+export const HC2_MIN_PROTOCOL = 2;
+
+export function bundleSupportsV2(b: Pick<PeerBundle, 'protocol'>): boolean {
+  return typeof b.protocol === 'number' && b.protocol >= HC2_MIN_PROTOCOL;
+}
+
 export type PeerBundle = {
+  /** Highest HC protocol the device can decrypt. Absent on older builds. */
+  protocol?: number;
   deviceId: string;
   identityKey: string;
   signingKey: string;

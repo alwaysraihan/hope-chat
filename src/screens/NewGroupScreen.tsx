@@ -1,288 +1,107 @@
 import React, { useMemo, useState } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  TextInput,
-  ScrollView,
-  ActivityIndicator,
-} from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { AppColors } from '../context/ThemeContext';
-import { useColors } from '../hooks/useColors';
-import { Search } from 'lucide-react-native';
-import FastImage from '@d11/react-native-fast-image';
+import { View, Text, Pressable, ScrollView, ActivityIndicator } from 'react-native';
+import { Check, X } from 'lucide-react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 
-
-import BackHeader from '../components/BackHeader';
-import { IC_PROFILE } from '../assets';
+import { useColors } from '../hooks/useColors';
 import { RootStackNavigatorParamList } from '../types/navigators';
 import { useChats } from '../context/ChatsContext';
+import { Avatar, NavHeader, SearchField, SectionLabel, Button } from '../ui';
 
 type Props = NativeStackScreenProps<RootStackNavigatorParamList, 'NewGroup'>;
 
+/** Step 1 of 2: pick people. Picked people sit as removable chips at the top. */
 export const NewGroupScreen: React.FC<Props> = ({ navigation }) => {
-  const colorss = useColors();
-  const styles = useMemo(() => stylesFunc(colorss), [colorss]);
+  const c = useColors();
   const { conversations, listLoading } = useChats();
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [search, setSearch] = useState('');
 
   // Only show 1:1 accepted chats that have a known peer
   const contacts = useMemo(
-    () =>
-      conversations.filter(
-        c => !c.isGroup && !c.needsAcceptance && c.peerUserId,
-      ),
+    () => conversations.filter(x => !x.isGroup && !x.needsAcceptance && x.peerUserId),
     [conversations],
   );
-
   const filtered = useMemo(
-    () =>
-      contacts.filter(c =>
-        c.name.toLowerCase().includes(search.toLowerCase()),
-      ),
+    () => contacts.filter(x => x.name.toLowerCase().includes(search.toLowerCase())),
     [contacts, search],
   );
 
   const toggleContact = (userId: string) => {
-    setSelectedIds(prev =>
-      prev.includes(userId)
-        ? prev.filter(id => id !== userId)
-        : [...prev, userId],
-    );
+    setSelectedIds(prev => (prev.includes(userId) ? prev.filter(id => id !== userId) : [...prev, userId]));
   };
 
-  const selectedContacts = contacts.filter(c =>
-    selectedIds.includes(c.peerUserId!),
-  );
+  const selectedContacts = contacts.filter(x => selectedIds.includes(x.peerUserId!));
 
   const handleNext = () => {
     if (selectedIds.length === 0) return;
     navigation.navigate('GroupSetup', {
       selectedUserIds: selectedIds,
-      selectedNames: selectedContacts.map(c => c.name),
+      selectedNames: selectedContacts.map(x => x.name),
     });
   };
 
   return (
-    <SafeAreaView style={styles.safe}>
-      <BackHeader title="New Group" navigation={navigation} />
+    <View style={{ flex: 1, backgroundColor: c.cardBg }}>
+      <NavHeader
+        title="New group"
+        subtitle="Step 1 of 2"
+        onBack={() => navigation.goBack()}
+        right={
+          <Pressable onPress={handleNext} disabled={selectedIds.length === 0} hitSlop={8} accessibilityRole="button">
+            <Text style={{ color: selectedIds.length ? c.primary : c.textTertiary, fontWeight: '700', fontSize: 16, paddingHorizontal: 8 }}>
+              Next
+            </Text>
+          </Pressable>
+        }
+      />
+      {selectedContacts.length > 0 && (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 12, paddingHorizontal: 16, paddingBottom: 12 }}>
+          {selectedContacts.map(x => (
+            <Pressable key={x.peerUserId} onPress={() => toggleContact(x.peerUserId!)} style={{ width: 58, alignItems: 'center' }} accessibilityLabel={`Remove ${x.name}`}>
+              <Avatar uri={x.avatarUrl} name={x.name} size={54} />
+              <View style={{ position: 'absolute', top: -2, right: 0, width: 20, height: 20, borderRadius: 10, backgroundColor: c.textSecondary, alignItems: 'center', justifyContent: 'center' }}>
+                <X size={12} color={c.cardBg} strokeWidth={3} />
+              </View>
+              <Text numberOfLines={1} style={{ fontSize: 11.5, marginTop: 4, color: c.textPrimary }}>{x.name.split(' ')[0]}</Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+      )}
+      <SearchField placeholder="Search friends" value={search} onChangeText={setSearch} />
 
-      <ScrollView style={styles.container} keyboardShouldPersistTaps="handled">
-        {/* Selected chips */}
-        {selectedContacts.length > 0 && (
-          <View style={styles.chipsRow}>
-            {selectedContacts.map(c => (
-              <TouchableOpacity
-                key={c.peerUserId}
-                style={styles.chip}
-                onPress={() => toggleContact(c.peerUserId!)}
-              >
-                <Text style={styles.chipText}>{c.name}</Text>
-                <Text style={styles.chipX}>×</Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-        )}
-
-        <View style={styles.searchBar}>
-          <Search size={20} color={colorss.textSecondary} />
-          <TextInput
-            style={styles.searchInput}
-            placeholder="Search"
-            placeholderTextColor={colorss.placeholder}
-            value={search}
-            onChangeText={setSearch}
-          />
-        </View>
-
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 40 }}>
         {listLoading ? (
-          <ActivityIndicator
-            color={colorss.accent}
-            style={styles.loader}
-          />
+          <ActivityIndicator color={c.primary} style={{ marginTop: 40 }} />
         ) : filtered.length === 0 ? (
-          <Text style={styles.emptyText}>
-            {search
-              ? 'No contacts match your search'
-              : 'No accepted chats yet.\nStart a chat with someone first.'}
+          <Text style={{ color: c.textSecondary, textAlign: 'center', marginTop: 40, lineHeight: 22, fontSize: 14 }}>
+            {search ? 'No contacts match your search' : 'No accepted chats yet.\nStart a chat with someone first.'}
           </Text>
         ) : (
-          <View>
-            <Text style={styles.section}>People</Text>
-            {filtered.map(item => (
-              <TouchableOpacity
-                key={item.peerUserId}
-                style={styles.row}
-                onPress={() => toggleContact(item.peerUserId!)}
-              >
-                <FastImage
-                  source={
-                    item.avatarUrl
-                      ? { uri: item.avatarUrl }
-                      : IC_PROFILE
-                  }
-                  style={styles.avatar}
-                  resizeMode={FastImage.resizeMode.cover}
-                />
-                <Text style={styles.name} numberOfLines={1}>
-                  {item.name}
-                </Text>
-                <View
-                  style={[
-                    styles.radio,
-                    selectedIds.includes(item.peerUserId!)
-                      ? styles.radioSelected
-                      : null,
-                  ]}
-                >
-                  {selectedIds.includes(item.peerUserId!) && (
-                    <Text style={styles.radioCheck}>✓</Text>
-                  )}
-                </View>
-              </TouchableOpacity>
-            ))}
-          </View>
+          <>
+            <SectionLabel>People</SectionLabel>
+            {filtered.map(item => {
+              const on = selectedIds.includes(item.peerUserId!);
+              return (
+                <Pressable key={item.peerUserId} onPress={() => toggleContact(item.peerUserId!)} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 8 }}>
+                  <Avatar uri={item.avatarUrl} name={item.name} size={44} />
+                  <Text style={{ flex: 1, color: c.textPrimary, fontSize: 15.5, fontWeight: '600' }} numberOfLines={1}>{item.name}</Text>
+                  <View style={{ width: 24, height: 24, borderRadius: 12, borderWidth: on ? 0 : 2, borderColor: c.hairline, backgroundColor: on ? c.primary : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
+                    {on ? <Check size={14} color="#fff" strokeWidth={3} /> : null}
+                  </View>
+                </Pressable>
+              );
+            })}
+          </>
         )}
       </ScrollView>
-
       {selectedIds.length > 0 && (
-        <View style={styles.footer}>
-          <TouchableOpacity style={styles.nextBtn} onPress={handleNext}>
-            <Text style={styles.nextText}>
-              Next ({selectedIds.length})
-            </Text>
-          </TouchableOpacity>
+        <View style={{ padding: 16 }}>
+          <Button title={`Next · ${selectedIds.length} selected`} onPress={handleNext} />
         </View>
       )}
-    </SafeAreaView>
+    </View>
   );
 };
 
-const stylesFunc = (colorss: AppColors) => StyleSheet.create({
-  safe: {
-    flex: 1,
-    backgroundColor: colorss.background,
-  },
-  container: {
-    flex: 1,
-    paddingHorizontal: 16,
-  },
-  chipsRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    marginTop: 14,
-    marginBottom: 12,
-  },
-  chip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colorss.backgroundDeep,
-    borderRadius: 999,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    gap: 6,
-  },
-  chipText: {
-    color: colorss.textPrimary,
-    fontWeight: '500',
-    fontSize: 13,
-  },
-  chipX: {
-    color: colorss.textSecondary,
-    fontSize: 16,
-  },
-  searchBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colorss.white,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 4,
-    marginBottom: 16,
-    marginTop: 12,
-    borderWidth: 1,
-    borderColor: colorss.border,
-    gap: 8,
-  },
-  searchInput: {
-    flex: 1,
-    color: colorss.textPrimary,
-    fontSize: 15,
-  },
-  section: {
-    color: colorss.textSecondary,
-    fontSize: 12,
-    fontWeight: '600',
-    textTransform: 'uppercase',
-    marginBottom: 10,
-  },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 10,
-    gap: 12,
-  },
-  avatar: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: colorss.primary,
-  },
-  name: {
-    flex: 1,
-    color: colorss.textPrimary,
-    fontSize: 15,
-    fontWeight: '500',
-  },
-  radio: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    borderWidth: 2,
-    borderColor: colorss.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  radioSelected: {
-    backgroundColor: colorss.accent,
-    borderColor: colorss.accent,
-  },
-  radioCheck: {
-    color: colorss.white,
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  loader: {
-    marginTop: 40,
-  },
-  emptyText: {
-    color: colorss.textSecondary,
-    textAlign: 'center',
-    marginTop: 40,
-    lineHeight: 22,
-    fontSize: 14,
-  },
-  footer: {
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderTopWidth: 1,
-    borderTopColor: colorss.border,
-    backgroundColor: colorss.white,
-  },
-  nextBtn: {
-    backgroundColor: colorss.accent,
-    borderRadius: 12,
-    paddingVertical: 14,
-    alignItems: 'center',
-  },
-  nextText: {
-    color: colorss.white,
-    fontWeight: '700',
-    fontSize: 16,
-  },
-});
+export default NewGroupScreen;

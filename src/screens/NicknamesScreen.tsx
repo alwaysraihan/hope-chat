@@ -11,6 +11,7 @@ import {
   TouchableWithoutFeedback,
   View,
 } from 'react-native';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import FastImage from '@d11/react-native-fast-image';
@@ -280,7 +281,7 @@ const NicknamesScreen: React.FC<Props> = ({ navigation, route }) => {
 
       <Modal visible={editing !== null} transparent animationType="fade">
         <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
-          <View style={styles.modalOverlay}>
+          <KeyboardAvoidingView behavior="padding" style={styles.modalOverlay}>
             <View style={styles.modalContainer}>
               <Text style={styles.modalTitle}>
                 {editing?.name ? `Nickname for ${editing.name}` : 'Set nickname'}
@@ -312,7 +313,7 @@ const NicknamesScreen: React.FC<Props> = ({ navigation, route }) => {
                 </Pressable>
               </View>
             </View>
-          </View>
+          </KeyboardAvoidingView>
         </TouchableWithoutFeedback>
       </Modal>
     </SafeAreaView>

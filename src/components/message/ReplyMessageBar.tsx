@@ -5,7 +5,7 @@ import FastImage from '@d11/react-native-fast-image';
 import { X } from 'lucide-react-native';
 
 import { ExtendedMessage } from '../types/chat';
-import { colorss } from '../../theme';
+import { themedStyles, colorss } from '../../theme';
 
 //  Types 
 
@@ -99,7 +99,7 @@ export default React.memo(ReplyMessageBar);
 
 //  Styles 
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => StyleSheet.create({
   container: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -144,7 +144,7 @@ const styles = StyleSheet.create({
     borderRadius: 6,
   },
   playOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(0,0,0,0.4)',
     justifyContent: 'center',
     alignItems: 'center',
@@ -164,4 +164,4 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     padding: 4,
   },
-});
+}));

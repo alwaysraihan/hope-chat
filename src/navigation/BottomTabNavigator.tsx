@@ -1,30 +1,102 @@
 import React from 'react';
+import { Platform } from 'react-native';
+import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import { createNativeBottomTabNavigator } from '@react-navigation/bottom-tabs/unstable';
 import HomeScreen from '../screens/HomeScreen';
 import MenuScreen from '../screens/MenuScreen';
-import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import CustomTabBar from '../components/CustomTabBar';
-import { BottomTabNavigatorParamList } from '../types/navigators';
 import StoryScreen from '../screens/StoryScreen';
 import NotificationsScreen from '../screens/NotificationsScreen';
 import BookingScreen from '../screens/BookingScreen';
+import CustomTabBar, { TAB_LABELS } from '../components/CustomTabBar';
+import { BottomTabNavigatorParamList } from '../types/navigators';
+import { useLanguage } from '../context/LanguageContext';
+import { useColors } from '../context/ThemeContext';
+import { useChats } from '../context/ChatsContext';
 
-const TabNavigator = createBottomTabNavigator<BottomTabNavigatorParamList>();
-const BottomTabNavigator = () => {
-  return (
-    <TabNavigator.Navigator
-      tabBar={props => <CustomTabBar {...props} />}
-      screenOptions={{ headerShown: false }}
-    >
-      <TabNavigator.Screen name="Home" component={HomeScreen} />
-      <TabNavigator.Screen name="Booking" component={BookingScreen} />
-      <TabNavigator.Screen name="Story" component={StoryScreen} />
-      <TabNavigator.Screen
-        name="Notifications"
-        component={NotificationsScreen}
-      />
-      <TabNavigator.Screen name="Menu" component={MenuScreen} />
-    </TabNavigator.Navigator>
-  );
+/** Chats with unread messages, the prototype's badge on the Chats tab. */
+export function useUnreadChatCount(): number {
+  const { conversations } = useChats();
+  return React.useMemo(() => conversations.filter(c => (c.unreadCount ?? 0) > 0).length, [conversations]);
+}
+
+/**
+ * HopeChat 2.0 tab bar.
+ *
+ * iOS: the system tab bar (UITabBarController via react-native-screens). On
+ * iOS 26+ that is the floating Liquid Glass bar: real blur, content scrolls
+ * behind it, and it adapts to light/dark on its own. This is the prototype's
+ * `.tb.glass` bar done natively. Tab screens set
+ * contentInsetAdjustmentBehavior="automatic" on their main list so the last
+ * rows clear the bar.
+ *
+ * Android: the JS CustomTabBar, drawn as the prototype's floating pill.
+ */
+
+const NativeTab = createNativeBottomTabNavigator<BottomTabNavigatorParamList>();
+const JsTab = createBottomTabNavigator<BottomTabNavigatorParamList>();
+
+// SF Symbols matching the lucide icons used on Android / in the prototype.
+const SF: Record<keyof BottomTabNavigatorParamList, [string, string]> = {
+  Home: ['bubble.left', 'bubble.left.fill'],
+  Booking: ['video', 'video.fill'],
+  Story: ['plus.circle.dashed', 'plus.circle.dashed'],
+  Notifications: ['bell', 'bell.fill'],
+  Menu: ['line.3.horizontal', 'line.3.horizontal'],
 };
+
+const SCREENS: { name: keyof BottomTabNavigatorParamList; component: React.ComponentType<any> }[] = [
+  { name: 'Home', component: HomeScreen },
+  { name: 'Booking', component: BookingScreen },
+  { name: 'Story', component: StoryScreen },
+  { name: 'Notifications', component: NotificationsScreen },
+  { name: 'Menu', component: MenuScreen },
+];
+
+function IOSTabs() {
+  const { lang } = useLanguage();
+  const c = useColors();
+  const unread = useUnreadChatCount();
+  return (
+    <NativeTab.Navigator
+      screenOptions={{
+        headerShown: false,
+        tabBarActiveTintColor: c.primary,
+        tabBarInactiveTintColor: c.textSecondary,
+        // iOS 26+: the glass bar shrinks while scrolling down and springs
+        // back on scroll up, all on the native side (no JS frames).
+        tabBarMinimizeBehavior: 'onScrollDown',
+        tabBarBadgeStyle: { backgroundColor: c.primaryStrong },
+      }}
+    >
+      {SCREENS.map(({ name, component }) => (
+        <NativeTab.Screen
+          key={name}
+          name={name}
+          component={component}
+          options={{
+            title: TAB_LABELS[name][lang === 'bn' ? 'bn' : 'en'],
+            tabBarBadge: name === 'Home' && unread > 0 ? (unread > 99 ? '99+' : unread) : undefined,
+            tabBarIcon: ({ focused }) => ({
+              type: 'sfSymbol',
+              name: SF[name][focused ? 1 : 0] as never,
+            }),
+          }}
+        />
+      ))}
+    </NativeTab.Navigator>
+  );
+}
+
+function AndroidTabs() {
+  return (
+    <JsTab.Navigator tabBar={props => <CustomTabBar {...props} />} screenOptions={{ headerShown: false }}>
+      {SCREENS.map(({ name, component }) => (
+        <JsTab.Screen key={name} name={name} component={component} />
+      ))}
+    </JsTab.Navigator>
+  );
+}
+
+const BottomTabNavigator = () => (Platform.OS === 'ios' ? <IOSTabs /> : <AndroidTabs />);
 
 export default BottomTabNavigator;

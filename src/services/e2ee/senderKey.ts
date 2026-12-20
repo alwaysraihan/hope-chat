@@ -25,10 +25,10 @@
  * This replaces `deriveGroupMessageKey`, whose key came from the group id and
  * the member list — both public, both known to the server.
  */
-import { xchacha20poly1305 } from '@noble/ciphers/chacha';
-import { hmac } from '@noble/hashes/hmac';
-import { sha256 } from '@noble/hashes/sha2';
-import { randomBytes } from '@noble/hashes/utils';
+import { xchacha20poly1305 } from '@noble/ciphers/chacha.js';
+import { hmac } from '@noble/hashes/hmac.js';
+import { sha256 } from '@noble/hashes/sha2.js';
+import { randomBytes } from '@noble/hashes/utils.js';
 import { createMMKV, type MMKV } from 'react-native-mmkv';
 
 import { b64, unb64 } from './identity';
@@ -39,20 +39,12 @@ const td = new TextDecoder();
 export const SENDER_WIRE = 'HCG2:';
 
 /**
- * SENDING sender-key messages is OFF until key distribution is implemented.
- *
- * A sender key is useless to the group until every member has been handed it
- * over their pairwise session — `buildDistribution` produces that payload, but
- * nothing transmits it yet. Encrypting with HCG2 before then would produce
- * messages NO MEMBER CAN READ, which is strictly worse than the legacy scheme:
- * that one is insecure against the server, this one would be broken for
- * everyone.
- *
- * Reading stays enabled, so a client that already holds a distribution can
- * decrypt. Flip this to true in the same change that ships distribution, not
- * before.
+ * Sending HCG2 is ON. It only ever takes effect through
+ * `groupSenderKeys.sealGroupMessage`, which first hands the key to every
+ * member device over pairwise HC2 and falls back to HCG1 unless every member
+ * device publishes protocol >= 3.
  */
-export const SENDER_KEY_SENDING_ENABLED = false;
+export const SENDER_KEY_SENDING_ENABLED = true;
 
 let _store: MMKV | null = null;
 function store(): MMKV {
@@ -77,6 +69,12 @@ export type SenderKeyDistribution = {
 };
 
 const ownKey = (groupId: string) => `own:${groupId}`;
+const skippedKey = (groupId: string, senderUserId: string, keyId: string) =>
+  `skip:${groupId}:${senderUserId}:${keyId}`;
+/** Message keys kept for messages that arrive out of order (history loads newest first). */
+const MAX_SKIPPED = 2000;
+/** Furthest a message may sit ahead of the stored chain; stops a hostile counter spinning the CPU. */
+const MAX_FORWARD = 2000;
 const peerKey = (groupId: string, senderUserId: string, keyId: string) =>
   `peer:${groupId}:${senderUserId}:${keyId}`;
 
@@ -131,9 +129,22 @@ export function buildDistribution(
   };
 }
 
-/** Store a distribution received from another member. */
+/** True once a key from this sender chain is installed. */
+export function hasPeerSenderKey(groupId: string, senderUserId: string, keyId: string): boolean {
+  try {
+    return store().getString(peerKey(groupId, senderUserId, keyId)) != null;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Store a distribution received from another member. A chain already installed
+ * is left alone: a replayed distribution must not wind it back.
+ */
 export function acceptDistribution(d: SenderKeyDistribution): void {
   try {
+    if (hasPeerSenderKey(d.groupId, d.senderUserId, d.keyId)) return;
     store().set(
       peerKey(d.groupId, d.senderUserId, d.keyId),
       JSON.stringify({ keyId: d.keyId, chainKey: d.chainKey, counter: d.counter }),
@@ -152,6 +163,9 @@ export function encryptGroupWithSenderKey(
 ): string | null {
   try {
     const state = getOrCreateOwnSenderKey(groupId);
+    // Install our own chain as a reader too, so this device can still open its
+    // own messages if the plaintext cache misses (e.g. after a cache clear).
+    acceptDistribution({ groupId, senderUserId, ...state });
     const [nextChain, messageKey] = step(unb64(state.chainKey));
     const nonce = randomBytes(24);
     const ct = xchacha20poly1305(messageKey, nonce).encrypt(te.encode(plaintext));
@@ -176,44 +190,78 @@ export function encryptGroupWithSenderKey(
   }
 }
 
+function readSkipped(k: string): Record<string, string> {
+  try {
+    const raw = store().getString(k);
+    const v: unknown = raw ? JSON.parse(raw) : null;
+    return v && typeof v === 'object' ? (v as Record<string, string>) : {};
+  } catch {
+    return {};
+  }
+}
+
 /**
- * Decrypt a group message. The chain is advanced to the message's index,
- * retaining nothing — group chains are append-only per sender, so a message
- * that arrives late is derived by walking forward from the stored counter.
+ * Decrypt a group message.
+ *
+ * The chain only moves forward, so keys for messages we step past are kept
+ * (bounded) and used when those messages turn up later: a thread loads its
+ * newest page first and older pages after, so out-of-order is the normal case.
+ *
+ * `expectedSenderUserId` is who the server says sent the message. When given,
+ * an envelope naming someone else is refused, so a member cannot repost
+ * another member's ciphertext as their own.
  */
 export function decryptGroupMessage(
   groupId: string,
   wire: string,
+  expectedSenderUserId?: string,
 ): string | null {
   try {
     const env = JSON.parse(atob(wire.slice(SENDER_WIRE.length))) as Envelope;
-    const raw = store().getString(peerKey(groupId, env.s, env.k));
+    if (!env || typeof env.n !== 'number' || !env.s || !env.k) return null;
+    if (expectedSenderUserId && String(env.s) !== String(expectedSenderUserId)) return null;
+    const pk = peerKey(groupId, env.s, env.k);
+    const raw = store().getString(pk);
     if (!raw) return null; // distribution not received yet
     const state = JSON.parse(raw) as SenderKeyState;
+    const packed = unb64(env.b);
+    const open = (mk: Uint8Array) =>
+      td.decode(xchacha20poly1305(mk, packed.slice(0, 24)).decrypt(packed.slice(24)));
+
+    const sk = skippedKey(groupId, env.s, env.k);
+    if (env.n < state.counter) {
+      const skipped = readSkipped(sk);
+      const mk = skipped[String(env.n)];
+      if (!mk) return null; // already used, or older than our key
+      const pt = open(unb64(mk));
+      delete skipped[String(env.n)];
+      store().set(sk, JSON.stringify(skipped));
+      return pt;
+    }
+    if (env.n - state.counter > MAX_FORWARD) return null;
 
     let chain = unb64(state.chainKey);
     let counter = state.counter;
+    const newlySkipped: Record<string, string> = {};
     let messageKey: Uint8Array | null = null;
-
-    // Walk forward to the message's index. Bounded so a hostile counter cannot
-    // spin the CPU.
-    if (env.n < counter || env.n - counter > 2000) return null;
     while (counter <= env.n) {
       const [next, mk] = step(chain);
-      messageKey = mk;
+      if (counter === env.n) messageKey = mk;
+      else newlySkipped[String(counter)] = b64(mk);
       chain = next;
       counter += 1;
     }
     if (!messageKey) return null;
+    const pt = open(messageKey); // throws on a forged or corrupt body: nothing is saved
 
-    const packed = unb64(env.b);
-    const pt = xchacha20poly1305(messageKey, packed.slice(0, 24)).decrypt(packed.slice(24));
-
-    store().set(
-      peerKey(groupId, env.s, env.k),
-      JSON.stringify({ ...state, chainKey: b64(chain), counter }),
-    );
-    return td.decode(pt);
+    if (Object.keys(newlySkipped).length > 0) {
+      const merged = { ...readSkipped(sk), ...newlySkipped };
+      const keys = Object.keys(merged).sort((a, b) => Number(a) - Number(b));
+      for (const k of keys.slice(0, Math.max(0, keys.length - MAX_SKIPPED))) delete merged[k];
+      store().set(sk, JSON.stringify(merged));
+    }
+    store().set(pk, JSON.stringify({ ...state, chainKey: b64(chain), counter }));
+    return pt;
   } catch {
     return null;
   }
@@ -229,4 +277,13 @@ export function clearSenderKeys(): void {
   } catch {
     /* best-effort */
   }
+}
+
+/**
+ * Plaintext-cache id for a sender-key message. An edit keeps the message id but
+ * carries a new envelope, so an edited message is cached per envelope: keyed by
+ * id alone, every reader would keep showing the text from before the edit.
+ */
+export function senderKeyCacheId(messageId: string, wire: string, edited: boolean): string {
+  return edited ? `${messageId}#${wire.slice(-24)}` : messageId;
 }

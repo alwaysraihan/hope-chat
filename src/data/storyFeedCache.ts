@@ -15,6 +15,17 @@ export type StorySlide = {
   backgroundColor?: string | null;
   /** From the feed API — drives the seen/unseen ring color in the strip. */
   isViewed?: boolean;
+  /** ISO timestamp the story was posted (the viewer shows "5m ago"). */
+  createdAt?: string | null;
+  /** The story's music, as the feed API sends it (`music` object: audio_url, title, artist, status…). */
+  music?: Record<string, unknown> | null;
+  /** Direct music URL some stories carry instead of a `music` object. */
+  musicUrl?: string | null;
+  /** Poll / question / Chithi sticker drawn over the story (see services/story/storyHopenityApi). */
+  interactive?: import('../services/story/storyHopenityApi').StoryInteractive | null;
+  /** Owner-side counters from the feed API. */
+  viewCount?: number;
+  reactionCount?: number;
 };
 
 export type StoryRing = {
@@ -29,6 +40,8 @@ export type StoryRing = {
   /** Public id of the author (page_id for pages, user_id otherwise). */
   authorPublicId?: string;
   isVerified?: boolean;
+  /** @username of the author (the viewer's Chithi sticker opens hopenity.com/chithi/<username>). */
+  authorUsername?: string;
 };
 
 let cachedRings: StoryRing[] = [];

@@ -26,9 +26,9 @@
  * PBKDF2 because it is memory-hard — a GPU farm cannot brute-force a weak
  * passphrase nearly as cheaply.
  */
-import { argon2id } from '@noble/hashes/argon2';
-import { xchacha20poly1305 } from '@noble/ciphers/chacha';
-import { randomBytes } from '@noble/hashes/utils';
+import { argon2id } from '@noble/hashes/argon2.js';
+import { xchacha20poly1305 } from '@noble/ciphers/chacha.js';
+import { randomBytes } from '@noble/hashes/utils.js';
 
 import { API_BASE_URL } from '../../config/env';
 import { b64, unb64 } from './identity';

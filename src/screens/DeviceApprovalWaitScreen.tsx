@@ -3,10 +3,8 @@ import {
   View,
   Text,
   StyleSheet,
-  TouchableOpacity,
   SafeAreaView,
   ActivityIndicator,
-  Alert,
 } from 'react-native';
 import { useAppDispatch } from '../hooks/redux';
 import { setHopenitySession } from '../redux/features/auth/authSlice';
@@ -15,18 +13,14 @@ import { PublicStackNavigatorParamList } from '../types/navigators';
 import { fetchDeviceApprovalStatus } from '../services/deviceApproval';
 import { persistHopenityUser } from '../services/hopenitySharedAuth';
 import { normalizeHopenityPersistedBlob } from '../services/hopenitySessionNormalize';
-import { colorss } from '../theme';
+import { useColors } from '../hooks/useColors';
+import { Smartphone } from 'lucide-react-native';
+import { Button, NavHeader } from '../ui';
 import { API_BASE_URL } from '../config/env';
 import { extractLoginSessionBlob } from '../utils/extractLoginSession';
 
+import { Dialog } from '../components/AppDialog';
 const LOGIN_ENDPOINT = '/api/v1/auth/login';
-
-const getStatusColor = (status: string) => {
-  if (status === 'APPROVED') return '#2E7D32';
-  if (status === 'DENIED') return '#D32F2F';
-  if (status === 'EXPIRED') return '#D32F2F';
-  return '#EF6C00';
-};
 
 type Props = NativeStackScreenProps<
   PublicStackNavigatorParamList,
@@ -45,12 +39,13 @@ const DeviceApprovalWaitScreen: React.FC<Props> = ({ navigation, route }) => {
   const [loading, setLoading] = useState(false);
   const [attemptingRetry, setAttemptingRetry] = useState(false);
 
-  const expiryLabel = useMemo(() => {
-    if (!expiresAt) return undefined;
-    const expiry = new Date(expiresAt);
-    if (Number.isNaN(expiry.getTime())) return undefined;
-    return expiry.toLocaleString();
-  }, [expiresAt]);
+  const [tick, setTick] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setTick(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  const expiry = expiresAt ? new Date(expiresAt).getTime() : NaN;
+  const left = Number.isNaN(expiry) ? null : Math.max(0, Math.round((expiry - tick) / 1000));
 
   const handleRetryLogin = useCallback(async () => {
     if (!retryPayload) {
@@ -131,7 +126,7 @@ const DeviceApprovalWaitScreen: React.FC<Props> = ({ navigation, route }) => {
         void handleRetryLogin();
       }
     } catch (error: any) {
-      Alert.alert(
+      Dialog.alert(
         'Refresh failed',
         typeof error === 'string'
           ? error
@@ -148,134 +143,85 @@ const DeviceApprovalWaitScreen: React.FC<Props> = ({ navigation, route }) => {
     }
   }, [status, retryPayload, attemptingRetry, handleRetryLogin]);
 
+  const colors = useColors();
+  const styles = useMemo(
+    () =>
+      StyleSheet.create({
+        container: { flex: 1, backgroundColor: colors.cardBg },
+        content: { flex: 1, paddingHorizontal: 30, paddingTop: 40, alignItems: 'center' },
+        iconWrap: {
+          width: 96,
+          height: 96,
+          borderRadius: 48,
+          backgroundColor: colors.primaryTint,
+          alignItems: 'center',
+          justifyContent: 'center',
+        },
+        title: { fontSize: 26, fontWeight: '800', letterSpacing: -0.5, color: colors.textPrimary, marginTop: 20, textAlign: 'center' },
+        subtitle: { color: colors.textSecondary, fontSize: 15, lineHeight: 22, marginTop: 10, textAlign: 'center' },
+        strong: { color: colors.textPrimary, fontWeight: '700' },
+        waiting: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 22 },
+        waitingText: { fontSize: 14, color: colors.textSecondary },
+        message: { color: colors.textSecondary, fontSize: 13.5, lineHeight: 19, marginTop: 14, textAlign: 'center' },
+        footer: { paddingHorizontal: 20, paddingBottom: 24 },
+        hint: { fontSize: 13, color: colors.textSecondary, textAlign: 'center', marginTop: 4 },
+      }),
+    [colors],
+  );
+  const statusColor =
+    status === 'APPROVED' ? colors.success : status === 'DENIED' || status === 'EXPIRED' ? colors.error : colors.warning;
+  const waiting = status !== 'APPROVED' && status !== 'DENIED' && status !== 'EXPIRED';
+  const device = deviceName ?? 'your other device';
+
   return (
-    <SafeAreaView style={styles.container}>
+    <View style={styles.container}>
+      <NavHeader background={colors.cardBg} onBack={() => navigation.navigate('EmailLogin')} />
       <View style={styles.content}>
-        <Text style={styles.title}>Device approval required</Text>
+        <View style={styles.iconWrap}>
+          <Smartphone size={44} color={colors.primary} />
+        </View>
+        <Text style={styles.title}>Approve on your other phone</Text>
         <Text style={styles.subtitle}>
-          A new sign-in attempt was detected. Approve the request from a trusted
-          device or follow the instructions sent to your email or phone.
+          We sent a request to <Text style={styles.strong}>{device}</Text>. Open Hopenity or HopeChat there and tap Yes, it's me.
         </Text>
 
-        <View style={styles.card}>
-          <Text style={styles.cardLabel}>Requested device</Text>
-          <Text style={styles.cardValue}>{deviceName ?? 'New device'}</Text>
-
-          {expiryLabel ? (
-            <>
-              <Text style={styles.cardLabel}>Expires at</Text>
-              <Text style={styles.cardValue}>{expiryLabel}</Text>
-            </>
-          ) : null}
-
-          <Text style={styles.cardLabel}>Status</Text>
-          <Text style={[styles.statusText, { color: getStatusColor(status) }]}>
-            {status}
-          </Text>
-
-          <Text style={styles.statusMessage}>{statusMessage}</Text>
-        </View>
-
-        <TouchableOpacity
-          style={[styles.primaryBtn, loading || attemptingRetry ? styles.primaryBtnDisabled : null]}
-          onPress={status === 'APPROVED' ? handleRetryLogin : handleRefresh}
-          disabled={loading || attemptingRetry}
-        >
-          {loading || attemptingRetry ? (
-            <ActivityIndicator color={colorss.white} />
+        <View style={styles.waiting}>
+          {waiting ? (
+            <ActivityIndicator size="small" color={colors.primary} />
           ) : (
-            <Text style={styles.primaryBtnText}>
-              {status === 'APPROVED' ? 'Complete sign in' : 'Refresh status'}
-            </Text>
+            <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: statusColor }} />
           )}
-        </TouchableOpacity>
+          <Text style={[styles.waitingText, !waiting && { color: statusColor, fontWeight: '700' }]}>
+            {waiting
+              ? left != null ? `Waiting… ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')} left` : 'Waiting…'
+              : status === 'APPROVED'
+              ? 'Approved'
+              : status === 'DENIED'
+              ? 'Denied'
+              : 'Expired'}
+          </Text>
+        </View>
+        <Text style={styles.message}>{statusMessage}</Text>
+      </View>
 
-        <TouchableOpacity
-          style={styles.linkWrapper}
+      <SafeAreaView><View style={styles.footer}>
+        <Button
+          title={status === 'APPROVED' ? 'Complete sign in' : 'Refresh status'}
+          onPress={status === 'APPROVED' ? handleRetryLogin : handleRefresh}
+          loading={loading || attemptingRetry}
+        />
+        <Button
+          title="I don't have that phone"
+          variant="plain"
+          size="md"
           onPress={() => navigation.navigate('EmailLogin')}
           disabled={loading}
-        >
-          <Text style={styles.linkText}>Back to login</Text>
-        </TouchableOpacity>
-      </View>
-    </SafeAreaView>
+          style={{ marginTop: 6 }}
+        />
+        <Text style={styles.hint}>We'll verify you by email instead</Text>
+      </View></SafeAreaView>
+    </View>
   );
 };
 
 export default DeviceApprovalWaitScreen;
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colorss.background,
-  },
-  content: {
-    flex: 1,
-    paddingHorizontal: 24,
-    paddingTop: 48,
-  },
-  title: {
-    fontSize: 26,
-    fontWeight: '800',
-    color: colorss.textPrimary,
-    marginBottom: 10,
-  },
-  subtitle: {
-    color: colorss.textSecondary,
-    fontSize: 14,
-    lineHeight: 20,
-    marginBottom: 24,
-  },
-  card: {
-    backgroundColor: colorss.background,
-    borderRadius: 18,
-    padding: 20,
-    borderWidth: 1,
-    borderColor: colorss.primary,
-    marginBottom: 24,
-  },
-  cardLabel: {
-    color: colorss.textSecondary,
-    fontSize: 12,
-    marginBottom: 4,
-  },
-  cardValue: {
-    color: colorss.textPrimary,
-    fontSize: 16,
-    fontWeight: '600',
-    marginBottom: 16,
-  },
-  statusText: {
-    fontSize: 16,
-    fontWeight: '700',
-    marginBottom: 12,
-  },
-  statusMessage: {
-    color: colorss.textSecondary,
-    fontSize: 14,
-    lineHeight: 20,
-  },
-  primaryBtn: {
-    backgroundColor: colorss.primary,
-    borderRadius: 50,
-    paddingVertical: 16,
-    alignItems: 'center',
-    marginBottom: 16,
-  },
-  primaryBtnDisabled: {
-    opacity: 0.65,
-  },
-  primaryBtnText: {
-    color: colorss.white,
-    fontSize: 16,
-    fontWeight: '700',
-  },
-  linkWrapper: {
-    alignItems: 'center',
-  },
-  linkText: {
-    color: colorss.primary,
-    fontWeight: '600',
-    fontSize: 15,
-  },
-});

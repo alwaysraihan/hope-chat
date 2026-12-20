@@ -16,7 +16,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { BellOff } from 'lucide-react-native';
+import { BellOff, CalendarDays, Mail, Phone, Users } from 'lucide-react-native';
 import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import type { CompositeScreenProps } from '@react-navigation/native';
 import { useFocusEffect } from '@react-navigation/native';
@@ -38,6 +38,8 @@ import {
 import { API_BASE_URL } from '../config/env';
 import { useT } from '../hooks/useT';
 import { AppColors, useAppTheme } from '../context/ThemeContext';
+import { Button, ChipRow, LargeTitleHeader } from '../ui';
+import { fetchMockAlerts, type MockAlert } from '../services/v2/alerts';
 
 type Props = CompositeScreenProps<
   BottomTabScreenProps<BottomTabNavigatorParamList, 'Notifications'>,
@@ -201,10 +203,29 @@ function notifMessage(n: NotifItem): string {
 
 function sectionLabel(iso: string): string {
   const diff = Math.floor((Date.now() - new Date(iso).getTime()) / 1000);
-  if (diff < 86400) return 'Today';
-  if (diff < 172800) return 'Yesterday';
-  if (diff < 604800) return 'This week';
-  return 'Earlier';
+  return diff < 86400 ? 'Today' : 'Earlier';
+}
+
+/** Which filter chip a Hopenity notification type belongs to. */
+function categoryOf(type: string): string {
+  if (type === 'FRIEND_REQUEST' || type === 'DEVICE_APPROVAL_REQUEST' || type === 'DONATION_REQUEST') return 'requests';
+  return 'other';
+}
+
+const FILTERS = [
+  { key: 'all', label: 'All' },
+  { key: 'calls', label: 'Calls' },
+  { key: 'bookings', label: 'Bookings' },
+  { key: 'requests', label: 'Requests' },
+];
+
+/** `*bold*` markers to nested bold Text. */
+function RichText({ text, style, bold }: { text: string; style: any; bold: any }) {
+  return (
+    <Text style={style} numberOfLines={2}>
+      {text.split('*').map((seg, i) => (i % 2 ? <Text key={i} style={bold}>{seg}</Text> : seg))}
+    </Text>
+  );
 }
 
 // ─── API helpers ──────────────────────────────────────────────────────────────
@@ -246,7 +267,7 @@ async function markAllRead(token: string | null): Promise<void> {
 
 // ─── Screen ───────────────────────────────────────────────────────────────────
 
-const NotificationsScreen: React.FC<Props> = () => {
+const NotificationsScreen: React.FC<Props> = ({ navigation }) => {
   const t = useT();
   const token = useAppSelector(s => s.auth.token);
   const userId = useAppSelector(selectHopenityProfile)?.userId ?? 'me';
@@ -256,11 +277,21 @@ const NotificationsScreen: React.FC<Props> = () => {
   const [items, setItems] = useState<NotifItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [filter, setFilter] = useState('all');
+  const [mocks, setMocks] = useState<MockAlert[]>([]);
+  // HopeChat alerts (missed calls, bookings): refetched every time the tab is
+  // shown, since the tab stays mounted and a missed call can land any time.
+  useFocusEffect(
+    useCallback(() => {
+      void fetchMockAlerts().then(setMocks);
+    }, []),
+  );
 
   const load = useCallback(
     async (isRefresh = false) => {
       if (isRefresh) setRefreshing(true);
       else setLoading(true);
+      if (isRefresh) void fetchMockAlerts().then(setMocks);
       try {
         const data = await loadNotifications(token);
         setItems(data);
@@ -333,68 +364,95 @@ const NotificationsScreen: React.FC<Props> = () => {
     [token],
   );
 
-  // ── Group by section label
+  // ── One list of rows: Hopenity notifications (real) + calls/bookings/requests/Chithi (mock adapter),
+  // grouped Today / Earlier, filtered by the chips.
+  type AlertRow = { key: string; category: string; createdAt: string; real?: NotifItem; mock?: MockAlert };
   const grouped = useMemo(() => {
-    const map = new Map<string, NotifItem[]>();
-    const order: string[] = [];
+    const rows: AlertRow[] = [];
     // Pages can overlap (a new notification shifts the next page), so the same
     // id can arrive twice; one row per id keeps keys unique.
     const seen = new Set<number>();
     for (const n of items) {
       if (seen.has(n.id)) continue;
       seen.add(n.id);
-      const sec = sectionLabel(n.created_at);
-      if (!map.has(sec)) {
-        map.set(sec, []);
-        order.push(sec);
-      }
-      map.get(sec)!.push(n);
+      rows.push({ key: `n${n.id}`, category: categoryOf(n.type), createdAt: n.created_at, real: n });
     }
-    return order.map(sec => ({ title: sec, data: map.get(sec)! }));
-  }, [items]);
+    for (const m of mocks) rows.push({ key: m.id, category: m.category, createdAt: new Date(Date.now() - m.agoMin * 60000).toISOString(), mock: m });
+    const shown = rows
+      .filter(r => filter === 'all' || r.category === filter)
+      .sort((x, y) => new Date(y.createdAt).getTime() - new Date(x.createdAt).getTime());
+    const today = shown.filter(r => sectionLabel(r.createdAt) === 'Today');
+    const earlier = shown.filter(r => sectionLabel(r.createdAt) !== 'Today');
+    return [
+      ...(today.length ? [{ title: 'Today', data: today }] : []),
+      ...(earlier.length ? [{ title: 'Earlier', data: earlier }] : []),
+    ];
+  }, [items, mocks, filter]);
 
   const renderItem = useCallback(
-    ({ item }: { item: NotifItem }) => (
-      <TouchableOpacity
-        style={[styles.item, !item.is_read && styles.itemUnread]}
-        activeOpacity={0.75}
-        onPress={() => handlePress(item)}
-      >
-        <View style={styles.avatarWrap}>
-          <FastImage
-            source={item.actor?.image ? { uri: item.actor.image } : IC_PROFILE}
-            style={styles.avatar}
-          />
-          {!item.is_read && <View style={styles.unreadDot} />}
-        </View>
+    ({ item: row }: { item: AlertRow }) => {
+      if (row.mock) {
+        const m = row.mock;
+        return (
+          <View style={styles.item}>
+            <View style={[styles.avatar, { backgroundColor: colors.primaryTint, alignItems: 'center', justifyContent: 'center' }]}>
+              {React.createElement({ calls: Phone, bookings: CalendarDays, requests: Users, chithi: Mail }[m.category], { size: 22, color: colors.primary })}
+            </View>
+            <View style={styles.itemBody}>
+              <RichText text={m.text} style={styles.itemMsg} bold={{ fontWeight: '700' }} />
+              <Text style={styles.itemTime}>{relativeTime(row.createdAt)}</Text>
+            </View>
+            <Button
+              title={m.actionLabel}
+              size="sm"
+              variant={m.tone === 'primary' ? 'primary' : 'secondary'}
+              onPress={() => (navigation as any).navigate(m.route, m.params)}
+            />
+          </View>
+        );
+      }
+      const item = row.real!;
+      return (
+        <TouchableOpacity
+          style={[styles.item, !item.is_read && styles.itemUnread]}
+          activeOpacity={0.75}
+          onPress={() => handlePress(item)}
+        >
+          <View style={styles.avatarWrap}>
+            <FastImage
+              source={item.actor?.image ? { uri: item.actor.image } : IC_PROFILE}
+              style={styles.avatar}
+            />
+            {!item.is_read && <View style={styles.unreadDot} />}
+          </View>
 
-        <View style={styles.itemBody}>
-          <Text
-            style={[styles.itemMsg, !item.is_read && styles.itemMsgUnread]}
-            numberOfLines={2}
-          >
-            {notifMessage(item)}
-          </Text>
-          <Text
-            style={[styles.itemTime, !item.is_read && styles.itemTimeUnread]}
-          >
-            {relativeTime(item.created_at)}
-          </Text>
-        </View>
-      </TouchableOpacity>
-    ),
+          <View style={styles.itemBody}>
+            <Text
+              style={[styles.itemMsg, !item.is_read && styles.itemMsgUnread]}
+              numberOfLines={2}
+            >
+              {notifMessage(item)}
+            </Text>
+            <Text
+              style={[styles.itemTime, !item.is_read && styles.itemTimeUnread]}
+            >
+              {relativeTime(item.created_at)}
+            </Text>
+          </View>
+          <Button title={row.category === 'requests' ? 'Review' : 'View'} size="sm" variant="secondary" onPress={() => handlePress(item)} />
+        </TouchableOpacity>
+      );
+    },
     // styles: without it a theme switch kept the old theme's text colours
     // (dark text on a black background).
-    [handlePress, styles],
+    [handlePress, styles, colors, navigation],
   );
 
   // ── Skeleton ── (only when loading with no cached data to show)
   if (loading && items.length === 0) {
     return (
-      <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
-        <View style={styles.header}>
-          <Text style={styles.title}>{t.notifications}</Text>
-        </View>
+      <SafeAreaView style={styles.safeArea} edges={['left', 'right']}>
+        <LargeTitleHeader title="Alerts" />
         {[...Array(10)].map((_, i) => (
           <SkeletonRow key={i} />
         ))}
@@ -403,12 +461,12 @@ const NotificationsScreen: React.FC<Props> = () => {
   }
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
-      <View style={styles.header}>
-        <Text style={styles.title}>{t.notifications}</Text>
-      </View>
+    <SafeAreaView style={styles.safeArea} edges={['left', 'right']}>
+      <LargeTitleHeader title="Alerts">
+        <ChipRow items={FILTERS} active={filter} onChange={setFilter} />
+      </LargeTitleHeader>
 
-      {items.length === 0 ? (
+      {grouped.length === 0 ? (
         <View style={styles.empty}>
           <BellOff size={44} color={colors.placeholder} />
           <Text style={styles.emptyText}>{t.no_notifications}</Text>
@@ -418,7 +476,7 @@ const NotificationsScreen: React.FC<Props> = () => {
         // item per DAY, so "Today" drew every notification at once.
         <SectionList
           sections={grouped}
-          keyExtractor={n => String(n.id)}
+          keyExtractor={n => n.key}
           renderItem={renderItem}
           renderSectionHeader={({ section }) => (
             <Text style={styles.sectionLabel}>{section.title}</Text>
@@ -428,6 +486,7 @@ const NotificationsScreen: React.FC<Props> = () => {
           windowSize={7}
           showsVerticalScrollIndicator={false}
           contentContainerStyle={{ paddingBottom: 30 }}
+          contentInsetAdjustmentBehavior="automatic"
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
@@ -449,9 +508,8 @@ const stylesFunc = (colorss: AppColors) =>
   StyleSheet.create({
     safeArea: {
       flex: 1,
-      // `white` resolves to #0A0A0A in dark mode (near-black, not true
-      // black) — use the actual background token for a fully black page.
-      backgroundColor: colorss.background,
+      // Prototype list pages sit on --b0 (white / near-black).
+      backgroundColor: colorss.white,
     },
     header: {
       flexDirection: 'row',

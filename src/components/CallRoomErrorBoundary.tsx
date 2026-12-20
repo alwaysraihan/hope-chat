@@ -1,9 +1,10 @@
 import React, { type ReactNode } from 'react';
-import { Alert } from 'react-native';
+
 
 import { navigationRef } from '../navigation/navigationRef';
 import { stringifyUnknownError } from '../utils/liveKitErrorFormat';
 
+import { Dialog } from './AppDialog';
 type Props = { children: ReactNode; title: string; onClose: () => void };
 
 type State = { hasError: boolean };
@@ -23,7 +24,7 @@ export class CallRoomErrorBoundary extends React.Component<Props, State> {
     const detail = stringifyUnknownError(error);
     console.error(`[CallRoom] ${this.props.title}`, detail);
     try {
-      Alert.alert(
+      Dialog.alert(
         this.props.title,
         error?.message ||
           'Something went wrong in the call screen. Details were logged to the console.',

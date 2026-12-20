@@ -54,6 +54,7 @@ import {
 import { postFcmTokenToHopenity } from '../services/registerFcmDeviceToken';
 import { postVoipTokenToHopenity, rememberVoipToken } from '../services/registerVoipDeviceToken';
 import { publishKeys } from '../services/e2ee/keyDirectory';
+import { syncSenderKeys } from '../services/e2ee/groupSenderKeys';
 import { scheduleArchiveSync } from '../services/e2ee/archive';
 import {
   getActiveCall,
@@ -670,6 +671,19 @@ const IncomingCallListener = () => {
   useEffect(() => {
     if (!loggedIn) return;
 
+    // Publish this device's PUBLIC encryption keys first, before any push setup.
+    // Push registration can hang or fail (notifications off, no APNs, cold
+    // network); a device whose keys never upload never reports protocol 2, so
+    // peers would keep sending it legacy HC1. Cheap after the first run: the
+    // server upserts and one-time prekeys only top up when low.
+    {
+      const apiToken = store.getState().auth.token;
+      if (apiToken) {
+        // Then pick up any group sender keys (HCG2) that arrived while away.
+        void publishKeys(apiToken).then(() => syncSenderKeys(apiToken));
+      }
+    }
+
     const messaging = getMessaging(getApp());
 
     let unsubTokenRefresh: (() => void) | undefined;
@@ -791,11 +805,20 @@ const IncomingCallListener = () => {
     void (async () => {
       await ensureIncomingCallAndroidChannel();
 
+      // Each step on its own: a failed APNs registration (no network, the
+      // simulator) must never skip the permission prompt, or local
+      // notifications (reminders, message banners) can never show.
+      // Registration can also hang (never settle), so each step gets a cap.
+      const capped = (p: Promise<unknown>) =>
+        Promise.race([
+          p.catch(() => {}),
+          new Promise(resolve => setTimeout(resolve, 8_000)),
+        ]);
       if (Platform.OS === 'ios') {
-        await registerDeviceForRemoteMessages(messaging);
+        await capped(registerDeviceForRemoteMessages(messaging));
       }
 
-      await requestPermission(messaging);
+      await capped(requestPermission(messaging));
       const nSettings = await notifee.requestPermission({
         alert: true,
         sound: true,
@@ -825,7 +848,7 @@ const IncomingCallListener = () => {
       // are only topped up when they run low.
       {
         const apiToken = store.getState().auth.token;
-        if (apiToken) void publishKeys(apiToken);
+        // Keys were already published when this effect started (see above).
         // Keep the encrypted history archive current. No-ops unless the vault is
         // unlocked AND something actually changed, so this is nearly free.
         if (apiToken) scheduleArchiveSync(apiToken);
@@ -1042,7 +1065,7 @@ const IncomingCallListener = () => {
 
     RNCallKeep.setup({
       ios: {
-        appName: 'Hope Chat',
+        appName: 'HopeChat',
         supportsVideo: true,
         includesCallsInRecents: true,
       },

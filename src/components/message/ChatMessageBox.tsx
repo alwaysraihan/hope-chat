@@ -1,9 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import SheetModal from '../../ui/SheetModal';
 import {
-  Alert,
   Dimensions,
   Linking,
-  Modal,
   Platform,
   Pressable,
   StyleSheet,
@@ -28,11 +27,14 @@ import StoryReplyBubble from './StoryReplyBubble';
 import MediaPreviewModal from './ImagePreviewModal';
 import ReplyPreview from './ReplyPreview';
 import Reaction from './Reaction';
+import FailedMessageRow from './v2/FailedMessageRow';
 import { ExtendedMessage } from '../types/chat';
 import { useInboxRowActions } from '../../context/InboxContext';
-import { colorss } from '../../theme';
+import { themedStyles, colorss } from '../../theme';
 import { getAutoSavePhotos } from '../../services/chatPrefs';
 import { Toast } from '../Toast';
+import BigEmoji from '../expression/BigEmoji';
+import { isBigEmoji, getExpressionPrefs } from '../../services/v2/expression';
 import {
   claimAutoSave,
   hasAutoSaved,
@@ -43,6 +45,12 @@ import { useWindowDimensions } from 'react-native';
 
 import { useAppTheme } from '../../context/ThemeContext';
 import { splitMentions } from '../../utils/mentions';
+import { splitPreviewIcon } from '../home/previewIcon';
+import { Ban, Phone, PhoneMissed, Video as VideoIcon } from 'lucide-react-native';
+
+import { Dialog } from '../AppDialog';
+import PollMessage from '../interactive/PollMessage';
+const CALL_LOG_TEXT = /^(📹|📞) (Missed )?(video|voice) call\b/i;
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -59,7 +67,7 @@ import { splitMentions } from '../../utils/mentions';
  * overrides them from useWindowDimensions() so the real width always wins.
  */
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
-const MAX_BUBBLE_WIDTH = SCREEN_WIDTH * 0.78;
+const MAX_BUBBLE_WIDTH = SCREEN_WIDTH * 0.76;
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -69,6 +77,8 @@ type ChatMessageBoxProps = {
   isGroup?: boolean;
   /** Called when the sender avatar/name is tapped in a group message. */
   onSenderPress?: (userId: string, name: string) => void;
+  /** "Call back" on a call card; reaches the same handler as the header's call buttons. */
+  onCallBack?: (kind: 'audio' | 'video') => void;
 } & MessageProps<IMessage>;
 
 // ─── Link helpers ─────────────────────────────────────────────────────────────
@@ -156,7 +166,7 @@ function handleLinkPress(url: string): void {
     openHopenityDeepOrWeb(url);
     return;
   }
-  Alert.alert(
+  Dialog.alert(
     'Open link?',
     url.length > 80 ? url.slice(0, 80) + '…' : url,
     [
@@ -302,13 +312,7 @@ function MediaActionSheet({
   if (!url) return null;
   const label = type === 'video' ? 'video' : 'photo';
   return (
-    <Modal
-      transparent
-      animationType="slide"
-      visible={!!url}
-      onRequestClose={onClose}
-    >
-      <Pressable style={sheet.backdrop} onPress={onClose} />
+    <SheetModal visible={!!url} onClose={onClose}>
       <View style={sheet.container}>
         <View style={sheet.handle} />
         <TouchableOpacity
@@ -349,11 +353,11 @@ function MediaActionSheet({
           <Text style={sheet.cancelText}>Cancel</Text>
         </TouchableOpacity>
       </View>
-    </Modal>
+    </SheetModal>
   );
 }
 
-const sheet = StyleSheet.create({
+const sheet = themedStyles(() => StyleSheet.create({
   destructiveText: { color: '#E5484D' },
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)' },
   container: {
@@ -393,13 +397,13 @@ const sheet = StyleSheet.create({
     textAlign: 'center',
     flex: 1,
   },
-});
+}));
 
 // ─── Component ────────────────────────────────────────────────────────────────
 
 function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
   const { currentMessage, position, onPressReactions, isGroup, onSenderPress } = props;
-  const { handlePressReplyPreview, handleDelete, retryMessage } = useInboxRowActions();
+  const { handlePressReplyPreview, handleDelete } = useInboxRowActions();
   const msg = currentMessage as ExtendedMessage;
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [previewType, setPreviewType] = useState<'image' | 'video'>('image');
@@ -447,7 +451,7 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
 
   // Live window width — see the note on MAX_BUBBLE_WIDTH above.
   const { width: windowWidth } = useWindowDimensions();
-  const liveBubbleMax = windowWidth * 0.78;
+  const liveBubbleMax = windowWidth * 0.76;
   const bubbleWidthStyle = { maxWidth: liveBubbleMax };
   /**
    * A bubble with a quoted reply gets an EXACT width. Sized to content, Android
@@ -489,19 +493,46 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
       ? (msg.user.avatar as string)
       : null;
   const senderUserId = isGroupIncoming ? String(msg.user?._id ?? '') : '';
+  // Run grouping (prototype .bq .f/.m/.l): consecutive messages from one
+  // sender share a run; inner corners tighten to 6px.
+  const sameRun = (other?: IMessage | null) =>
+    !!other &&
+    !(other as ExtendedMessage).threadIntro &&
+    (other as ExtendedMessage).messageKind !== 'system' &&
+    String(other.user?._id ?? '') === String(msg.user?._id ?? '') &&
+    new Date(other.createdAt as Date).toDateString() ===
+      new Date(msg.createdAt as Date).toDateString();
+  const joinsOlder = sameRun(props.previousMessage as IMessage | undefined);
+  const joinsNewer = sameRun(props.nextMessage as IMessage | undefined);
+  const isRunFirst = !joinsOlder;
+  const isRunLast = !joinsNewer;
+
   const SenderHeader =
-    isGroupIncoming && senderName ? (
+    isGroupIncoming && senderName && isRunFirst ? (
       <TouchableOpacity
         style={styles.senderRow}
         onPress={() => onSenderPress?.(senderUserId, senderName)}
         activeOpacity={onSenderPress ? 0.6 : 1}
         disabled={!onSenderPress}
       >
+        <Text style={[styles.senderName, { color: colors.textSecondary }]} numberOfLines={1}>
+          {senderName}
+        </Text>
+      </TouchableOpacity>
+    ) : null;
+
+  // Avatar sits beside the LAST message of a group run; other rows keep the
+  // same gutter so bubbles line up.
+  const AvatarBeside =
+    isGroupIncoming && senderName && isRunLast ? (
+      <TouchableOpacity
+        style={styles.avatarBeside}
+        onPress={() => onSenderPress?.(senderUserId, senderName)}
+        activeOpacity={onSenderPress ? 0.6 : 1}
+        disabled={!onSenderPress}
+      >
         {senderAvatar ? (
-          <FastImage
-            source={{ uri: senderAvatar }}
-            style={styles.senderAvatar}
-          />
+          <FastImage source={{ uri: senderAvatar }} style={styles.senderAvatar} />
         ) : (
           <View style={styles.senderAvatarPlaceholder}>
             <Text style={styles.senderAvatarInitial}>
@@ -509,16 +540,30 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
             </Text>
           </View>
         )}
-        <Text style={styles.senderName} numberOfLines={1}>
-          {senderName}
-        </Text>
       </TouchableOpacity>
     ) : null;
+
+  const leftAlign = isGroupIncoming ? styles.alignLeftGroup : styles.alignLeft;
+  // Tight spacing inside a run, looser between runs.
+  const runGap = { marginTop: joinsOlder ? 0 : 6, marginBottom: 0 };
+  const cornerStyle = isOwn
+    ? {
+        borderTopRightRadius: joinsOlder ? 6 : 20,
+        borderBottomRightRadius: joinsNewer ? 6 : 20,
+      }
+    : {
+        borderTopLeftRadius: joinsOlder ? 6 : 20,
+        borderBottomLeftRadius: joinsNewer ? 6 : 20,
+      };
 
   const reactionProps = {
     currentMessage: msg,
     position: position as 'left' | 'right',
     onPressReactions,
+    showMeta: isRunLast,
+    // Latest outgoing message only: nothing newer in the thread. GiftedChat
+    // passes `{}` (not null) as nextMessage for the newest row, so check _id.
+    showSeen: isOwn && !(props.nextMessage as IMessage | undefined)?._id,
   };
 
   const handleReplyPreviewPress = useCallback(
@@ -534,6 +579,15 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
       style={styles.replyStretch}
     />
   ) : null;
+
+  // ── Poll (text from the encrypted message, counts from the server) ─────────
+  if (msg.poll) {
+    return (
+      <View style={{ alignSelf: isOwn ? 'flex-end' : 'flex-start', marginVertical: 4, marginHorizontal: 12, maxWidth: '85%' }}>
+        <PollMessage pollId={msg.poll.pollId} question={msg.poll.question} options={msg.poll.options} />
+      </View>
+    );
+  }
 
   // ── System (membership announcements: "X added Y") ────────────────────────
 
@@ -552,29 +606,35 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
   if (msg.deleted) {
     return (
       <View
-        style={[styles.column, bubbleWidthStyle, isOwn ? styles.alignRight : styles.alignLeft]}
+        style={[
+          styles.column,
+          bubbleWidthStyle,
+          isOwn ? styles.alignRight : leftAlign,
+          runGap,
+          // Pills have no joined corners, so back-to-back ones need a small gap.
+          joinsOlder ? { marginTop: 4 } : null,
+        ]}
       >
+        {/* A quiet pill, not a bubble: the message is gone, only the fact
+            that it was there stays. Long-press removes even that, for you. */}
         <TouchableOpacity
           activeOpacity={0.8}
           delayLongPress={350}
           onLongPress={() => handleDelete(msg as IMessage)}
+          accessibilityRole="text"
+          accessibilityLabel={isOwn ? 'You unsent a message' : 'This message was deleted'}
+          accessibilityHint="Long press to remove it from your view"
           style={[
-            styles.textBubble,
-            isOwn ? styles.textBubbleRight : styles.textBubbleLeft,
+            styles.deletedPill,
             {
-              backgroundColor: 'transparent',
-              borderWidth: StyleSheet.hairlineWidth,
-              borderColor: isDark ? '#5f6368' : '#c4c7ce',
+              backgroundColor: isDark ? 'rgba(11,11,15,0.72)' : 'rgba(255,255,255,0.78)',
+              borderColor: colors.border,
             },
           ]}
         >
-          <Text
-            style={[
-              styles.messageText,
-              { color: isDark ? '#9aa0a6' : '#8e8e93', fontStyle: 'italic' },
-            ]}
-          >
-            🚫 {msg.text || 'This message was deleted'}
+          <Ban size={15} strokeWidth={2} color={colors.textSecondary} accessible={false} />
+          <Text style={[styles.deletedText, { color: colors.textSecondary }]}>
+            {isOwn ? 'You unsent a message' : 'This message was deleted'}
           </Text>
         </TouchableOpacity>
       </View>
@@ -622,9 +682,10 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
     return (
       <Reaction {...reactionProps}>
         <View
-          style={[styles.column, bubbleWidthStyle, isOwn ? styles.alignRight : styles.alignLeft]}
+          style={[styles.column, bubbleWidthStyle, isOwn ? styles.alignRight : leftAlign, runGap]}
         >
           {SenderHeader}
+          {AvatarBeside}
           {ReplySnippet && (
             <View
               style={[
@@ -655,9 +716,10 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
     return (
       <Reaction {...reactionProps}>
         <View
-          style={[styles.column, bubbleWidthStyle, isOwn ? styles.alignRight : styles.alignLeft]}
+          style={[styles.column, bubbleWidthStyle, isOwn ? styles.alignRight : leftAlign, runGap]}
         >
           {SenderHeader}
+          {AvatarBeside}
           {ReplySnippet && (
             <View
               style={[
@@ -727,9 +789,10 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
     return (
       <Reaction {...reactionProps}>
         <View
-          style={[styles.column, bubbleWidthStyle, isOwn ? styles.alignRight : styles.alignLeft]}
+          style={[styles.column, bubbleWidthStyle, isOwn ? styles.alignRight : leftAlign, runGap]}
         >
           {SenderHeader}
+          {AvatarBeside}
           <TouchableOpacity
             style={styles.mediaWrapper}
             onPress={() =>
@@ -792,25 +855,20 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
   }
 
   // ── Text ───────────────────────────────────────────────────────────────────
-  let textBg = colors.primary;
-
-  if (!isOwn && isDark) {
-    textBg = colors.cardBg;
-  } else if (!isOwn && !isDark) {
-    textBg = colors.bubbleIn;
-  }
-
-  let textColor = '#fff';
-
-  if (!isOwn && isDark) {
-    textColor = '#fff';
-  } else if (!isOwn && !isDark) {
-    textColor = '#000';
-  }
+  const textBg = isOwn ? colors.bubbleOut : colors.surface;
+  const textColor = isOwn ? '#fff' : colors.textPrimary;
 
   // Detect the first hoppi.live product URL in the message for a preview card.
   // Messages cached before the wire-format decoder existed still hold raw JSON.
   const rawText = normalizeHopenityWireContent(msg?.text ?? '');
+  // Call logs arrive as "📹 Missed video call": draw a vector icon instead of the emoji.
+  // callOutcomeBus also sends them as plain text ("📹 Video call · No answer").
+  const isCallLogText =
+    msg?.messageKind === 'call_log' || CALL_LOG_TEXT.test(rawText);
+  const callLog = isCallLogText ? splitPreviewIcon(rawText) : null;
+  const CallLogIcon =
+    callLog?.icon === 'callMissed' ? PhoneMissed : callLog?.icon === 'video' ? VideoIcon : callLog?.icon === 'call' ? Phone : null;
+  const bodyText = CallLogIcon && callLog ? callLog.text : rawText;
   const allUrls = rawText.match(URL_RE) ?? [];
   // Matched against the raw text, not the whitespace-split URL list, so a
   // reference containing spaces survives intact.
@@ -827,22 +885,138 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
     (productSlug != null && rawText.trim() === productUrl) ||
     (postId != null && rawText.trim() === postUrl);
 
+  // ── Call log: a card, not a sentence ──────────────────────────────────────
+  // "Voice call · 2:31" → title "Voice call", detail "2:31".
+  if (CallLogIcon && callLog) {
+    let [callTitle, ...rest] = callLog.text.split(' · ');
+    let detail = rest.join(' · ');
+    // The server writes "Missed voice call" from the caller's account. For the
+    // caller it was a call nobody picked up, not one they missed.
+    const callerSide = isOwn && /^missed\b/i.test(callTitle);
+    if (callerSide) {
+      callTitle = callTitle.replace(/^missed\s+/i, '').replace(/^./, ch => ch.toUpperCase());
+      detail = 'No answer';
+    }
+    const missed = !callerSide && (callLog.icon === 'callMissed' || /^missed\b/i.test(callTitle));
+    const unanswered = !missed && /no answer|declined|cancel/i.test(detail);
+    const video = /video/i.test(callLog.text);
+    // Missed: red. Not picked up: grey. A call that happened: green.
+    const tone = missed
+      ? colors.error
+      : unanswered
+        ? colors.textSecondary
+        : isDark
+          ? '#1FB37A'
+          : '#14895C';
+    const tint = missed
+      ? 'rgba(229,36,58,0.13)'
+      : unanswered
+        ? colors.surface2
+        : 'rgba(31,179,122,0.15)';
+    const CardIcon = missed ? PhoneMissed : callerSide ? (video ? VideoIcon : Phone) : CallLogIcon;
+    const subtitle = !detail
+      ? ''
+      : /^\d+:\d{2}(:\d{2})?$/.test(detail)
+        ? `Lasted ${detail}`
+        : detail;
+    const accent = isDark ? colors.primary : colors.primaryStrong;
+    const BackIcon = video ? VideoIcon : Phone;
+    return (
+      <Reaction {...reactionProps}>
+        <View
+          style={[styles.column, bubbleWidthStyle, isOwn ? styles.alignRight : leftAlign, runGap]}
+        >
+          {SenderHeader}
+          {AvatarBeside}
+          <View
+            style={[styles.callCard, { backgroundColor: colors.cardBg, borderColor: colors.border }]}
+          >
+            <View
+              style={styles.callCardTop}
+              accessible
+              accessibilityLabel={[callTitle, subtitle].filter(Boolean).join(', ')}
+            >
+              <View style={[styles.callIcon, { backgroundColor: tint }]}>
+                <CardIcon size={20} strokeWidth={2.2} color={tone} accessible={false} />
+              </View>
+              <View style={styles.callCardText}>
+                <Text
+                  style={[styles.callTitle, { color: missed ? colors.error : colors.textPrimary }]}
+                  maxFontSizeMultiplier={1.3}
+                >
+                  {callTitle}
+                </Text>
+                {subtitle ? (
+                  <Text
+                    style={[styles.callSub, { color: colors.textSecondary }]}
+                    maxFontSizeMultiplier={1.3}
+                  >
+                    {subtitle}
+                  </Text>
+                ) : null}
+              </View>
+            </View>
+            {props.onCallBack ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={video ? 'Video call back' : 'Call back'}
+                onPress={() => props.onCallBack?.(video ? 'video' : 'audio')}
+                style={({ pressed }) => [
+                  styles.callBack,
+                  { borderTopColor: colors.border },
+                  pressed && { backgroundColor: colors.surface2 },
+                ]}
+              >
+                <BackIcon size={17} strokeWidth={2.2} color={accent} accessible={false} />
+                <Text style={[styles.callBackText, { color: accent }]}>Call back</Text>
+              </Pressable>
+            ) : null}
+          </View>
+        </View>
+      </Reaction>
+    );
+  }
+
+  // One to three emoji on their own: shown large, no bubble (when the setting is on).
+  if (!hasReply && !isCallLogText && isBigEmoji(rawText) && getExpressionPrefs().bigEmoji) {
+    return (
+      <Reaction {...reactionProps}>
+        <View style={[styles.column, isOwn ? styles.alignRight : leftAlign, runGap]}>
+          {SenderHeader}
+          <BigEmoji text={rawText} mine={isOwn} />
+        </View>
+      </Reaction>
+    );
+  }
+
   return (
     <Reaction {...reactionProps}>
       <View
-        style={[styles.column, bubbleWidthStyle, isOwn ? styles.alignRight : styles.alignLeft]}
+        style={[styles.column, bubbleWidthStyle, isOwn ? styles.alignRight : leftAlign, runGap]}
       >
         {SenderHeader}
+          {AvatarBeside}
         <View
           style={[
             styles.textBubble,
             hasReply ? replyBubbleWidthStyle : bubbleWidthStyle,
             isOwn ? styles.textBubbleRight : styles.textBubbleLeft,
+            cornerStyle,
             { backgroundColor: textBg },
+            msg.failed && styles.dimmed,
           ]}
         >
           {ReplySnippet}
           {hideUrlText ? null : (
+            <View style={CallLogIcon ? styles.callLogRow : undefined}>
+            {CallLogIcon ? (
+              <CallLogIcon
+                size={16}
+                strokeWidth={2}
+                color={textColor}
+                accessible={false}
+              />
+            ) : null}
             <Text
               // Caps how far the OS "larger text" / "bold text" accessibility
               // settings can scale this — those are what caused the text-cutoff
@@ -861,7 +1035,7 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
                 msg.messageKind === 'call_log' ? styles.callLogText : null,
               ]}
             >
-              {parseTextWithLinks(rawText).map((seg, i) =>
+              {parseTextWithLinks(bodyText).map((seg, i) =>
                 seg.isLink ? (
                   <Text
                     key={i}
@@ -885,6 +1059,7 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
                 ),
               )}
             </Text>
+            </View>
           )}
           {postId ? (
             <PostCardPreview
@@ -902,17 +1077,7 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
             />
           ) : null}
         </View>
-        {msg.failed ? (
-          <TouchableOpacity
-            onPress={() => retryMessage(msg as IMessage)}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            style={{ marginTop: 2, alignSelf: 'flex-end' }}
-          >
-            <Text style={{ color: '#E5484D', fontSize: 12, fontWeight: '600' }}>
-              ⚠ Not sent · Tap to retry
-            </Text>
-          </TouchableOpacity>
-        ) : null}
+        {msg.failed ? <FailedMessageRow message={msg as IMessage} /> : null}
       </View>
     </Reaction>
   );
@@ -950,8 +1115,10 @@ export default ChatMessageBox;
 
 // ─── Styles ───────────────────────────────────────────────────────────────────
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => StyleSheet.create({
   alignLeft: { alignSelf: 'flex-start', marginLeft: 12 },
+  alignLeftGroup: { alignSelf: 'flex-start', marginLeft: 46 },
+  avatarBeside: { position: 'absolute', left: -34, bottom: 0 },
   alignRight: { alignSelf: 'flex-end', marginRight: 12 },
   systemRow: {
     alignSelf: 'center',
@@ -971,22 +1138,22 @@ const styles = StyleSheet.create({
     marginBottom: 2,
   },
   senderAvatar: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
     backgroundColor: 'rgba(0,0,0,0.08)',
   },
   senderAvatarPlaceholder: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
     backgroundColor: colorss.primary,
     justifyContent: 'center',
     alignItems: 'center',
   },
   senderAvatarInitial: {
     color: '#fff',
-    fontSize: 10,
+    fontSize: 12,
     fontWeight: '700',
   },
   senderName: {
@@ -994,38 +1161,33 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: colorss.textSecondary,
     maxWidth: MAX_BUBBLE_WIDTH - 30,
+    marginLeft: 4,
   },
   column: {
     maxWidth: MAX_BUBBLE_WIDTH,
-    marginVertical: 2,
+    marginVertical: 1,
     flexDirection: 'column',
     gap: 3,
   },
   replyWrap: { borderRadius: 10 },
-  replyOwn: { backgroundColor: 'rgba(0,0,0,0.22)' },
+  replyOwn: { backgroundColor: 'rgba(255,255,255,0.2)' },
   replyOther: { backgroundColor: 'rgba(0,0,0,0.06)' },
   replyStretch: { alignSelf: 'stretch', marginBottom: 0 },
   textBubble: {
     maxWidth: MAX_BUBBLE_WIDTH,
-    borderRadius: 18,
-    paddingHorizontal: 12,
-    paddingTop: 4,
+    borderRadius: 20,
+    paddingHorizontal: 13,
+    paddingTop: 7,
     paddingBottom: 8,
     flexDirection: 'column',
     // Must be allowed to shrink, or the bubble refuses to narrow for wrapped
     // text and the content is cut at the edge.
     flexShrink: 1,
   },
-  textBubbleLeft: {
-    alignSelf: 'flex-start',
-    borderTopLeftRadius: 4,
-  },
-  textBubbleRight: {
-    alignSelf: 'flex-end',
-    borderTopRightRadius: 4,
-  },
+  textBubbleLeft: { alignSelf: 'flex-start' },
+  textBubbleRight: { alignSelf: 'flex-end' },
   messageText: {
-    fontSize: 14.5,
+    fontSize: 15.5,
     // Emoji glyphs are drawn taller than the text they sit in. At lineHeight 20
     // for a 14.5 font, Android clipped them — they rendered blank or sliced,
     // which is why emoji "did not show" on some devices and were fine on others
@@ -1061,6 +1223,44 @@ const styles = StyleSheet.create({
     lineHeight: undefined,
   },
   callLogText: { fontStyle: 'italic', fontSize: 14 },
+  deletedPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 18,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  deletedText: { fontSize: 14.5, lineHeight: 19 },
+  callCard: {
+    width: 232,
+    borderRadius: 20,
+    borderWidth: StyleSheet.hairlineWidth,
+    overflow: 'hidden',
+  },
+  callCardTop: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12 },
+  callIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  callCardText: { flex: 1 },
+  callTitle: { fontSize: 15.5, fontWeight: '700', lineHeight: 20 },
+  callSub: { fontSize: 13, lineHeight: 18, marginTop: 1 },
+  callBack: {
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  callBackText: { fontSize: 15, fontWeight: '700' },
+  callLogRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  dimmed: { opacity: 0.55 },
   linkText: { textDecorationLine: 'underline', opacity: 0.85 },
   mentionText: { fontWeight: '700' },
   mediaBubble: {
@@ -1070,7 +1270,7 @@ const styles = StyleSheet.create({
     backgroundColor: colorss.backgroundDeep,
   },
   overlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(0,0,0,0.42)',
     borderRadius: 14,
     justifyContent: 'center',
@@ -1084,7 +1284,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0.3,
   },
   videoPlayOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     justifyContent: 'center',
     alignItems: 'center',
     borderRadius: 14,
@@ -1100,4 +1300,4 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255,255,255,0.7)',
   },
   playTriangle: { color: colorss.white, fontSize: 20, marginLeft: 3 },
-});
+}));

@@ -9,6 +9,8 @@
  * Native bridge is fully set up.
  */
 import { API_BASE_URL } from '../config/env';
+import { handleGroupRekeyEvent } from './e2ee/groupRekey';
+import { onGroupMembershipChanged, syncSenderKeys } from './e2ee/groupSenderKeys';
 
 const SOCKET_URL = API_BASE_URL.replace(/\/+$/, '');
 
@@ -90,6 +92,7 @@ class CallSocketService {
   private userStoppedTypingListeners: Set<TypingListener> = new Set();
   private nicknamesUpdatedListeners: Set<NicknamesUpdatedListener> = new Set();
   private chatThemeUpdatedListeners: Set<ChatThemeUpdatedListener> = new Set();
+  private pollUpdatedListeners: Set<(e: { chatId: string; pollId: string }) => void> = new Set();
   private wordEffectListeners: Set<WordEffectListener> = new Set();
   private groupCallStateListeners: Set<GroupCallStateListener> = new Set();
   private presenceListeners: Set<PresenceListener> = new Set();
@@ -284,6 +287,16 @@ class CallSocketService {
         };
         this.groupCallStateListeners.forEach(l => { try { l(payload); } catch { /* */ } });
       });
+      this.socket.on('group:rekey', (data: unknown) => {
+        const d = (data ?? {}) as { groupId?: unknown; epoch?: unknown };
+        const epoch = typeof d.epoch === 'number' ? d.epoch : Number(d.epoch);
+        try { handleGroupRekeyEvent(String(d.groupId ?? ''), Number.isFinite(epoch) ? epoch : null); } catch { /* */ }
+        try { onGroupMembershipChanged(String(d.groupId ?? '')); } catch { /* */ }
+      });
+      // A group member handed this device their sender key (HCG2): fetch it now.
+      this.socket.on('e2ee:senderkey', () => {
+        if (this.token) void syncSenderKeys(this.token);
+      });
       this.socket.on('word_effect', (data: unknown) => {
         if (!data || typeof data !== 'object') return;
         const d = data as Record<string, unknown>;
@@ -298,6 +311,16 @@ class CallSocketService {
         };
         this.wordEffectListeners.forEach(l => { try { l(payload); } catch { /* */ } });
       });
+      // Counts only; the bubble refetches. No voter ids travel here.
+      for (const ev of ['poll:updated', 'poll:closed']) {
+        this.socket.on(ev, (data: unknown) => {
+          if (!data || typeof data !== 'object') return;
+          const d = data as Record<string, unknown>;
+          const e = { chatId: String(d.chatId ?? ''), pollId: String(d.pollId ?? '') };
+          if (!e.chatId || !e.pollId) return;
+          this.pollUpdatedListeners.forEach(l => { try { l(e); } catch { /* */ } });
+        });
+      }
       this.socket.on('chat_theme_updated', (data: unknown) => {
         if (!data || typeof data !== 'object') return;
         const d = data as Record<string, unknown>;
@@ -537,6 +560,11 @@ class CallSocketService {
   onWordEffect(listener: WordEffectListener): () => void {
     this.wordEffectListeners.add(listener);
     return () => this.wordEffectListeners.delete(listener);
+  }
+
+  onPollUpdated(listener: (e: { chatId: string; pollId: string }) => void): () => void {
+    this.pollUpdatedListeners.add(listener);
+    return () => { this.pollUpdatedListeners.delete(listener); };
   }
 
   onChatThemeUpdated(listener: ChatThemeUpdatedListener): () => void {

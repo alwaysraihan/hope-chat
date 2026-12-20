@@ -10,7 +10,9 @@ import {
 } from 'react-native';
 import AudioRecorderPlayer from 'react-native-nitro-sound';
 import RNFS from 'react-native-fs';
-import { colorss } from '../../theme';
+import { themedStyles, colorss } from '../../theme';
+import { useColors } from '../../context/ThemeContext';
+import { SpeedChip } from '../interactive/VoiceTranscript';
 import { Pause, Play } from 'lucide-react-native';
 
 // Types
@@ -38,6 +40,8 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
   createdAt,
   isOwn = false,
 }) => {
+  const c = useColors();
+  const [speed, setSpeed] = useState(1);
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
@@ -166,6 +170,7 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
         if (e.currentPosition >= e.duration) stopAudio();
       });
       setIsPlaying(true);
+      if (speed !== 1) await audioRecorderPlayer.current.setPlaybackSpeed(speed).catch(() => {});
     } catch {
       setHasError(true);
     } finally {
@@ -185,6 +190,11 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
       duration: 200,
       useNativeDriver: false,
     }).start();
+  };
+
+  const changeSpeed = (next: number) => {
+    setSpeed(next);
+    if (isPlaying) audioRecorderPlayer.current.setPlaybackSpeed(next).catch(() => {});
   };
 
   const togglePlayPause = () => {
@@ -222,18 +232,8 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
 
   //  Theme colours
   const colors = isOwn
-    ? {
-        bg: colorss.primaryDark,
-        bar: 'rgba(0,0,0,0.15)',
-        barPlayed: colorss.primary,
-        time: colorss.textSecondary,
-      }
-    : {
-        bg: colorss.surface,
-        bar: 'rgba(0,0,0,0.15)',
-        barPlayed: colorss.primary,
-        time: colorss.textSecondary,
-      };
+    ? { bg: c.bubbleOut, bar: 'rgba(255,255,255,0.45)', barPlayed: '#FFFFFF', time: '#FFFFFF', btn: '#FFFFFF', icon: c.bubbleOut }
+    : { bg: c.surface2, bar: c.textTertiary, barPlayed: c.primary, time: c.textSecondary, btn: c.primaryStrong, icon: '#FFFFFF' };
 
   const playedBars = Math.floor(
     (duration > 0 ? currentTime / duration : 0) * BARS,
@@ -255,8 +255,8 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
   if (hasError) {
     return (
       <View style={[styles.container, { backgroundColor: colors.bg }]}>
-        <Text style={[styles.statusText, { color: colorss.error }]}>
-          ⚠ Audio unavailable
+        <Text style={[styles.statusText, { color: colors.time }]}>
+          Audio unavailable
         </Text>
       </View>
     );
@@ -264,20 +264,22 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
 
   //  Normal state
   return (
-    <View style={[styles.container, { backgroundColor: colorss.white }]}>
+    <View style={[styles.container, { backgroundColor: colors.bg }]}>
       <Animated.View style={{ transform: [{ scale: scaleAnim }] }}>
         <TouchableOpacity
-          style={[styles.playBtn, { backgroundColor: colorss.primary }]}
+          style={[styles.playBtn, { backgroundColor: colors.btn }]}
+          accessibilityRole="button"
+          accessibilityLabel={isPlaying ? 'Stop voice message' : 'Play voice message'}
           onPress={togglePlayPause}
           disabled={isLoading}
           activeOpacity={0.8}
         >
           {isLoading ? (
-            <ActivityIndicator size="small" color={colorss.white} />
+            <ActivityIndicator size="small" color={colors.icon} />
           ) : isPlaying ? (
-            <Pause size={20} style={styles.playIcon} color={colorss.white} />
+            <Pause size={20} style={styles.playIcon} color={colors.icon} />
           ) : (
-            <Play size={20} style={styles.playIcon} color={colorss.white} />
+            <Play size={20} style={styles.playIcon} color={colors.icon} />
           )}
         </TouchableOpacity>
       </Animated.View>
@@ -309,6 +311,7 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
           )}
         </View>
       </View>
+      {isPlaying || speed !== 1 ? <SpeedChip speed={speed} onChange={changeSpeed} /> : null}
     </View>
   );
 };
@@ -317,7 +320,7 @@ export default React.memo(AudioPlayer);
 
 //  Styles
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => StyleSheet.create({
   container: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -371,4 +374,4 @@ const styles = StyleSheet.create({
     marginLeft: 8,
     fontStyle: 'italic',
   },
-});
+}));

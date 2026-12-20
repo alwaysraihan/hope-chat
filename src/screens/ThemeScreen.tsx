@@ -1,17 +1,18 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Dimensions, Pressable, ScrollView, Text, View } from 'react-native';
+import { Image as ImageIcon, Smile, Sparkles } from 'lucide-react-native';
+import { NavHeader, Group, Row, Chip, Button } from '../ui';
 import {
-  Dimensions,
-  FlatList,
-  Image,
-  StyleSheet,
-  Switch,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from 'react-native';
-import { LucideArrowLeft, Moon, Sun } from 'lucide-react-native';
-import { THEME_1, THEME_2, THEME_3, THEME_4, THEME_5 } from '../assets';
+  THEME_FILTERS,
+  filterThemes,
+  getThemeGallery,
+  getWallpaperSettings,
+  setWallpaperSettings,
+  type ThemeGroup,
+  type WallpaperSettings,
+} from '../services/v2/expression';
+import { ThemePreviewCard, ThemeTile, ApplyThemeSheet } from '../components/expression/ThemeParts';
+import WallpaperPanel from '../components/expression/WallpaperPanel';
 import {
   getChatAppearance,
   setChatAppearance,
@@ -26,21 +27,14 @@ import { fetchChatTheme, saveChatTheme } from '../services/userSettingsService';
 import { callSocket } from '../services/callSocket';
 import { useChats } from '../context/ChatsContext';
 import { Toast } from '../components/Toast';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const SCREEN_WIDTH = Dimensions.get('window').width;
-const GAP = 6;
-const ITEM_SIZE = (SCREEN_WIDTH - GAP * 4) / 3;
-
-const THEME_DATA = [
-  { id: 1, name: 'Light', img: THEME_1 },
-  { id: 2, name: 'Dark', img: THEME_2 },
-  { id: 3, name: 'Blue', img: THEME_3 },
-  { id: 4, name: 'Green', img: THEME_4 },
-  { id: 5, name: 'Pink', img: THEME_5 },
-];
+// The route is a fit-to-contents formSheet, which collapses flex:1 and hides the header and bottom bar. A fixed height keeps both visible.
 
 const ThemeScreen = ({ navigation, route }: { navigation: any; route?: any }) => {
   const { isDark, toggleDarkMode, colors } = useAppTheme();
+  const insets = useSafeAreaInsets();
   const conversationId: string | undefined = route?.params?.conversationId;
   const token = useAppSelector(selectAuthToken);
   const { conversations } = useChats();
@@ -57,9 +51,6 @@ const ThemeScreen = ({ navigation, route }: { navigation: any; route?: any }) =>
   );
   const [selectedTheme, setSelectedTheme] = useState(appearance.themePresetId);
   const [wallpaperUri, setWallpaperUri] = useState(appearance.wallpaperUri ?? '');
-  const [reactionPack, setReactionPack] = useState(
-    appearance.reactionEmojiPalette.join(' '),
-  );
 
   // A per-chat theme is shared with the other participant, so the server is the
   // source of truth: pull it on open and follow live changes from the peer.
@@ -116,160 +107,109 @@ const ThemeScreen = ({ navigation, route }: { navigation: any; route?: any }) =>
     }
   };
 
+  const gallery = useMemo(() => {
+    // The default theme follows light and dark, so its preview must too.
+    const all = getThemeGallery().map(t => (t.id === 1 ? { ...t, bg: [colors.cardBg], incoming: colors.bubbleIn, incomingText: colors.bubbleTextIn, outgoing: colors.bubbleOut, outgoingText: colors.bubbleTextOut } : t));
+    return [...all.filter(t => t.id === 1), ...all.filter(t => t.id !== 1)];
+  }, [colors]);
+  const [previewId, setPreviewId] = useState(selectedTheme);
+  const [filter, setFilter] = useState<'All' | ThemeGroup>('All');
+  const [applyOpen, setApplyOpen] = useState(false);
+  const [undo, setUndo] = useState<{ prev: number; name: string } | null>(null);
+  const [mode, setMode] = useState<'gallery' | 'wallpaper'>('gallery');
+  const [wp, setWp] = useState<WallpaperSettings>(() => getWallpaperSettings(conversationId));
+  const [wpUri, setWpUri] = useState(wallpaperUri);
+  const shown = gallery.find(t => t.id === previewId) ?? gallery[0];
+  const current = gallery.find(t => t.id === selectedTheme) ?? gallery[0];
+  const tileW = (SCREEN_WIDTH - 28 - 20) / 3;
+  const isGroup = !!conv?.isGroup;
+
+  useEffect(() => {
+    if (!undo) return;
+    const t = setTimeout(() => setUndo(null), 6000);
+    return () => clearTimeout(t);
+  }, [undo]);
+
+  const apply = (scope: 'chat' | 'all') => {
+    const prev = selectedTheme;
+    setApplyOpen(false);
+    if (scope === 'all') setChatAppearance({ themePresetId: previewId });
+    handleSelectTheme(previewId);
+    setUndo({ prev, name: shown.name });
+  };
+  const doUndo = () => {
+    if (!undo) return;
+    handleSelectTheme(undo.prev);
+    setPreviewId(undo.prev);
+    setUndo(null);
+  };
+  const saveWallpaper = () => {
+    setWallpaperSettings(conversationId, wp);
+    saveAppearance({ wallpaperUri: wpUri.trim() || null });
+    Toast.success('Wallpaper set for this chat');
+    setMode('gallery');
+  };
+  const removeWallpaper = () => {
+    setWp(setWallpaperSettings(conversationId, { color: null, blur: 0, dim: 10, darkDim: 30 }));
+    setWpUri('');
+    saveAppearance({ wallpaperUri: null });
+    Toast.success('Wallpaper removed');
+  };
+
   return (
-    <View style={[styles.sheet, { backgroundColor: colors.background }]}>
-      <View style={[styles.header, { borderBottomColor: colors.border }]}>
-        <TouchableOpacity onPress={() => navigation?.goBack?.()}>
-          <LucideArrowLeft size={22} color={colors.textPrimary} />
-        </TouchableOpacity>
-        <Text style={[styles.title, { color: colors.textPrimary }]}>Theme</Text>
-        <View style={{ width: 22 }} />
-      </View>
-
-      {/* Dark mode quick toggle */}
-      {/* <View style={[styles.darkRow, { borderBottomColor: colors.border }]}>
-        {isDark ? (
-          <Moon size={20} color={colors.accent} />
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
+      <NavHeader title={mode === 'wallpaper' ? 'Wallpaper' : 'Chat theme'} onBack={() => (mode === 'wallpaper' ? setMode('gallery') : navigation?.goBack?.())} />
+      <ScrollView contentContainerStyle={{ paddingBottom: 140 }}>
+        <View style={{ marginTop: 6, marginBottom: 10 }}>
+          <ThemePreviewCard theme={mode === 'wallpaper' ? current : shown} wallpaperUri={wpUri.trim() || null} wallpaperColor={wp.color} dim={wp.dim} blur={wp.blur} />
+          {mode === 'gallery' ? (
+            <View style={{ paddingHorizontal: 20, paddingTop: 10 }}>
+              <Text style={{ color: colors.textPrimary, fontSize: 16, fontWeight: '700' }}>{shown.name}</Text>
+              <Text style={{ color: colors.textSecondary, fontSize: 13.5 }}>{shown.description}</Text>
+            </View>
+          ) : null}
+        </View>
+        {mode === 'wallpaper' ? (
+          <WallpaperPanel uri={wpUri} settings={wp} onChange={n => { setWpUri(n.uri); setWp(n.settings); }} onSave={saveWallpaper} onRemove={removeWallpaper} />
         ) : (
-          <Sun size={20} color={colors.textPrimary} />
+          <>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 14, gap: 8, paddingBottom: 12 }}>
+              {THEME_FILTERS.filter(f => f === 'All' || gallery.some(t => t.group === f || (f === 'Animated' && t.animated))).map(f => (
+                <Chip key={f} label={f} active={filter === f} onPress={() => setFilter(f)} />
+              ))}
+            </ScrollView>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, paddingHorizontal: 14 }}>
+              {(filter === 'Animated' ? gallery.filter(t => t.animated) : filterThemes(gallery, filter)).map(t => (
+                <ThemeTile key={t.id} theme={t} width={tileW} active={t.id === previewId} onPress={() => setPreviewId(t.id)} />
+              ))}
+            </View>
+            <View style={{ marginTop: 14 }}>
+              <Group>
+                <Row first icon={<ImageIcon size={18} color="#FFFFFF" />} iconBg="#1A8F66" title="Wallpaper" subtitle="Photo or colour" onPress={() => setMode('wallpaper')} />
+                <Row icon={<Sparkles size={18} color="#0E0F14" />} iconBg="#FF9F0A" title="Word effects" subtitle="Birthday, Eid and more" onPress={() => navigation?.navigate?.('WordEffects')} />
+                <Row icon={<Smile size={18} color="#0E0F14" />} iconBg="#FFC83D" title="Quick reactions" subtitle="Choose your six" onPress={() => navigation?.navigate?.('Reactions', { conversationId })} />
+              </Group>
+              <Text style={{ color: colors.textSecondary, fontSize: 13, paddingHorizontal: 20, paddingTop: 10 }}>Both of you see the theme. The chat says who changed it.</Text>
+            </View>
+          </>
         )}
-        <Text style={[styles.darkLabel, { color: colors.textPrimary }]}>
-          {isDark ? 'Dark mode' : 'Light mode'}
-        </Text>
-        <Switch
-          value={isDark}
-          onValueChange={() => {
-            toggleDarkMode();
-            saveAppearance({ themePresetId: isDark ? 1 : 2 });
-            setSelectedTheme(isDark ? 1 : 2);
-          }}
-          trackColor={{ false: colors.border, true: colors.accent }}
-          thumbColor={colors.white}
-          ios_backgroundColor={colors.border}
-        />
-      </View> */}
-
-      <FlatList
-        data={THEME_DATA}
-        numColumns={3}
-        keyExtractor={item => item.id.toString()}
-        contentContainerStyle={styles.list}
-        columnWrapperStyle={styles.column}
-        renderItem={({ item }) => {
-          const active = selectedTheme === item.id;
-          return (
-            <TouchableOpacity
-              style={styles.gridItem}
-              onPress={() => handleSelectTheme(item.id)}
-            >
-              <View
-                style={[
-                  styles.imageWrapper,
-                  active && { borderColor: colors.primary, borderWidth: 2 },
-                ]}
-              >
-                <Image
-                  source={item.img}
-                  style={styles.image}
-                  resizeMode="cover"
-                />
-              </View>
-              <Text style={[styles.themeText, { color: colors.textPrimary }]}>
-                {item.name}
-              </Text>
-            </TouchableOpacity>
-          );
-        }}
-        ListFooterComponent={
-          <View style={styles.footer}>
-            <Text style={[styles.footerTitle, { color: colors.textPrimary }]}>
-              Chat wallpaper URL
-            </Text>
-            <TextInput
-              value={wallpaperUri}
-              onChangeText={setWallpaperUri}
-              onBlur={() => saveAppearance({ wallpaperUri: wallpaperUri.trim() || null })}
-              placeholder="https://…"
-              placeholderTextColor={colors.placeholder}
-              style={[styles.input, { color: colors.textPrimary, borderColor: colors.border, backgroundColor: colors.inputBg }]}
-              autoCapitalize="none"
-              autoCorrect={false}
-            />
-            {/* <Text style={[styles.footerTitle, { color: colors.textPrimary }]}>
-              Quick reactions (space-separated)
-            </Text>
-            <TextInput
-              value={reactionPack}
-              onChangeText={setReactionPack}
-              onBlur={() =>
-                saveAppearance({
-                  reactionEmojiPalette: reactionPack
-                    .trim()
-                    .split(/\s+/)
-                    .filter(Boolean)
-                    .slice(0, 12),
-                })
-              }
-              placeholder="❤️ 👍 😂 …"
-              placeholderTextColor={colors.placeholder}
-              style={[styles.input, { color: colors.textPrimary, borderColor: colors.border, backgroundColor: colors.inputBg }]}
-            /> */}
-          </View>
-        }
-      />
+      </ScrollView>
+      {mode === 'gallery' ? (
+        <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: 16, paddingBottom: Math.max(insets.bottom, 12) + 16, backgroundColor: colors.cardBg, borderTopWidth: 0.5, borderTopColor: colors.hairline }}>
+          {undo ? (
+            <View accessibilityRole="alert" style={{ flexDirection: 'row', alignItems: 'center', minHeight: 44, marginBottom: 8, gap: 8 }}>
+              <Text style={{ flex: 1, color: colors.textPrimary, fontSize: 14.5, fontWeight: '600' }}>{'Theme set for this chat'}</Text>
+              <Pressable onPress={doUndo} accessibilityRole="button" accessibilityLabel="Undo theme change" style={{ minHeight: 44, minWidth: 44, justifyContent: 'center', alignItems: 'center' }}>
+                <Text style={{ color: colors.primaryStrong, fontWeight: '700', fontSize: 15 }}>Undo</Text>
+              </Pressable>
+            </View>
+          ) : null}
+          <Button title={previewId === selectedTheme ? 'Current theme' : 'Use this theme'} disabled={previewId === selectedTheme} onPress={() => setApplyOpen(true)} />
+        </View>
+      ) : null}
+      <ApplyThemeSheet visible={applyOpen} theme={shown} canScope={!!conversationId} isGroup={isGroup} onClose={() => setApplyOpen(false)} onApply={apply} />
     </View>
   );
 };
 
 export default ThemeScreen;
-
-const styles = StyleSheet.create({
-  sheet: {
-    flex: 1,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    paddingBottom: 20,
-    paddingTop: 10,
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingVertical: 12,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  title: { fontSize: 18, fontWeight: '700' },
-  darkRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingVertical: 14,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    gap: 12,
-  },
-  darkLabel: { flex: 1, fontSize: 16, fontWeight: '500' },
-  list: { paddingHorizontal: GAP, paddingTop: 16, gap: GAP },
-  column: { gap: GAP },
-  gridItem: { width: ITEM_SIZE, marginBottom: 4 },
-  imageWrapper: {
-    width: '100%',
-    height: 140,
-    borderRadius: 10,
-    overflow: 'hidden',
-    borderWidth: 2,
-    borderColor: 'transparent',
-  },
-  image: { width: '100%', height: '100%' },
-  themeText: { textAlign: 'center', marginTop: 6, fontSize: 12 },
-  footer: { paddingHorizontal: GAP, gap: 10, marginTop: 20, paddingBottom: 24 },
-  footerTitle: { fontSize: 13, fontWeight: '600' },
-  input: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 15,
-    marginBottom: 8,
-  },
-});

@@ -111,7 +111,7 @@ android {
             minifyEnabled enableProguardInReleaseBuilds
             // Requires minifyEnabled — safe to turn on together since R8 is now on.
             shrinkResources enableProguardInReleaseBuilds
-            proguardFiles getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro"
+            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
         }
     }
 }

@@ -20,9 +20,12 @@ import {
   StyleSheet,
   Text,
   View,
+  Platform,
 } from 'react-native';
-import { CheckCircle, XCircle, Info, Loader } from 'lucide-react-native';
-import { colorss } from '../theme';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { FullWindowOverlay } from 'react-native-screens';
+import { Check, X, Info, Loader } from 'lucide-react-native';
+import { useAppTheme, useColors } from '../context/ThemeContext';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -52,17 +55,14 @@ export const Toast = {
 // ─── Icon helper ─────────────────────────────────────────────────────────────
 
 function ToastIcon({ type }: { type: ToastType }) {
-  const size = 18;
-  switch (type) {
-    case 'success':
-      return <CheckCircle size={size} color="#22c55e" />;
-    case 'error':
-      return <XCircle size={size} color="#ef4444" />;
-    case 'loading':
-      return <Loader size={size} color={colorss.primary} />;
-    default:
-      return <Info size={size} color="#60a5fa" />;
-  }
+  const c = useColors();
+  const tint = type === 'success' ? c.success : type === 'error' ? c.error : type === 'loading' ? c.primary : c.textSecondary;
+  const Icon = type === 'success' ? Check : type === 'error' ? X : type === 'loading' ? Loader : Info;
+  return (
+    <View style={[styles.icon, { backgroundColor: tint + '22' }]}>
+      <Icon size={16} color={tint} strokeWidth={2.6} />
+    </View>
+  );
 }
 
 // ─── Container (render at app root) ──────────────────────────────────────────
@@ -70,6 +70,7 @@ function ToastIcon({ type }: { type: ToastType }) {
 export function ToastContainer() {
   const [toasts, setToasts] = useState<ToastEntry[]>([]);
   const idRef = useRef(0);
+  const insets = useSafeAreaInsets();
 
   const show: ShowFn = useCallback((message, type = 'info', durationMs = 2800) => {
     const id = ++idRef.current;
@@ -95,19 +96,23 @@ export function ToastContainer() {
     return () => { _show = null; };
   }, [show]);
 
-  return (
-    <View style={styles.stack} pointerEvents="none">
+  const stack = (
+    <View style={[styles.stack, { top: insets.top + 4 }]} pointerEvents="none">
       {toasts.map(t => (
         <ToastItem key={t.id} entry={t} />
       ))}
     </View>
   );
+  // Above open sheets on iOS, or the message would be hidden behind them.
+  if (Platform.OS !== 'ios') return stack;
+  return toasts.length ? <FullWindowOverlay unstable_accessibilityContainerViewIsModal={false}>{stack}</FullWindowOverlay> : null;
 }
 
 // ─── Individual toast item ────────────────────────────────────────────────────
 
 function ToastItem({ entry }: { entry: ToastEntry }) {
-  const translateY = useRef(new Animated.Value(24)).current;
+  const { colors: c, isDark } = useAppTheme();
+  const translateY = useRef(new Animated.Value(-24)).current;
   const opacity = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
@@ -130,45 +135,38 @@ function ToastItem({ entry }: { entry: ToastEntry }) {
     <Animated.View
       style={[
         styles.toast,
+        { backgroundColor: isDark ? c.surface2 : c.cardBg, borderColor: c.hairline },
         { opacity, transform: [{ translateY }] },
       ]}
     >
       <ToastIcon type={entry.type} />
-      <Text style={styles.message} numberOfLines={2}>{entry.message}</Text>
+      <Text style={[styles.message, { color: c.textPrimary }]} numberOfLines={3}>{entry.message}</Text>
     </Animated.View>
   );
 }
 
 // ─── Styles ───────────────────────────────────────────────────────────────────
 
+// Top pill, as in the 2.0 design: it never covers the composer or a sheet's buttons.
 const styles = StyleSheet.create({
-  stack: {
-    position: 'absolute',
-    bottom: 72,
-    left: 16,
-    right: 16,
-    gap: 8,
-    zIndex: 9999,
-  },
+  stack: { position: 'absolute', left: 16, right: 16, gap: 8, zIndex: 9999, alignItems: 'center' },
+  icon: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   toast: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    backgroundColor: 'rgba(22,22,28,0.92)',
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
+    maxWidth: '100%',
+    minHeight: 46,
+    borderRadius: 24,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingLeft: 8,
+    paddingRight: 18,
+    paddingVertical: 7,
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.22,
-    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.16,
+    shadowRadius: 16,
     elevation: 8,
   },
-  message: {
-    flex: 1,
-    color: '#f2f2f2',
-    fontSize: 14,
-    fontWeight: '500',
-    lineHeight: 20,
-  },
+  message: { flexShrink: 1, fontSize: 14, fontWeight: '500', lineHeight: 19 },
 });

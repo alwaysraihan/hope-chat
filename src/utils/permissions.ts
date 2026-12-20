@@ -1,6 +1,7 @@
-import { Platform, Alert, Linking } from 'react-native';
+import { Platform, Linking } from 'react-native';
 import { check, request, PERMISSIONS, RESULTS } from 'react-native-permissions';
 
+import { Dialog } from '../components/AppDialog';
 const MIC_PERMISSION = Platform.select({
   ios: PERMISSIONS.IOS.MICROPHONE,
   android: PERMISSIONS.ANDROID.RECORD_AUDIO,
@@ -74,7 +75,7 @@ export const checkMicrophonePermission = async (): Promise<boolean> => {
     }
 
     if (result === RESULTS.BLOCKED) {
-      Alert.alert(
+      Dialog.alert(
         'Permission Required',
         'Microphone permission is required to record voice messages. Please enable it in app settings.',
         [
@@ -160,7 +161,7 @@ async function runCallPermissionChecks(
 
     if (result === RESULTS.UNAVAILABLE) {
       // No such hardware on this device — e.g. the iOS Simulator has no camera.
-      Alert.alert(
+      Dialog.alert(
         `${label} unavailable`,
         `This device has no ${label.toLowerCase()}, so ${
           kind === 'video' ? 'video calls' : 'calls'
@@ -170,9 +171,9 @@ async function runCallPermissionChecks(
     }
 
     // BLOCKED — a re-request is a silent no-op, only Settings can undo it.
-    Alert.alert(
+    Dialog.alert(
       `${label} permission needed`,
-      `Hope Chat needs ${label.toLowerCase()} access to start ${
+      `HopeChat needs ${label.toLowerCase()} access to start ${
         kind === 'video' ? 'a video call' : 'a call'
       }. Enable it in app settings.`,
       [

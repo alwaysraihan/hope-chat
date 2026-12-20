@@ -18,7 +18,8 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import LinearGradient from 'react-native-linear-gradient';
-import { Plus } from 'lucide-react-native';
+import { Camera, Plus } from 'lucide-react-native';
+import { IconButton, LargeTitleHeader } from '../ui';
 import FastImage from '@d11/react-native-fast-image';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -49,8 +50,8 @@ const { width } = Dimensions.get('window');
 const GAP = 10;
 const PAD = 16;
 // Portrait cards in one horizontal row, ~3.3 visible so the row reads as scrollable.
-const TILE = Math.round((width - PAD) / 3.35);
-const TILE_H = Math.round(TILE * 1.7);
+const TILE = Math.floor((width - 28 - GAP) / 2);
+const TILE_H = 250;
 const RING = ['#F72585', '#D946A8', '#F59E0B'];
 const RING_SEEN = ['#BDBDBD', '#D1D1D1', '#BDBDBD'];
 
@@ -288,36 +289,20 @@ const StoriesScreen = () => {
           activeOpacity={0.9}
           accessibilityLabel="Create story with Hopenity"
         >
-          {myAvatar ? (
-            <FastImage
-              source={{ uri: myAvatar }}
-              style={styles.cover}
-              resizeMode={FastImage.resizeMode.cover}
-            />
-          ) : (
-            <LinearGradient
-              colors={['#A855F7', '#7C3AED', '#5B21B6']}
-              start={{ x: 0.1, y: 0 }}
-              end={{ x: 0.9, y: 1 }}
-              style={styles.cover}
-            />
-          )}
-
-          <LinearGradient
-            colors={['rgba(0,0,0,0.15)', 'rgba(0,0,0,0.35)', 'rgba(0,0,0,0.85)']}
-            locations={[0, 0.45, 1]}
-            style={styles.cover}
-            pointerEvents="none"
-          />
-
-          <View style={styles.addCenter} pointerEvents="none">
-            <View style={styles.plusCircle}>
-              <Plus size={26} color="#fff" strokeWidth={3} />
+          <View style={{ height: '68%' }}>
+            {myAvatar ? (
+              <FastImage source={{ uri: myAvatar }} style={StyleSheet.absoluteFill} resizeMode={FastImage.resizeMode.cover} />
+            ) : (
+              <LinearGradient colors={['#A855F7', '#7C3AED', '#5B21B6']} start={{ x: 0.1, y: 0 }} end={{ x: 0.9, y: 1 }} style={StyleSheet.absoluteFill} />
+            )}
+          </View>
+          <View style={[styles.addCenter, { top: '68%', bottom: undefined, height: 0 }]} pointerEvents="none">
+            <View style={[styles.plusCircle, { backgroundColor: colors.primary, borderColor: colors.surface, borderWidth: 4 }]}>
+              <Plus size={22} color="#fff" strokeWidth={2.6} />
             </View>
           </View>
-
-          <View style={styles.footer} pointerEvents="none">
-            <Text style={styles.caption} numberOfLines={1}>
+          <View style={[styles.footer, { alignItems: 'center' }]} pointerEvents="none">
+            <Text style={{ color: colors.textPrimary, fontWeight: '700', fontSize: 14.5 }} numberOfLines={1}>
               {item.name}
             </Text>
           </View>
@@ -439,31 +424,28 @@ const StoriesScreen = () => {
 
   const header = (
     <View>
-      <View style={styles.head}>
-        <Text style={styles.title}>{t.stories_title}</Text>
+      <View style={styles.grid}>
+        {tiles.map(tl => (
+          <React.Fragment key={tl.id}>{renderTile({ item: tl, index: 0, separators: null as any })}</React.Fragment>
+        ))}
       </View>
-      <FlatList
-        horizontal
-        data={tiles}
-        keyExtractor={i => i.id}
-        renderItem={renderTile}
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{ paddingHorizontal: PAD, gap: GAP }}
-        initialNumToRender={5}
-        windowSize={5}
-      />
       <Text style={styles.section}>{activeCount > 0 ? `Active now (${activeCount})` : 'Your people'}</Text>
     </View>
   );
 
   return (
-    <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
+    <View style={styles.safe}>
+      <LargeTitleHeader
+        title={t.stories_title}
+        right={<IconButton icon={<Camera size={22} color={colors.textPrimary} />} onPress={() => stackNav?.navigate('CreateStory')} label="Create story" />}
+      />
       <FlatList
         data={people}
         keyExtractor={c => c.id}
         renderItem={renderPerson}
         ListHeaderComponent={header}
         contentContainerStyle={{ paddingBottom: 24 }}
+        contentInsetAdjustmentBehavior="automatic"
         initialNumToRender={14}
         windowSize={9}
         refreshControl={
@@ -474,7 +456,7 @@ const StoriesScreen = () => {
           />
         }
       />
-    </SafeAreaView>
+    </View>
   );
 };
 
@@ -482,7 +464,8 @@ export default StoriesScreen;
 
 const stylesFunc = (colorss: AppColors) =>
   StyleSheet.create({
-    safe: { flex: 1, backgroundColor: colorss.background },
+    safe: { flex: 1, backgroundColor: colorss.white },
+    grid: { flexDirection: 'row', flexWrap: 'wrap', gap: GAP, paddingHorizontal: 14, paddingTop: 12 },
     head: {
       paddingHorizontal: PAD,
       paddingTop: 4,
@@ -524,7 +507,7 @@ const stylesFunc = (colorss: AppColors) =>
     tile: {
       width: TILE,
       height: TILE_H,
-      borderRadius: 14,
+      borderRadius: 22,
       overflow: 'hidden',
       backgroundColor: colorss.surface,
       borderWidth: StyleSheet.hairlineWidth,
@@ -536,7 +519,7 @@ const stylesFunc = (colorss: AppColors) =>
       shadowOffset: { width: 0, height: 2 },
     },
     addCenter: {
-      ...StyleSheet.absoluteFillObject,
+      ...StyleSheet.absoluteFill,
       alignItems: 'center',
       justifyContent: 'center',
     },
@@ -551,7 +534,7 @@ const stylesFunc = (colorss: AppColors) =>
       borderColor: 'rgba(255,255,255,0.45)',
     },
     cover: {
-      ...StyleSheet.absoluteFillObject,
+      ...StyleSheet.absoluteFill,
     },
     coverFall: {
       backgroundColor: colorss.primary,

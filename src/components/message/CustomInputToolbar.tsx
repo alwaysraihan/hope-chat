@@ -1,25 +1,24 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Keyboard,
   View,
   TouchableOpacity,
   StyleSheet,
   Pressable,
   Text,
   Animated,
-  ScrollView,
   TextInput,
   TextInputProps,
 } from 'react-native';
 import {
   Camera,
-  Image,
   Mic,
-  ShoppingBag,
+  Plus,
   Smile,
   Send,
-  ArrowRight,
   X,
   ThumbsUp,
+  Zap,
 } from 'lucide-react-native';
 import {
   InputToolbarProps,
@@ -28,18 +27,34 @@ import {
 import FastImage from '@d11/react-native-fast-image';
 
 import VoiceRecorder from './VoiceRecorder';
+import ExpressionTray from '../expression/ExpressionTray';
+import QuickRepliesBar from '../interactive/QuickRepliesBar';
+import BanglishToggle from '../interactive/BanglishToggle';
+import AttachSheet from './v2/AttachSheet';
+import PollComposer from '../interactive/PollComposer';
+import SheetFrame from '../interactive/SheetFrame';
+import { LocationShare } from '../interactive/LocationCard';
+import SchedulePicker from '../interactive/SchedulePicker';
+import { addScheduled } from '../../services/v2/interactive';
+import { Toast } from '../Toast';
+import ProductPickerSheet from '../shop/ProductPickerSheet';
+import { useShopCatalogue } from '../shop/useShopCatalogue';
+import { useNavigation } from '@react-navigation/native';
 import { useInbox } from '../../context/InboxContext';
 import { ExtendedMessage } from '../types/chat';
-import { colorss } from '../../theme';
+import { themedStyles, colorss } from '../../theme';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import useKeyboardVisible from '../../hooks/useKeyboardVisible';
-import { useAppTheme } from '../../context/ThemeContext';
+import { useAppTheme, useColors } from '../../context/ThemeContext';
 import { activeMentionQuery, insertMention } from '../../utils/mentions';
 
 // gifted-chat's bundled InputToolbar wires up more props than its own
 // `InputToolbarProps` type declares (see GiftedChat/index.tsx), so we
 // extend it with the fields we actually rely on here.
 type CustomInputToolbarProps = InputToolbarProps<IMessage> & {
+  /** Shop chats only: adds Products and Cart to the attach sheet. */
+  shopChat?: boolean;
+  shopId?: string;
   text?: string;
   textInputProps?: TextInputProps;
   onSend?: (
@@ -51,15 +66,6 @@ type CustomInputToolbarProps = InputToolbarProps<IMessage> & {
 const MIN_COMPOSER_HEIGHT = 36;
 const MAX_COMPOSER_HEIGHT = 132;
 
-const COMMON_EMOJIS = [
-  '😀', '😂', '😍', '😊', '🥰', '😎', '😭', '😅', '🤣', '😢',
-  '❤️', '🧡', '💛', '💚', '💙', '💜', '🖤', '🤍', '💔', '💕',
-  '👍', '👎', '👋', '🙌', '👏', '🤝', '🙏', '💪', '✌️', '🤞',
-  '🎉', '🎊', '🔥', '⭐', '✨', '💫', '🌟', '🎵', '🎶', '💯',
-  '😴', '🤔', '😤', '😱', '🤯', '🥳', '🤩', '😏', '😒', '🙄',
-  '🐶', '🐱', '🦁', '🐸', '🐧', '🦋', '🌹', '🌺', '🍕', '🍔',
-];
-
 // Never surface raw ciphertext in the reply preview — if it wasn't
 // decryptable at capture time (key not resolved yet), show a neutral
 // placeholder instead.
@@ -67,11 +73,11 @@ const isCiphertext = (text: string) =>
   text.startsWith('HC1:') || text.startsWith('HCG1:');
 
 const getReplyPreviewText = (replyTo: ExtendedMessage): string => {
-  if (replyTo.media?.type === 'voice') return '🎤 Voice message';
-  if (replyTo.media?.type === 'video') return '🎬 Video';
-  if (replyTo.media?.type === 'image') return '📷 Photo';
+  if (replyTo.media?.type === 'voice') return 'Voice message';
+  if (replyTo.media?.type === 'video') return 'Video';
+  if (replyTo.media?.type === 'image') return 'Photo';
   const text = replyTo.text ?? '';
-  return isCiphertext(text) ? '🔒 Encrypted message' : text;
+  return isCiphertext(text) ? 'Message' : text;
 };
 
 const ReplyPreviewBar: React.FC<{
@@ -80,7 +86,13 @@ const ReplyPreviewBar: React.FC<{
   onClear: () => void;
   /** Overrides the sender name line, e.g. "Editing message". */
   title?: string;
-}> = ({ replyTo, animatedHeight, onClear, title }) => {
+  /** Own user id: replying to your own message reads "Replying to yourself". */
+  selfId?: string;
+}> = ({ replyTo, animatedHeight, onClear, title, selfId }) => {
+  const c = useColors();
+  const isSelf = !!selfId && String(replyTo?.user?._id ?? '') === selfId;
+  const heading =
+    title ?? (isSelf ? 'Replying to yourself' : `Replying to ${replyTo?.user?.name ?? 'message'}`);
   const isImage = replyTo?.media?.type === 'image';
   const isVideo = replyTo?.media?.type === 'video';
   const isVoice = replyTo?.media?.type === 'voice';
@@ -96,20 +108,20 @@ const ReplyPreviewBar: React.FC<{
         {
           maxHeight: animatedHeight.interpolate({
             inputRange: [0, 1],
-            outputRange: [0, 72],
+            outputRange: [0, 80],
           }),
           opacity: animatedHeight,
         },
       ]}
     >
       {replyTo && (
-        <View style={styles.replyInner}>
-          <View style={styles.replyAccentLine} />
+        <View style={[styles.replyInner, { backgroundColor: c.surface }]}>
+          <View style={[styles.replyAccentLine, { backgroundColor: c.primary }]} />
           <View style={styles.replyContent}>
-            <Text style={styles.replyName} numberOfLines={1}>
-              {title ?? replyTo.user?.name ?? 'User'}
+            <Text style={[styles.replyName, { color: c.primaryStrong }]} numberOfLines={1}>
+              {heading}
             </Text>
-            <Text style={styles.replyText} numberOfLines={1}>
+            <Text style={[styles.replyText, { color: c.textSecondary }]} numberOfLines={1}>
               {getReplyPreviewText(replyTo)}
             </Text>
           </View>
@@ -120,14 +132,15 @@ const ReplyPreviewBar: React.FC<{
               resizeMode={FastImage.resizeMode.cover}
             />
           ) : isVoice ? (
-            <Text style={styles.replyVoiceEmoji}>🎤</Text>
+            <Mic size={20} color={c.textSecondary} />
           ) : null}
           <Pressable
             onPress={onClear}
             style={styles.replyClose}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            accessibilityRole="button"
+            accessibilityLabel={title ? 'Cancel editing' : 'Cancel reply'}
           >
-            <X size={16} color={colorss.placeholder} />
+            <X size={18} color={c.textSecondary} />
           </Pressable>
         </View>
       )}
@@ -135,64 +148,21 @@ const ReplyPreviewBar: React.FC<{
   );
 };
 
-const EmojiPicker: React.FC<{ onSelect: (emoji: string) => void }> = ({
-  onSelect,
-}) => (
-  <View style={styles.emojiPanel}>
-    <ScrollView
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      contentContainerStyle={styles.emojiScroll}
-      // Without this the FIRST tap after typing is consumed by dismissing the
-      // keyboard instead of selecting the emoji — the "emoji doesn't work the
-      // first time once you've typed something" report. The keyboard is only
-      // focused after typing, which is exactly when it was reproducible.
-      keyboardShouldPersistTaps="handled"
-    >
-      {COMMON_EMOJIS.map(emoji => (
-        <TouchableOpacity
-          key={emoji}
-          style={styles.emojiItem}
-          onPress={() => onSelect(emoji)}
-        >
-          <Text style={styles.emojiChar}>{emoji}</Text>
-        </TouchableOpacity>
-      ))}
-    </ScrollView>
-  </View>
-);
-
-const ComposerActions: React.FC<{
-  visible: boolean;
-  opacity: Animated.AnimatedInterpolation<number>;
-  onCameraPress: () => void;
-  onGalleryPress: () => void;
-  onVoicePress: () => void;
-  onSellerPress: () => void;
-}> = ({
-  visible,
-  opacity,
-  onCameraPress,
-  onGalleryPress,
-  onVoicePress,
-  onSellerPress,
-}) => {
-  if (!visible) return null;
+/** Mounted only in shop chats so the catalogue is not fetched anywhere else. */
+const ShopProducts: React.FC<{ visible: boolean; onClose: () => void; onSend: (text: string) => void }> = ({ visible, onClose, onSend }) => {
+  const { products } = useShopCatalogue();
   return (
-    <Animated.View style={[styles.leftIcons, { opacity }]}>
-      <TouchableOpacity style={styles.iconBtn} onPress={onCameraPress}>
-        <Camera size={22} color={colorss.primary} />
-      </TouchableOpacity>
-      <TouchableOpacity style={styles.iconBtn} onPress={onGalleryPress}>
-        <Image size={22} color={colorss.primary} />
-      </TouchableOpacity>
-      <TouchableOpacity style={styles.iconBtn} onPress={onVoicePress}>
-        <Mic size={22} color={colorss.primary} />
-      </TouchableOpacity>
-      <TouchableOpacity style={styles.iconBtn} onPress={onSellerPress}>
-        <ShoppingBag size={22} color={colorss.primary} />
-      </TouchableOpacity>
-    </Animated.View>
+    <ProductPickerSheet
+      visible={visible}
+      products={products}
+      onClose={onClose}
+      onSend={(picked, _format, message) => {
+        // Plain text for now: no product-card wire format exists yet.
+        const lines = picked.map(p => `${p.title} · ৳${p.priceBdt}`);
+        onSend([message.trim(), ...lines].filter(Boolean).join('\n'));
+        onClose();
+      }}
+    />
   );
 };
 
@@ -211,15 +181,27 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
     openSellerSheet,
     quickReaction,
     mentionCandidates,
+    user,
+    conversationId: threadId,
+    peerName: threadName,
   } = useInbox();
   const { isDark, colors } = useAppTheme();
-  const [isExpanded, setIsExpanded] = useState(false);
+  const [showAttach, setShowAttach] = useState(false);
+  const [showPoll, setShowPoll] = useState(false);
+  const [showLocation, setShowLocation] = useState(false);
+  const [showProducts, setShowProducts] = useState(false);
+  const navigation = useNavigation<any>();
+  const isShop = !!props.shopChat;
+  const [showSchedule, setShowSchedule] = useState(false);
+  const scheduleTextRef = useRef('');
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
+  const [showQuick, setShowQuick] = useState(false);
+  /** "Keep" hides the বাংলা offer until the field is cleared. */
+  const [keepTyped, setKeepTyped] = useState(false);
   const [composerHeight, setComposerHeight] = useState(MIN_COMPOSER_HEIGHT);
   const { bottom } = useSafeAreaInsets();
   const isKeyboardVisible = useKeyboardVisible();
 
-  const expandAnim = useRef(new Animated.Value(0)).current;
   const replyHeight = useRef(new Animated.Value(0)).current;
 
   const appendEmoji = (emoji: string) => {
@@ -278,25 +260,12 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
     onSendRef.current?.({ text: quickReaction || '👍' }, true);
   }, [claimSend, quickReaction]);
 
-  // Expand when the user starts typing
-  useEffect(() => {
-    if (props.text?.trim()) setIsExpanded(true);
-  }, [props.text]);
-
   // Collapse the composer back down once the text is cleared (e.g. after send)
   useEffect(() => {
-    if (!props.text) setComposerHeight(MIN_COMPOSER_HEIGHT);
+    if (props.text) return;
+    setComposerHeight(MIN_COMPOSER_HEIGHT);
+    setKeepTyped(false);
   }, [props.text]);
-
-  // Animate expand / collapse
-  useEffect(() => {
-    Animated.spring(expandAnim, {
-      toValue: isExpanded ? 1 : 0,
-      tension: 80,
-      friction: 8,
-      useNativeDriver: true,
-    }).start();
-  }, [isExpanded, expandAnim]);
 
   const previewTarget = editingMessage ?? replyTo;
 
@@ -353,7 +322,9 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
         styles.container,
         {
           paddingBottom: Math.max(10, bottomPadding),
-          backgroundColor: isDark ? colors.backgroundDeep : colors.white,
+          backgroundColor: colors.cardBg,
+          borderTopWidth: StyleSheet.hairlineWidth,
+          borderTopColor: colors.hairline,
         },
       ]}
     >
@@ -362,9 +333,29 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
         animatedHeight={replyHeight}
         onClear={editingMessage ? handleCancelEdit : clearReply}
         title={editingMessage ? 'Editing message' : undefined}
+        selfId={String(user?._id ?? '')}
       />
 
-      {showEmojiPicker && <EmojiPicker onSelect={appendEmoji} />}
+      {showQuick && !hasText && !editingMessage ? (
+        <QuickRepliesBar
+          onPick={text => {
+            setShowQuick(false);
+            props.textInputProps?.onChangeText?.(text);
+          }}
+          onEdit={() => {
+            setShowQuick(false);
+            navigation.navigate('QuickReplies');
+          }}
+        />
+      ) : null}
+
+      {!keepTyped && !editingMessage && mentionMatches.length === 0 ? (
+        <BanglishToggle
+          text={props.text ?? ''}
+          onKeep={() => setKeepTyped(true)}
+          onPick={bangla => props.textInputProps?.onChangeText?.(bangla)}
+        />
+      ) : null}
 
       {mentionMatches.length > 0 && (
         <View style={[styles.mentionList, { backgroundColor: colors.surface }]}>
@@ -393,26 +384,24 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
 
       {/* Input Row */}
       <View style={styles.inputRow}>
-        {!isExpanded ? (
-          <ComposerActions
-            visible
-            opacity={expandAnim.interpolate({
-              inputRange: [0, 1],
-              outputRange: [1, 0],
-            })}
-            onCameraPress={handleCameraPress}
-            onGalleryPress={handleGalleryPress}
-            onVoicePress={handleVoiceRecordingStart}
-            onSellerPress={openSellerSheet}
-          />
-        ) : (
-          <Pressable
-            onPress={() => setIsExpanded(false)}
-            style={styles.collapseBtn}
+        <Pressable
+          onPress={() => setShowAttach(true)}
+          style={styles.plusBtn}
+          accessibilityRole="button"
+          accessibilityLabel="Attach"
+        >
+          <Plus size={25} color={colors.primary} />
+        </Pressable>
+        {!hasText && !editingMessage ? (
+          <TouchableOpacity
+            style={styles.iconBtn}
+            onPress={handleCameraPress}
+            accessibilityRole="button"
+            accessibilityLabel="Camera"
           >
-            <ArrowRight size={22} color={colorss.primary} />
-          </Pressable>
-        )}
+            <Camera size={23} color={colors.textPrimary} />
+          </TouchableOpacity>
+        ) : null}
 
         {/* Text Composer */}
         <View
@@ -420,8 +409,8 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
             styles.inputWrapper,
             {
               backgroundColor: colors.surface,
-              minHeight: composerHeight + 16,
-              alignItems:'center'
+              minHeight: Math.max(42, composerHeight + 6),
+              alignItems: 'center',
             },
           ]}
         >
@@ -429,14 +418,18 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
             {...props.textInputProps}
             value={props.text}
             onChangeText={props.textInputProps?.onChangeText}
+            onFocus={e => {
+              setShowEmojiPicker(false); // the keyboard takes the tray's place
+              props.textInputProps?.onFocus?.(e);
+            }}
             style={[
               styles.input,
               styles.composerInput,
               { color: colors.textPrimary },
             ]}
-            placeholderTextColor={colorss.placeholder}
+            placeholderTextColor={colors.textTertiary}
             multiline
-            placeholder="Type here…"
+            placeholder={props.textInputProps?.placeholder ?? 'Message'}
             onContentSizeChange={e => {
               const contentHeight =
                 e?.nativeEvent?.contentSize?.height ?? MIN_COMPOSER_HEIGHT;
@@ -448,13 +441,33 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
               );
             }}
           />
+          {!hasText && !editingMessage ? (
+            <TouchableOpacity
+              style={styles.emojiBtn}
+              hitSlop={8}
+              onPress={() => { setShowEmojiPicker(false); setShowQuick(v => !v); }}
+              accessibilityRole="button"
+              accessibilityLabel="Quick replies"
+              accessibilityState={{ expanded: showQuick }}
+            >
+              <Zap size={20} color={showQuick ? colors.primary : colors.textSecondary} />
+            </TouchableOpacity>
+          ) : null}
           <TouchableOpacity
             style={styles.emojiBtn}
-            onPress={() => setShowEmojiPicker(v => !v)}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel="Emoji and stickers"
+            accessibilityState={{ expanded: showEmojiPicker }}
+            onPress={() => {
+              if (!showEmojiPicker) Keyboard.dismiss();
+              setShowQuick(false);
+              setShowEmojiPicker(v => !v);
+            }}
           >
             <Smile
-              size={20}
-              color={showEmojiPicker ? colorss.primary : colorss.placeholder}
+              size={21}
+              color={showEmojiPicker ? colors.primary : colors.textSecondary}
             />
           </TouchableOpacity>
         </View>
@@ -463,31 +476,121 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
         {/* While editing, never offer the 👍 quick-send — it would replace the text */}
         {hasText || editingMessage ? (
           <Pressable
-            style={styles.actionBtn}
+            style={styles.sendCircle}
             onPress={handleSendPress}
+            onLongPress={() => {
+              const t = textRef.current.trim();
+              if (!t || editingMessage || !threadId) return;
+              scheduleTextRef.current = t;
+              setShowSchedule(true);
+            }}
+            delayLongPress={450}
+            accessibilityHint="Long press to schedule this message"
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
             accessibilityRole="button"
             accessibilityLabel="Send"
           >
-            <Send size={22} color={colorss.primary} />
+            <Send size={19} color="#FFFFFF" />
           </Pressable>
         ) : (
-          <TouchableOpacity
-            style={styles.actionBtn}
-            onPress={handleQuickReactionPress}
-            accessibilityRole="button"
-            accessibilityLabel={`Send ${quickReaction || '👍'}`}
-          >
-            {/* The chat's own quick reaction (set in its Quick reactions
-                screen); the stock icon only for the default 👍. */}
-            {!quickReaction || quickReaction === '👍' ? (
-              <ThumbsUp size={22} color={colorss.primary} />
-            ) : (
-              <Text style={styles.quickReactionEmoji}>{quickReaction}</Text>
-            )}
-          </TouchableOpacity>
+          <>
+            <TouchableOpacity
+              style={styles.iconBtn}
+              onPress={handleQuickReactionPress}
+              accessibilityRole="button"
+              accessibilityLabel={`Send ${quickReaction || '👍'}`}
+            >
+              {/* The chat's own quick reaction (set in its Quick reactions
+                  screen); the stock icon only for the default 👍. */}
+              {!quickReaction || quickReaction === '👍' ? (
+                <ThumbsUp size={22} color={colors.primary} />
+              ) : (
+                <Text style={styles.quickReactionEmoji}>{quickReaction}</Text>
+              )}
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.iconBtn}
+              onPress={handleVoiceRecordingStart}
+              accessibilityRole="button"
+              accessibilityLabel="Record voice message"
+            >
+              <Mic size={23} color={colors.textPrimary} />
+            </TouchableOpacity>
+          </>
         )}
       </View>
+
+      {showEmojiPicker ? (
+        // Shorter while its own search field has the keyboard up, so the chat stays visible.
+        <View style={styles.tray}>
+          <ExpressionTray
+            height={isKeyboardVisible ? 190 : 290}
+            onEmoji={appendEmoji}
+            onSticker={st => {
+              if (claimSend()) onSendRef.current?.({ text: st.glyph }, false);
+            }}
+            onGif={() => Toast.info('GIFs cannot be sent yet.')}
+            onOpenStore={() => {
+              setShowEmojiPicker(false);
+              navigation.navigate('StickerStore');
+            }}
+          />
+        </View>
+      ) : null}
+
+      <AttachSheet
+        visible={showAttach}
+        onClose={() => setShowAttach(false)}
+        onPhotos={handleGalleryPress}
+        onCamera={handleCameraPress}
+        onVoice={handleVoiceRecordingStart}
+        onProduct={openSellerSheet}
+        onProducts={isShop ? () => setShowProducts(true) : undefined}
+        onCart={isShop ? () => navigation.navigate('ShopCart', { shopId: props.shopId }) : undefined}
+        onPoll={mentionCandidates.length > 0 && threadId ? () => setShowPoll(true) : undefined}
+        onLocation={() => setShowLocation(true)}
+      />
+      {isShop ? (
+        <ShopProducts
+          visible={showProducts}
+          onClose={() => setShowProducts(false)}
+          onSend={text => onSendRef.current?.({ text }, true)}
+        />
+      ) : null}
+      <SheetFrame visible={showLocation} title="Share location" onClose={() => setShowLocation(false)}>
+        <LocationShare
+          onSendText={text => onSendRef.current?.({ text }, true)}
+          onDone={() => setShowLocation(false)}
+        />
+      </SheetFrame>
+      {threadId ? (
+        <PollComposer
+          visible={showPoll}
+          chatId={String(threadId)}
+          groupName={threadName}
+          onClose={() => setShowPoll(false)}
+        />
+      ) : null}
+      <SchedulePicker
+        visible={showSchedule}
+        onClose={() => setShowSchedule(false)}
+        onPick={at => {
+          setShowSchedule(false);
+          if (!threadId) return;
+          const saved = addScheduled({
+            chatId: String(threadId),
+            chatName: threadName ?? '',
+            text: scheduleTextRef.current,
+            sendAt: at,
+          });
+          if (!saved) {
+            Toast.info('Could not schedule. You have too many scheduled messages.');
+            return;
+          }
+          props.textInputProps?.onChangeText?.('');
+          Toast.success('Scheduled. It sends from this phone at that time.');
+        }}
+      />
     </View>
   );
 };
@@ -496,7 +599,7 @@ export default React.memo(CustomInputToolbar);
 
 // ─── Styles
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => StyleSheet.create({
   container: {
     backgroundColor: colorss.white,
     paddingHorizontal: 10,
@@ -515,39 +618,48 @@ const styles = StyleSheet.create({
   replyAccentLine: {
     width: 3,
     alignSelf: 'stretch',
-    backgroundColor: colorss.success,
+    backgroundColor: colorss.primary,
     borderRadius: 2,
     minHeight: 28,
   },
   replyContent: { flex: 1, gap: 2 },
-  replyName: { color: colorss.success, fontWeight: '700', fontSize: 12 },
-  replyText: { color: colorss.textSecondary, fontSize: 12 },
+  replyName: { fontWeight: '700', fontSize: 13 },
+  replyText: { fontSize: 13 },
   replyThumb: { width: 38, height: 38, borderRadius: 6 },
   replyVoiceEmoji: { fontSize: 22 },
-  replyClose: { padding: 2 },
+  replyClose: { width: 44, height: 44, marginRight: -10, alignItems: 'center', justifyContent: 'center' },
   inputRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   leftIcons: { flexDirection: 'row', alignItems: 'center' },
-  iconBtn: { marginRight: 4, padding: 5 },
-  collapseBtn: { padding: 5, marginRight: 4 },
+  iconBtn: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center' },
+  plusBtn: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center' },
+  sendCircle: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: colorss.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   inputWrapper: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'flex-end',
-    borderRadius: 24,
-    paddingHorizontal: 14,
-    paddingVertical: 6,
-    minHeight: 52,
+    borderRadius: 21,
+    paddingLeft: 16,
+    paddingRight: 8,
+    paddingVertical: 0,
+    minHeight: 42,
   },
   composerInput: {
-    minHeight: 40,
+    minHeight: 38,
     maxHeight: 140,
-    paddingTop: 10,
-    paddingBottom: 10,
+    paddingTop: 9,
+    paddingBottom: 9,
   },
   input: {
     flex: 1,
     color: colorss.textPrimary,
-    fontSize: 15,
+    fontSize: 15.5,
     lineHeight: 20,
     paddingVertical: 8,
     minHeight: 36,
@@ -580,21 +692,6 @@ const styles = StyleSheet.create({
   mentionInitial: { color: '#FFFFFF', fontWeight: '700', fontSize: 13 },
   mentionName: { flex: 1, fontSize: 15, fontWeight: '500' },
   actionBtn: { padding: 6, justifyContent: 'center' },
+  tray: { marginHorizontal: -10, marginTop: 6 },
   quickReactionEmoji: { fontSize: 22, lineHeight: 26 },
-  emojiPanel: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colorss.border,
-    paddingVertical: 6,
-  },
-  emojiScroll: {
-    paddingHorizontal: 4,
-    gap: 2,
-  },
-  emojiItem: {
-    paddingHorizontal: 6,
-    paddingVertical: 4,
-  },
-  emojiChar: {
-    fontSize: 26,
-  },
-});
+}));

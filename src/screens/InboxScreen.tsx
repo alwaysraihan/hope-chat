@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Alert,
+  AccessibilityInfo,
+  AppState,
   View,
   Text,
   TouchableOpacity,
@@ -19,11 +20,13 @@ import {
   TimeProps,
 } from 'react-native-gifted-chat';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Phone as PhoneIcon, Video as VideoIcon } from 'lucide-react-native';
+import { Lock as LockIcon, Phone as PhoneIcon, Video as VideoIcon } from 'lucide-react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useFocusEffect } from '@react-navigation/native';
 
 import { InboxProvider, useInbox } from '../context/InboxContext';
+import { RequestCard, SentRequestNote, REQUEST_MESSAGE_LIMIT, confirmDeleteRequest } from '../components/message/RequestCard';
+import SendPop from '../components/message/SendPop';
 import WordEffectOverlay from '../components/WordEffectOverlay';
 import { clearChatNotification } from '../services/notifications/messageNotification';
 import { clearCallCancelled } from '../services/incomingCall/navigateIncomingCall';
@@ -66,6 +69,29 @@ import { ShopSheet } from '../components/message/ShopSheet';
 import SharePreviewBar, { type PendingShare } from '../components/message/SharePreviewBar';
 import TypingBubble from '../components/message/TypingBubble';
 
+import { Dialog } from '../components/AppDialog';
+import { PinBanner } from '../components/group/PinBanner';
+import { PinSheet, type PinTarget } from '../components/group/PinSheet';
+import MessageMoreSheet from '../components/interactive/MessageMoreSheet';
+import ReminderSheet from '../components/interactive/ReminderSheet';
+import { getPins, type Pin } from '../services/v2/pinnedMessages';
+import { setMessageActionHandlers, type MessageTarget } from '../services/v2/messageActionBus';
+import {
+  addReminder,
+  dueScheduled,
+  indexMessages,
+  isSaved,
+  saveMessage,
+  sendScheduledNow,
+  setScheduledSender,
+  translationAvailable,
+  TRANSLATION_NOT_AVAILABLE,
+  unsaveMessage,
+} from '../services/v2/interactive';
+import ThreadCatchUp from '../components/interactive/ThreadCatchUp';
+import { isShopChat } from '../services/v2/shopChat';
+import { isChatLocked, isChatUnlocked } from '../services/v2/chatLock';
+import { getMySendState, onSendBlocked, sendStateCopy, type SendState } from '../services/v2/groupAdmin';
 const PRESET_IMAGES: Record<number, number> = {
   1: THEME_1, 2: THEME_2, 3: THEME_3, 4: THEME_4, 5: THEME_5,
 };
@@ -85,8 +111,8 @@ const LIST_PROPS = {
 type Props = NativeStackScreenProps<RootStackNavigatorParamList, 'Inbox'>;
 
 const InboxScreenInner: React.FC<
-  Props & { conversation: ConversationSummary }
-> = ({ navigation, route, conversation }) => {
+  Props & { conversation: ConversationSummary; onRequestAccepted: () => void }
+> = ({ navigation, route, conversation, onRequestAccepted }) => {
   const colorss = useColors();
   const acceptStyles = useMemo(() => StyleSheet.create({
     banner: {
@@ -102,14 +128,6 @@ const InboxScreenInner: React.FC<
       color: '#92400e',
       lineHeight: 18,
     },
-    acceptBtn: {
-      alignSelf: 'flex-start' as const,
-      backgroundColor: colorss.primary,
-      paddingHorizontal: 18,
-      paddingVertical: 8,
-      borderRadius: 8,
-    },
-    acceptLabel: { color: '#fff', fontWeight: '600' as const, fontSize: 14 },
     pageBanner: {
       paddingHorizontal: 14,
       paddingVertical: 7,
@@ -244,14 +262,15 @@ const InboxScreenInner: React.FC<
         const asCallee = received.find(b => b.id === bookingId);
         const booking = asCallee ?? booked.find(b => b.id === bookingId);
         if (booking != null) {
-          setBookingMessagingEnabled(booking.messagingEnabled);
+          const ended =
+            booking.status === 'CLOSED' || booking.status === 'CANCELLED';
+          // The booking card lives in the people's ordinary DM, so an ended
+          // booking must not lock that DM: the card already shows the outcome.
+          // The creator's messaging toggle only applies while the booking is live.
+          setBookingMessagingEnabled(ended ? true : booking.messagingEnabled);
           setBookingStatus(booking.status);
           setBookingCancelStatus(booking.cancelStatus ?? 'NONE');
-          // A closed or cancelled booking is history — distinguish it from a
-          // plain messaging toggle so the banner can say why.
-          setBookingClosed(
-            booking.status === 'CLOSED' || booking.status === 'CANCELLED',
-          );
+          setBookingClosed(ended);
         }
         setIsBookingCallee(!!asCallee);
       });
@@ -263,29 +282,23 @@ const InboxScreenInner: React.FC<
     if (!token || acceptBusy) return;
     setAcceptBusy(true);
     try {
-      const { ok, message } = await acceptHopenityChatRequest(conversation.id, token);
+      const { ok, message } = await acceptHopenityChatRequest(conversation.id, token, { preferV2: !conversation.isV1Chat });
       if (!ok) {
-        Alert.alert(
+        Dialog.alert(
           'Could not accept',
           message ?? 'The request could not be accepted. Please try again.',
         );
         return;
       }
-      setNeedsAcceptance(false);
-      setConversations(prev =>
-        prev.map(c =>
-          c.id === conversation.id ? { ...c, needsAcceptance: false } : c,
-        ),
-      );
-      await reloadConversations();
+      onRequestAccepted();
     } finally {
       setAcceptBusy(false);
     }
   }, [
     acceptBusy,
     conversation.id,
-    reloadConversations,
-    setConversations,
+    conversation.isV1Chat,
+    onRequestAccepted,
     token,
   ]);
 
@@ -298,6 +311,7 @@ const InboxScreenInner: React.FC<
     insets,
     refreshTrigger,
     loadingMore,
+    loadingFirstPage,
     hasMore,
     onSend,
     loadEarlier,
@@ -613,9 +627,55 @@ const InboxScreenInner: React.FC<
     messagesContainerRef: messageContainerRef,
   };
 
+  // The server lets the sender write a few messages before the other side accepts.
+  const sentCount = useMemo(() => {
+    if (!isSentRequest) return 0;
+    const me = normalizeChatUserId(user?._id) || 'me';
+    return (messages as ExtendedMessage[]).filter(m => !m.failed && !m.system && normalizeChatUserId((m as any).user?._id) === me).length;
+  }, [isSentRequest, messages, user?._id]);
+  const sentRequestLocked = isSentRequest && sentCount >= REQUEST_MESSAGE_LIMIT;
+
+  const handleDeleteRequest = useCallback(() => {
+    confirmDeleteRequest({
+      chatId: conversation.id,
+      name: conversation.name,
+      v2: !conversation.isV1Chat,
+      token,
+      onDeleted: () => {
+        void reloadConversations();
+        navigation.goBack();
+      },
+    });
+  }, [conversation.id, conversation.name, conversation.isV1Chat, token, reloadConversations, navigation]);
+
+  // Announcement mode or a mute: the composer becomes a read-only line instead of letting people type.
+  const [sendState, setSendState] = useState<SendState>({ canSend: true });
+  const sendGroupId = String(conversation.id);
+  const myUserId = String(user._id);
+  useFocusEffect(
+    useCallback(() => {
+      if (!conversation.isGroup || !token) return undefined;
+      let live = true;
+      getMySendState(sendGroupId, myUserId).then(st => { if (live) setSendState(st); }).catch(() => undefined);
+      const off = onSendBlocked(sendGroupId, st => setSendState(st));
+      return () => { live = false; off(); };
+    }, [conversation.isGroup, token, sendGroupId, myUserId]),
+  );
+  // A timed mute ends by itself: unlock then.
+  useEffect(() => {
+    if (sendState.canSend || sendState.reason !== 'muted' || sendState.mutedUntil == null || sendState.mutedUntil === Infinity) return undefined;
+    const ms = sendState.mutedUntil - Date.now();
+    if (ms <= 0) { setSendState({ canSend: true }); return undefined; }
+    const t = setTimeout(() => setSendState({ canSend: true }), Math.min(ms, 2 ** 31 - 1));
+    return () => clearTimeout(t);
+  }, [sendState]);
+  const readOnlyCopy = sendStateCopy(sendState);
+
+  const jumpRef = useRef<(id: string) => void>(() => {});
   const renderInputToolbar = useCallback(
     (p: unknown) => (
       <>
+        <ThreadCatchUp chatId={String(conversation.id)} unread={conversation.unreadCount ?? 0} onOpenMessage={id => jumpRef.current(id)} />
         {pendingShare ? (
           <SharePreviewBar
             share={pendingShare}
@@ -624,10 +684,31 @@ const InboxScreenInner: React.FC<
             onDismiss={() => setPendingShare(null)}
           />
         ) : null}
-        <CustomInputToolbar {...(p as object)} />
+        {needsAcceptance ? (
+          <RequestCard
+            name={conversation.name}
+            busy={acceptBusy}
+            onAccept={handleAcceptRequest}
+            onDelete={handleDeleteRequest}
+            onBlock={() => navigation.navigate('BlockedUser', { chatId: conversation.id, peerName: conversation.name, isBlocked: false, useV2: !conversation.isV1Chat })}
+          />
+        ) : isSentRequest && sentCount > 0 ? (
+          <SentRequestNote name={conversation.name} left={Math.max(0, REQUEST_MESSAGE_LIMIT - sentCount)} />
+        ) : null}
+        {/* At the limit the server refuses more messages, so the note replaces the composer. */}
+        {readOnlyCopy ? (
+          <View
+            accessibilityRole="alert"
+            accessibilityLabel={readOnlyCopy}
+            style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 56, paddingHorizontal: 20, backgroundColor: colorss.surface }}
+          >
+            <LockIcon size={16} color={colorss.textSecondary} />
+            <Text style={{ color: colorss.textSecondary, fontSize: 14.5, fontWeight: '600' }}>{readOnlyCopy}</Text>
+          </View>
+        ) : sentRequestLocked ? null : <CustomInputToolbar {...(p as object)} shopChat={isShopChat(conversation)} shopId={(conversation as any).shopId ?? conversation.peerUserId ?? undefined} />}
       </>
     ),
-    [pendingShare, sharingPost, sendPendingShare],
+    [pendingShare, sharingPost, sendPendingShare, conversation, needsAcceptance, acceptBusy, handleAcceptRequest, handleDeleteRequest, isSentRequest, sentCount, sentRequestLocked, navigation, readOnlyCopy, colorss],
   );
 
   const renderTime = useCallback((props: TimeProps<IMessage>) => {
@@ -651,10 +732,22 @@ const InboxScreenInner: React.FC<
     );
   }, []);
 
+  // The header's call handlers, so a call card's "Call back" places the
+  // exact same call (same checks, same permissions) without re-rendering rows.
+  const callActionsRef = useRef<{ audio?: () => void; video?: () => void }>({});
+
   const renderMessage = useCallback(
     (props: MessageProps<IMessage>) => {
       const raw = props.currentMessage as ExtendedMessage;
       if (raw.threadIntro) {
+        // History still loading: a spinner, not the "new chat" intro.
+        if (loadingFirstPage) {
+          return (
+            <View style={{ paddingVertical: 48, alignItems: 'center' }} accessibilityLabel="Loading messages">
+              <ActivityIndicator />
+            </View>
+          );
+        }
         return (
           <ChatMessageBox
             {...props}
@@ -725,12 +818,14 @@ const InboxScreenInner: React.FC<
       }
       const position: 'left' | 'right' = isOwn ? 'right' : 'left';
       return (
+        <SendPop active={isOwn && !!ext.pending}>
         <ChatMessageBox
           {...props}
           position={position}
           isGroup={conversation.isGroup}
           refreshTrigger={refreshTrigger}
           onPressReactions={() => navigation.navigate('Reactions')}
+          onCallBack={kind => callActionsRef.current[kind]?.()}
           onSenderPress={(tappedId, senderName) => {
             // resolvedUid falls back to the literal string 'unknown' when the
             // sender couldn't be matched to local/peer — opening that as a
@@ -746,10 +841,12 @@ const InboxScreenInner: React.FC<
             });
           }}
         />
+        </SendPop>
       );
     },
     [
       refreshTrigger,
+      loadingFirstPage,
       navigation,
       token,
       user?._id,
@@ -759,11 +856,100 @@ const InboxScreenInner: React.FC<
     ],
   );
 
+  // ── HopeChat 2.0: pins, message "More", scheduled sends, search index, jump ──
+  const chatId = String(conversation.id);
+  const [pins, setPins] = useState<Pin[]>([]);
+  const loadPins = useCallback(() => {
+    getPins(chatId, conversation.peerUserId ?? undefined).then(setPins).catch(() => setPins([]));
+  }, [chatId, conversation.peerUserId]);
+  useFocusEffect(
+    useCallback(() => {
+      loadPins();
+      return undefined;
+    }, [loadPins]),
+  );
+  const [pinTarget, setPinTarget] = useState<PinTarget | null>(null);
+  const [moreTarget, setMoreTarget] = useState<MessageTarget | null>(null);
+  const [remindTarget, setRemindTarget] = useState<MessageTarget | null>(null);
+  useEffect(() => {
+    setMessageActionHandlers({
+      onPin: m => setPinTarget({ messageId: m.messageId, text: m.text, senderName: m.senderName || (m.isOwn ? 'You' : peerName) }),
+      onMore: m => setMoreTarget(m),
+    });
+    return () => setMessageActionHandlers(null);
+  }, [peerName]);
+
+  const jumpToMessage = useCallback(
+    (targetId: string) => {
+      const idx = (messages as IMessage[]).findIndex(m => String(m._id) === String(targetId));
+      if (idx < 0 || !messageContainerRef.current) return;
+      try {
+        messageContainerRef.current.scrollToIndex({ index: idx, animated: true, viewPosition: 0.5 });
+      } catch {
+        /* row not rendered yet: stay put */
+      }
+    },
+    [messages],
+  );
+  jumpRef.current = jumpToMessage;
+  const jumpId = route.params.jumpToMessageId;
+  const jumpedRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!jumpId || jumpedRef.current === jumpId) return undefined;
+    if (!(messages as IMessage[]).some(m => String(m._id) === String(jumpId))) return undefined;
+    jumpedRef.current = jumpId;
+    const t = setTimeout(() => jumpToMessage(jumpId), 350);
+    return () => clearTimeout(t);
+  }, [jumpId, messages, jumpToMessage]);
+
+  // Local search index: text messages only, kept on this phone.
+  useEffect(() => {
+    const rows = (messages as ExtendedMessage[])
+      .filter(m => typeof m.text === 'string' && m.text.trim() && !m.system && !m.media && !m.deleted)
+      .slice(0, 300)
+      .map(m => ({
+        id: String(m._id),
+        sender: (m.user as any)?.name ?? '',
+        text: m.text as string,
+        at: new Date(m.createdAt as any).getTime() || 0,
+        kind: 'text' as const,
+      }));
+    if (rows.length) indexMessages(chatId, rows);
+  }, [messages, chatId]);
+
+  // Scheduled messages for this chat send from here (the thread encrypts at send time).
+  const onSendRef = useRef(onSend);
+  onSendRef.current = onSend;
+  const userIdRef = useRef(user._id);
+  userIdRef.current = user._id;
+  useEffect(() => {
+    setScheduledSender(async m => {
+      if (String(m.chatId) !== chatId) return false;
+      onSendRef.current([
+        { _id: `sched-${m.id}`, text: m.text, createdAt: new Date(), user: { _id: userIdRef.current } } as ExtendedMessage,
+      ]);
+      return true;
+    });
+    const flush = () => {
+      dueScheduled()
+        .filter(m => String(m.chatId) === chatId)
+        .forEach(m => void sendScheduledNow(m));
+    };
+    flush();
+    const sub = AppState.addEventListener('change', st => {
+      if (st === 'active') flush();
+    });
+    return () => {
+      sub.remove();
+      setScheduledSender(null);
+    };
+  }, [chatId]);
+
   return (
     <View
       style={{
         flex: 1,
-        backgroundColor: colorss.surface,
+        backgroundColor: colorss.cardBg,
         paddingTop: insets.top,
         paddingLeft: insets.left,
         paddingRight: insets.right,
@@ -782,18 +968,33 @@ const InboxScreenInner: React.FC<
               conversationId: conversation.id,
             });
           } else {
-            navigation.navigate('Profile', {
-              userId: conversation.id,
+            navigation.navigate('ConversationAction', {
+              conversationId: conversation.id,
+              conversationName: peerName,
+              isGroup: conversation.isGroup,
+              isV1Chat: conversation.isV1Chat,
               peerUserId: conversation.peerUserId ?? undefined,
+              isPinned: !!conversation.pinned,
+              isMuted: !!conversation.isMuted,
+              bookingId: resolvedBookingId,
+              messagingEnabled: bookingMessagingEnabled,
+              bookingStatus,
+              bookingCancelStatus,
+              isBookingCallee,
             });
           }
         }}
-        onBackPress={() => navigation.navigate('BottomTab', { screen: 'Home' })}
+        onBackPress={() => {
+          // Opened from the requests list: go back to it, not to Chats.
+          const routes = navigation.getState()?.routes ?? [];
+          if (routes[routes.length - 2]?.name === 'MessageRequests') navigation.goBack();
+          else navigation.navigate('BottomTab', { screen: 'Home' });
+        }}
         // Calls are blocked on REQUESTED conversations (both directions) —
         // the chat must be accepted before voice/video calls are allowed.
         // Booking callers (the person who booked) also cannot initiate calls —
         // only the callee (expert) can call when the scheduled time arrives.
-        onAudioCall={needsAcceptance || isSentRequest ? undefined : async () => {
+        onAudioCall={(callActionsRef.current.audio = needsAcceptance || isSentRequest ? undefined : async () => {
           if (isBlocked) {
             Toast.info("You can't call this user — you've blocked them.");
             return;
@@ -850,8 +1051,8 @@ const InboxScreenInner: React.FC<
             callDirection: 'outgoing',
             isGroupCall: isGroupDispatch,
           });
-        }}
-        onVideoCall={needsAcceptance || isSentRequest ? undefined : async () => {
+        })}
+        onVideoCall={(callActionsRef.current.video = needsAcceptance || isSentRequest ? undefined : async () => {
           if (isBlocked) {
             Toast.info("You can't call this user — you've blocked them.");
             return;
@@ -905,7 +1106,7 @@ const InboxScreenInner: React.FC<
             callDirection: 'outgoing',
             isGroupCall: isGroupDispatch,
           });
-        }}
+        })}
         onMorePress={() =>
           navigation.navigate('ConversationAction', {
             conversationId: conversation.id,
@@ -921,6 +1122,14 @@ const InboxScreenInner: React.FC<
             bookingCancelStatus,
             isBookingCallee,
           })
+        }
+      />
+
+      <PinBanner
+        pins={pins}
+        onJump={jumpToMessage}
+        onOpenList={() =>
+          navigation.navigate('PinnedMessages', { chatId, kind: conversation.isGroup ? 'GROUP' : 'DM', canUnpin: true })
         }
       />
 
@@ -962,45 +1171,6 @@ const InboxScreenInner: React.FC<
       )}
 
       {(() => {
-        // Incoming request: recipient sees Accept banner, input is locked.
-        const requestBanner = needsAcceptance ? (
-          <View style={acceptStyles.banner}>
-            <Text style={acceptStyles.bannerText}>
-              Accept this request to reply. The sender will not be notified
-              until you reply.
-            </Text>
-            <TouchableOpacity
-              style={acceptStyles.acceptBtn}
-              onPress={handleAcceptRequest}
-              disabled={acceptBusy}
-            >
-              {acceptBusy ? (
-                <ActivityIndicator color="#fff" />
-              ) : (
-                <Text style={acceptStyles.acceptLabel}>Accept</Text>
-              )}
-            </TouchableOpacity>
-          </View>
-        ) : null;
-
-        // Outgoing request: sender already sent 1 message.  Lock the input
-        // until the other person accepts — prevents spam and matches the
-        // "single intro message" pattern (like Instagram DM requests).
-        const sentCount = messages.filter(m => {
-          const uid = normalizeChatUserId((m as any).user?._id);
-          return uid === (normalizeChatUserId(user?._id) || 'me');
-        }).length;
-        const sentRequestLocked = isSentRequest && sentCount >= 1;
-
-        const sentRequestBanner = sentRequestLocked ? (
-          <View style={acceptStyles.banner}>
-            <Text style={acceptStyles.bannerText}>
-              ✉️ Your message has been sent.{'\n'}
-              You can send more once {conversation.name || 'they'} accepts the request.
-            </Text>
-          </View>
-        ) : null;
-
         const messagingRestrictedBanner = !bookingMessagingEnabled ? (
           <View style={acceptStyles.banner}>
             <Text style={acceptStyles.bannerText}>
@@ -1011,7 +1181,7 @@ const InboxScreenInner: React.FC<
           </View>
         ) : null;
 
-        const inputLocked = needsAcceptance || sentRequestLocked || !bookingMessagingEnabled;
+        const inputLocked = sentRequestLocked || !bookingMessagingEnabled;
 
         const mainChat = (
           <GiftedChat
@@ -1033,14 +1203,14 @@ const InboxScreenInner: React.FC<
               onChangeText: setText,
               editable: !inputLocked,
               placeholder: needsAcceptance
-                ? 'Accept the request above to reply…'
+                ? 'Reply to accept…'
                 : sentRequestLocked
-                  ? 'Waiting for acceptance…'
+                  ? 'Waiting for them to accept…'
                   : !bookingMessagingEnabled
                     ? bookingClosed
                       ? 'This booking has ended…'
                       : 'Messaging restricted for this booking…'
-                    : 'Type here…',
+                    : 'Message',
             }}
             messages={messages as unknown as IMessage[]}
             // ALWAYS pass text. This used to be a conditional spread —
@@ -1096,7 +1266,25 @@ const InboxScreenInner: React.FC<
                 return null;
               }
 
-              return <Day {...props} />;
+              return (
+                <Day
+                  {...props}
+                  textProps={{
+                    style: {
+                      fontSize: 12,
+                      fontWeight: '600',
+                      color: colorss.textSecondary,
+                    },
+                  }}
+                  containerStyle={{ marginTop: 12, marginBottom: 8 }}
+                  wrapperStyle={{
+                    backgroundColor: colorss.glass,
+                    borderRadius: 11,
+                    paddingHorizontal: 10,
+                    paddingVertical: 3,
+                  }}
+                />
+              );
             }}
             // Measured window-y of the chat body (see chatTopY). `automaticOffset`
             // (Sep 29) mis-measured the chat's window position and left the
@@ -1122,22 +1310,18 @@ const InboxScreenInner: React.FC<
         return chatWallpaperSource ? (
           <ImageBackground
             source={chatWallpaperSource}
-            style={{ flex: 1, backgroundColor: colorss.background }}
+            style={{ flex: 1, backgroundColor: colorss.cardBg }}
             imageStyle={{ opacity: 0.4 }}
           >
             <View
               style={{ flex: 1, backgroundColor: 'rgba(255,255,255,0.02)' }}
             >
-              {requestBanner}
-              {sentRequestBanner}
               {messagingRestrictedBanner}
               {chatHost}
             </View>
           </ImageBackground>
         ) : (
-          <View style={{ flex: 1, backgroundColor: colorss.background }}>
-            {requestBanner}
-            {sentRequestBanner}
+          <View style={{ flex: 1, backgroundColor: colorss.cardBg }}>
             {messagingRestrictedBanner}
             {chatHost}
           </View>
@@ -1151,6 +1335,56 @@ const InboxScreenInner: React.FC<
       {forwardingMessage && (
         <ForwardModal message={forwardingMessage} onClose={clearForwarding} />
       )}
+      <PinSheet
+        visible={!!pinTarget}
+        chatId={chatId}
+        isGroup={!!conversation.isGroup}
+        peerName={peerName}
+        message={pinTarget}
+        onClose={() => setPinTarget(null)}
+        onPinned={loadPins}
+        onManage={() =>
+          navigation.navigate('PinnedMessages', { chatId, kind: conversation.isGroup ? 'GROUP' : 'DM', canUnpin: true })
+        }
+      />
+      <MessageMoreSheet
+        visible={!!moreTarget}
+        preview={moreTarget?.text ?? ''}
+        saved={moreTarget ? isSaved(chatId, moreTarget.messageId) : false}
+        onClose={() => setMoreTarget(null)}
+        onSave={() => {
+          const m = moreTarget;
+          setMoreTarget(null);
+          if (!m) return;
+          if (isSaved(chatId, m.messageId)) {
+            unsaveMessage(chatId, m.messageId);
+            Toast.info('Removed from Saved');
+          } else {
+            saveMessage({ chatId, chatName: peerName, messageId: m.messageId, sender: m.senderName || (m.isOwn ? 'You' : peerName), text: m.text, kind: 'text' });
+            Toast.success('Saved on this phone');
+          }
+        }}
+        onRemind={() => {
+          setRemindTarget(moreTarget);
+          setMoreTarget(null);
+        }}
+        onTranslate={() => {
+          setMoreTarget(null);
+          Toast.info(translationAvailable() ? 'Translation is not set up for this chat yet.' : TRANSLATION_NOT_AVAILABLE);
+        }}
+      />
+      <ReminderSheet
+        visible={!!remindTarget}
+        preview={remindTarget?.text ?? ''}
+        onClose={() => setRemindTarget(null)}
+        onPick={at => {
+          const m = remindTarget;
+          setRemindTarget(null);
+          if (!m) return;
+          addReminder({ chatId, chatName: peerName, messageId: m.messageId, preview: m.text.slice(0, 120), remindAt: at });
+          Toast.success('Reminder set. Only you see it.');
+        }}
+      />
       <ShopSheet
         visible={sellerSheetVisible}
         hopenityToken={token}
@@ -1167,8 +1401,18 @@ const InboxScreenInner: React.FC<
 const InboxGate: React.FC<Props> = props => {
   const colorss = useColors();
   const insets = useSafeAreaInsets();
-  const { conversations, listLoading } = useChats();
+  const { conversations, listLoading, setConversations, reloadConversations } = useChats();
   const id = props.route.params.conversationId;
+  // Accepted from this screen. The thread may be open from a seed that never enters
+  // the list until the reload lands, so the flag is cleared here too.
+  const [acceptedId, setAcceptedId] = useState<string | null>(null);
+  const onRequestAccepted = useCallback(() => {
+    setAcceptedId(String(id));
+    setConversations(prev => prev.map(c => (c.id === id ? { ...c, needsAcceptance: false } : c)));
+    // No toast: it would cover the composer. The card leaving and the call buttons say it.
+    AccessibilityInfo.announceForAccessibility('Request accepted. You can chat now.');
+    void reloadConversations();
+  }, [id, setConversations, reloadConversations]);
   const seed = props.route.params.seedConversation;
 
   /**
@@ -1181,7 +1425,7 @@ const InboxGate: React.FC<Props> = props => {
    * that exists perfectly well. A params-derived stub lets the thread mount
    * immediately; the real row replaces it as soon as the list arrives.
    */
-  const conv = useMemo(() => {
+  const baseConv = useMemo(() => {
     const found = conversations.find(c => c.id === id);
     if (found) return found;
     if (seed?.id === id) {
@@ -1207,6 +1451,11 @@ const InboxGate: React.FC<Props> = props => {
     props.route.params.avatarUrl,
     props.route.params.isGroupBooking,
   ]);
+
+  const conv = useMemo(
+    () => (baseConv && baseConv.needsAcceptance && acceptedId === String(id) ? { ...baseConv, needsAcceptance: false } : baseConv),
+    [baseConv, acceptedId, id],
+  );
 
   // The intro card used to claim "You're friends on Hopenity" for anyone with a
   // peer id — including strangers you'd only sent a message request to.
@@ -1266,10 +1515,26 @@ const InboxGate: React.FC<Props> = props => {
     props.route.params.displayName,
   ]);
 
+  // A locked chat opens through the unlock screen; it then returns here.
+  const lockedOut = isChatLocked(id) && !isChatUnlocked(String(id));
+  useEffect(() => {
+    if (!lockedOut) return;
+    props.navigation.replace('ChatUnlock', {
+      chatId: String(id),
+      chatName: props.route.params.displayName ?? conv?.name ?? '',
+      next: { route: 'Inbox', params: props.route.params },
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lockedOut, id]);
+
   // Bail-out AFTER every hook. This used to sit above `useMemo`, so the hook
   // count changed between the "not found" and "found" renders — React's
   // "rendered fewer hooks than expected" error, which unmounts the tree and
   // leaves a black screen. Never early-return before hooks.
+  if (lockedOut) {
+    return <View style={{ flex: 1, backgroundColor: colorss.background }} />;
+  }
+
   if (!conv) {
     return (
       <View
@@ -1300,8 +1565,10 @@ const InboxGate: React.FC<Props> = props => {
       isGroup={!!conv.isGroup}
       isV1Chat={!!conv.isV1Chat}
       remoteReactionPalette={conv.remoteReactionPalette ?? null}
+      needsAcceptance={!!conv.needsAcceptance}
+      onRequestAccepted={onRequestAccepted}
     >
-      <InboxScreenInner {...props} conversation={conv} />
+      <InboxScreenInner {...props} conversation={conv} onRequestAccepted={onRequestAccepted} />
     </InboxProvider>
   );
 };

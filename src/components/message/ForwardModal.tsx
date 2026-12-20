@@ -1,6 +1,8 @@
 import React, { useState, useCallback, useMemo } from 'react';
 import {
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   View,
   Text,
   FlatList,
@@ -10,7 +12,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import FastImage from '@d11/react-native-fast-image';
-import { X, Check, Send } from 'lucide-react-native';
+import { X, Check } from 'lucide-react-native';
 
 import { useColors } from '../../hooks/useColors';
 import { useChats } from '../../context/ChatsContext';
@@ -22,6 +24,9 @@ import {
   selectActivePage,
 } from '../../redux/features/auth/authSlice';
 import type { ExtendedMessage } from '../types/chat';
+import { SearchField } from '../../ui';
+import { Toast } from '../Toast';
+import { isChatHidden } from '../../services/v2/chatLock';
 import { fonts, spacing, radius } from '../../theme';
 
 const MAX_SELECT = 5;
@@ -40,6 +45,12 @@ const ForwardModal: React.FC<Props> = ({ message, onClose }) => {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(false);
+  const [q, setQ] = useState('');
+  // Hidden chats stay out of every list, this one too.
+  const shown = useMemo(() => {
+    const t = q.trim().toLowerCase();
+    return conversations.filter(c => !isChatHidden(c.id) && (!t || (c.name ?? '').toLowerCase().includes(t)));
+  }, [conversations, q]);
 
   const forwardText = message.text || '';
 
@@ -52,11 +63,11 @@ const ForwardModal: React.FC<Props> = ({ message, onClose }) => {
           backgroundColor: 'rgba(0,0,0,0.45)',
         },
         sheet: {
-          borderTopLeftRadius: 20,
-          borderTopRightRadius: 20,
+          borderTopLeftRadius: 24,
+          borderTopRightRadius: 24,
           maxHeight: '82%',
           paddingTop: 8,
-          backgroundColor: colorss.surface,
+          backgroundColor: colorss.cardBg,
         },
         handle: {
           width: 36,
@@ -73,7 +84,7 @@ const ForwardModal: React.FC<Props> = ({ message, onClose }) => {
           paddingHorizontal: spacing.xl,
           paddingVertical: 14,
           borderBottomWidth: StyleSheet.hairlineWidth,
-          borderBottomColor: colorss.border,
+          borderBottomColor: colorss.hairline,
         },
         title: {
           fontSize: 16,
@@ -88,8 +99,8 @@ const ForwardModal: React.FC<Props> = ({ message, onClose }) => {
           paddingVertical: 8,
           borderRadius: radius.md,
           borderWidth: 1,
-          backgroundColor: colorss.bubbleIn,
-          borderColor: colorss.border,
+          backgroundColor: colorss.surface,
+          borderColor: colorss.hairline,
         },
         previewText: {
           fontSize: 13,
@@ -113,7 +124,7 @@ const ForwardModal: React.FC<Props> = ({ message, onClose }) => {
           marginVertical: 2,
         },
         itemSelected: {
-          backgroundColor: `${colorss.primary}15`,
+          backgroundColor: colorss.primaryTint,
         },
         avatar: {
           width: 46,
@@ -136,6 +147,18 @@ const ForwardModal: React.FC<Props> = ({ message, onClose }) => {
           fontWeight: fonts.medium,
           color: colorss.textPrimary,
         },
+        sendBtn: {
+          marginHorizontal: spacing.xl,
+          marginTop: 8,
+          marginBottom: 8,
+          height: 48,
+          borderRadius: 24,
+          alignItems: 'center',
+          justifyContent: 'center',
+          backgroundColor: colorss.primaryStrong,
+        },
+        sendBtnOff: { backgroundColor: colorss.surface2 },
+        sendBtnText: { color: '#fff', fontSize: 16, fontWeight: '700' },
         checkCircle: {
           width: 24,
           height: 24,
@@ -149,8 +172,8 @@ const ForwardModal: React.FC<Props> = ({ message, onClose }) => {
           backgroundColor: 'transparent',
         },
         checkCircleOn: {
-          borderColor: colorss.primary,
-          backgroundColor: colorss.primary,
+          borderColor: colorss.primaryStrong,
+          backgroundColor: colorss.primaryStrong,
         },
       }),
     [colorss],
@@ -172,7 +195,7 @@ const ForwardModal: React.FC<Props> = ({ message, onClose }) => {
     if (selected.size === 0 || !forwardText || sending) return;
     setSending(true);
     const targets = conversations.filter(c => selected.has(c.id));
-    await Promise.all(
+    const results = await Promise.allSettled(
       targets.map(c =>
         sendHopenityChatMessage(
           c.id,
@@ -184,6 +207,16 @@ const ForwardModal: React.FC<Props> = ({ message, onClose }) => {
       ),
     );
     setSending(false);
+    // Say "Sent" only for what the server took; the rest stay ticked for another try.
+    const failed = targets.filter((_, i) => {
+      const r = results[i];
+      return r.status === 'rejected' || !r.value;
+    });
+    if (failed.length) {
+      setSelected(new Set(failed.map(c => c.id)));
+      Toast.error(`Not sent to ${failed.map(c => c.name).join(', ')}. Try again.`);
+      return;
+    }
     setSent(true);
     setTimeout(onClose, 700);
   }, [selected, forwardText, sending, conversations, token, activePage, onClose]);
@@ -230,7 +263,7 @@ const ForwardModal: React.FC<Props> = ({ message, onClose }) => {
       onRequestClose={onClose}
       statusBarTranslucent
     >
-      <View style={styles.overlay}>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.overlay}>
         <SafeAreaView edges={['bottom']} style={styles.sheet}>
           <View style={styles.handle} />
 
@@ -240,22 +273,14 @@ const ForwardModal: React.FC<Props> = ({ message, onClose }) => {
               <X size={22} color={colorss.textSecondary} />
             </TouchableOpacity>
             <Text style={styles.title}>Forward to…</Text>
-            <TouchableOpacity
-              onPress={handleSend}
-              disabled={selected.size === 0 || sending || sent}
-              hitSlop={8}
-            >
+            {/* The bottom button is the one way to send; this slot only shows progress. */}
+            <View style={{ width: 22, alignItems: 'center' }}>
               {sending ? (
                 <ActivityIndicator size="small" color={colorss.primary} />
               ) : sent ? (
                 <Check size={22} color={colorss.success} />
-              ) : (
-                <Send
-                  size={22}
-                  color={selected.size > 0 ? colorss.primary : colorss.border}
-                />
-              )}
-            </TouchableOpacity>
+              ) : null}
+            </View>
           </View>
 
           {/* Message preview */}
@@ -267,6 +292,8 @@ const ForwardModal: React.FC<Props> = ({ message, onClose }) => {
             </View>
           )}
 
+          <SearchField value={q} onChangeText={setQ} placeholder="Search" autoCorrect={false} style={{ marginHorizontal: spacing.xl, marginTop: 10, marginBottom: 2 }} />
+
           {/* Max-selection warning */}
           {selected.size >= MAX_SELECT && (
             <Text style={styles.limitNote}>
@@ -276,14 +303,25 @@ const ForwardModal: React.FC<Props> = ({ message, onClose }) => {
 
           {/* Conversation list */}
           <FlatList
-            data={conversations}
+            data={shown}
+            keyboardShouldPersistTaps="handled"
             keyExtractor={c => c.id}
             renderItem={renderItem}
             contentContainerStyle={{ paddingBottom: 16, paddingTop: 8 }}
             showsVerticalScrollIndicator={false}
           />
+          <TouchableOpacity
+            style={[styles.sendBtn, (selected.size === 0 || sent) && styles.sendBtnOff]}
+            onPress={handleSend}
+            disabled={selected.size === 0 || sending || sent}
+            activeOpacity={0.85}
+          >
+            <Text style={[styles.sendBtnText, (selected.size === 0 || sent) && { color: colorss.textSecondary }]}>
+              {sent ? 'Sent' : selected.size > 0 ? `Send (${selected.size})` : 'Select chats'}
+            </Text>
+          </TouchableOpacity>
         </SafeAreaView>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 };

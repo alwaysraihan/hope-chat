@@ -487,6 +487,9 @@ export type HopenityChatMessage = {
   messageType?: string;
   type?: string;
   kind?: string;
+  /** Typed-kind payload (plaintext, small) and the text to show when a kind has no renderer. */
+  meta?: Record<string, unknown> | null;
+  fallbackText?: string | null;
   duration?: number;
   durationSeconds?: number;
   talkingTime?: number;
@@ -668,6 +671,7 @@ export async function fetchHopenityChatMessages(
 
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
+    'X-HopeChat-Kinds': '1',
   };
   if (token) {
     headers.Authorization = `Bearer ${token}`;
@@ -926,7 +930,7 @@ export async function acceptHopenityChatRequest(
  * 429 too fast, blocked...). Kept apart from network failures so the chat can
  * say WHY instead of a bare "Not sent" that looks like an outage.
  */
-export type SendRefusal = { status: number; message: string };
+export type SendRefusal = { status: number; message: string; /** Failure `responseObject`: `code`, `mutedUntil`, `retryAfterSeconds`. */ body?: unknown };
 export type SendResult = { message: HopenityChatMessage | null; refusal?: SendRefusal };
 
 export async function sendHopenityChatMessageResult(
@@ -949,6 +953,7 @@ export async function sendHopenityChatMessageResult(
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     Authorization: `Bearer ${token}`,
+    'X-HopeChat-Kinds': '1',
   };
   const body: Record<string, unknown> = { content };
   if (senderPageId) body.senderPageId = senderPageId;
@@ -973,7 +978,7 @@ export async function sendHopenityChatMessageResult(
         const raw = (ack.responseObject ?? ack.data) as unknown;
         if (raw && typeof raw === 'object' && !Array.isArray(raw)) return { message: raw as HopenityChatMessage };
       } else if (Number(ack.statusCode) >= 400 && Number(ack.statusCode) < 500) {
-        return { message: null, refusal: { status: Number(ack.statusCode), message: String(ack.message ?? '') } };
+        return { message: null, refusal: { status: Number(ack.statusCode), message: String(ack.message ?? ''), body: ack.responseObject ?? ack.data } };
       }
     }
   }
@@ -993,7 +998,7 @@ export async function sendHopenityChatMessageResult(
     const json = await response.json().catch(() => null);
     if (!response.ok) {
       return response.status >= 400 && response.status < 500
-        ? { message: null, refusal: { status: response.status, message: String(json?.message ?? '') } }
+        ? { message: null, refusal: { status: response.status, message: String(json?.message ?? ''), body: json?.responseObject } }
         : { message: null };
     }
     const raw = json?.responseObject ?? json?.data ?? json;

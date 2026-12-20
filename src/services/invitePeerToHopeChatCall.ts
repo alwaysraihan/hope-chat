@@ -1,4 +1,5 @@
 import { API_BASE_URL } from '../config/env';
+import { takeTalkSeconds } from './livekit/activeCallStatusBus';
 
 function bearer(accessToken: string): string {
   const t = accessToken.replace(/^Bearer\s+/i, '').trim();
@@ -228,6 +229,7 @@ export async function notifyCallEndedByRoom(params: {
   const room = String(params.liveKitRoom ?? '').trim();
   if (!room) return;
   endSignalledAt.set(room, Date.now());
+  const talkSec = takeTalkSeconds(room);
   try {
     const base = API_BASE_URL.replace(/\/+$/, '');
     const res = await fetch(`${base}/api/v1/chats/hopechat-call-end`, {
@@ -240,6 +242,8 @@ export async function notifyCallEndedByRoom(params: {
       body: JSON.stringify({
         liveKitRoom: room,
         ...(params.reason ? { reason: params.reason } : {}),
+        // Talk time for call history; the server never sees the answer itself.
+        ...(params.reason === 'hangup' && talkSec !== undefined ? { talkSec } : {}),
       }),
     });
     if (__DEV__ && !res.ok) {

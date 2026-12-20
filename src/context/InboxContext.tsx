@@ -11,7 +11,6 @@ import React, {
   useState,
 } from 'react';
 import {
-  Alert,
   Animated,
   AppState,
   DeviceEventEmitter,
@@ -22,22 +21,26 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { IMessage } from 'react-native-gifted-chat';
 import { Toast } from '../components/Toast';
+import { sendRefusalCopy, slowModeWait } from '../services/v2/v2Http';
+import { emitSendBlocked, sendStateFromRefusal } from '../services/v2/groupAdmin';
 import { reportUserFlow } from '../services/reportAbuse';
 import {
   decryptIncoming,
-  encryptOutgoing,
-  encryptGroupOutgoing,
-  encryptOutgoingMultiDevice,
   isV2Envelope,
   rememberOwnMessage,
 } from '../services/e2ee/secureMessaging';
+import {
+  SENDER_KEYS_INSTALLED_EVENT,
+  sealGroupMessage,
+  syncSenderKeys,
+  syncSenderKeysOnMiss,
+} from '../services/e2ee/groupSenderKeys';
 import { cachePlaintext, readPlaintext } from '../services/e2ee/sessionStore';
 import { getLocalNickname } from '../services/nicknameCache';
-import { isSenderKeyEnvelope } from '../services/e2ee/senderKey';
+import { isSenderKeyEnvelope, senderKeyCacheId } from '../services/e2ee/senderKey';
 import {
-  cachedPeerBundles,
   cachedPeerDeviceId,
-  resolvePeerKeys,
+  sealDirectMessage,
 } from '../services/e2ee/peerSession';
 import {
   launchCamera,
@@ -54,6 +57,7 @@ import {
   editHopenityChatMessage,
   fetchHopenityChatMessages,
   formatChatTime,
+  acceptHopenityChatRequest,
   markHopenityChatRead,
   reactToMessage,
   fetchMessageReactions,
@@ -77,8 +81,10 @@ import {
   mergeFetchedAsc,
   mergeIntroDesc,
   stripIntro,
+  isWithinEditWindow,
 } from '../utils/messageMerge';
 import { buildGroupKeyring } from '../services/e2ee/groupKeyring';
+import { handleGroupMembersObserved } from '../services/e2ee/groupRekey';
 import {
   readCachedGroupMembers,
   readKnownRosters,
@@ -131,6 +137,7 @@ import {
 
 import { CHAT_SCREEN_WIDTH } from '../data/chatTemplates';
 
+import { Dialog } from '../components/AppDialog';
 // Re-export for tests / tooling that imported from this module
 export { DEFAULT_MESSAGES } from '../data/chatTemplates';
 
@@ -147,6 +154,8 @@ export type HandleLongPress = (
 ) => void;
 
 interface InboxContextValue {
+  /** Encrypt text for this chat the same way a text message is. Null: refused. */
+  sealOutgoing: (plain: string, ownId?: string) => Promise<string | null>;
   // ── State
   messages: ExtendedMessage[];
   setText: (t: string) => void;
@@ -159,6 +168,8 @@ interface InboxContextValue {
   isRecording: boolean;
   inputAnimation: Animated.Value;
   loadingMore: boolean;
+  /** True while the first page of a thread is loading, so the screen doesn't look like an empty chat. */
+  loadingFirstPage: boolean;
   hasMore: boolean;
   replyTo: ExtendedMessage | null;
   /** True while the other participant is actively typing in this conversation. */
@@ -172,6 +183,10 @@ interface InboxContextValue {
   onSend: (msgs: ExtendedMessage[]) => void;
   loadEarlier: () => void;
   retryMessage: (message: IMessage) => void;
+  /** Remove a message that never reached the server (local only). */
+  discardMessage: (message: IMessage) => void;
+  /** Other person's (or group's) display name when known. */
+  peerName?: string;
   updateMessage: (id: string | number, patch: Partial<ExtendedMessage>) => void;
   deleteMessage: (id: string | number) => void;
 
@@ -180,7 +195,7 @@ interface InboxContextValue {
   handleReply: (message: IMessage) => void;
   clearReply: () => void;
   handleDelete: (message: IMessage) => void;
-  /** Own, text-only, confirmed messages can be edited. */
+  /** Own, text-only, confirmed messages can be edited for 10 minutes after sending. */
   canEditMessage: (message: IMessage) => boolean;
   handleEdit: (message: IMessage) => void;
   cancelEdit: () => void;
@@ -264,6 +279,7 @@ export type InboxRowActions = Pick<
   | 'handleEdit'
   | 'handlePressReplyPreview'
   | 'retryMessage'
+  | 'discardMessage'
   | 'reactionEmojiRow'
   | 'conversationId'
 >;
@@ -305,6 +321,10 @@ interface InboxProviderProps {
   isV1Chat?: boolean;
   /** Optional server-provided reaction set for this thread. */
   remoteReactionPalette?: string[] | null;
+  /** An incoming message request the user has not accepted yet. Replying accepts it. */
+  needsAcceptance?: boolean;
+  /** Called once the request is accepted on the server because the user replied. */
+  onRequestAccepted?: () => void;
 }
 
 /** Human text for a refused send; the server's own wording when it gives one. */
@@ -327,6 +347,8 @@ export function InboxProvider({
   isGroup = false,
   isV1Chat = false,
   remoteReactionPalette = null,
+  needsAcceptance = false,
+  onRequestAccepted,
 }: InboxProviderProps) {
   // v2 endpoint is needed for groups AND for v2-native DMs (no conversationKey).
   // v1-native DMs (have conversationKey) use v1 endpoints.
@@ -334,6 +356,8 @@ export function InboxProvider({
   const dispatch = useAppDispatch();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
+  /** Slow mode: retry is blocked until this time (ms). */
+  const slowBlockedUntil = useRef(0);
   const wrapRef = useRef<View>(null);
   const swipeRef = useRef<any>(null);
   const token = useAppSelector(selectAuthToken);
@@ -472,6 +496,8 @@ export function InboxProvider({
           if (memberIds.length > 0 && !sameMembers(cachedMembers, memberIds)) {
             writeCachedGroupMembers(_conversationId, memberIds);
           }
+          // Someone left: rotate our sender key so they cannot read new messages.
+          handleGroupMembersObserved(_conversationId, memberIds);
           if (!isNewRoster && current) return current;
           const key = buildGroupKeyring(_conversationId, memberIds);
           current = key;
@@ -503,6 +529,34 @@ export function InboxProvider({
       return null;
     }
   }, [groupCryptoKey]);
+
+  /**
+   * Seal one group payload (text, media URL, edit). HCG2 sender keys when
+   * every member device supports them, HCG1 otherwise; null means do not send
+   * (a group that already uses HCG2 could not hand out its key).
+   * `ownId` caches our own plaintext: our sender-key chain only moves forward.
+   */
+  const sealForGroup = useCallback(
+    async (plain: string, ownId?: string): Promise<string | null> => {
+      const gk = await resolveGroupKey(); // also waits for the live roster
+      if (_conversationId && localUserIdStr && token) {
+        const members = readCachedGroupMembers(_conversationId) ?? [];
+        const r = await sealGroupMessage(token, _conversationId, localUserIdStr, members, plain);
+        if (r.kind === 'refuse') return null;
+        if (r.kind === 'sealed') {
+          if (ownId) rememberOwnMessage(ownId, plain);
+          return r.wire;
+        }
+      }
+      return gk ? encryptGroupMessage(plain, gk) : plain;
+    },
+    [resolveGroupKey, _conversationId, localUserIdStr, token],
+  );
+
+  // Pending sender keys for this device: fetch them when a group opens.
+  useEffect(() => {
+    if (isGroup && token) void syncSenderKeys(token);
+  }, [isGroup, token, _conversationId]);
 
   const shouldEncryptOutgoing = shouldEncryptOutgoingMessages() && (isGroup ? !!groupCryptoKey : !!dmCryptoKey);
 
@@ -540,6 +594,7 @@ export function InboxProvider({
   );
   const allMessagesRef = useRef<ExtendedMessage[]>([]);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [loadingFirstPage, setLoadingFirstPage] = useState(false);
   const [hasMore, setHasMore] = useState(true);
   const pageRef = useRef(1);
   allMessagesRef.current = allMessages;
@@ -572,6 +627,10 @@ export function InboxProvider({
   const bumpRefresh = useCallback(() => setRefreshTrigger(n => n + 1), []);
 
   const { setConversations } = useChats();
+  const needsAcceptanceRef = useRef(needsAcceptance);
+  needsAcceptanceRef.current = needsAcceptance;
+  const onRequestAcceptedRef = useRef(onRequestAccepted);
+  onRequestAcceptedRef.current = onRequestAccepted;
 
   // Bumped when appearance prefs change (Quick reactions / Theme screens), so
   // the palette and quick reaction below are re-read without reopening the chat.
@@ -660,13 +719,24 @@ export function InboxProvider({
         // New scheme. decryptIncoming reads the plaintext cache first, so this
         // is a cache hit for every message after the first — which is what
         // keeps a long thread instant instead of re-walking the ratchet.
+        const isEdited = Boolean(raw.editedAt ?? raw.edited_at);
+        const cacheId = isSenderKeyEnvelope(rawContent)
+          ? senderKeyCacheId(id, rawContent, isEdited)
+          : id;
         rawObj.content = decryptIncoming(
-          id,
+          cacheId,
           _conversationId ?? '',
           cachedPeerDeviceId(peerUserId ?? '') ?? '',
           rawContent,
           { dm: dmCryptoKey, group: groupCryptoKey },
+          { senderUserId: senderId },
         );
+        if (isSenderKeyEnvelope(rawContent) && readPlaintext(cacheId) == null) {
+          // The sender's key has not reached this device yet. Keep the envelope
+          // so it can be retried once the key is installed, and fetch it now.
+          pendingCipherText = rawContent;
+          if (token) syncSenderKeysOnMiss(token);
+        }
       } else if (dmCryptoKey && rawContent.startsWith('HC1:')) {
         rawObj.content = maybeDecryptContent(rawContent, dmCryptoKey);
       } else if (groupCryptoKey && rawContent.startsWith('HCG1:')) {
@@ -705,31 +775,46 @@ export function InboxProvider({
       const parsed = mapApiMessageToTimeline(rawObj);
 
       let media = parsed.media;
+      let pendingMediaCipher: { remoteUri?: string; url?: string } | undefined;
       // HC2 media, decrypted through the same path (and the same cache) as text.
       if (media?.remoteUri && (isV2Envelope(media.remoteUri) || isSenderKeyEnvelope(media.remoteUri))) {
+        const envelope = media.remoteUri;
         media = {
           ...media,
           remoteUri: decryptIncoming(
             `${id}:remote`,
             _conversationId ?? '',
             cachedPeerDeviceId(peerUserId ?? '') ?? '',
-            media.remoteUri,
+            envelope,
             { dm: dmCryptoKey, group: groupCryptoKey },
+            { senderUserId: senderId },
           ),
         };
+        if (isSenderKeyEnvelope(envelope) && readPlaintext(`${id}:remote`) == null) {
+          // Key not here yet: no URL rather than a placeholder string as a URL.
+          media = { ...media, remoteUri: undefined };
+          pendingMediaCipher = { ...pendingMediaCipher, remoteUri: envelope };
+        }
       }
       if (media?.url && (isV2Envelope(media.url) || isSenderKeyEnvelope(media.url))) {
+        const envelope = media.url;
         media = {
           ...media,
           url: decryptIncoming(
             `${id}:url`,
             _conversationId ?? '',
             cachedPeerDeviceId(peerUserId ?? '') ?? '',
-            media.url,
+            envelope,
             { dm: dmCryptoKey, group: groupCryptoKey },
+            { senderUserId: senderId },
           ),
         };
+        if (isSenderKeyEnvelope(envelope) && readPlaintext(`${id}:url`) == null) {
+          media = { ...media, url: undefined };
+          pendingMediaCipher = { ...pendingMediaCipher, url: envelope };
+        }
       }
+      if (pendingMediaCipher && token) syncSenderKeysOnMiss(token);
       if (dmCryptoKey && media?.remoteUri?.startsWith('HC1:')) {
         media = {
           ...media,
@@ -937,6 +1022,7 @@ export function InboxProvider({
         },
         media,
         messageKind: parsed.messageKind,
+        poll: parsed.poll,
         donationRequest: parsed.donationRequest,
         bookingCard: parsed.bookingCard,
         storyReply: parsed.storyReply,
@@ -944,6 +1030,7 @@ export function InboxProvider({
         outgoingHint: hint,
         replyTo: replyToMapped,
         pendingCipherText,
+        ...(pendingMediaCipher ? { pendingMediaCipher } : {}),
         ...(Array.isArray(raw.reactions)
           ? {
               reactions: (raw.reactions as Array<Record<string, unknown>>).map(r => ({
@@ -971,7 +1058,7 @@ export function InboxProvider({
     // keeps closing over the earlier `null`, decryption is silently skipped,
     // and messages that had already been decrypted (via the retro-decrypt
     // pass below) flip back to raw ciphertext on the next 15s poll.
-    [_conversationId, dmCryptoKey, groupCryptoKey, localUserIdStr, peerUserId, isGroup, rememberSenderProfile],
+    [_conversationId, dmCryptoKey, groupCryptoKey, localUserIdStr, peerUserId, isGroup, rememberSenderProfile, token],
   );
 
   // Always-fresh handle to mapHopenityMessage that doesn't itself trigger
@@ -1158,7 +1245,7 @@ export function InboxProvider({
         writeThreadMessagesCache(_conversationId, mergedAsc);
         // Route by generation: v2-native DMs must hit the v2 read endpoint or a
         // colliding v1 chat id gets marked read instead (shared numeric id space).
-        markHopenityChatRead(_conversationId, token, isGroup, useV2Messages).catch(() => undefined);
+        if (!needsAcceptanceRef.current) markHopenityChatRead(_conversationId, token, isGroup, useV2Messages).catch(() => undefined);
       } catch (err) {
         console.error('[InboxProvider] load chat messages error:', err);
       }
@@ -1172,6 +1259,33 @@ export function InboxProvider({
     // handled by the retro-decrypt pass + fresh polls / loadEarlier).
   }, [_conversationId, token, threadIntroPeer, useV2Messages, isGroup]);
 
+  // ─── Replying to a message request accepts it ─────────────────────────────
+  // The server refuses a reply until the request is accepted, so every send path
+  // (text, voice, media) awaits this first. Single-flight: quick double sends
+  // share one accept call.
+  const acceptFlightRef = useRef<Promise<boolean> | null>(null);
+  const ensureRequestAccepted = useCallback((): Promise<boolean> => {
+    if (!needsAcceptanceRef.current) return Promise.resolve(true);
+    if (!_conversationId || !token) return Promise.resolve(false);
+    if (!acceptFlightRef.current) {
+      acceptFlightRef.current = acceptHopenityChatRequest(_conversationId, token, { preferV2: useV2Messages })
+        .then(({ ok, message }) => {
+          if (!ok) {
+            Toast.error(message ?? 'Could not accept this request. Try again.');
+            return false;
+          }
+          needsAcceptanceRef.current = false;
+          onRequestAcceptedRef.current?.();
+          markReadRef.current();
+          return true;
+        })
+        .finally(() => {
+          acceptFlightRef.current = null;
+        });
+    }
+    return acceptFlightRef.current;
+  }, [_conversationId, token, useV2Messages]);
+
   // ─── Read receipts while the chat is open ─────────────────────────────────
   // The chat used to be marked read only once, on open. Anything that arrived
   // while the user was looking at it stayed unread on the server, so the row
@@ -1179,6 +1293,8 @@ export function InboxProvider({
   const markReadRef = useRef<() => void>(() => undefined);
   markReadRef.current = () => {
     if (!_conversationId || !token) return;
+    // A request stays private: no read receipt until the user accepts or replies.
+    if (needsAcceptanceRef.current) return;
     markHopenityChatRead(_conversationId, token, isGroup, useV2Messages).catch(() => undefined);
     DeviceEventEmitter.emit(CHAT_READ_LOCALLY_EVENT, _conversationId);
   };
@@ -1254,7 +1370,7 @@ export function InboxProvider({
 
   useEffect(() => {
     if (!_conversationId || !token) return;
-    const id = setInterval(pollMessagesNow, 15_000);
+    const id = setInterval(() => { if (AppState.currentState === 'active') void pollMessagesNow(); }, 15_000);
     return () => clearInterval(id);
   }, [_conversationId, token, pollMessagesNow]);
 
@@ -1268,6 +1384,7 @@ export function InboxProvider({
       }
 
       setLoadingMore(page > 1);
+      if (page === 1) setLoadingFirstPage(true);
 
       try {
         const oldestIdRaw = page > 1 ? allMessages[0]?._id : undefined;
@@ -1310,7 +1427,10 @@ export function InboxProvider({
             ? mergeLocalCallLogsFromCache(_conversationId, mapped)
             : mapped;
         } else {
-          nextAsc = [...mapped, ...allMessages];
+          // The same page can arrive twice (a fast double scroll, or a poll in
+          // between), so never add a message that is already in the thread.
+          const known = new Set(allMessages.map(m => String(m._id)));
+          nextAsc = [...mapped.filter(m => !known.has(String(m._id))), ...allMessages];
         }
 
         setAllMessages(nextAsc);
@@ -1326,6 +1446,7 @@ export function InboxProvider({
         console.error('[InboxProvider] fetchMessages error:', err);
       } finally {
         setLoadingMore(false);
+        if (page === 1) setLoadingFirstPage(false);
       }
     },
     [_conversationId, token, allMessages, useV2Messages, mapHopenityMessage, threadIntroPeer],
@@ -1667,6 +1788,65 @@ export function InboxProvider({
     
   }, [groupCryptoKey, isGroup, threadIntroPeer]);
 
+  // ─── Sender keys arrived (HCG2): retry messages that were waiting on them.
+  useEffect(() => {
+    if (!isGroup || !_conversationId) return;
+    const groupId = String(_conversationId);
+    const retry = (m: ExtendedMessage): ExtendedMessage => {
+      const sender = String(m.user?._id ?? '');
+      const open = (msgId: string, wire: string) => {
+        const out = decryptIncoming(msgId, groupId, '', wire, undefined, { senderUserId: sender });
+        return readPlaintext(msgId) != null ? out : null;
+      };
+      let next = m;
+      const cipher = m.pendingCipherText;
+      if (cipher && isSenderKeyEnvelope(cipher)) {
+        const plain = open(senderKeyCacheId(String(m._id), cipher, Boolean(m.editedAt)), cipher);
+        if (plain != null) next = { ...next, text: plain, pendingCipherText: undefined };
+      }
+      const pm = m.pendingMediaCipher;
+      if (pm) {
+        const remoteUri = pm.remoteUri ? open(`${m._id}:remote`, pm.remoteUri) : null;
+        const url = pm.url ? open(`${m._id}:url`, pm.url) : null;
+        const still = {
+          ...(pm.remoteUri && remoteUri == null ? { remoteUri: pm.remoteUri } : {}),
+          ...(pm.url && url == null ? { url: pm.url } : {}),
+        };
+        if (remoteUri != null || url != null) {
+          next = {
+            ...next,
+            media: next.media
+              ? {
+                  ...next.media,
+                  ...(remoteUri != null ? { remoteUri } : {}),
+                  ...(url != null ? { url } : {}),
+                }
+              : next.media,
+            pendingMediaCipher: Object.keys(still).length > 0 ? still : undefined,
+          };
+        }
+      }
+      return next;
+    };
+    const sub = DeviceEventEmitter.addListener(
+      SENDER_KEYS_INSTALLED_EVENT,
+      (e: { groupIds?: string[] } | undefined) => {
+        if (!e?.groupIds?.includes(groupId)) return;
+        setAllMessages(prev => {
+          let changed = false;
+          const out = prev.map(m => {
+            if (!m.pendingCipherText && !m.pendingMediaCipher) return m;
+            const r = retry(m);
+            if (r !== m) changed = true;
+            return r;
+          });
+          return changed ? out : prev;
+        });
+      },
+    );
+    return () => sub.remove();
+  }, [isGroup, _conversationId]);
+
   // ─── Backfill sender profiles ─────────────────────────────────────────────
   // Once the member list (or a later message) teaches us someone's name/photo,
   // patch bubbles of theirs that rendered without one.
@@ -1806,16 +1986,32 @@ export function InboxProvider({
       const prevText = target.text ?? '';
       const prevEditedAt = target.editedAt;
       if (!plain || plain === prevText) return;
+      // The time can run out while the edit is being typed.
+      if (!isWithinEditWindow(target.createdAt)) {
+        Toast.info('Too late to edit. You can edit a message for 10 minutes after sending it.');
+        return;
+      }
 
       // Optimistic update; rolled back if the server rejects it.
       updateMessage(target._id, { text: plain, editedAt: new Date().toISOString() });
 
       if (!_conversationId || !token) return;
       let wire = plain;
-      if (shouldEncryptOutgoing) {
-        wire = isGroup
-          ? encryptGroupMessage(plain, groupCryptoKey!)
-          : encryptMessagePayload(plain, dmCryptoKey!);
+      if (isGroup && shouldEncryptOutgoingMessages()) {
+        // Same scheme as a new message: an edit must not drop an HCG2 group
+        // back to the legacy key.
+        const sealed = await sealForGroup(plain);
+        if (sealed == null) {
+          updateMessage(target._id, { text: prevText, editedAt: prevEditedAt });
+          Toast.error('Could not send securely. Try again in a moment.');
+          return;
+        }
+        if (isSenderKeyEnvelope(sealed)) {
+          rememberOwnMessage(senderKeyCacheId(String(target._id), sealed, true), plain);
+        }
+        wire = sealed;
+      } else if (shouldEncryptOutgoing) {
+        wire = encryptMessagePayload(plain, dmCryptoKey!);
       }
       const { ok, editedAt, error } = await editHopenityChatMessage(
         target._id,
@@ -1825,7 +2021,7 @@ export function InboxProvider({
       );
       if (!ok) {
         updateMessage(target._id, { text: prevText, editedAt: prevEditedAt });
-        Alert.alert('Could not edit', error ?? 'Please try again.');
+        Toast.error(error ?? 'Couldn’t edit the message. Try again.');
         return;
       }
       if (editedAt) updateMessage(target._id, { editedAt });
@@ -1837,7 +2033,7 @@ export function InboxProvider({
       token,
       shouldEncryptOutgoing,
       isGroup,
-      groupCryptoKey,
+      sealForGroup,
       dmCryptoKey,
       useV2Messages,
     ],
@@ -1869,68 +2065,51 @@ export function InboxProvider({
   );
 
   /** Encrypt + POST one already-appended (optimistic) message. Also used by retry. */
+  /**
+   * Encrypt outgoing text for this chat exactly as a normal text message is
+   * encrypted. Returns null when an already-encrypted chat refuses to fall back.
+   * `ownId` caches our own plaintext for formats whose key is single-use.
+   */
+  const sealOutgoing = useCallback(
+    async (plain: string, ownId?: string): Promise<string | null> => {
+      if (!shouldEncryptOutgoingMessages() || plain.length === 0) return plain;
+      if (isGroup) {
+        // Sender keys (HCG2) when every member device can read them; the legacy
+        // group key for groups with members who have not updated yet.
+        return sealForGroup(plain, ownId);
+      }
+      if (peerUserId && token && _conversationId) {
+        // HC2 only when every peer device supports it; never downgrade a chat
+        // that already used it.
+        const sealed = await sealDirectMessage(token, _conversationId, peerUserId, plain);
+        if (sealed.kind === 'refuse') return null;
+        if (sealed.kind === 'sealed') {
+          if (ownId) rememberOwnMessage(ownId, plain);
+          return sealed.wire;
+        }
+      }
+      return dmCryptoKey ? encryptMessagePayload(plain, dmCryptoKey) : plain;
+    },
+    [isGroup, sealForGroup, peerUserId, token, _conversationId, dmCryptoKey],
+  );
+
   const deliverMessage = useCallback(
     (stamped: ExtendedMessage, replyToIdIn: string | number | null) => {
       if (!_conversationId || !token) return;
           const plain = String(stamped.text ?? '');
           void (async () => {
-          const replyToId = await resolveReplyToId(replyToIdIn);
-          let wire = plain;
-          if (shouldEncryptOutgoingMessages() && plain.length > 0) {
-            if (isGroup) {
-              // Sender keys (HCG2) — one ciphertext for the whole group, and a
-              // key the server never sees. The legacy group key derived from the
-              // group id + member list, both of which the server knows, so it
-              // could read every group message; it stays only as a fallback for
-              // members who have not updated yet.
-              const sealed = _conversationId && localUserIdStr
-                ? encryptGroupOutgoing(_conversationId, localUserIdStr, plain)
-                : null;
-              if (sealed) {
-                wire = sealed;
-                rememberOwnMessage(String(stamped._id), plain);
-              } else {
-                const gk = await resolveGroupKey();
-                if (gk) wire = encryptGroupMessage(plain, gk);
-              }
-            } else if (peerUserId && token) {
-              // Real end-to-end (HC2) when the peer has published keys.
-              const keys = await resolvePeerKeys(token, _conversationId, peerUserId);
-              if (keys.mode === 'blocked') {
-                // This conversation has been encrypted before and the peer's
-                // keys have vanished. That is what a downgrade attack looks
-                // like, so refuse to send rather than fall back to the weaker
-                // scheme behind the user's back.
-                updateMessage(stamped._id, { pending: false, failed: true });
-                Toast.error('Could not send securely. Try again in a moment.');
-                return;
-              }
-              if (keys.mode === 'e2ee') {
-                // Seal for EVERY device the peer has published, not just the
-                // newest: a session is between two devices, so a copy sealed for
-                // their phone is unreadable on their tablet.
-                const all = cachedPeerBundles(peerUserId);
-                const sealed =
-                  all.length > 1
-                    ? encryptOutgoingMultiDevice(_conversationId, all, plain)
-                    : encryptOutgoing(_conversationId, keys.bundle, plain);
-                // Remember our own plaintext: the ratchet key for a message we
-                // sent is consumed, so this is the only way to render it back.
-                if (sealed) {
-                  wire = sealed;
-                  rememberOwnMessage(String(stamped._id), plain);
-                } else if (dmCryptoKey) {
-                  wire = encryptMessagePayload(plain, dmCryptoKey);
-                }
-              } else if (dmCryptoKey) {
-                // Peer has not updated yet — legacy scheme keeps the
-                // conversation working instead of breaking it on day one.
-                wire = encryptMessagePayload(plain, dmCryptoKey);
-              }
-            } else if (dmCryptoKey) {
-              wire = encryptMessagePayload(plain, dmCryptoKey);
-            }
+          if (!(await ensureRequestAccepted())) {
+            updateMessage(stamped._id, { pending: false, failed: true });
+            return;
           }
+          const replyToId = await resolveReplyToId(replyToIdIn);
+          const sealedWire = await sealOutgoing(plain, String(stamped._id));
+          if (sealedWire == null) {
+            updateMessage(stamped._id, { pending: false, failed: true });
+            Toast.error('Could not send securely. Try again in a moment.');
+            return;
+          }
+          const wire = sealedWire;
           sendHopenityChatMessageResult(_conversationId, wire, token, activePage?.id ?? null, useV2Messages, replyToId, null, stamped._id)
             .then(({ message: res, refusal }) => {
               if (!res) {
@@ -1938,7 +2117,18 @@ export function InboxProvider({
                 // The server refused on purpose (message request not accepted
                 // yet, blocked, too fast). Say so, or it looks like an outage and
                 // the person keeps tapping retry on something that cannot go.
-                if (refusal) Toast.error(sendRefusalText(refusal));
+                if (refusal) {
+                  const wait = slowModeWait(refusal.status, refusal.body);
+                  if (wait > 0) slowBlockedUntil.current = Date.now() + wait * 1000;
+                  const copy = sendRefusalCopy(refusal.status, refusal.body);
+                  // Announcement mode or mute: no retry can work, so say why on the bubble and lock the composer.
+                  const blocked = sendStateFromRefusal(refusal.status, refusal.body);
+                  if (blocked && copy) {
+                    updateMessage(stamped._id, { retryBlockedReason: copy });
+                    emitSendBlocked(String(_conversationId), blocked);
+                  }
+                  Toast.error(copy ?? sendRefusalText(refusal));
+                }
                 return;
               }
 
@@ -1992,6 +2182,7 @@ export function InboxProvider({
       confirmMessage,
       user.name,
       resolveReplyToId,
+      sealOutgoing,
     ],
   );
 
@@ -2000,10 +2191,29 @@ export function InboxProvider({
     (message: IMessage) => {
       const msg = message as ExtendedMessage;
       if (!msg.failed) return;
+      if (msg.retryBlockedReason) {
+        Toast.error(msg.retryBlockedReason);
+        return;
+      }
+      const waitMs = slowBlockedUntil.current - Date.now();
+      if (waitMs > 0) {
+        Toast.error(`Slow mode: wait ${Math.ceil(waitMs / 1000)} second${waitMs > 1000 ? 's' : ''}`);
+        return;
+      }
       updateMessage(msg._id, { pending: true, failed: false });
       deliverMessage(msg, msg.replyTo?._id ?? null);
     },
     [updateMessage, deliverMessage],
+  );
+
+  /** Delete-message on the failed sheet: the server never had it. */
+  const discardMessage = useCallback(
+    (message: IMessage) => {
+      const msg = message as ExtendedMessage;
+      if (!msg.failed) return;
+      deleteMessage(msg._id);
+    },
+    [deleteMessage],
   );
 
   const onSend = useCallback(
@@ -2138,7 +2348,7 @@ export function InboxProvider({
 
       if (_conversationId && token) {
         try {
-          const remoteUri = await uploadChatMedia(audioPath, 'voice', token);
+          const remoteUri = (await ensureRequestAccepted()) ? await uploadChatMedia(audioPath, 'voice', token) : null;
           if (remoteUri) {
             // Stay `pending` until the server ack so the thread poll can still
             // recognise this bubble as the echo of the sent message.
@@ -2156,17 +2366,17 @@ export function InboxProvider({
               // said and leaked every photo, video and voice note in it — worse
               // than not claiming protection at all.
               let sealedMedia: string | null = null;
-              if (isGroup && _conversationId && localUserIdStr) {
-                sealedMedia = encryptGroupOutgoing(_conversationId, localUserIdStr, remoteUri);
-              } else if (peerUserId && token && _conversationId) {
-                const keys = await resolvePeerKeys(token, _conversationId, peerUserId);
-                if (keys.mode === 'e2ee') {
-                  const all = cachedPeerBundles(peerUserId);
-                  sealedMedia =
-                    all.length > 1
-                      ? encryptOutgoingMultiDevice(_conversationId, all, remoteUri)
-                      : encryptOutgoing(_conversationId, keys.bundle, remoteUri);
+              if (isGroup && _conversationId) {
+                sealedMedia = await sealForGroup(remoteUri);
+                if (sealedMedia == null) {
+                  throw new Error('e2ee-downgrade-refused');
                 }
+              } else if (peerUserId && token && _conversationId) {
+                const r = await sealDirectMessage(token, _conversationId, peerUserId, remoteUri);
+                if (r.kind === 'refuse') {
+                  throw new Error('e2ee-downgrade-refused');
+                }
+                if (r.kind === 'sealed') sealedMedia = r.wire;
               }
               wire = sealedMedia
                 ? sealedMedia
@@ -2266,7 +2476,7 @@ export function InboxProvider({
 
       if (_conversationId && token) {
         try {
-          const remoteUri = await uploadChatMedia(localUri, mediaType, token);
+          const remoteUri = (await ensureRequestAccepted()) ? await uploadChatMedia(localUri, mediaType, token) : null;
           if (remoteUri) {
             // Stay `pending` until the server ack so the thread poll can still
             // recognise this bubble as the echo of the sent message.
@@ -2285,17 +2495,17 @@ export function InboxProvider({
               // said and leaked every photo, video and voice note in it — worse
               // than not claiming protection at all.
               let sealedMedia: string | null = null;
-              if (isGroup && _conversationId && localUserIdStr) {
-                sealedMedia = encryptGroupOutgoing(_conversationId, localUserIdStr, remoteUri);
-              } else if (peerUserId && token && _conversationId) {
-                const keys = await resolvePeerKeys(token, _conversationId, peerUserId);
-                if (keys.mode === 'e2ee') {
-                  const all = cachedPeerBundles(peerUserId);
-                  sealedMedia =
-                    all.length > 1
-                      ? encryptOutgoingMultiDevice(_conversationId, all, remoteUri)
-                      : encryptOutgoing(_conversationId, keys.bundle, remoteUri);
+              if (isGroup && _conversationId) {
+                sealedMedia = await sealForGroup(remoteUri);
+                if (sealedMedia == null) {
+                  throw new Error('e2ee-downgrade-refused');
                 }
+              } else if (peerUserId && token && _conversationId) {
+                const r = await sealDirectMessage(token, _conversationId, peerUserId, remoteUri);
+                if (r.kind === 'refuse') {
+                  throw new Error('e2ee-downgrade-refused');
+                }
+                if (r.kind === 'sealed') sealedMedia = r.wire;
               }
               wire = sealedMedia
                 ? sealedMedia
@@ -2449,6 +2659,12 @@ export function InboxProvider({
       const canDeleteForEveryone = isMine && !msg.deleted && !msg.pending && !msg.failed;
       const id = String(message._id);
 
+      // Never reached the server: nothing to delete there, just drop it.
+      if (msg.failed) {
+        deleteMessage(id);
+        return;
+      }
+
       const deleteForMe = async () => {
         const prevList = [...allMessagesRef.current];
         deleteMessage(id);
@@ -2457,7 +2673,7 @@ export function InboxProvider({
           v2: useV2Messages,
         });
         if (!ok) {
-          Alert.alert('Could not delete', error ?? 'Please try again.');
+          Dialog.alert('Could not delete', error ?? 'Please try again.');
           // Put it back: the server still has it visible.
           setAllMessages(prevList);
           
@@ -2474,7 +2690,7 @@ export function InboxProvider({
         });
         if (!ok) {
           updateMessage(id, { deleted: false, ...before });
-          Alert.alert('Could not delete', error ?? 'Please try again.');
+          Dialog.alert('Could not delete', error ?? 'Please try again.');
         } else {
           DeviceEventEmitter.emit(RELOAD_CHAT_LIST_EVENT);
         }
@@ -2499,14 +2715,17 @@ export function InboxProvider({
         });
       }
       if (canDeleteForEveryone) {
+        // The more destructive choice is the red one; "for me" stays neutral.
         buttons.push({ text: 'Delete for everyone', style: 'destructive', onPress: deleteForEveryone });
       }
-      buttons.push({ text: 'Delete for me', style: 'destructive', onPress: deleteForMe });
+      buttons.push({ text: 'Delete for me', onPress: deleteForMe });
       buttons.push({ text: 'Cancel', style: 'cancel' });
-      Alert.alert(
+      Dialog.alert(
         isMine ? 'Delete message?' : 'Message',
         canDeleteForEveryone
-          ? 'Delete for everyone removes it for all members. Delete for me only removes it from your view.'
+          ? isGroup
+            ? 'Delete for everyone removes it for all members. Delete for me only removes it from your view.'
+            : 'Delete for everyone removes it for both of you. Delete for me only removes it from your view.'
           : isMine
             ? 'This removes the message from your view only.'
             : 'Report it to our team, or remove it from your view.',
@@ -2544,7 +2763,7 @@ export function InboxProvider({
         !msg.threadIntro &&
         !msg.donationRequest &&
         (msg.messageKind == null || msg.messageKind === 'text');
-      return isMine && isPlainText && !msg.deleted && !msg.pending && !msg.failed && !!msg.text;
+      return isMine && isPlainText && isWithinEditWindow(msg.createdAt) && !msg.deleted && !msg.pending && !msg.failed && !!msg.text;
     },
     [localUserIdStr],
   );
@@ -2769,6 +2988,7 @@ function isVideoAsset(asset: {
 
   const value = useMemo(
     () => ({
+      sealOutgoing,
       // State
       mentionCandidates,
       messages: messagesForUi,
@@ -2782,6 +3002,7 @@ function isVideoAsset(asset: {
       isRecording,
       inputAnimation,
       loadingMore,
+      loadingFirstPage,
       hasMore,
       replyTo,
       peerIsTyping,
@@ -2791,6 +3012,8 @@ function isVideoAsset(asset: {
       // Message CRUD
       onSend,
       retryMessage,
+      discardMessage,
+      peerName: threadIntroPeer?.name,
       loadEarlier,
       updateMessage,
       deleteMessage,
@@ -2835,6 +3058,7 @@ function isVideoAsset(asset: {
       wrapRef,
       swipeRef,}),
     [
+      sealOutgoing,
       messagesForUi,
       setText,
       initialText,
@@ -2846,6 +3070,7 @@ function isVideoAsset(asset: {
       isRecording,
       inputAnimation,
       loadingMore,
+      loadingFirstPage,
       hasMore,
       replyTo,
       peerIsTyping,
@@ -2853,6 +3078,8 @@ function isVideoAsset(asset: {
       wordEffect,
       onSend,
       retryMessage,
+      discardMessage,
+      threadIntroPeer?.name,
       loadEarlier,
       updateMessage,
       deleteMessage,
@@ -2902,6 +3129,7 @@ function isVideoAsset(asset: {
       handleEdit: (...a) => latestValueRef.current.handleEdit(...a),
       handlePressReplyPreview: (...a) => latestValueRef.current.handlePressReplyPreview(...a),
       retryMessage: (...a) => latestValueRef.current.retryMessage(...a),
+      discardMessage: (...a) => latestValueRef.current.discardMessage(...a),
       reactionEmojiRow,
       conversationId: _conversationId,
     }),

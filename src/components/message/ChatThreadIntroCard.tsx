@@ -2,8 +2,8 @@ import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import FastImage from '@d11/react-native-fast-image';
 
-import { IC_PROFILE } from '../../assets';
-import { colorss } from '../../theme';
+import { Avatar } from '../../ui';
+import { themedStyles, colorss } from '../../theme';
 import { useAppTheme } from '../../context/ThemeContext';
 
 type Props = {
@@ -31,7 +31,7 @@ export default function ChatThreadIntroCard({
         {avatarUrl ? (
           <FastImage source={{ uri: avatarUrl }} style={styles.avatar} />
         ) : (
-          <FastImage source={IC_PROFILE} style={styles.avatar} />
+          <Avatar name={peerName} size={88} />
         )}
       </View>
 
@@ -62,7 +62,7 @@ export default function ChatThreadIntroCard({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => StyleSheet.create({
   wrap: {
     alignItems: 'center',
     paddingHorizontal: 20,
@@ -113,4 +113,4 @@ const styles = StyleSheet.create({
     lineHeight: 19,
     paddingHorizontal: 8,
   },
-});
+}));

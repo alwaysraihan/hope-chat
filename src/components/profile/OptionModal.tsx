@@ -1,6 +1,6 @@
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import Radio from '../Radio';
-import { colorss } from '../../theme';
+import { themedStyles, colorss } from '../../theme';
 
 const OptionModal = ({
   visible,
@@ -55,7 +55,7 @@ const OptionModal = ({
 
 export default OptionModal;
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => StyleSheet.create({
   centerModal: {
     flex: 1,
     justifyContent: 'center',
@@ -99,4 +99,4 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '600',
   },
-});
+}));

@@ -1,3 +1,4 @@
+import { Avatar } from '../../ui';
 import React, { useMemo } from 'react';
 import VerifiedBadge from '../VerifiedBadge';
 import { StyleSheet, TouchableOpacity, View, Text } from 'react-native';
@@ -29,17 +30,6 @@ interface MessageHeaderProps {
   isVerified?: boolean;
 }
 
-function initialsFromName(name: string): string {
-  const t = name.trim();
-  if (!t) return '?';
-  const parts = t.split(/\s+/).filter(Boolean);
-  if (parts.length >= 2) {
-    return (
-      (parts[0][0] ?? '') + (parts[parts.length - 1][0] ?? '')
-    ).toUpperCase();
-  }
-  return t.charAt(0).toUpperCase();
-}
 
 const MessageHeader: React.FC<MessageHeaderProps> = ({
   onProfilePress,
@@ -70,20 +60,18 @@ const MessageHeader: React.FC<MessageHeaderProps> = ({
     <View style={styles.container}>
       <TouchableOpacity
         onPress={onBackPress}
+        accessibilityRole="button"
+        accessibilityLabel="Back"
         hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
       >
-        <ChevronLeft color={colors.textPrimary} size={22} />
+        <ChevronLeft color={colors.primary} size={26} />
       </TouchableOpacity>
 
       <TouchableOpacity onPress={onProfilePress} style={styles.profile}>
         {avatarUri ? (
           <FastImage source={{ uri: avatarUri }} style={styles.avatar} />
         ) : (
-          <View style={styles.avatarPlaceholder}>
-            <Text style={styles.avatarInitials}>
-              {initialsFromName(name)}
-            </Text>
-          </View>
+          <Avatar name={name} size={38} />
         )}
         <View style={styles.nameBlock}>
           <View style={styles.nameRow}>
@@ -96,7 +84,13 @@ const MessageHeader: React.FC<MessageHeaderProps> = ({
             ) : null}
           </View>
           {status ? (
-            <Text style={styles.status} numberOfLines={1}>
+            <Text
+              style={[
+                styles.status,
+                /^(active|online)/i.test(status) && styles.statusActive,
+              ]}
+              numberOfLines={1}
+            >
               {status}
             </Text>
           ) : null}
@@ -104,17 +98,19 @@ const MessageHeader: React.FC<MessageHeaderProps> = ({
       </TouchableOpacity>
 
       <View style={styles.actions}>
-        {callActions.map(({ Icon, onPress }, index) => (
+        {callActions.map(({ Icon, label, onPress }, index) => (
           <TouchableOpacity
             key={index}
+            accessibilityRole="button"
+            accessibilityLabel={label}
             onPress={onPress}
             style={styles.actionBtn}
           >
-            <Icon size={18} color={colors.textPrimary} />
+            <Icon size={19} color={colors.textPrimary} />
           </TouchableOpacity>
         ))}
         {onMorePress && (
-          <TouchableOpacity onPress={onMorePress} style={styles.actionBtn}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="More options" onPress={onMorePress} style={styles.actionBtn}>
             <MoreVertical size={18} color={colors.textPrimary} />
           </TouchableOpacity>
         )}
@@ -128,9 +124,9 @@ export default React.memo(MessageHeader);
 const stylesFor = (colors: ReturnType<typeof useColors>) =>
   StyleSheet.create({
     container: {
-      backgroundColor: colors.surface,
+      backgroundColor: colors.cardBg,
       borderBottomWidth: StyleSheet.hairlineWidth,
-      borderBottomColor: colors.border,
+      borderBottomColor: colors.hairline,
       paddingVertical: 10,
       paddingHorizontal: 14,
       flexDirection: 'row',
@@ -147,23 +143,6 @@ const stylesFor = (colors: ReturnType<typeof useColors>) =>
       height: 38,
       width: 38,
       borderRadius: 19,
-      borderWidth: 1.5,
-      borderColor: colors.border,
-    },
-    avatarPlaceholder: {
-      height: 38,
-      width: 38,
-      borderRadius: 19,
-      borderWidth: 1.5,
-      borderColor: colors.border,
-      backgroundColor: colors.primaryLight,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    avatarInitials: {
-      fontSize: 14,
-      fontWeight: '700',
-      color: colors.white,
     },
     nameBlock: {
       gap: 1,
@@ -178,9 +157,8 @@ const stylesFor = (colors: ReturnType<typeof useColors>) =>
       marginTop: 1,
     },
     name: {
-      fontSize: 15,
+      fontSize: 16,
       fontWeight: '700',
-      letterSpacing: 0.1,
       color: colors.textPrimary,
     },
     // Long names shrink around the badge rather than pushing it out of the row.
@@ -189,7 +167,10 @@ const stylesFor = (colors: ReturnType<typeof useColors>) =>
     },
     status: {
       color: colors.textSecondary,
-      fontSize: 12,
+      fontSize: 12.5,
+    },
+    statusActive: {
+      color: colors.success,
     },
     actions: {
       flexDirection: 'row',
@@ -197,8 +178,11 @@ const stylesFor = (colors: ReturnType<typeof useColors>) =>
       gap: 4,
     },
     actionBtn: {
-      padding: 7,
-      backgroundColor: colors.border,
-      borderRadius: 20,
+      width: 38,
+      height: 38,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.surface,
+      borderRadius: 19,
     },
   });

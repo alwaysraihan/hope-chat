@@ -10,25 +10,30 @@ import {
   Animated,
   Platform,
   Clipboard,
+  Keyboard,
 } from 'react-native';
 import Swipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
+import Reanimated, { SharedValue, useAnimatedStyle, interpolate } from 'react-native-reanimated';
 import {
   Copy,
   Trash2,
-  MoreHorizontal,
   Pencil,
   Reply,
   Forward,
-  Check,
-  CheckCheck,
   Flag,
+  Pin,
+  MoreHorizontal,
+  Plus,
 } from 'lucide-react-native';
+import ReactionPicker from '../expression/ReactionPicker';
+import { getMessageActionHandlers } from '../../services/v2/messageActionBus';
 
 import ReactorList from './ReactorList';
 import MediaPreviewModal from './ImagePreviewModal';
 import { useInboxRowActions } from '../../context/InboxContext';
 import { ExtendedMessage, Anchor } from '../types/chat';
-import { colorss } from '../../theme';
+import { themedStyles, colorss } from '../../theme';
+import { useColors } from '../../context/ThemeContext';
 
 //  Types
 
@@ -36,6 +41,10 @@ type ReactionProps = {
   currentMessage: ExtendedMessage;
   position: 'left' | 'right';
   children: React.ReactNode;
+  /** Show the time line under this bubble (last message of a run). */
+  showMeta?: boolean;
+  /** Latest outgoing message: the only one that carries the Seen status. */
+  showSeen?: boolean;
 };
 
 type ActionButton = {
@@ -48,7 +57,7 @@ type ActionButton = {
 
 //  Constants
 
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
+const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
 //  Helpers
 
@@ -69,6 +78,11 @@ interface TimeMetaProps {
   isOwn: boolean;
   deliveryState?: 'sent' | 'delivered' | 'read';
   edited?: boolean;
+  showSeen?: boolean;
+  /** Still travelling to the server: no ack yet. */
+  pending?: boolean;
+  /** Send failed: the bubble itself says so, so no status word here. */
+  failed?: boolean;
 }
 
 const MessageTimeMeta: React.FC<TimeMetaProps> = ({
@@ -76,18 +90,28 @@ const MessageTimeMeta: React.FC<TimeMetaProps> = ({
   isOwn,
   deliveryState,
   edited,
+  showSeen,
+  pending,
+  failed,
 }) => {
   const timeString = createdAt ? formatMessageTime(createdAt) : '';
+  const colors = useColors();
   if (!timeString) return null;
 
-  const SeenIcon = () => {
-    if (!isOwn) return null;
-    if (deliveryState === 'read')
-      return <CheckCheck size={12} color={colorss.primary} />;
-    if (deliveryState === 'delivered')
-      return <CheckCheck size={12} color={colorss.textSecondary} />;
-    return <Check size={12} color={colorss.textSecondary} />;
-  };
+  // "Seen" appears once, under the latest outgoing message only.
+  // "Sending…" until the server acks; "Sent" only after; Delivered/Seen only
+  // from real delivery data.
+  const status =
+    isOwn && showSeen && !failed
+      ? pending
+        ? 'Sending…'
+        : deliveryState === 'read'
+        ? 'Seen'
+        : deliveryState === 'delivered'
+        ? 'Delivered'
+        : 'Sent'
+      : '';
+  const base = edited ? `Edited · ${timeString}` : timeString;
 
   return (
     <View
@@ -96,10 +120,9 @@ const MessageTimeMeta: React.FC<TimeMetaProps> = ({
         isOwn ? styles.timeMetaRight : styles.timeMetaLeft,
       ]}
     >
-      <Text style={styles.timeMetaText}>
-        {edited ? `Edited · ${timeString}` : timeString}
+      <Text style={[styles.timeMetaText, { color: colors.textSecondary }]}>
+        {status ? `${base} · ${status}` : base}
       </Text>
-      <SeenIcon />
     </View>
   );
 };
@@ -112,7 +135,10 @@ export default function Reaction({
   currentMessage,
   position,
   children,
+  showMeta = true,
+  showSeen = false,
 }: ReactionProps) {
+  const colors = useColors();
   // Pull all actions from context — zero prop drilling
   const {
     handleReact,
@@ -133,7 +159,12 @@ export default function Reaction({
 
   const [trayVisible, setTrayVisible] = useState(false);
   const [anchor, setAnchor] = useState<Anchor | null>(null);
+  // Height of the lifted copy itself: the measured anchor also holds the time
+  // line under the bubble, which the copy does not show, so the action list sat
+  // a full line too low.
+  const [liftedH, setLiftedH] = useState<number | null>(null);
   const [reactorListVisible, setReactorListVisible] = useState(false);
+  const [pickerVisible, setPickerVisible] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [previewType, setPreviewType] = useState<'image' | 'video'>('image');
 
@@ -246,10 +277,30 @@ export default function Reaction({
   //  Long press → open tray
   const handleLongPress = useCallback(() => {
     swipeRef.current?.close();
-    wrapRef.current?.measure((_x, _y, w, h, pageX, pageY) => {
-      setAnchor({ pageX, pageY, w, h });
-      openTray();
-    });
+    const measureAndOpen = () => {
+      wrapRef.current?.measure((_x, _y, w, h, pageX, pageY) => {
+        setLiftedH(null);
+        setAnchor({ pageX, pageY, w, h });
+        openTray();
+      });
+    };
+    // With the keyboard up the list moves when it closes, which left the lifted
+    // copy (and the action list) far from the real bubble. Close it first and
+    // measure once the list has settled.
+    if (Keyboard.isVisible()) {
+      let done = false;
+      const go = () => {
+        if (done) return;
+        done = true;
+        sub.remove();
+        setTimeout(measureAndOpen, 60);
+      };
+      const sub = Keyboard.addListener('keyboardDidHide', go);
+      setTimeout(go, 700);
+      Keyboard.dismiss();
+      return;
+    }
+    measureAndOpen();
   }, [openTray]);
 
   //  Swipe to reply
@@ -305,69 +356,116 @@ export default function Reaction({
         {
           id: 'edit',
           label: 'Edit',
-          icon: <Pencil size={22} color={colorss.primary} />,
+          icon: <Pencil size={19} color={colors.textPrimary} />,
           onPress: () => closeTray(() => handleEdit(currentMessage)),
         },
       ]
     : [];
 
+  const target = {
+    messageId: String(currentMessage._id),
+    text: currentMessage.text ?? '',
+    senderName: (currentMessage.user as any)?.name ?? '',
+    isOwn: isRight,
+  };
+
   const actions: ActionButton[] = reactionsOnly ? [] : [
     {
       id: 'reply',
       label: 'Reply',
-      icon: <Reply size={22} color={colorss.primary} />,
+      icon: <Reply size={19} color={colors.textPrimary} />,
       onPress: () => closeTray(() => dispatchReply()),
     },
-    ...editAction,
+    {
+      id: 'forward',
+      label: 'Forward',
+      icon: <Forward size={19} color={colors.textPrimary} />,
+      onPress: () => closeTray(() => handleForward(currentMessage)),
+    },
     {
       id: 'copy',
       label: 'Copy',
-      icon: <Copy size={22} color={colorss.primary} />,
+      icon: <Copy size={19} color={colors.textPrimary} />,
       onPress: () => {
         if (currentMessage.text) Clipboard.setString(currentMessage.text);
         closeTray();
       },
     },
-    {
-      id: 'forward',
-      label: 'Forward',
-      icon: <Forward size={22} color={colorss.primary} />,
-      onPress: () => closeTray(() => handleForward(currentMessage)),
-    },
+    ...editAction,
+    ...(currentMessage.text && !currentMessage.system
+      ? [
+          {
+            id: 'pin',
+            label: 'Pin',
+            icon: <Pin size={19} color={colors.textPrimary} />,
+            onPress: () => closeTray(() => getMessageActionHandlers().onPin?.(target)),
+          },
+          {
+            id: 'more',
+            label: 'More',
+            icon: <MoreHorizontal size={19} color={colors.textPrimary} />,
+            onPress: () => closeTray(() => getMessageActionHandlers().onMore?.(target)),
+          },
+        ]
+      : []),
+    // Someone else's message: report it (App Review 1.2).
+    ...(isRight
+      ? []
+      : [
+          {
+            id: 'report',
+            label: 'Report',
+            icon: <Flag size={19} color={colors.textPrimary} />,
+            onPress: () => closeTray(() => handleReport(currentMessage)),
+          },
+        ]),
+    // Destructive action always last, in red.
     {
       id: 'delete',
-      label: 'Delete',
-      icon: <Trash2 size={22} color={colorss.error} />,
-      color: colorss.error,
+      label: isRight ? 'Unsend' : 'Delete',
+      icon: <Trash2 size={19} color={colors.error} />,
+      color: colors.error,
       onPress: () => closeTray(() => handleDelete(currentMessage)),
     },
-    // Someone else's message: report it (App Review 1.2). Own messages keep More.
-    isRight
-      ? {
-          id: 'more',
-          label: 'More',
-          icon: <MoreHorizontal size={22} color={colorss.primary} />,
-          onPress: () => closeTray(),
-        }
-      : {
-          id: 'report',
-          label: 'Report',
-          icon: <Flag size={22} color={colorss.error} />,
-          color: colorss.error,
-          onPress: () => closeTray(() => handleReport(currentMessage)),
-        },
   ];
 
-  //  Tray positioning
+  //  Layout: tray above, lifted message, action card below, kept together.
+  // When the block would run off the bottom (a message near the composer),
+  // the whole block moves up, so the card never covers the message or tray.
+  const TRAY_SPACE = 68;
+  const GAP = 6;
+  const cardH = actions.length * 46;
+  const bodyH = anchor ? (currentMessage.text && !media && liftedH != null ? liftedH : anchor.h) : 0;
+  const bottomLimit = SCREEN_HEIGHT - 34;
+  const liftedTop = anchor
+    ? Math.max(
+        50 + TRAY_SPACE,
+        anchor.pageY - Math.max(0, anchor.pageY + bodyH + GAP + cardH - bottomLimit),
+      )
+    : 0;
 
   const trayStyle = anchor
     ? {
-        top: anchor.pageY - 68,
+        top: Math.max(50, liftedTop - TRAY_SPACE),
         ...(isRight
           ? { right: Math.max(10, SCREEN_WIDTH - anchor.pageX - anchor.w) }
           : { left: Math.max(10, anchor.pageX) }),
       }
     : { top: 0, left: 10 };
+
+  // Action card sits under the lifted message, aligned to its side, and is
+  // kept on screen.
+  const cardTop = anchor
+    ? Math.max(60, Math.min(liftedTop + bodyH + GAP, bottomLimit - cardH))
+    : 0;
+  const cardStyle = anchor
+    ? {
+        top: cardTop,
+        ...(isRight
+          ? { right: Math.max(12, SCREEN_WIDTH - anchor.pageX - anchor.w) }
+          : { left: Math.max(12, anchor.pageX) }),
+      }
+    : { top: 0, left: 12 };
 
   //  Reaction badge summary
   const hasReactions =
@@ -383,11 +481,9 @@ export default function Reaction({
         .slice(0, 3)
     : [];
 
-  const swipeAction = () => (
-    <View style={styles.swipeAction}>
-      <Reply size={16} color={colorss.white} />
-    </View>
-  );
+  // Hidden until the row is dragged: the row is transparent over the chat
+  // wallpaper, so an always-visible action would show behind every bubble.
+  const swipeAction = (progress: SharedValue<number>) => <SwipeReplyAction progress={progress} />;
 
   //  Delivery state for time meta
   const deliveryState = currentMessage.delivery?.state as
@@ -403,21 +499,29 @@ export default function Reaction({
       <Modal
         transparent
         visible={trayVisible}
-        animationType="slide"
+        animationType="none"
         statusBarTranslucent
         onRequestClose={() => closeTray()}
       >
-        <Animated.View style={[styles.backdrop]}>
-          <Pressable
-            style={StyleSheet.absoluteFillObject}
-            onPress={() => closeTray()}
-          />
-        </Animated.View>
+        <View style={styles.modalRoot}>
+        <Animated.View
+          pointerEvents="none"
+          style={[styles.backdrop, { opacity: backdropOpacity }]}
+        />
+        {/* Tap anywhere on the dim to close: a sibling, not a child of the
+            animated layer, so it always receives the touch. */}
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          onPress={() => closeTray()}
+          accessibilityRole="button"
+          accessibilityLabel="Close message actions"
+        />
 
-        {/* Emoji tray */}
+        {/* Reactions on top */}
         <Animated.View
           style={[
             styles.tray,
+            { backgroundColor: colors.cardBg },
             trayStyle,
             {
               opacity: trayOpacity,
@@ -432,53 +536,94 @@ export default function Reaction({
               onPress={() => handleEmojiPress(emoji)}
               style={styles.emojiBtn}
               activeOpacity={0.7}
+              accessibilityRole="button"
+              accessibilityLabel={`React ${emoji}`}
             >
               <Text style={styles.emoji}>{emoji}</Text>
             </TouchableOpacity>
           ))}
+          <TouchableOpacity
+            onPress={() => closeTray(() => setPickerVisible(true))}
+            style={[styles.emojiBtn, { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }]}
+            activeOpacity={0.7}
+            accessibilityRole="button"
+            accessibilityLabel="More reactions"
+          >
+            <Plus size={22} color={colors.textSecondary} />
+          </TouchableOpacity>
         </Animated.View>
 
-        {/* Action sheet — omitted entirely for reaction-only message kinds */}
+        {/* The lifted message (text only; media/audio keep their own previews) */}
+        {anchor && currentMessage.text && !media ? (
+          <View
+            pointerEvents="none"
+            onLayout={e => setLiftedH(e.nativeEvent.layout.height)}
+            style={[
+              styles.lifted,
+              { top: liftedTop, width: anchor.w },
+              isRight
+                // 12 = the row's own side margin, so the copy sits exactly on the bubble.
+                ? { right: Math.max(12, SCREEN_WIDTH - anchor.pageX - anchor.w) }
+                : { left: Math.max(12, anchor.pageX) },
+            ]}
+          >
+            {children}
+          </View>
+        ) : null}
+
+        {/* Actions below in one list; omitted for reaction-only message kinds */}
         {actions.length === 0 ? null : (
         <Animated.View
           style={[
-            styles.actionSheet,
+            styles.actionCard,
+            { backgroundColor: colors.cardBg },
+            cardStyle,
             {
               opacity: sheetOpacity,
               transform: [{ translateY: sheetTranslateY }],
             },
           ]}
         >
-          <View style={styles.actionRow}>
-            {actions.map(action => (
-              <TouchableOpacity
-                key={action.id}
-                style={styles.actionItem}
-                onPress={action.onPress}
-                activeOpacity={0.7}
+          {actions.map((action, i) => (
+            <TouchableOpacity
+              key={action.id}
+              style={[
+                styles.actionListRow,
+                i > 0 && {
+                  borderTopWidth: StyleSheet.hairlineWidth,
+                  borderTopColor: colors.hairline,
+                },
+              ]}
+              onPress={action.onPress}
+              activeOpacity={0.7}
+              accessibilityRole="button"
+              accessibilityLabel={action.label}
+            >
+              <Text
+                style={[
+                  styles.actionListLabel,
+                  { color: action.color ?? colors.textPrimary },
+                ]}
               >
-                <View
-                  style={[
-                    styles.actionIconWrap,
-                    (action.id === 'delete' || action.id === 'report') && styles.actionIconDelete,
-                  ]}
-                >
-                  {action.icon}
-                </View>
-                <Text
-                  style={[
-                    styles.actionLabel,
-                    action.color ? { color: action.color } : null,
-                  ]}
-                >
-                  {action.label}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </View>
+                {action.label}
+              </Text>
+              {action.icon}
+            </TouchableOpacity>
+          ))}
         </Animated.View>
         )}
+        </View>
       </Modal>
+
+      <ReactionPicker
+        visible={pickerVisible}
+        onClose={() => setPickerVisible(false)}
+        onPick={emoji => {
+          setPickerVisible(false);
+          handleReact(emoji, currentMessage);
+        }}
+        quick={reactionEmojiRow}
+      />
 
       {/* Swipeable message row */}
       <Swipeable
@@ -496,19 +641,11 @@ export default function Reaction({
           style={[
             styles.row,
             isRight ? styles.rowRight : styles.rowLeft,
-            hasReactions && styles.wrapperWithReaction,
-          ]}
+                      ]}
         >
           <Pressable onLongPress={handleLongPress} onPress={handleMediaPress}>
             {children}
           </Pressable>
-
-          <MessageTimeMeta
-            createdAt={currentMessage.createdAt as any}
-            isOwn={isRight}
-            deliveryState={deliveryState}
-            edited={!!currentMessage.editedAt}
-          />
 
           {hasReactions && (
             <Pressable
@@ -524,6 +661,18 @@ export default function Reaction({
               </Text>
             </Pressable>
           )}
+          {showMeta || showSeen ? (
+          <MessageTimeMeta
+            showSeen={showSeen}
+            createdAt={currentMessage.createdAt as any}
+            isOwn={isRight}
+            deliveryState={deliveryState}
+            edited={!!currentMessage.editedAt}
+            pending={!!currentMessage.pending}
+            failed={!!currentMessage.failed}
+          />
+          ) : null}
+
         </View>
       </Swipeable>
 
@@ -555,13 +704,13 @@ export default function Reaction({
 
 //  Styles
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => StyleSheet.create({
   wrapper: { marginBottom: 6 },
   wrapperWithReaction: { marginBottom: 24 },
 
   backdrop: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(0,0,0,0.55)',
+    ...StyleSheet.absoluteFill,
+    backgroundColor: 'rgba(8,8,12,0.5)',
   },
 
   // Emoji tray
@@ -582,24 +731,28 @@ const styles = StyleSheet.create({
   emojiBtn: { paddingHorizontal: 5, paddingVertical: 3 },
   emoji: { fontSize: 26 },
 
-  // Action sheet
-  actionSheet: {
+  modalRoot: { flex: 1 },
+  lifted: { position: 'absolute' },
+  // Action card
+  actionCard: {
     position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    backgroundColor: colorss.white,
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    paddingTop: 14,
-    paddingBottom: Platform.OS === 'ios' ? 34 : 20,
-    paddingHorizontal: 8,
+    width: 250,
+    borderRadius: 18,
+    overflow: 'hidden',
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: -4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 20 },
+    shadowOpacity: 0.4,
+    shadowRadius: 20,
     elevation: 20,
   },
+  actionListRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    minHeight: 46,
+  },
+  actionListLabel: { fontSize: 16, fontWeight: '500' },
   actionRow: {
     flexDirection: 'row',
     justifyContent: 'space-around',
@@ -630,7 +783,7 @@ const styles = StyleSheet.create({
   swipeAction: {
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: colorss.accent,
+    backgroundColor: colorss.primary,
     borderRadius: 50,
     width: 32,
     height: 32,
@@ -640,8 +793,8 @@ const styles = StyleSheet.create({
 
   // Reaction badge
   badge: {
-    position: 'absolute',
-    bottom: -18,
+    marginTop: -8,
+    marginBottom: 2,
     backgroundColor: colorss.white,
     borderRadius: 12,
     paddingHorizontal: 8,
@@ -654,9 +807,9 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     shadowOffset: { width: 0, height: 2 },
   },
-  badgeLeft: { left: 28 },
-  badgeRight: { right: 28 },
-  badgeText: { fontSize: 11, color: colorss.textPrimary, fontWeight: '500' },
+  badgeLeft: { alignSelf: 'flex-start', marginLeft: 14 },
+  badgeRight: { alignSelf: 'flex-end', marginRight: 14 },
+  badgeText: { fontSize: 13, color: colorss.textPrimary, fontWeight: '500' },
 
   // Time + seen indicator
   timeMeta: {
@@ -673,4 +826,16 @@ const styles = StyleSheet.create({
     color: colorss.textSecondary,
     fontWeight: '400',
   },
-});
+}));
+
+function SwipeReplyAction({ progress }: { progress: SharedValue<number> }) {
+  const anim = useAnimatedStyle(() => ({
+    opacity: interpolate(progress.value, [0, 0.6, 1], [0, 0.6, 1]),
+    transform: [{ scale: interpolate(progress.value, [0, 1], [0.6, 1]) }],
+  }));
+  return (
+    <Reanimated.View style={[styles.swipeAction, anim]}>
+      <Reply size={16} color="#FFFFFF" />
+    </Reanimated.View>
+  );
+}

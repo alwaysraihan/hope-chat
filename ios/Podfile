@@ -7,6 +7,11 @@ require Pod::Executable.execute_command('node', ['-p',
     {paths: [process.argv[1]]},
   )', __dir__]).strip
 
+# LiveKitWebRTC (needed by @livekit/react-native-webrtc 150+) is published in
+# LiveKit's own spec repo, not CocoaPods trunk.
+source 'https://github.com/livekit/podspecs.git'
+source 'https://cdn.cocoapods.org/'
+
 platform :ios, min_ios_version_supported
 prepare_react_native_project!
 
@@ -20,19 +25,12 @@ setup_permissions([
   'Notifications',
 ])
 
-linkage = ENV['USE_FRAMEWORKS']
-if linkage != nil
-  Pod::UI.puts "Configuring Pod with #{linkage}ally linked Frameworks".green
-  use_frameworks! :linkage => linkage.to_sym
-end
+# @react-native-firebase 27+ pulls the Firebase iOS SDK through Swift Package
+# Manager only, which requires dynamically linked pods.
+use_frameworks! :linkage => :dynamic
 
 target 'hopeChat' do
   config = use_native_modules!
-
-  # Firebase pods need module maps to be importable from Swift when built as static libraries
-  pod 'FirebaseCore', :modular_headers => true
-  pod 'FirebaseCoreInternal', :modular_headers => true
-  pod 'GoogleUtilities', :modular_headers => true
 
   use_react_native!(
     :path => config[:reactNativePath],
@@ -61,6 +59,15 @@ target 'hopeChat' do
     end
 
     installer.pods_project.targets.each do |target|
+      # Linked dynamically, react-native-image-picker needs the UTType frameworks
+      # its podspec doesn't declare (statically they came from the app target).
+      if target.name == 'react-native-image-picker'
+        target.build_configurations.each do |bc|
+          flags = bc.build_settings['OTHER_LDFLAGS'] || ['$(inherited)']
+          flags = [flags] if flags.is_a?(String)
+          bc.build_settings['OTHER_LDFLAGS'] = flags + ['-framework', 'MobileCoreServices', '-framework', 'UniformTypeIdentifiers']
+        end
+      end
       if ['RNCallKeep', 'RNVoipPushNotification'].include?(target.name)
         target.build_configurations.each do |bc|
           bc.build_settings['DEFINES_MODULE'] = 'YES'

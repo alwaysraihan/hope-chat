@@ -1,7 +1,8 @@
-import { Alert } from 'react-native';
+
 import { API_BASE_URL } from '../config/env';
 import { blockHopeChatUser } from './chatService';
 
+import { Dialog } from '../components/AppDialog';
 /**
  * Report a person (optionally a specific message) for objectionable content or
  * abuse. Reports go to the moderation team, who act within 24 hours: the
@@ -51,10 +52,10 @@ export function reportUserFlow(opts: {
 }): void {
   const { token, userId, name } = opts;
   if (!token || !userId) {
-    Alert.alert('Could not report', 'Please try again in a moment.');
+    Dialog.alert('Could not report', 'Please try again in a moment.');
     return;
   }
-  Alert.alert(
+  Dialog.alert(
     opts.message ? 'Report message' : `Report ${name}`,
     'Why are you reporting? Our team reviews every report within 24 hours.',
     [
@@ -66,7 +67,7 @@ export function reportUserFlow(opts: {
             : `HopeChat chat${opts.chatId != null ? ` ${opts.chatId}` : ''}`;
           const ok = await sendReport(token, userId, reason, description);
           if (!ok) {
-            Alert.alert('Could not report', 'Please check your connection and try again.');
+            Dialog.alert('Could not report', 'Please check your connection and try again.');
             return;
           }
           const buttons: Array<{ text: string; style?: 'cancel' | 'destructive'; onPress?: () => void }> = [
@@ -79,11 +80,11 @@ export function reportUserFlow(opts: {
               onPress: async () => {
                 const blocked = await blockHopeChatUser(opts.chatId!, token, opts.useV2);
                 if (blocked) opts.onBlocked?.();
-                else Alert.alert('Could not block', 'Please try again.');
+                else Dialog.alert('Could not block', 'Please try again.');
               },
             });
           }
-          Alert.alert(
+          Dialog.alert(
             'Thanks for reporting',
             `We review reports within 24 hours and remove content and accounts that break our rules.${opts.chatId != null ? ` You can also block ${name} so they can't message or call you.` : ''}`,
             buttons,

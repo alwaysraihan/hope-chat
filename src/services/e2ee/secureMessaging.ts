@@ -57,24 +57,14 @@ export const WIRE_V2 = 'HC2:';
 /**
  * MASTER SWITCH for producing HC2 messages. READING is always on.
  *
- * Default OFF, deliberately, and it should stay off for the first build.
- *
- * The ratchet is stateful and one-way: if a bug corrupts a session, the
- * messages already sent through it are unreadable FOREVER — there is no
- * server-side copy to fall back on, because that is the entire point. None of
- * this has run between two real devices yet, and the `/e2ee` endpoints are not
- * deployed, so on the first APK key publication will fail, no peer will have
- * keys, and everything correctly stays on the legacy path anyway.
- *
- * Turn it on only after, in order:
- *   1. the backend is deployed and POST /api/v1/e2ee/keys returns 200
- *   2. two test devices publish bundles and exchange a message end to end
- *   3. the same pair verifies matching safety numbers
- *
- * Until then this build carries every other fix — calls, media, ordering,
- * notifications — without risking anyone's conversation history.
+ * ON, but only ever takes effect through `peerSession.resolvePeerKeys`, which
+ * sends HC2 solely when EVERY device of the recipient advertises
+ * `protocol >= 2` in its published bundle. Until the backend stores and returns
+ * that field, no bundle qualifies and every message stays on the legacy path
+ * (old clients are unaffected). Sender-key GROUP sending is a separate switch
+ * (`SENDER_KEY_SENDING_ENABLED`) and stays off until key distribution ships.
  */
-export const E2EE_V2_SENDING_ENABLED = false;
+export const E2EE_V2_SENDING_ENABLED = true;
 
 type Sealed = {
   h: RatchetHeader;
@@ -162,6 +152,7 @@ export function decryptIncoming(
   peerDeviceId: string,
   content: string,
   legacyKeys?: { dm?: Uint8Array | null; group?: Uint8Array | null },
+  opts?: { senderUserId?: string },
 ): string {
   if (!content) return content;
 
@@ -171,7 +162,7 @@ export function decryptIncoming(
 
   // Groups use sender keys (HCG2): one ciphertext for the whole group.
   if (isSenderKeyEnvelope(content)) {
-    const out = decryptGroupMessage(conversationId, content);
+    const out = decryptGroupMessage(conversationId, content, opts?.senderUserId || undefined);
     if (out == null) {
       // The sender's key distribution has not arrived yet. This resolves on its
       // own once it does, so say "not yet" rather than "broken".
@@ -242,9 +233,10 @@ export function decryptIncoming(
  * cannot be opened by the same person's tablet. Each device therefore gets its
  * own envelope, and the caller sends the fan-out together.
  *
- * Returns the envelopes that succeeded; a device whose bundle fails signature
- * verification is skipped rather than blocking the whole send — but if NONE
- * succeed the caller must not fall back silently.
+ * All-or-nothing: if ANY device cannot be sealed (bad signature, ratchet
+ * failure) this returns null, because a device left out would show the message
+ * as permanently unreadable. The caller then falls back (new conversation) or
+ * refuses (already-encrypted conversation).
  */
 export function encryptOutgoingMultiDevice(
   conversationId: string,
@@ -262,12 +254,12 @@ export function encryptOutgoingMultiDevice(
       // Skip a device whose bundle fails signature verification rather than
       // abandoning the send — but if EVERY device fails we return null so the
       // caller falls back instead of sending something nobody can read.
-      if (!session) continue;
+      if (!session) return null;
       state = initSender(session.secret, unb64(bundle.signedPreKey));
       x3dhHeader = session.header;
     }
     const out = ratchetEncrypt(state, plaintext);
-    if (!out) continue;
+    if (!out) return null;
     saveSession(conversationId, bundle.deviceId, out.state);
     m[bundle.deviceId] = { h: out.header, x: x3dhHeader, b: out.body };
   }
@@ -282,17 +274,87 @@ export function encryptOutgoingMultiDevice(
 }
 
 /**
- * Encrypt a GROUP message. One ciphertext serves every member, via the sender
- * key this device already distributed.
+ * Seal for one device on a ONE-WAY session (we only ever send on it).
+ *
+ * Unlike `encryptOutgoing`, the X3DH header is attached to EVERY envelope, not
+ * just the first: the peer never replies on this session, so we can never know
+ * the first envelope arrived. A receiver that missed it starts the session from
+ * any later one (the chain skips forward). The caller keeps the returned header
+ * and passes it back on the next call.
+ */
+export function encryptOneWay(
+  conversationId: string,
+  peer: PeerBundle,
+  plaintext: string,
+  header?: InitialMessageHeader | null,
+): { wire: string; header: InitialMessageHeader | undefined } | null {
+  let state: RatchetState | null = loadSession(conversationId, peer.deviceId);
+  let x = header ?? undefined;
+  if (!state) {
+    const session = initiateSession(peer, deviceId());
+    if (!session) return null;
+    state = initSender(session.secret, unb64(peer.signedPreKey));
+    x = session.header;
+  }
+  const out = ratchetEncrypt(state, plaintext);
+  if (!out) return null;
+  saveSession(conversationId, peer.deviceId, out.state);
+  return { wire: encode({ h: out.header, x, b: out.body }), header: x };
+}
+
+/**
+ * Open a pairwise HC2 envelope addressed to this device, for internal payloads
+ * (group sender keys) rather than chat messages: no plaintext cache, no
+ * placeholder text, null on any failure.
+ *
+ * Also returns the X3DH header when the envelope started a new session, so the
+ * caller can check the sender's identity key against the directory.
+ *
+ * If a stored session cannot open the envelope but the envelope carries a fresh
+ * X3DH header (the sender reinstalled or lost its state), a new session is
+ * accepted in its place.
+ */
+export function decryptPairwise(
+  conversationId: string,
+  peerDeviceId: string,
+  wire: string,
+): { plaintext: string; x?: InitialMessageHeader } | null {
+  if (!isV2Envelope(wire)) return null;
+  const parsed = decode(wire);
+  if (!parsed) return null;
+  const mine = parsed.m ? parsed.m[deviceId()] : parsed;
+  if (!mine) return null;
+
+  const existing = loadSession(conversationId, peerDeviceId);
+  if (existing) {
+    const out = ratchetDecrypt(existing, mine.h, mine.b);
+    if (out) {
+      saveSession(conversationId, peerDeviceId, out.state);
+      return { plaintext: out.plaintext };
+    }
+  }
+  if (!mine.x || mine.x.deviceId !== peerDeviceId) return null;
+  const secret = acceptSession(mine.x);
+  if (!secret) return null;
+  const fresh = initReceiver(secret, unb64(getOrCreateSignedPreKey().priv));
+  const out = ratchetDecrypt(fresh, mine.h, mine.b);
+  if (!out) return null;
+  saveSession(conversationId, peerDeviceId, out.state);
+  return { plaintext: out.plaintext, x: mine.x };
+}
+
+/**
+ * Encrypt a GROUP message with this device's sender key (HCG2). One
+ * ciphertext serves every member.
+ *
+ * Callers must have distributed the key first — use `sealGroupMessage` in
+ * `groupSenderKeys.ts`, which does that and decides HCG2 vs HCG1.
  */
 export function encryptGroupOutgoing(
   groupId: string,
   senderUserId: string,
   plaintext: string,
 ): string | null {
-  // Gated: without key distribution the group could not read what we produce.
-  // Returning null makes the caller fall back to the legacy group key, which is
-  // weaker but works — see SENDER_KEY_SENDING_ENABLED.
   if (!SENDER_KEY_SENDING_ENABLED) return null;
   return encryptGroupWithSenderKey(groupId, senderUserId, plaintext);
 }

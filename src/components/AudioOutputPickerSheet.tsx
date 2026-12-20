@@ -15,7 +15,7 @@ import {
   Volume2,
   X,
 } from 'lucide-react-native';
-import { colorss } from '../theme';
+import { themedStyles, colorss } from '../theme';
 import type { AudioOutputDevice, AudioOutputKind } from '../hooks/useCallAudio';
 
 type Props = {
@@ -126,7 +126,7 @@ export const AudioOutputPickerSheet: React.FC<Props> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => StyleSheet.create({
   backdrop: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.55)',
@@ -134,8 +134,8 @@ const styles = StyleSheet.create({
   },
   sheet: {
     backgroundColor: '#181826',
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
     paddingHorizontal: 16,
     paddingTop: 14,
     paddingBottom: 28,
@@ -190,6 +190,6 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     textAlign: 'center',
   },
-});
+}));
 
 export default AudioOutputPickerSheet;

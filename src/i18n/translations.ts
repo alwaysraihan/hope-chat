@@ -71,7 +71,7 @@ const translations = {
     got_it:                     'Got it!',
 
     // ── Blocked People ─────────────────────────────────────────────────────
-    blocked_people_title:       'Blocked people',
+    blocked_people_title:       'Blocked people & pages',
     blocked_empty_title:        'No blocked accounts',
     blocked_empty_body:         'People and pages you block will appear here.',
     blocked_label:              'Blocked',
@@ -85,8 +85,8 @@ const translations = {
     tab_spam:                   'SPAM',
     signin_to_see_requests:     'Sign in to see message requests.',
     spam_empty:                 'Spam and filtered requests will appear here. Nothing to show yet.',
-    requests_info:              'Open a chat to learn more about who sent it. Tap Accept on a row to move the conversation into your inbox.',
-    no_pending_requests:        'No pending message requests.',
+    requests_info:              'Open a request to read it. They won’t know you saw it until you reply.',
+    no_pending_requests:        'No message requests',
     accept:                     'Accept',
     delete_request:             'Delete request',
     delete_all_requests:        'Delete all requests',
@@ -95,8 +95,9 @@ const translations = {
     cancel:                     'Cancel',
 
     // ── Login ──────────────────────────────────────────────────────────────
-    app_name:                   'Hope Chat',
-    login_subtitle:             'Sign in with your Hopenity account.',
+    app_name:                   'HopeChat',
+    login_subtitle:             'Messages and calls for the people you know on Hopenity',
+    signed_in_on_phone:         'Signed in to Hopenity on this phone',
     checking_session:           'Checking Hopenity session…',
     continue_as:                'Continue as',
     refresh_session:            'Refresh session',
@@ -139,7 +140,7 @@ const translations = {
     // ── Archive ────────────────────────────────────────────────────────────
     archive:                    'Archive',
     no_archived_chats:          'No archived chats',
-    archived_empty_body:        'Archived conversations will appear here when that folder is available from your account.',
+    archived_empty_body:        'Chats you archive are kept here, out of your main list.',
 
     // ── Edit Search History ────────────────────────────────────────────────
     edit_search_history:        'Edit search history',
@@ -241,7 +242,7 @@ const translations = {
     tab_spam:                   'স্প্যাম',
     signin_to_see_requests:     'মেসেজ অনুরোধ দেখতে সাইন ইন করুন।',
     spam_empty:                 'স্প্যাম এবং ফিল্টার করা অনুরোধ এখানে দেখাবে। এখন কিছু নেই।',
-    requests_info:              'কে পাঠায় তা জানতে চ্যাট খুলুন। অ্যাক্সেপ্ট চাপুন।',
+    requests_info:              'পড়তে রিকোয়েস্ট খুলুন। আপনি উত্তর না দেওয়া পর্যন্ত তারা জানবে না যে আপনি দেখেছেন।',
     no_pending_requests:        'কোনো বিচারাধীন মেসেজ অনুরোধ নেই।',
     accept:                     'গ্রহণ',
     delete_request:             'অনুরোধ মুছুন',
@@ -251,8 +252,9 @@ const translations = {
     cancel:                     'বাতিল',
 
     // ── Login ──────────────────────────────────────────────────────────────
-    app_name:                   'Hope Chat',
-    login_subtitle:             'আপনার Hopenity অ্যাকাউন্ট দিয়ে সাইন ইন করুন।',
+    app_name:                   'HopeChat',
+    login_subtitle:             'Hopenity-তে যাদের চেনেন, তাদের সঙ্গে মেসেজ আর কল',
+    signed_in_on_phone:         'এই ফোনে Hopenity-তে সাইন ইন করা আছে',
     checking_session:           'Hopenity সেশন যাচাই হচ্ছে…',
     continue_as:                'যেতে থাকুন',
     refresh_session:            'সেশন রিফ্রেশ',
@@ -295,7 +297,7 @@ const translations = {
     // ── Archive ────────────────────────────────────────────────────────────
     archive:                    'আর্কাইভ',
     no_archived_chats:          'কোনো আর্কাইভ চ্যাট নেই',
-    archived_empty_body:        'আপনার অ্যাকাউন্ট থেকে ফোল্ডার পাওয়া গেলে আর্কাইভ হওয়া কথোপকথন এখানে দেখাবে।',
+    archived_empty_body:        'আপনি যে চ্যাট আর্কাইভ করবেন তা মূল তালিকার বাইরে এখানে থাকবে।',
 
     // ── Edit Search History ────────────────────────────────────────────────
     edit_search_history:        'অনুসন্ধান ইতিহাস সম্পাদনা',

@@ -5,7 +5,7 @@ import React, {
   useEffect,
   useState,
 } from 'react';
-import { Appearance } from 'react-native';
+import { Appearance, Platform } from 'react-native';
 import {
   getDarkMode,
   isDarkModeExplicitlySet,
@@ -48,54 +48,85 @@ export type AppColors = {
   bubbleIn: string;
   bubbleTextOut: string;
   bubbleTextIn: string;
+  // HopeChat 2.0 kit
+  surface2: string;
+  textTertiary: string;
+  hairline: string;
+  /** Switch track when off: must show on a card in both modes. */
+  switchOff: string;
+  warning: string;
+  primaryTint: string;
+  /** Brand pink behind white text (buttons, badges): #FF4E8C is only 3.1:1 with white, this is 4.8:1 (WCAG AA). */
+  primaryStrong: string;
+  glass: string;
+  glassBorder: string;
 };
 
 export const lightColors: AppColors = {
+  switchOff: '#D5D5DC',
   primary: '#FF4E8C',
   primaryLight: '#FF7FA8',
-  primaryDark: '#CC3E70',
-  background: '#F8F8F8',
-  surface: '#F8FAFC',
-  backgroundDeep: '#e2e5ea',
-  darkBg: '#1a1a2e',
+  primaryDark: '#E23C77',
+  background: '#F3F3F6', // prototype --b1: grouped pages (cards are b0)
+  surface: '#F3F3F6',
+  backgroundDeep: '#E9E9EE',
+  darkBg: '#0E0F14',
   white: '#FFFFFF',
-  border: '#E5E5EA',
-  textPrimary: '#10182B',
-  textSecondary: '#4A5568',
-  placeholder: '#A0AEC0',
+  border: '#E9E9EE',
+  textPrimary: '#0E0F14',
+  textSecondary: '#5D6170',
+  placeholder: '#9A9EAB',
   accent: '#FF4E8C',
-  success: '#22C55E',
-  error: '#EF4444',
+  success: '#1FB37A',
+  error: '#D3122B', // 5.4:1 on white (WCAG AA text); #FF3B4E was 3.5:1
   cardBg: '#FFFFFF',
-  inputBg: '#F8F8F8',
-  bubbleOut: '#FF4E8C',
-  bubbleIn: '#eaeef3',
+  inputBg: '#F3F3F6',
+  bubbleOut: '#D62A68', // 4.8:1 with white text (WCAG AA); brand #FF4E8C is 3.1:1
+  bubbleIn: '#F3F3F6',
   bubbleTextOut: '#FFFFFF',
-  bubbleTextIn: '#10182B',
+  bubbleTextIn: '#0E0F14',
+  // HopeChat 2.0 kit tokens (prototype: --b2, --t3, --ln, --warn, --pt, glass)
+  surface2: '#E9E9EE',
+  textTertiary: '#9A9EAB',
+  hairline: 'rgba(14,15,20,0.08)',
+  warning: '#FF9F0A',
+  primaryTint: 'rgba(255,78,140,0.11)',
+  primaryStrong: '#D62A68',
+  glass: 'rgba(255,255,255,0.86)',
+  glassBorder: 'rgba(14,15,20,0.06)',
 };
 
 export const darkColors: AppColors = {
   primary: '#FF4E8C',
   primaryLight: '#FF7FA8',
-  primaryDark: '#CC3E70',
-  background: '#000000',
-  surface: '#111111',
+  primaryDark: '#E23C77',
+  background: '#16161C', // prototype dark --b1
+  surface: '#16161C',
   backgroundDeep: '#000000',
   darkBg: '#000000',
-  white: '#0A0A0A',
-  border: '#1E1E1E',
-  textPrimary: '#FFFFFF',
-  textSecondary: '#8E8E93',
-  placeholder: '#8E8E93',
+  white: '#0B0B0F',
+  border: '#202028',
+  textPrimary: '#F4F4F6',
+  textSecondary: '#A3A6B2',
+  placeholder: '#6C7080',
   accent: '#FF4E8C',
-  success: '#22C55E',
-  error: '#EF4444',
-  cardBg: '#111111',
-  inputBg: '#1A1A1A',
-  bubbleOut: '#CC3E70',
-  bubbleIn: '#1E1E1E',
+  success: '#1FB37A',
+  error: '#FF3B4E',
+  cardBg: '#0B0B0F', // prototype dark --b0
+  inputBg: '#16161C',
+  bubbleOut: '#D62A68', // 4.8:1 with white text (WCAG AA); brand #FF4E8C is 3.1:1
+  bubbleIn: '#202028',
   bubbleTextOut: '#FFFFFF',
-  bubbleTextIn: '#FFFFFF',
+  bubbleTextIn: '#F4F4F6',
+  surface2: '#202028',
+  textTertiary: '#6C7080',
+  hairline: 'rgba(255,255,255,0.09)',
+  switchOff: '#3A3A44',
+  warning: '#FF9F0A',
+  primaryTint: 'rgba(255,78,140,0.16)',
+  primaryStrong: '#D62A68',
+  glass: 'rgba(22,22,28,0.88)',
+  glassBorder: 'rgba(255,255,255,0.1)',
 };
 
 // ─── Context ───────────────────────────────────────────────────────────────────
@@ -133,8 +164,12 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
   // Keep the mutable colorss export in sync with current theme so that
   // components reading it at render time (inline styles, useMemo) stay correct.
+  // Done while rendering (it is a no-op when nothing changed) so children never draw one frame behind.
+  applyThemePalette(isDark);
   useEffect(() => {
-    applyThemePalette(isDark);
+    // iOS keyboards and system pickers follow the app's own light/dark choice, not
+    // only the phone's. Left alone while the app is simply following the phone.
+    if (Platform.OS === 'ios' && isDarkModeExplicitlySet()) Appearance.setColorScheme(isDark ? 'dark' : 'light');
   }, [isDark]);
 
   // Follow OS colour scheme changes when the user has NOT set an explicit pref.

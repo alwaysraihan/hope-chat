@@ -1,3 +1,4 @@
+import { decodePollText } from './v2/pollWire';
 import type {
   BookingCardPayload,
   BookingCardStatus,
@@ -115,8 +116,23 @@ export function formatChatListPreview(
   localUserId: string,
 ): string {
   const local = normalizeChatUserId(localUserId) || String(localUserId ?? '');
+  // Some payloads (group rows) carry the snake_case key.
+  const lastSender = last.senderId ?? (last as { sender_id?: string }).sender_id;
   const senderIsLocal =
-    !!last.senderId && normalizeChatUserId(last.senderId) === local;
+    !!lastSender && normalizeChatUserId(lastSender) === local;
+
+  // Polls: the question is inside the decrypted content. Never show the
+  // server's "update HopeChat" text meant for old apps.
+  if (typeof last.content === 'string') {
+    const poll = decodePollText(last.content);
+    if (poll) return `${senderIsLocal ? 'You: ' : ''}📊 ${poll.question}`;
+    // The server writes "Missed call" rows from the caller's account. For the
+    // caller it was a call nobody picked up.
+    const missedRow = /^(📞|📹) Missed (voice|video) call$/.exec(last.content.trim());
+    if (missedRow && senderIsLocal) return `${missedRow[1]} ${missedRow[2] === 'video' ? 'Video' : 'Voice'} call · No answer`;
+    const sfx = ' (update HopeChat to view this message)';
+    if (last.content.endsWith(sfx)) return `${senderIsLocal ? 'You: ' : ''}${last.content.slice(0, -sfx.length)}`;
+  }
 
   const rawType = String(
     last.messageType ?? last.type ?? last.kind ?? '',
@@ -286,6 +302,22 @@ export type ParsedApiMessage = {
     readAt?: string;
   };
   media?: MediaPayload;
+  /** HopeChat 2.0 typed message: raw `kind`, its small plaintext `meta`, and server `fallbackText`. */
+  kind?: string;
+  kindMeta?: Record<string, unknown>;
+  poll?: { pollId: string; question: string; options: string[] };
+  fallbackText?: string;
+};
+
+/** Typed kinds (X-HopeChat-Kinds: 1). Remove a kind from this list when its renderer ships. */
+const KINDS_WITHOUT_RENDERER: Record<string, string> = {
+  poll: 'Poll',
+  location_live: 'Live location',
+  product_cards: 'Shared products',
+  offer: 'Special offer',
+  order_update: 'Order update',
+  cart_request: 'Cart request',
+  call_invite: 'Call invite',
 };
 
 
@@ -411,6 +443,36 @@ export function mapApiMessageToTimeline(
   // arrive with messageType "system" — render as a centered timeline row.
   if (rawType === 'system') {
     return { text: messageText, messageKind: 'system' };
+  }
+
+  // Poll: the decrypted content carries the question and options; the server
+  // has only counts. Anything unreadable falls through to the fallback label.
+  if (rawType === 'poll') {
+    const pm = raw.meta && typeof raw.meta === 'object' ? (raw.meta as Record<string, unknown>) : {};
+    const decoded = decodePollText(messageText);
+    if (decoded && pm.pollId != null) {
+      return {
+        text: decoded.question,
+        messageKind: 'text',
+        poll: { pollId: String(pm.pollId), question: decoded.question, options: decoded.options },
+        delivery,
+      };
+    }
+  }
+
+  // HopeChat 2.0 typed kinds with no renderer yet: never blank, show the server fallback text.
+  const kindLabel = KINDS_WITHOUT_RENDERER[rawType];
+  if (kindLabel) {
+    const fb = typeof raw.fallbackText === 'string' ? raw.fallbackText.trim() : '';
+    const rawMeta = raw.meta && typeof raw.meta === 'object' && !Array.isArray(raw.meta) ? (raw.meta as Record<string, unknown>) : undefined;
+    return {
+      text: fb || kindLabel,
+      messageKind: 'text',
+      kind: rawType,
+      kindMeta: rawMeta,
+      fallbackText: fb || undefined,
+      delivery,
+    };
   }
 
   // Web-generated structured messages use content "JSON:{...}" with a plain text type.

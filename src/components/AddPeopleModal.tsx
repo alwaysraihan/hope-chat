@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import SheetModal from '../ui/SheetModal';
 import {
   ActivityIndicator,
-  Modal,
   Platform,
   ScrollView,
   StyleSheet,
@@ -183,8 +183,7 @@ export function AddPeopleModal({
   };
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <TouchableOpacity style={styles.backdrop} activeOpacity={1} onPress={onClose} />
+    <SheetModal visible={visible} onClose={onClose}>
       <View style={styles.sheet}>
         <View style={styles.handle} />
         <Text style={styles.title}>
@@ -232,6 +231,6 @@ export function AddPeopleModal({
           )}
         </ScrollView>
       </View>
-    </Modal>
+    </SheetModal>
   );
 }

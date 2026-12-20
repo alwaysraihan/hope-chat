@@ -1,5 +1,5 @@
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
-import { colorss } from '../theme';
+import { themedStyles, colorss } from '../theme';
 
 const Radio = ({ selected, onPress = () => {} }: { selected?: boolean; onPress?: () => void }) => (
   <TouchableOpacity onPress={onPress}>
@@ -11,7 +11,7 @@ const Radio = ({ selected, onPress = () => {} }: { selected?: boolean; onPress?:
 
 export default Radio;
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => StyleSheet.create({
   radioOuter: {
     width: 22,
     height: 22,
@@ -28,4 +28,4 @@ const styles = StyleSheet.create({
     borderRadius: 6,
     backgroundColor: colorss.primary,
   },
-});
+}));

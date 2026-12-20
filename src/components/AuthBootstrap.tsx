@@ -4,6 +4,7 @@ import { useAppDispatch, useAppSelector } from '../hooks/redux';
 import {
   clearAuth,
   selectHopeChatLoggedIn,
+  selectHopenityProfile,
   setHopenitySession,
 } from '../redux/features/auth/authSlice';
 import {
@@ -12,6 +13,7 @@ import {
 } from '../services/hopenitySharedAuth';
 import { normalizeHopenityPersistedBlob } from '../services/hopenitySessionNormalize';
 import { isAutoLoginAcked } from '../services/chatPrefs';
+import { syncNotificationSharedStore } from '../services/notifications/notificationShared';
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
 
@@ -57,6 +59,15 @@ function tryReadBlob() {
 const AuthBootstrap = () => {
   const dispatch = useAppDispatch();
   const loggedIn = useAppSelector(selectHopeChatLoggedIn);
+  const profile = useAppSelector(selectHopenityProfile);
+  const rawNseId = loggedIn ? String(profile?.userId ?? '').trim() : '';
+  const nseUserId = rawNseId === 'me' ? '' : rawNseId;
+
+  // Share our user id with the iOS Notification Service Extension (see
+  // notificationShared.ts); cleared on logout.
+  useEffect(() => {
+    void syncNotificationSharedStore(nseUserId);
+  }, [nseUserId]);
 
   // ── Cold-start auto-login ──────────────────────────────────────────────────
   // Runs exactly once on mount.

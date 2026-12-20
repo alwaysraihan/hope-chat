@@ -2,7 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
 import FastImage from '@d11/react-native-fast-image';
 
-import { colorss } from '../../theme';
+import { themedStyles, colorss } from '../../theme';
 import { useAppTheme } from '../../context/ThemeContext';
 
 export type TypingPerson = {
@@ -119,7 +119,7 @@ export default function TypingBubble({ people, showNames }: Props) {
 
 const AVATAR = 24;
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'flex-end',
@@ -172,4 +172,4 @@ const styles = StyleSheet.create({
     borderRadius: 3.5,
     backgroundColor: colorss.textSecondary,
   },
-});
+}));

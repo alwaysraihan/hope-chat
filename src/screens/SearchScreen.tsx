@@ -6,6 +6,8 @@ import React, {
   useState,
 } from 'react';
 import { useColors } from '../hooks/useColors';
+import { isChatHidden, matchesSecretCode } from '../services/v2/chatLock';
+import { EyeOff } from 'lucide-react-native';
 import {
   Animated,
   FlatList,
@@ -181,6 +183,17 @@ const SearchScreen: React.FC<Props> = ({ navigation }) => {
   );
 
   const [results, setResults] = useState<UserResult[]>([]);
+  // The secret code opens hidden chats; it is never sent to the search API or saved to history.
+  const secretMatch = matchesSecretCode(query);
+  const hiddenPeers = useMemo(
+    () => new Set(conversations.filter(c => isChatHidden(c.id) && c.peerUserId != null).map(c => normalizeChatUserId(c.peerUserId))),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [conversations, query],
+  );
+  const visibleResults = useMemo(
+    () => results.filter(u => !hiddenPeers.has(normalizeChatUserId(u.user_id))),
+    [results, hiddenPeers],
+  );
   const [searchLoading, setSearchLoading] = useState(false);
 
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -206,7 +219,7 @@ const SearchScreen: React.FC<Props> = ({ navigation }) => {
 
   // Debounced search on query change
   useEffect(() => {
-    if (!query.trim()) {
+    if (!query.trim() || secretMatch) {
       setResults([]);
       return;
     }
@@ -221,7 +234,7 @@ const SearchScreen: React.FC<Props> = ({ navigation }) => {
     return () => {
       if (debounceRef.current) clearTimeout(debounceRef.current);
     };
-  }, [query, token]);
+  }, [query, token, secretMatch]);
 
   const openChat = useCallback(
     async (user: UserResult | SearchHistoryEntry) => {
@@ -360,13 +373,29 @@ const SearchScreen: React.FC<Props> = ({ navigation }) => {
           })}
         </View>
 
-        {searchLoading ? (
+        {secretMatch ? (
+          <TouchableOpacity
+            style={styles.userRow}
+            activeOpacity={0.75}
+            accessibilityRole="button"
+            accessibilityLabel="Open hidden chats"
+            onPress={() => navigation.navigate('HiddenChats')}
+          >
+            <View style={{ width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primaryTint }}>
+              <EyeOff size={20} color={colors.primaryStrong} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.userName}>Open hidden chats</Text>
+              <Text style={{ fontSize: 13, color: colors.textSecondary }}>Matches your secret code. Only you see this row.</Text>
+            </View>
+          </TouchableOpacity>
+        ) : searchLoading ? (
           <View style={styles.listPad}>
             {[...Array(8)].map((_, i) => (
               <SkeletonRow key={i} />
             ))}
           </View>
-        ) : results.length === 0 ? (
+        ) : visibleResults.length === 0 ? (
           <View style={styles.empty}>
             <Text style={styles.emptyText}>
               {t.no_results} "{query}"
@@ -374,7 +403,7 @@ const SearchScreen: React.FC<Props> = ({ navigation }) => {
           </View>
         ) : (
           <FlatList
-            data={results}
+            data={visibleResults}
             keyExtractor={u => u.user_id}
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
@@ -421,7 +450,7 @@ const SearchScreen: React.FC<Props> = ({ navigation }) => {
                 <Text style={styles.emptySection}>No recent searches.</Text>
               ) : (
                 <View style={styles.recentGrid}>
-                  {history.slice(0, 10).map(entry => (
+                  {history.filter(h => !hiddenPeers.has(normalizeChatUserId(h.userId))).slice(0, 10).map(entry => (
                     <View key={entry.userId} style={styles.recentItemWrap}>
                       <TouchableOpacity
                         style={styles.recentItem}
@@ -550,12 +579,12 @@ export default SearchScreen;
 
 const stylesFunc = (colorss: AppColors) => {
   return StyleSheet.create({
-    screen: { flex: 1, backgroundColor: colorss.surface, paddingTop: 10 },
+    screen: { flex: 1, backgroundColor: colorss.background, paddingTop: 10 },
     header: {
       flexDirection: 'row',
       alignItems: 'center',
-      borderBottomWidth: 1,
-      borderBottomColor: colorss.placeholder,
+      borderBottomWidth: 0.5,
+      borderBottomColor: colorss.hairline,
       paddingHorizontal: 10,
       paddingBottom: 6,
       gap: 8,
@@ -569,14 +598,14 @@ const stylesFunc = (colorss: AppColors) => {
     searchBox: {
       flexDirection: 'row',
       alignItems: 'center',
-      backgroundColor: colorss.background,
+      backgroundColor: colorss.surface,
       flex: 1,
+      height: 40,
       borderRadius: radius.md,
       paddingHorizontal: 12,
-      paddingVertical: 8,
       gap: 8,
     },
-    input: { flex: 1, fontSize: 14, color: colorss.textSecondary, padding: 0 },
+    input: { flex: 1, fontSize: 15.5, color: colorss.textPrimary, padding: 0 },
     tabRow: {
       flexDirection: 'row',
       paddingHorizontal: 10,
@@ -584,10 +613,10 @@ const stylesFunc = (colorss: AppColors) => {
       paddingBottom: 4,
       gap: 6,
     },
-    tab: { borderRadius: 16, paddingVertical: 5, paddingHorizontal: 14 },
-    tabActive: { backgroundColor: colorss.background },
-    tabText: { fontSize: 14, color: colorss.textSecondary },
-    tabTextActive: { color: colorss.textPrimary, fontWeight: '600' },
+    tab: { borderRadius: 17, height: 34, justifyContent: 'center', paddingHorizontal: 14, backgroundColor: colorss.surface },
+    tabActive: { backgroundColor: colorss.textPrimary },
+    tabText: { fontSize: 14, fontWeight: '600', color: colorss.textPrimary },
+    tabTextActive: { color: colorss.white, fontWeight: '600' },
     listPad: { paddingHorizontal: 14, paddingTop: 10 },
     section: { marginVertical: 16 },
     sectionHeader: {
@@ -597,9 +626,11 @@ const stylesFunc = (colorss: AppColors) => {
       marginBottom: 12,
     },
     sectionTitle: {
-      fontSize: 14,
+      fontSize: 13,
       color: colorss.textSecondary,
       fontWeight: '600',
+      textTransform: 'uppercase',
+      letterSpacing: 0.3,
     },
     sectionSub: {
       fontSize: 12,
@@ -607,7 +638,7 @@ const stylesFunc = (colorss: AppColors) => {
       marginTop: 2,
       marginBottom: 8,
     },
-    editText: { fontSize: 13, color: colorss.accent, fontWeight: '600' },
+    editText: { fontSize: 13, color: colorss.primary, fontWeight: '600' },
     emptySection: {
       fontSize: 13,
       color: colorss.placeholder,
@@ -630,12 +661,12 @@ const stylesFunc = (colorss: AppColors) => {
       width: 18,
       height: 18,
       borderRadius: 9,
-      backgroundColor: colorss.backgroundDeep,
+      backgroundColor: colorss.surface,
       justifyContent: 'center',
       alignItems: 'center',
     },
     clearBtn: { alignSelf: 'flex-end', marginTop: 8, padding: 4 },
-    clearText: { fontSize: 13, color: colorss.accent },
+    clearText: { fontSize: 13, color: colorss.primary },
     avatarWrap: { position: 'relative' },
     avatar: { width: 48, height: 48, borderRadius: 24 },
     onlineDot: {
@@ -647,7 +678,7 @@ const stylesFunc = (colorss: AppColors) => {
       borderRadius: 6,
       backgroundColor: colorss.success,
       borderWidth: 2,
-      borderColor: colorss.surface,
+      borderColor: colorss.background,
     },
     userRow: {
       flexDirection: 'row',
@@ -655,7 +686,7 @@ const stylesFunc = (colorss: AppColors) => {
       gap: 12,
       paddingVertical: 8,
     },
-    userName: { fontSize: 15, fontWeight: '600', color: colorss.textPrimary },
+    userName: { fontSize: 15.5, fontWeight: '600', color: colorss.textPrimary },
     userSub: { fontSize: 13, color: colorss.textSecondary, marginTop: 2 },
     empty: { flex: 1, alignItems: 'center', paddingTop: 60 },
     emptyText: { color: colorss.textSecondary, fontSize: 15 },

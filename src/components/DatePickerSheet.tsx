@@ -31,7 +31,7 @@ import {
   View,
 } from 'react-native';
 import { ChevronLeft, ChevronRight } from 'lucide-react-native';
-import { colorss } from '../theme';
+import { themedStyles, colorss } from '../theme';
 import { fmt12 } from '../screens/BookCallScreen';   // re-use existing helper
 
 // ─── Month grid builder ───────────────────────────────────────────────────────
@@ -168,6 +168,8 @@ export function DatePickerSheet({
 
   return (
     <Modal transparent animationType="none" visible={visible} onRequestClose={onClose}>
+      {/* Dim the whole screen, or the sheet's round corners show the page. */}
+      <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.5)' }]} />
       <Pressable style={cs.backdrop} onPress={onClose} />
       <Animated.View style={[cs.sheet, { transform: [{ translateY: slideAnim }] }]}>
         {/* Handle + header */}
@@ -279,8 +281,8 @@ export function DatePickerSheet({
 
 // ─── Styles ───────────────────────────────────────────────────────────────────
 
-const cs = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)' },
+const cs = themedStyles(() => StyleSheet.create({
+  backdrop: { flex: 1 },
   sheet: {
     backgroundColor: colorss.white,
     borderTopLeftRadius: 24, borderTopRightRadius: 24,
@@ -330,4 +332,4 @@ const cs = StyleSheet.create({
   confirmBtn: { backgroundColor: colorss.primary, borderRadius: 12, paddingVertical: 15, alignItems: 'center', marginTop: 16 },
   confirmBtnDisabled: { opacity: 0.4 },
   confirmText: { color: '#fff', fontSize: 15, fontWeight: '700' },
-});
+}));

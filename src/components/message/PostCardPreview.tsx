@@ -21,7 +21,7 @@ import {
   fetchHopenityPost,
   type HopenityPost,
 } from '../../services/hopenityPostService';
-import { colorss } from '../../theme';
+import { themedStyles, colorss } from '../../theme';
 
 interface Props {
   postId: string;
@@ -121,9 +121,9 @@ export const PostCardPreview: React.FC<Props> = ({ postId, onPress, isDark }) =>
               <ExternalLink size={12} color="#fff" />
               <Text style={styles.viewBtnText}>Details</Text>
             </View>
-            <View style={[styles.mapBtn, { borderColor: colorss.primary }]}>
-              <MapPin size={13} color={colorss.primary} />
-              <Text style={[styles.viewBtnText, { color: colorss.primary }]}>Map</Text>
+            <View style={[styles.mapBtn, { borderColor: colorss.primaryStrong }]}>
+              <MapPin size={13} color={colorss.primaryStrong} />
+              <Text style={[styles.viewBtnText, { color: colorss.primaryStrong }]}>Map</Text>
             </View>
           </View>
           <Text style={[styles.domain, { color: subColor }]}>Opens in Hopenity</Text>
@@ -195,7 +195,7 @@ function formatWhen(iso: string): string {
   return `${day} · ${time}`;
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => StyleSheet.create({
   card: {
     borderRadius: 12,
     overflow: 'hidden',
@@ -232,7 +232,7 @@ const styles = StyleSheet.create({
     marginTop: 6,
     paddingVertical: 8,
     borderRadius: 8,
-    backgroundColor: colorss.primary,
+    backgroundColor: colorss.primaryStrong,
   },
   viewBtnText: { fontSize: 12.5, fontWeight: '700', color: '#fff' },
   domain: { fontSize: 10.5, textAlign: 'center', marginTop: 4 },
@@ -263,4 +263,4 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     borderWidth: 1.5,
   },
-});
+}));

@@ -9,10 +9,11 @@ import React, { useCallback, useState } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { fonts, radius, spacing } from '../theme';
+import { NavHeader } from '../ui';
 import { useT } from '../hooks/useT';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { RootStackNavigatorParamList } from '../types/navigators';
-import { ArrowLeft, EllipsisVertical, X } from 'lucide-react-native';
+import { X } from 'lucide-react-native';
 import FastImage from '@d11/react-native-fast-image';
 import type { ConversationSummary } from '../context/ChatsContext';
 import { useChats } from '../context/ChatsContext';
@@ -66,20 +67,8 @@ const ArchiveScreen: React.FC<Props> = ({ navigation }) => {
     }
   };
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <View style={styles.header}>
-        <TouchableOpacity
-          style={styles.headerLeft}
-          onPress={() => navigation.goBack()}
-        >
-          <ArrowLeft size={22} color={colors.textPrimary} />
-          <Text style={styles.headerTitle}>{t.archive}</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity>
-          <EllipsisVertical size={22} color={colors.textPrimary} />
-        </TouchableOpacity>
-      </View>
+    <SafeAreaView style={styles.safeArea} edges={['bottom']}>
+      <NavHeader title={t.archive} onBack={() => navigation.goBack()} />
 
       <FlatList
         data={archived}
@@ -156,8 +145,6 @@ const stylesFunc = (colorss: AppColors) =>
     safeArea: {
       flex: 1,
       backgroundColor: colorss.background,
-      paddingHorizontal: 20,
-      paddingTop: 10,
     },
 
     /* HEADER */
@@ -175,8 +162,8 @@ const stylesFunc = (colorss: AppColors) =>
     },
 
     headerTitle: {
-      fontSize: 18,
-      fontWeight: '600',
+      fontSize: 17,
+      fontWeight: '700',
       color: colorss.textPrimary,
     },
 
@@ -200,6 +187,7 @@ const stylesFunc = (colorss: AppColors) =>
     /* LIST */
     listContent: {
       gap: 10,
+      paddingHorizontal: 20,
       flexGrow: 1,
     },
 
@@ -219,7 +207,7 @@ const stylesFunc = (colorss: AppColors) =>
       borderRadius: radius.full,
     },
     avatarPh: {
-      backgroundColor: colorss.border,
+      backgroundColor: colorss.surface2,
     },
 
     onlineDot: {
@@ -241,8 +229,8 @@ const stylesFunc = (colorss: AppColors) =>
     },
 
     name: {
-      fontSize: 15,
-      fontWeight: fonts.semibold,
+      fontSize: 16,
+      fontWeight: '600',
       color: colorss.textPrimary,
     },
 
@@ -283,7 +271,7 @@ const stylesFunc = (colorss: AppColors) =>
 
     closeBtn: {
       padding: 6,
-      backgroundColor: colorss.backgroundDeep,
+      backgroundColor: colorss.surface,
       borderRadius: 99,
     },
   });

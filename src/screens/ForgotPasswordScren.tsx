@@ -1,17 +1,17 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Text,
   TextInput,
-  TouchableOpacity,
   StyleSheet,
-  SafeAreaView,
+  View,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
 } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 
-import { colorss } from '../theme';
+import { useColors } from '../hooks/useColors';
+import { Button, NavHeader } from '../ui';
 
 type Props = NativeStackScreenProps<Record<string, undefined>, 'ForgotPassword'>;
 
@@ -23,17 +23,19 @@ interface InputProps {
   keyboardType?: 'default' | 'email-address' | 'phone-pad';
 }
 
-const AppInput: React.FC<InputProps> = ({
+const AppInput: React.FC<InputProps & { styles: any; placeholderColor: string }> = ({
   placeholder,
   secureTextEntry = false,
   value,
   onChangeText,
   keyboardType = 'default',
+  styles,
+  placeholderColor,
 }) => (
   <TextInput
     style={styles.input}
     placeholder={placeholder}
-    placeholderTextColor={colorss.textPrimary}
+    placeholderTextColor={placeholderColor}
     secureTextEntry={secureTextEntry}
     value={value}
     onChangeText={onChangeText}
@@ -42,11 +44,31 @@ const AppInput: React.FC<InputProps> = ({
   />
 );
 
-const ForgotPassword: React.FC<Props> = () => {
+const ForgotPassword: React.FC<Props> = ({ navigation }) => {
+  const colorss = useColors();
   const [mobile, setMobile] = useState('');
+  const styles = useMemo(
+    () =>
+      StyleSheet.create({
+        container: { flex: 1, backgroundColor: colorss.cardBg },
+        content: { flexGrow: 1, paddingHorizontal: 20, paddingTop: 24, paddingBottom: 32 },
+        title: { color: colorss.textPrimary, fontSize: 28, fontWeight: '800', letterSpacing: -1, marginBottom: 8 },
+        subtitle: { color: colorss.textSecondary, fontSize: 15, marginBottom: 24 },
+        input: {
+          backgroundColor: colorss.surface,
+          borderRadius: 12,
+          paddingHorizontal: 16,
+          paddingVertical: Platform.OS === 'ios' ? 15 : 12,
+          fontSize: 16,
+          color: colorss.textPrimary,
+        },
+      }),
+    [colorss],
+  );
 
   return (
-    <SafeAreaView style={styles.container}>
+    <View style={styles.container}>
+      <NavHeader title="Reset password" background={colorss.cardBg} onBack={() => navigation.goBack()} />
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -59,86 +81,20 @@ const ForgotPassword: React.FC<Props> = () => {
           <Text style={styles.subtitle}>Enter your mobile number.</Text>
 
           <AppInput
+            styles={styles}
+            placeholderColor={colorss.textTertiary}
             placeholder="Mobile number"
             value={mobile}
             onChangeText={setMobile}
             keyboardType="phone-pad"
           />
 
-          <TouchableOpacity style={styles.primaryBtn} activeOpacity={0.85}>
-            <Text style={styles.primaryBtnText}>Continue</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity style={styles.linkWrapper}>
-            <Text style={styles.linkText}>Search by email address instead</Text>
-          </TouchableOpacity>
+          <Button title="Continue" style={{ marginTop: 16 }} />
+          <Button title="Search by email address instead" variant="plain" size="md" style={{ marginTop: 10 }} />
         </ScrollView>
       </KeyboardAvoidingView>
-    </SafeAreaView>
+    </View>
   );
 };
 
 export default ForgotPassword;
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colorss.background,
-  },
-
-  content: {
-    flexGrow: 1,
-    paddingHorizontal: 24,
-    paddingTop: 92,
-    paddingBottom: 32,
-  },
-
-  title: {
-    color: colorss.textPrimary,
-    fontSize: 28,
-    fontWeight: '800',
-    marginBottom: 8,
-  },
-
-  subtitle: {
-    color: colorss.textSecondary,
-    fontSize: 15,
-    marginBottom: 24,
-  },
-
-  input: {
-    backgroundColor: colorss.background,
-    borderRadius: 14,
-    paddingHorizontal: 16,
-    paddingVertical: Platform.OS === 'ios' ? 16 : 14,
-    fontSize: 16,
-    color: colorss.textPrimary,
-    borderWidth: 1,
-    borderColor: colorss.primary,
-  },
-
-  primaryBtn: {
-    backgroundColor: colorss.primary,
-    borderRadius: 50,
-    paddingVertical: 16,
-    alignItems: 'center',
-    marginTop: 16,
-  },
-
-  primaryBtnText: {
-    color: colorss.white,
-    fontSize: 16,
-    fontWeight: '700',
-  },
-
-  linkWrapper: {
-    alignItems: 'center',
-    marginTop: 20,
-  },
-
-  linkText: {
-    color: colorss.textPrimary,
-    fontSize: 15,
-    fontWeight: '700',
-  },
-});
