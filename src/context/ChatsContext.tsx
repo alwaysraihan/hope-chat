@@ -51,6 +51,7 @@ import {
 } from '../services/e2ee/groupConversationCrypto';
 import { isV2Envelope } from '../services/e2ee/secureMessaging';
 import { cachePlaintext, readPlaintext } from '../services/e2ee/sessionStore';
+import { isSenderKeyEnvelope } from '../services/e2ee/senderKey';
 import { buildGroupKeyring } from '../services/e2ee/groupKeyring';
 import {
   readCachedGroupMembers,
@@ -654,7 +655,8 @@ function isCipherContent(content: string): boolean {
   return (
     content.startsWith('HC1:') ||
     content.startsWith('HCG1:') ||
-    isV2Envelope(content)
+    isV2Envelope(content) ||
+    isSenderKeyEnvelope(content)
   );
 }
 
@@ -687,7 +689,8 @@ export function decryptPreviewContent(
   const messageId = ctx.messageId != null ? String(ctx.messageId) : '';
   const cached = messageId ? readPlaintext(messageId) : null;
   if (cached) return cached;
-  if (isV2Envelope(content)) return UNREADABLE_PREVIEW;
+  // HC2 and HCG2 keys move forward only: the list reads the cache, never the chain.
+  if (isV2Envelope(content) || isSenderKeyEnvelope(content)) return UNREADABLE_PREVIEW;
   if (messageId && failedPreviewIds.has(messageId)) return UNREADABLE_PREVIEW;
 
   let out: string = content;

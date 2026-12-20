@@ -109,6 +109,8 @@ export interface ExtendedMessage extends Omit<IMessage, 'reactions'> {
    * raw envelope in the meantime.
    */
   pendingCipherText?: string;
+  /** HCG2 media URLs whose sender key had not arrived; retried when it does. */
+  pendingMediaCipher?: { remoteUri?: string; url?: string };
   pending?: boolean;
   failed?: boolean;
   /** Set when the server refused this message for a reason a retry cannot fix (announcement mode, muted). Shown in place of "Tap to retry". */

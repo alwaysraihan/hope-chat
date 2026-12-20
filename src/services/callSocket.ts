@@ -10,6 +10,7 @@
  */
 import { API_BASE_URL } from '../config/env';
 import { handleGroupRekeyEvent } from './e2ee/groupRekey';
+import { onGroupMembershipChanged, syncSenderKeys } from './e2ee/groupSenderKeys';
 
 const SOCKET_URL = API_BASE_URL.replace(/\/+$/, '');
 
@@ -290,6 +291,11 @@ class CallSocketService {
         const d = (data ?? {}) as { groupId?: unknown; epoch?: unknown };
         const epoch = typeof d.epoch === 'number' ? d.epoch : Number(d.epoch);
         try { handleGroupRekeyEvent(String(d.groupId ?? ''), Number.isFinite(epoch) ? epoch : null); } catch { /* */ }
+        try { onGroupMembershipChanged(String(d.groupId ?? '')); } catch { /* */ }
+      });
+      // A group member handed this device their sender key (HCG2): fetch it now.
+      this.socket.on('e2ee:senderkey', () => {
+        if (this.token) void syncSenderKeys(this.token);
       });
       this.socket.on('word_effect', (data: unknown) => {
         if (!data || typeof data !== 'object') return;

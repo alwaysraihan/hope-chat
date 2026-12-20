@@ -34,15 +34,20 @@ import {
 } from './identity';
 
 /**
- * Wire-protocol level this build can READ and WRITE. Published with the key
+ * Wire-protocol level this build can READ and WRITE, published with the key
  * bundle so a sender can tell "has keys" apart from "can decrypt HC2".
+ *   2  HC2 direct messages (X3DH + double ratchet)
+ *   3  also HCG2 group messages (sender keys, see groupSenderKeys.ts)
  * A device that published keys but carries no `protocol` (an older build) is
- * treated as NOT v2-capable.
+ * treated as neither.
  */
-export const E2EE_PROTOCOL_VERSION = 2;
+export const E2EE_PROTOCOL_VERSION = 3;
+
+/** Lowest protocol that reads HC2 direct messages. */
+export const HC2_MIN_PROTOCOL = 2;
 
 export function bundleSupportsV2(b: Pick<PeerBundle, 'protocol'>): boolean {
-  return typeof b.protocol === 'number' && b.protocol >= E2EE_PROTOCOL_VERSION;
+  return typeof b.protocol === 'number' && b.protocol >= HC2_MIN_PROTOCOL;
 }
 
 export type PeerBundle = {
