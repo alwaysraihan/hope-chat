@@ -515,7 +515,14 @@ export function mapApiMessageToTimeline(
 
   /** Delivery / read pipeline — populate when backend sends receipts. */
   let delivery: ParsedApiMessage['delivery'] | undefined;
-  if (
+  // v2 sends `recipientRead` (the other person read it, and both share read receipts) next to
+  // `read`, which is only whether the VIEWER read it. When it is there, it alone decides "Seen".
+  const v2Receipt = typeof raw.recipientRead === 'boolean' ? raw.recipientRead : null;
+  if (v2Receipt === true) {
+    delivery = { state: 'read', readAt: String(raw.readAt ?? meta.readAt ?? '') };
+  } else if (v2Receipt === false) {
+    delivery = raw.deliveredAt || raw.delivered === true || raw.deliveryStatus === 'delivered' ? { state: 'delivered' } : undefined;
+  } else if (
     raw.readAt ||
     raw.recipientRead === true ||
     raw.read === true ||
