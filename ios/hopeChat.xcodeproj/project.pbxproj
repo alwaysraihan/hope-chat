@@ -8,6 +8,9 @@
 
 /* Begin PBXBuildFile section */
 		03B57D3E91192FC28E80D702 /* Pods_hopeChat.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 5145340DA7D0BCED46435FEB /* Pods_hopeChat.framework */; };
+		AB1C00000000000000000008 /* NotificationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB1C00000000000000000004 /* NotificationService.swift */; };
+		AB1C00000000000000000009 /* HopeChatCrypto.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB1C00000000000000000005 /* HopeChatCrypto.swift */; };
+		AB1C0000000000000000000A /* HopeChatNotificationService.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = AB1C00000000000000000002 /* HopeChatNotificationService.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		0CE2A922D493110FD97D8687 /* SocketConnection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3BE3D0359E2163B3483B7366 /* SocketConnection.swift */; };
 		0CED3012801D7B3A6B337864 /* SampleUploader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B9BD5AC2DD97003882FE33A /* SampleUploader.swift */; };
 		13B07FBF1A68108700A75B9A /* Images.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 13B07FB51A68108700A75B9A /* Images.xcassets */; };
@@ -31,6 +34,13 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
+		AB1C00000000000000000011 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 83CBB9F71A601CBA00E9B192 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = AB1C00000000000000000001;
+			remoteInfo = HopeChatNotificationService;
+		};
 		BFC3E14A16FF6BC2CF6EDC67 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 83CBB9F71A601CBA00E9B192 /* Project object */;
@@ -48,6 +58,7 @@
 			dstSubfolderSpec = 13;
 			files = (
 				466429DD471FAB65AC8BE8BF /* ScreenShare.appex in Embed Foundation Extensions */,
+				AB1C0000000000000000000A /* HopeChatNotificationService.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -55,6 +66,11 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		AB1C00000000000000000004 /* NotificationService.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NotificationService.swift; sourceTree = "<group>"; };
+		AB1C00000000000000000005 /* HopeChatCrypto.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HopeChatCrypto.swift; sourceTree = "<group>"; };
+		AB1C00000000000000000006 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		AB1C00000000000000000007 /* HopeChatNotificationService.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = HopeChatNotificationService.entitlements; sourceTree = "<group>"; };
+		AB1C00000000000000000002 /* HopeChatNotificationService.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = HopeChatNotificationService.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		0B9BD5AC2DD97003882FE33A /* SampleUploader.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SampleUploader.swift; sourceTree = "<group>"; };
 		13B07F961A680F5B00A75B9A /* hopeChat.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = hopeChat.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		13B07FB51A68108700A75B9A /* Images.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; name = Images.xcassets; path = hopeChat/Images.xcassets; sourceTree = "<group>"; };
@@ -85,6 +101,13 @@
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		AB1C0000000000000000000C /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		12080F544E4412122EA412C6 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -104,6 +127,17 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		AB1C00000000000000000003 /* HopeChatNotificationService */ = {
+			isa = PBXGroup;
+			children = (
+				AB1C00000000000000000004 /* NotificationService.swift */,
+				AB1C00000000000000000005 /* HopeChatCrypto.swift */,
+				AB1C00000000000000000006 /* Info.plist */,
+				AB1C00000000000000000007 /* HopeChatNotificationService.entitlements */,
+			);
+			path = HopeChatNotificationService;
+			sourceTree = "<group>";
+		};
 		13B07FAE1A68108700A75B9A /* hopeChat */ = {
 			isa = PBXGroup;
 			children = (
@@ -152,6 +186,7 @@
 				2D16E6871FA4F8E400B85C8A /* Frameworks */,
 				BBD78D7AC51CEA395F1C20DB /* Pods */,
 				9323A8DB3756BCB4DAF1E1CB /* ScreenShare */,
+				AB1C00000000000000000003 /* HopeChatNotificationService */,
 			);
 			indentWidth = 2;
 			sourceTree = "<group>";
@@ -163,6 +198,7 @@
 			children = (
 				13B07F961A680F5B00A75B9A /* hopeChat.app */,
 				EFC3F83D5B89222C61932B2E /* ScreenShare.appex */,
+				AB1C00000000000000000002 /* HopeChatNotificationService.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -191,6 +227,23 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		AB1C00000000000000000001 /* HopeChatNotificationService */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AB1C0000000000000000000E /* Build configuration list for PBXNativeTarget "HopeChatNotificationService" */;
+			buildPhases = (
+				AB1C0000000000000000000B /* Sources */,
+				AB1C0000000000000000000C /* Frameworks */,
+				AB1C0000000000000000000D /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = HopeChatNotificationService;
+			productName = HopeChatNotificationService;
+			productReference = AB1C00000000000000000002 /* HopeChatNotificationService.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 		13B07F861A680F5B00A75B9A /* hopeChat */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 13B07F931A680F5B00A75B9A /* Build configuration list for PBXNativeTarget "hopeChat" */;
@@ -211,6 +264,7 @@
 			);
 			dependencies = (
 				00050AB26344DA333CB0B88D /* PBXTargetDependency */,
+				AB1C00000000000000000012 /* PBXTargetDependency */,
 			);
 			name = hopeChat;
 			packageProductDependencies = (
@@ -268,11 +322,19 @@
 			targets = (
 				13B07F861A680F5B00A75B9A /* hopeChat */,
 				170D1EF05A6A86E7C065591F /* ScreenShare */,
+				AB1C00000000000000000001 /* HopeChatNotificationService */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
+		AB1C0000000000000000000D /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		116A1F01115F9EF18E3DE88C /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -428,6 +490,15 @@
 /* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		AB1C0000000000000000000B /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AB1C00000000000000000008 /* NotificationService.swift in Sources */,
+				AB1C00000000000000000009 /* HopeChatCrypto.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		13B07F871A680F5B00A75B9A /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -453,6 +524,12 @@
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
+		AB1C00000000000000000012 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			name = HopeChatNotificationService;
+			target = AB1C00000000000000000001 /* HopeChatNotificationService */;
+			targetProxy = AB1C00000000000000000011 /* PBXContainerItemProxy */;
+		};
 		00050AB26344DA333CB0B88D /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			name = ScreenShare;
@@ -462,6 +539,59 @@
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
+		AB1C00000000000000000010 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_ENTITLEMENTS = HopeChatNotificationService/HopeChatNotificationService.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 2;
+				DEVELOPMENT_TEAM = M5KASSDH5L;
+				INFOPLIST_FILE = HopeChatNotificationService/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.1;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.1;
+				PRODUCT_BUNDLE_IDENTIFIER = com.hopechat.NotificationService;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		AB1C0000000000000000000F /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_ENTITLEMENTS = HopeChatNotificationService/HopeChatNotificationService.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 2;
+				DEVELOPMENT_TEAM = M5KASSDH5L;
+				INFOPLIST_FILE = HopeChatNotificationService/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.1;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.1;
+				PRODUCT_BUNDLE_IDENTIFIER = com.hopechat.NotificationService;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
 		13B07F941A680F5B00A75B9A /* Debug */ = {
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = 3B4392A12AC88292D35C810B /* Pods-hopeChat.debug.xcconfig */;
@@ -810,6 +940,15 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		AB1C0000000000000000000E /* Build configuration list for PBXNativeTarget "HopeChatNotificationService" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AB1C00000000000000000010 /* Release */,
+				AB1C0000000000000000000F /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 		13B07F931A680F5B00A75B9A /* Build configuration list for PBXNativeTarget "hopeChat" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
