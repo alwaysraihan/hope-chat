@@ -28,11 +28,11 @@ type Props = NativeStackScreenProps<
 
 const LOGIN_ENDPOINT = '/api/v1/auth/login';
 
-const EmailLoginScreen: React.FC<Props> = ({ navigation }) => {
+const EmailLoginScreen: React.FC<Props> = ({ navigation, route }) => {
   const colorss = useColors();
   const styles = useMemo(() => stylesFunc(colorss), [colorss]);
   const dispatch = useAppDispatch();
-  const [identifier, setIdentifier] = useState('');
+  const [identifier, setIdentifier] = useState(route.params?.prefill ?? '');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
 

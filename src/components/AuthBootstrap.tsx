@@ -14,6 +14,7 @@ import {
 import { normalizeHopenityPersistedBlob } from '../services/hopenitySessionNormalize';
 import { isAutoLoginAcked } from '../services/chatPrefs';
 import { syncNotificationSharedStore } from '../services/notifications/notificationShared';
+import { saveAccountFromBlob } from '../services/savedAccounts';
 import { getLockScreenPreviews } from '../services/v2/notifPrefs';
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
@@ -61,6 +62,7 @@ const AuthBootstrap = () => {
   const dispatch = useAppDispatch();
   const loggedIn = useAppSelector(selectHopeChatLoggedIn);
   const profile = useAppSelector(selectHopenityProfile);
+  const sessionBlob = useAppSelector(s => s.auth.hopenityBlob);
   const rawNseId = loggedIn ? String(profile?.userId ?? '').trim() : '';
   const nseUserId = rawNseId === 'me' ? '' : rawNseId;
 
@@ -69,6 +71,12 @@ const AuthBootstrap = () => {
   useEffect(() => {
     void syncNotificationSharedStore(nseUserId, getLockScreenPreviews());
   }, [nseUserId]);
+
+  // Remember this account on the device (secure store) so the login screen can
+  // offer "Continue as {name}" after logout. Re-runs on token refresh.
+  useEffect(() => {
+    if (loggedIn && sessionBlob) void saveAccountFromBlob(sessionBlob);
+  }, [loggedIn, sessionBlob]);
 
   // ── Cold-start auto-login ──────────────────────────────────────────────────
   // Runs exactly once on mount.

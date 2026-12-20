@@ -12,7 +12,7 @@ type BottomTabNavigatorParamList = {
 
 type AuthNavigatorParamList = {
   Login: undefined;
-  EmailLogin: undefined;
+  EmailLogin: { prefill?: string } | undefined;
   ForgotPassword: undefined;
   DeviceApprovalWait: {
     requestToken: string;

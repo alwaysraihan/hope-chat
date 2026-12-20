@@ -8,7 +8,9 @@ import {
   Platform,
   ScrollView,
   Image,
+  Pressable,
 } from 'react-native';
+import { X } from 'lucide-react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useFocusEffect } from '@react-navigation/native';
@@ -22,6 +24,7 @@ import {
   displayNameFromBlob,
   avatarFromBlob,
   persistHopenityUser,
+  userIdFromBlob,
   subscribePersistedHopenityUser,
   type HopenityPersistedUserBlob,
 } from '../services/hopenitySharedAuth';
@@ -44,6 +47,13 @@ import {
   onAuthDeepLink,
 } from '../services/authDeepLink';
 
+import {
+  isAccountRemoved,
+  listSavedAccounts,
+  removeSavedAccount,
+  type SavedAccount,
+} from '../services/savedAccounts';
+
 import { Dialog } from '../components/AppDialog';
 type Props = NativeStackScreenProps<Record<string, undefined>, 'Login'>;
 
@@ -65,9 +75,69 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
   const [canOpenPartner, setCanOpenPartner] = useState<boolean | null>(null);
   const [continueBusy, setContinueBusy] = useState(false);
 
+  const [saved, setSaved] = useState<SavedAccount[]>([]);
+  const [sharedRemoved, setSharedRemoved] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
+
   const peekSession = useCallback(() => {
-    setPeeked(readPersistedHopenityUser());
+    const next = readPersistedHopenityUser();
+    setPeeked(next);
+    // Accounts saved on this device (secure store) + whether the shared
+    // Hopenity session belongs to an account the user removed from here.
+    void listSavedAccounts().then(setSaved);
+    const id = next ? userIdFromBlob(next) : '';
+    if (id && id !== 'me') void isAccountRemoved(id).then(setSharedRemoved);
+    else setSharedRemoved(false);
   }, []);
+
+  const onContinueSaved = useCallback(
+    async (acc: SavedAccount) => {
+      if (busyId) return;
+      // Prefer the live shared session when it is the same account (fresher token).
+      const live = normalizeHopenityPersistedBlob(peeked);
+      const blob =
+        live?.token && userIdFromBlob(live) === acc.userId ? live : acc.blob;
+      if (!blob.token) return;
+      setBusyId(acc.userId);
+      try {
+        const probe = await validateHopeChatAccessToken(blob.token);
+        if (probe === 'unavailable') {
+          Dialog.alert(t.no_internet_title, t.no_internet_body);
+          return;
+        }
+        if (probe === 'unauthorized') {
+          // Nothing is removed; the user signs in again with the id prefilled.
+          Dialog.alert(t.saved_account_expired_title, t.saved_account_expired_body);
+          (navigation as unknown as { navigate: (n: string, p?: object) => void }).navigate('EmailLogin', { prefill: acc.identifier });
+          return;
+        }
+        persistHopenityUser(blob);
+        markAutoLoginAcked();
+        dispatch(setHopenitySession({ blob }));
+      } finally {
+        setBusyId(null);
+      }
+    },
+    [busyId, peeked, navigation, dispatch, t],
+  );
+
+  const onRemoveSaved = useCallback(
+    (acc: SavedAccount) => {
+      Dialog.alert(t.saved_account_remove_title, t.saved_account_remove_body, [
+        { text: t.cancel, style: 'cancel' },
+        {
+          text: t.saved_account_remove,
+          style: 'destructive',
+          onPress: () => {
+            void removeSavedAccount(acc.userId).then(() =>
+              listSavedAccounts().then(setSaved),
+            );
+          },
+        },
+      ]);
+    },
+    [t],
+  );
 
   // Check Play Store availability once (async, non-blocking).
   useEffect(() => {
@@ -148,7 +218,13 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
     () => normalizeHopenityPersistedBlob(activeBlob),
     [activeBlob],
   );
-  const canContinueWithShare = hasShareableHopenityAccessToken(activeBlob);
+  const sharedId = activeBlob ? userIdFromBlob(activeBlob) : '';
+  // The shared session gets its own card only if it isn't already a saved card
+  // and wasn't removed from this device.
+  const canContinueWithShare =
+    hasShareableHopenityAccessToken(activeBlob) &&
+    !sharedRemoved &&
+    !saved.some(a => a.userId === sharedId);
 
   const name = displayNameFromBlob(normalizedSession ?? activeBlob);
   const avatar = avatarFromBlob(normalizedSession ?? activeBlob);
@@ -206,6 +282,38 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
           </View>
 
           <View style={styles.bottom}>
+            {saved.length > 0 ? (
+              <View style={{ marginBottom: 6 }}>
+                <Text style={styles.sectionLabel}>{t.saved_accounts_title}</Text>
+                {saved.map(acc => (
+                  <Pressable
+                    key={acc.userId}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${t.continue_as} ${acc.name}`}
+                    disabled={!!busyId}
+                    onPress={() => onContinueSaved(acc)}
+                    style={({ pressed }) => [styles.accountCard, pressed && { opacity: 0.8 }]}
+                  >
+                    <Avatar uri={acc.avatar} name={acc.name} size={48} />
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.profileName} numberOfLines={1}>{acc.name}</Text>
+                      <Text style={styles.cardBody}>
+                        {busyId === acc.userId ? '…' : `${t.continue_as} ${acc.name}`}
+                      </Text>
+                    </View>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`${t.saved_account_remove} ${acc.name}`}
+                      hitSlop={10}
+                      onPress={() => onRemoveSaved(acc)}
+                      style={styles.removeBtn}
+                    >
+                      <X size={16} color={colorss.textSecondary} />
+                    </Pressable>
+                  </Pressable>
+                ))}
+              </View>
+            ) : null}
             {canContinueWithShare ? (
               <>
                 <View style={styles.accountCard}>
@@ -339,6 +447,21 @@ const stylesFunc = (colorss: AppColors) => StyleSheet.create({
     color: colorss.textPrimary,
   },
   gap: { marginTop: 10 },
+  sectionLabel: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: colorss.textSecondary,
+    marginBottom: 8,
+    marginLeft: 4,
+  },
+  removeBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colorss.border,
+  },
   cardTitle: {
     fontSize: 17,
     fontWeight: '800',

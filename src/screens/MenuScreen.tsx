@@ -51,10 +51,10 @@ import { V2_MOCKS_ENABLED } from '../services/v2/mockFlag';
 import { openHopenityBestEffort } from '../services/hopenityLinking';
 import { useT } from '../hooks/useT';
 import { performLogout } from '../services/logout';
+import LogoutSheet from '../components/LogoutSheet';
 import { fetchMyPages, type OwnedPage } from '../services/pageService';
 import { selectAuthToken } from '../redux/features/auth/authSlice';
 import { useAppTheme } from '../context/ThemeContext';
-import ConfirmSheet from '../components/ConfirmSheet';
 import { Avatar, Chip, Group, LargeTitleHeader, Row, SectionLabel } from '../ui';
 
 // Open the Hoppi app root. hopenityLinking only has product/seller helpers, so
@@ -113,9 +113,9 @@ const MenuScreen: React.FC<Props> = ({ navigation }) => {
     setLogoutSheetVisible(true);
   };
 
-  const confirmLogout = () => {
+  const confirmLogout = (removeFromDevice: boolean) => {
     setLogoutSheetVisible(false);
-    performLogout(dispatch);
+    performLogout(dispatch, { removeFromDevice });
   };
 
   const ic = { size: 18, color: '#FFFFFF' };
@@ -452,15 +452,10 @@ const MenuScreen: React.FC<Props> = ({ navigation }) => {
         </Group>
       </ScrollView>
 
-      <ConfirmSheet
+      <LogoutSheet
         visible={logoutSheetVisible}
-        title={t.logout_confirm_title}
-        message={t.logout_confirm_message}
-        confirmLabel={t.logout}
-        cancelLabel={t.cancel}
-        destructive
         onConfirm={confirmLogout}
-        onCancel={() => setLogoutSheetVisible(false)}
+        onClose={() => setLogoutSheetVisible(false)}
       />
     </View>
   );

@@ -25,8 +25,8 @@ import { fetchPageAllowCalls, setPageAllowCalls } from '../services/pageService'
 import { fetchAllowCalls, patchAllowCalls } from '../services/userSettingsService';
 import { useT } from '../hooks/useT';
 import { performLogout } from '../services/logout';
+import LogoutSheet from '../components/LogoutSheet';
 import { useColors } from '../context/ThemeContext';
-import ConfirmSheet from '../components/ConfirmSheet';
 import { Avatar, Group, NavHeader, Row, SectionLabel } from '../ui';
 
 type Props = NativeStackScreenProps<RootStackNavigatorParamList, 'Settings'>;
@@ -78,10 +78,10 @@ const SettingsScreen: React.FC<Props> = ({ navigation }) => {
     setLogoutSheetVisible(true);
   };
 
-  const confirmLogout = () => {
+  const confirmLogout = (removeFromDevice: boolean) => {
     setLogoutSheetVisible(false);
     if (navigation.canGoBack()) navigation.goBack();
-    setTimeout(() => performLogout(dispatch), 50);
+    setTimeout(() => performLogout(dispatch, { removeFromDevice }), 50);
   };
 
   const onAllowCalls = (v: boolean) => {
@@ -260,15 +260,10 @@ const SettingsScreen: React.FC<Props> = ({ navigation }) => {
         <View style={{ height: 40 }} />
       </ScrollView>
 
-      <ConfirmSheet
+      <LogoutSheet
         visible={logoutSheetVisible}
-        title={t.logout_confirm_title}
-        message={t.logout_confirm_message}
-        confirmLabel={t.logout}
-        cancelLabel={t.cancel}
-        destructive
         onConfirm={confirmLogout}
-        onCancel={() => setLogoutSheetVisible(false)}
+        onClose={() => setLogoutSheetVisible(false)}
       />
     </View>
   );

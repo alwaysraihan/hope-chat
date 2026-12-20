@@ -24,7 +24,9 @@ import { getMessaging, getToken } from '@react-native-firebase/messaging';
 
 import type { AppDispatch } from '../redux/store';
 import { store } from '../redux/store';
-import { logOut } from '../redux/features/auth/authSlice';
+import { clearAuth, logOut } from '../redux/features/auth/authSlice';
+import { removeSavedAccount } from './savedAccounts';
+import { userIdFromBlob } from './hopenitySharedAuth';
 import { clearAutoLoginAck } from './chatPrefs';
 import { clearOfflineCacheForLogout } from './offlineCache';
 import { clearAllE2eeData } from './e2ee/sessionStore';
@@ -93,7 +95,20 @@ function unregisterVoipToken(): void {
   });
 }
 
-export function performLogout(dispatch: AppDispatch): void {
+export type LogoutOptions = {
+  /**
+   * Also forget this account on this device: its saved session is deleted and
+   * it never appears under "Continue as" again. Plain logout keeps it saved.
+   */
+  removeFromDevice?: boolean;
+};
+
+export function performLogout(
+  dispatch: AppDispatch,
+  opts: LogoutOptions = {},
+): void {
+  const leavingUserId = userIdFromBlob(store.getState().auth.hopenityBlob);
+
   // 1. Close any active LiveKit call first so WebRTC cleans up before unmount.
   const activeCall = getActiveCall();
   if (activeCall) {
@@ -129,5 +144,11 @@ export function performLogout(dispatch: AppDispatch): void {
 
   // 5. Dispatch clearAuth — App.tsx's key-change handles the full navigation
   //    transition to PublicStackNavigator / LoginScreen.
-  dispatch(logOut());
+  if (opts.removeFromDevice) {
+    if (leavingUserId !== 'me') void removeSavedAccount(leavingUserId);
+    // Drop the in-memory blob/profile too so no "Continue as" card is built from it.
+    dispatch(clearAuth());
+  } else {
+    dispatch(logOut());
+  }
 }
