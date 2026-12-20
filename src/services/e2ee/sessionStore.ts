@@ -85,6 +85,63 @@ export function dropSession(conversationId: string, peerDeviceId: string): void 
   }
 }
 
+/**
+ * The X3DH ephemeral key that started the session we RECEIVED on, so a replay
+ * of that same first message can never replace a session that has moved on,
+ * while a genuinely new header (the peer reinstalled) can.
+ */
+const originKey = (conversationId: string, peerDeviceId: string) =>
+  `o:${conversationId}:${peerDeviceId}`;
+
+export function readSessionOrigin(conversationId: string, peerDeviceId: string): string | null {
+  try {
+    return sessions().getString(originKey(conversationId, peerDeviceId)) || null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeSessionOrigin(
+  conversationId: string,
+  peerDeviceId: string,
+  ephemeralKey: string,
+): void {
+  try {
+    sessions().set(originKey(conversationId, peerDeviceId), ephemeralKey);
+  } catch {
+    /* best-effort: without it a new header is still accepted */
+  }
+}
+
+/**
+ * The X3DH header of a session WE started, kept until the peer answers on it.
+ * Every envelope carries it until then, so losing the first message does not
+ * leave the peer unable to read the rest (as Signal does).
+ */
+const pendingHeaderKey = (conversationId: string, peerDeviceId: string) =>
+  `px:${conversationId}:${peerDeviceId}`;
+
+export function readPendingHeader<T>(conversationId: string, peerDeviceId: string): T | null {
+  try {
+    const raw = sessions().getString(pendingHeaderKey(conversationId, peerDeviceId));
+    return raw ? (JSON.parse(raw) as T) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function writePendingHeader(
+  conversationId: string,
+  peerDeviceId: string,
+  header: unknown | null,
+): void {
+  try {
+    sessions().set(pendingHeaderKey(conversationId, peerDeviceId), header ? JSON.stringify(header) : '');
+  } catch {
+    /* best-effort */
+  }
+}
+
 // ── Decrypted plaintext cache ───────────────────────────────────────────────
 
 const plainKey = (messageId: string) => `p:${messageId}`;

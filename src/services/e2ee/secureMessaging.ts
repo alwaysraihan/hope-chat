@@ -41,7 +41,21 @@ import {
 } from './doubleRatchet';
 import { deviceId, getOrCreateSignedPreKey, unb64 } from './identity';
 import { acceptSession, initiateSession, type InitialMessageHeader, type PeerBundle } from './x3dh';
-import { cachePlaintext, loadSession, readPlaintext, saveSession } from './sessionStore';
+import {
+  cachePlaintext,
+  loadSession,
+  readPendingHeader,
+  readPlaintext,
+  readSessionOrigin,
+  saveSession,
+  writePendingHeader,
+  writeSessionOrigin,
+} from './sessionStore';
+import {
+  CANNOT_DECRYPT_TEXT,
+  DECRYPTING_TEXT,
+  NOT_FOR_DEVICE_TEXT,
+} from './decryptState';
 import { markArchiveDirty } from './archive';
 import { maybeDecryptContent } from './conversationCrypto';
 import { maybeDecryptGroupContent } from './groupConversationCrypto';
@@ -84,7 +98,47 @@ type Sealed = {
  */
 type Envelope = Sealed & {
   m?: Record<string, Sealed>;
+  /**
+   * The SENDER's device id. Lets the reader pick the right ratchet session
+   * when the sender has several devices; optional, so envelopes from older
+   * builds (without it) still read through the header or the cached device.
+   */
+  d?: string;
 };
+
+/**
+ * Messages that already failed, so a re-render or re-map does not redo the
+ * X3DH and ratchet work for each of them. Cleared for a conversation whenever
+ * one of its messages opens (the session moved, so an earlier failure may now
+ * succeed). In memory only: a restart retries once.
+ */
+const failed = new Map<string, string>();
+function rememberFailure(messageId: string, conversationId: string, text: string): string {
+  if (messageId) {
+    if (failed.size > 2000) failed.clear();
+    failed.set(`${conversationId}\u0000${messageId}`, text);
+  }
+  return text;
+}
+function forgetFailures(conversationId: string): void {
+  const prefix = `${conversationId}\u0000`;
+  for (const k of failed.keys()) if (k.startsWith(prefix)) failed.delete(k);
+}
+/** For tests. */
+export function __resetDecryptFailures(): void {
+  failed.clear();
+}
+
+function openWithFreshSession(
+  env: Sealed,
+): { state: RatchetState; plaintext: string } | null {
+  if (!env.x) return null;
+  const secret = acceptSession(env.x);
+  if (!secret) return null;
+  const fresh = initReceiver(secret, unb64(getOrCreateSignedPreKey().priv));
+  const out = ratchetDecrypt(fresh, env.h, env.b);
+  return out;
+}
 
 function encode(env: Envelope): string {
   const json = JSON.stringify(env);
@@ -123,7 +177,9 @@ export function encryptOutgoing(
   // the legacy path, which is what every existing client understands.
   if (!E2EE_V2_SENDING_ENABLED) return null;
   let state: RatchetState | null = loadSession(conversationId, peer.deviceId);
-  let x3dhHeader: InitialMessageHeader | undefined;
+  let x3dhHeader: InitialMessageHeader | undefined = state
+    ? readPendingHeader<InitialMessageHeader>(conversationId, peer.deviceId) ?? undefined
+    : undefined;
 
   if (!state) {
     const session = initiateSession(peer, deviceId());
@@ -136,7 +192,8 @@ export function encryptOutgoing(
   const out = ratchetEncrypt(state, plaintext);
   if (!out) return null;
   saveSession(conversationId, peer.deviceId, out.state);
-  return encode({ h: out.header, x: x3dhHeader, b: out.body });
+  if (x3dhHeader) writePendingHeader(conversationId, peer.deviceId, x3dhHeader);
+  return encode({ h: out.header, x: x3dhHeader, b: out.body, d: deviceId() });
 }
 
 /**
@@ -166,15 +223,18 @@ export function decryptIncoming(
     if (out == null) {
       // The sender's key distribution has not arrived yet. This resolves on its
       // own once it does, so say "not yet" rather than "broken".
-      return '🔒 Decrypting…';
+      return DECRYPTING_TEXT;
     }
     if (messageId) cachePlaintext(messageId, out);
     return out;
   }
 
   if (isV2Envelope(content)) {
+    const memo = messageId ? failed.get(`${conversationId}\u0000${messageId}`) : undefined;
+    if (memo) return memo;
+
     const parsed = decode(content);
-    if (!parsed) return '🔒 Message could not be read';
+    if (!parsed) return rememberFailure(messageId, conversationId, CANNOT_DECRYPT_TEXT);
 
     // Multi-device: take the copy sealed for THIS device. Anything else was
     // sealed for a different ratchet session and will not open.
@@ -182,45 +242,75 @@ export function decryptIncoming(
     if (parsed.m && !mine) {
       // Nothing addressed to this device — usually a message sent before this
       // install existed, which no key here can open.
-      return '🔒 Message was not sent to this device';
+      return rememberFailure(messageId, conversationId, NOT_FOR_DEVICE_TEXT);
     }
-    const env: Envelope = mine ?? parsed;
+    const env: Sealed = mine ?? parsed;
+    // The session is per SENDER device: the X3DH header names it, newer
+    // envelopes carry it, and older ones fall back to the cached peer device.
+    const fromDevice = env.x?.deviceId || parsed.d || peerDeviceId;
 
-    let state = loadSession(conversationId, peerDeviceId);
-    if (!state && env.x) {
-      const secret = acceptSession(env.x);
-      if (!secret) return '🔒 Message could not be read';
-      state = initReceiver(secret, unb64(getOrCreateSignedPreKey().priv));
+    let result: { state: RatchetState; plaintext: string } | null = null;
+    let keepOurSession = false;
+    let fromFresh = false;
+    const existing = fromDevice ? loadSession(conversationId, fromDevice) : null;
+    if (existing) result = ratchetDecrypt(existing, env.h, env.b);
+    if (!result && env.x && fromDevice) {
+      // No session, or the stored one cannot open this: the sender started a
+      // new session (reinstall, new device, lost state). Accept it — unless it
+      // is the very header our current session was built from, which only a
+      // replay of an old message would carry.
+      const origin = readSessionOrigin(conversationId, fromDevice);
+      if (!existing || origin !== env.x.ephemeralKey) {
+        result = openWithFreshSession(env);
+        fromFresh = !!result;
+        // Both sides started a session at once (each sent before hearing from
+        // the other). Both must settle on ONE: the session started by the
+        // lower device id wins. If that is ours, read this message but keep
+        // our session; the peer adopts ours when our message reaches it.
+        keepOurSession =
+          !!result &&
+          !!existing &&
+          readPendingHeader(conversationId, fromDevice) != null &&
+          deviceId() < fromDevice;
+      }
     }
-    if (!state) return '🔒 Message could not be read';
+    if (!result) return rememberFailure(messageId, conversationId, CANNOT_DECRYPT_TEXT);
 
-    const out = ratchetDecrypt(state, env.h, env.b);
-    if (!out) return '🔒 Message could not be read';
-    saveSession(conversationId, peerDeviceId, out.state);
+    if (!keepOurSession) {
+      saveSession(conversationId, fromDevice, result.state);
+      if (fromFresh && env.x) writeSessionOrigin(conversationId, fromDevice, env.x.ephemeralKey);
+      // The peer answered on this session: it has our first message, so later
+      // envelopes no longer need to repeat the X3DH header.
+      writePendingHeader(conversationId, fromDevice, null);
+    }
+    forgetFailures(conversationId);
     if (messageId) {
-      cachePlaintext(messageId, out.plaintext);
+      cachePlaintext(messageId, result.plaintext);
       // The archive is now behind. Flagging is cheap; the upload itself is
       // debounced, so a burst of messages costs one sync rather than dozens.
       markArchiveDirty();
     }
-    return out.plaintext;
+    return result.plaintext;
   }
 
   // Legacy formats — read-only, kept so existing history is not lost.
+  // A key that does not open it gives the final text, never the envelope.
   if (content.startsWith('HC1:') && legacyKeys?.dm) {
     const out = maybeDecryptContent(content, legacyKeys.dm);
-    if (messageId && out !== content) cachePlaintext(messageId, out);
+    if (out === content) return CANNOT_DECRYPT_TEXT;
+    if (messageId) cachePlaintext(messageId, out);
     return out;
   }
   if (content.startsWith('HCG1:') && legacyKeys?.group) {
     const out = maybeDecryptGroupContent(content, legacyKeys.group);
-    if (messageId && out !== content) cachePlaintext(messageId, out);
+    if (out === content) return CANNOT_DECRYPT_TEXT;
+    if (messageId) cachePlaintext(messageId, out);
     return out;
   }
 
-  // An envelope we have no key for. Never show raw ciphertext.
+  // An envelope we have no key for YET. Never show raw ciphertext.
   if (content.startsWith('HC1:') || content.startsWith('HCG1:')) {
-    return '🔒 Decrypting…';
+    return DECRYPTING_TEXT;
   }
 
   return content;
@@ -248,7 +338,10 @@ export function encryptOutgoingMultiDevice(
   const m: Record<string, Sealed> = {};
   for (const bundle of bundles) {
     let state: RatchetState | null = loadSession(conversationId, bundle.deviceId);
-    let x3dhHeader: InitialMessageHeader | undefined;
+    // Until the peer answers, every envelope repeats the session's X3DH header.
+    let x3dhHeader: InitialMessageHeader | undefined = state
+      ? readPendingHeader<InitialMessageHeader>(conversationId, bundle.deviceId) ?? undefined
+      : undefined;
     if (!state) {
       const session = initiateSession(bundle, deviceId());
       // Skip a device whose bundle fails signature verification rather than
@@ -261,6 +354,7 @@ export function encryptOutgoingMultiDevice(
     const out = ratchetEncrypt(state, plaintext);
     if (!out) return null;
     saveSession(conversationId, bundle.deviceId, out.state);
+    if (x3dhHeader) writePendingHeader(conversationId, bundle.deviceId, x3dhHeader);
     m[bundle.deviceId] = { h: out.header, x: x3dhHeader, b: out.body };
   }
 
@@ -270,7 +364,7 @@ export function encryptOutgoingMultiDevice(
   // The top-level fields carry the first device's copy so a reader that does not
   // understand `m` still finds something valid rather than failing outright.
   const first = m[devices[0]!]!;
-  return encode({ ...first, m });
+  return encode({ ...first, m, d: deviceId() });
 }
 
 /**

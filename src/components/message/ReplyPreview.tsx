@@ -71,7 +71,7 @@ const ReplyPreview: React.FC<ReplyPreviewProps> = ({
       // Belt and braces: the quoted text is decrypted upstream now, but if the
       // conversation key is unavailable (fresh install, key not yet derived)
       // showing the raw "HC1:…" envelope is worse than saying nothing useful.
-      if (replyTo.text.startsWith('HC1:') || replyTo.text.startsWith('HCG1:')) {
+      if (/^HCG?[12]:/.test(replyTo.text)) {
         return '🔒 Encrypted message';
       }
       return replyTo.text.length > 80

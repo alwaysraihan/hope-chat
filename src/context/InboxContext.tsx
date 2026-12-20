@@ -39,6 +39,15 @@ import { cachePlaintext, readPlaintext } from '../services/e2ee/sessionStore';
 import { getLocalNickname } from '../services/nicknameCache';
 import { isSenderKeyEnvelope, senderKeyCacheId } from '../services/e2ee/senderKey';
 import {
+  countTransientDecrypts,
+  DECRYPT_GRACE_MS,
+  DECRYPTING_TEXT,
+  finalizePendingDecrypts,
+  isDecryptPlaceholder,
+  QUOTE_UNREADABLE_TEXT,
+  settledPlaceholder,
+} from '../services/e2ee/decryptState';
+import {
   cachedPeerDeviceId,
   sealDirectMessage,
 } from '../services/e2ee/peerSession';
@@ -738,7 +747,15 @@ export function InboxProvider({
           if (token) syncSenderKeysOnMiss(token);
         }
       } else if (dmCryptoKey && rawContent.startsWith('HC1:')) {
-        rawObj.content = maybeDecryptContent(rawContent, dmCryptoKey);
+        const attempt = maybeDecryptContent(rawContent, dmCryptoKey);
+        if (attempt === rawContent) {
+          // Never render the envelope. Kept for the sweep below; finalized to
+          // an honest "can't decrypt" if no key opens it within the grace time.
+          rawObj.content = DECRYPTING_TEXT;
+          pendingCipherText = rawContent;
+        } else {
+          rawObj.content = attempt;
+        }
       } else if (groupCryptoKey && rawContent.startsWith('HCG1:')) {
         const attempt = maybeDecryptGroupContent(rawContent, groupCryptoKey);
         if (attempt === rawContent) {
@@ -750,7 +767,7 @@ export function InboxProvider({
           // lands). That is the "some people see plaintext, some see raw
           // ciphertext" report — never show the envelope itself; wait for the
           // sweep below to retry with a fresher key.
-          rawObj.content = '🔒 Decrypting…';
+          rawObj.content = DECRYPTING_TEXT;
           pendingCipherText = rawContent;
         } else {
           rawObj.content = attempt;
@@ -768,8 +785,8 @@ export function InboxProvider({
         // We cannot make the key local, but we can refuse to render internals:
         // show a neutral placeholder and let the re-map swap in the real text
         // when the key lands.
-        rawObj.content = '🔒 Decrypting…';
-        if (rawContent.startsWith('HCG1:')) pendingCipherText = rawContent;
+        rawObj.content = DECRYPTING_TEXT;
+        pendingCipherText = rawContent;
       }
 
       const parsed = mapApiMessageToTimeline(rawObj);
@@ -816,16 +833,13 @@ export function InboxProvider({
       }
       if (pendingMediaCipher && token) syncSenderKeysOnMiss(token);
       if (dmCryptoKey && media?.remoteUri?.startsWith('HC1:')) {
-        media = {
-          ...media,
-          remoteUri: maybeDecryptContent(media.remoteUri, dmCryptoKey),
-        };
+        const attempt = maybeDecryptContent(media.remoteUri, dmCryptoKey);
+        // Never hand an envelope to <Image>/<Video> as if it were a URL.
+        media = { ...media, remoteUri: attempt === media.remoteUri ? undefined : attempt };
       }
       if (dmCryptoKey && media?.url?.startsWith('HC1:')) {
-        media = {
-          ...media,
-          url: maybeDecryptContent(media.url!, dmCryptoKey),
-        };
+        const attempt = maybeDecryptContent(media.url!, dmCryptoKey);
+        media = { ...media, url: attempt === media.url ? undefined : attempt };
       }
       if (groupCryptoKey && media?.remoteUri?.startsWith('HCG1:')) {
         const attempt = maybeDecryptGroupContent(media.remoteUri, groupCryptoKey);
@@ -936,22 +950,24 @@ export function InboxProvider({
           ? readPlaintext(quotedId) ??
             (() => {
               const t = allMessagesRef.current.find(m => String(m._id) === quotedId)?.text;
-              return t && !String(t).startsWith('🔒') ? String(t) : null;
+              return t && !isDecryptPlaceholder(t) ? String(t) : null;
             })()
           : null;
       if (quotedLocal) {
         replyText = quotedLocal;
       } else if (isV2Envelope(rawReplyContent) || isSenderKeyEnvelope(rawReplyContent)) {
-        replyText = '🔒 Decrypting…';
+        // Ratchet keys are single-use: a quote reads the cache or nothing.
+        replyText = QUOTE_UNREADABLE_TEXT;
       } else if (dmCryptoKey && rawReplyContent.startsWith('HC1:')) {
-        replyText = maybeDecryptContent(rawReplyContent, dmCryptoKey);
+        const attempt = maybeDecryptContent(rawReplyContent, dmCryptoKey);
+        replyText = attempt === rawReplyContent ? QUOTE_UNREADABLE_TEXT : attempt;
       } else if (groupCryptoKey && rawReplyContent.startsWith('HCG1:')) {
         const attempt = maybeDecryptGroupContent(rawReplyContent, groupCryptoKey);
         // Same stale-key case as the main message above — never show the
         // quoted message's raw envelope.
-        replyText = attempt === rawReplyContent ? '🔒 Decrypting…' : attempt;
-      } else if (rawReplyContent.startsWith('HCG1:')) {
-        replyText = '🔒 Decrypting…';
+        replyText = attempt === rawReplyContent ? QUOTE_UNREADABLE_TEXT : attempt;
+      } else if (rawReplyContent.startsWith('HCG1:') || rawReplyContent.startsWith('HC1:')) {
+        replyText = QUOTE_UNREADABLE_TEXT;
       }
 
       let replyMedia = rawReplyTo
@@ -1013,7 +1029,9 @@ export function InboxProvider({
 
       return {
         _id: id,
-        text: parsed.text,
+        // Already finalized once (earlier map, same session): keep the final
+        // text instead of flashing "Decrypting…" again on every poll.
+        text: settledPlaceholder(id, parsed.text, pendingCipherText),
         createdAt: createdAtRaw ? new Date(createdAtRaw) : new Date(),
         user: {
           _id: resolvedUid,
@@ -1536,7 +1554,7 @@ export function InboxProvider({
             .map(m =>
               String(m._id) === serverId &&
               optimistic?.text &&
-              String(m.text ?? '').startsWith('🔒')
+              isDecryptPlaceholder(m.text)
                 ? { ...m, text: optimistic.text, pendingCipherText: undefined }
                 : m,
             );
@@ -1600,7 +1618,7 @@ export function InboxProvider({
       if (String(chatId) !== String(_conversationId)) return;
       try {
         const mapped = mapHopenityMessageRef.current(message);
-        if (!mapped.text || mapped.text.startsWith('🔒')) {
+        if (!mapped.text || isDecryptPlaceholder(mapped.text)) {
           pollMessagesNow();
           return;
         }
@@ -1773,20 +1791,39 @@ export function InboxProvider({
   // `.text` itself is only ever the "🔒 Decrypting…" placeholder, never the raw
   // envelope). Retry every such message whenever the key changes.
   useEffect(() => {
-    if (!isGroup || !groupCryptoKey) return;
-    const decryptPass = (list: ExtendedMessage[]) =>
-      list.map(m => {
+    const key = isGroup ? groupCryptoKey : dmCryptoKey;
+    if (!key) return;
+    const prefix = isGroup ? 'HCG1:' : 'HC1:';
+    const open = isGroup ? maybeDecryptGroupContent : maybeDecryptContent;
+    setAllMessages(prev => {
+      let changed = false;
+      const out = prev.map(m => {
         // Backward-compat: a message stored before this field existed could
         // still have raw ciphertext sitting directly in `.text`.
-        const cipher = m.pendingCipherText ?? (String(m.text ?? '').startsWith('HCG1:') ? m.text : undefined);
-        if (!cipher) return m;
-        const plain = maybeDecryptGroupContent(cipher, groupCryptoKey);
-        if (plain === cipher) return m; // still doesn't open — keep waiting
+        const cipher = m.pendingCipherText ?? (String(m.text ?? '').startsWith(prefix) ? m.text : undefined);
+        if (!cipher || !cipher.startsWith(prefix)) return m;
+        const plain = open(cipher, key);
+        if (plain === cipher) return m; // still doesn't open — the timer below finalizes it
+        changed = true;
         return { ...m, text: plain, pendingCipherText: undefined };
       });
-    setAllMessages(prev => decryptPass(prev));
-    
-  }, [groupCryptoKey, isGroup, threadIntroPeer]);
+      return changed ? out : prev;
+    });
+  }, [groupCryptoKey, dmCryptoKey, isGroup, threadIntroPeer]);
+
+  // ─── Never "Decrypting…" forever. A message still on the transient
+  // placeholder after the grace time gets its final, actionable text. Its
+  // ciphertext stays in `pendingCipherText`, so a key that arrives later
+  // (sender keys, a new roster) still swaps in the real text. One timer per
+  // change in the count, so this cannot loop: after it fires the count is 0.
+  const transientDecrypts = useMemo(() => countTransientDecrypts(allMessages), [allMessages]);
+  useEffect(() => {
+    if (transientDecrypts === 0) return;
+    const t = setTimeout(() => {
+      setAllMessages(prev => finalizePendingDecrypts(prev));
+    }, DECRYPT_GRACE_MS);
+    return () => clearTimeout(t);
+  }, [transientDecrypts]);
 
   // ─── Sender keys arrived (HCG2): retry messages that were waiting on them.
   useEffect(() => {
@@ -2625,11 +2662,14 @@ export function InboxProvider({
       // forever — so re-attempt decryption right here with whatever key is
       // available now, on the way in.
       let text = msg.text ?? '';
-      if (text.startsWith('HC1:') && dmCryptoKey) {
-        text = maybeDecryptContent(text, dmCryptoKey);
+      if (text.startsWith('HC1:')) {
+        const attempt = dmCryptoKey ? maybeDecryptContent(text, dmCryptoKey) : text;
+        text = attempt === text ? QUOTE_UNREADABLE_TEXT : attempt;
       } else if (text.startsWith('HCG1:')) {
         const attempt = groupCryptoKey ? maybeDecryptGroupContent(text, groupCryptoKey) : text;
-        text = attempt === text ? '🔒 Decrypting…' : attempt;
+        text = attempt === text ? QUOTE_UNREADABLE_TEXT : attempt;
+      } else if (isDecryptPlaceholder(text)) {
+        text = QUOTE_UNREADABLE_TEXT;
       }
       setEditingMessage(null);
       dispatch(

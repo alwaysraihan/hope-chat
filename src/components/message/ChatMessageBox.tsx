@@ -50,6 +50,8 @@ import { Ban, Phone, PhoneMissed, Video as VideoIcon } from 'lucide-react-native
 
 import { Dialog } from '../AppDialog';
 import PollMessage from '../interactive/PollMessage';
+import { useLanguage } from '../../context/LanguageContext';
+import { isDecryptPlaceholder, localizeDecryptPlaceholder } from '../../services/e2ee/decryptState';
 const CALL_LOG_TEXT = /^(📹|📞) (Missed )?(video|voice) call\b/i;
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -410,6 +412,7 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
   const [sheetUrl, setSheetUrl] = useState<string | null>(null);
   const [sheetType, setSheetType] = useState<'image' | 'video'>('image');
   const { isDark, colors } = useAppTheme();
+  const { lang } = useLanguage();
   // Modals mount on first use (not per row up front) and then STAY mounted, so
   // their close animation still plays.
   const [previewEverOpened, setPreviewEverOpened] = useState(false);
@@ -868,7 +871,14 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
   const callLog = isCallLogText ? splitPreviewIcon(rawText) : null;
   const CallLogIcon =
     callLog?.icon === 'callMissed' ? PhoneMissed : callLog?.icon === 'video' ? VideoIcon : callLog?.icon === 'call' ? Phone : null;
-  const bodyText = CallLogIcon && callLog ? callLog.text : rawText;
+  // A message this device cannot open: say so in the reader's language, styled
+  // as a notice rather than as something the sender wrote.
+  const isLockNotice = isDecryptPlaceholder(rawText);
+  const bodyText = CallLogIcon && callLog
+    ? callLog.text
+    : isLockNotice
+      ? localizeDecryptPlaceholder(rawText, lang)
+      : rawText;
   const allUrls = rawText.match(URL_RE) ?? [];
   // Matched against the raw text, not the whitespace-split URL list, so a
   // reference containing spaces survives intact.
@@ -1033,6 +1043,7 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
                 hasComplexScript(rawText) ? styles.messageTextComplex : null,
                 { color: textColor },
                 msg.messageKind === 'call_log' ? styles.callLogText : null,
+                isLockNotice ? styles.lockNoticeText : null,
               ]}
             >
               {parseTextWithLinks(bodyText).map((seg, i) =>
@@ -1223,6 +1234,7 @@ const styles = themedStyles(() => StyleSheet.create({
     lineHeight: undefined,
   },
   callLogText: { fontStyle: 'italic', fontSize: 14 },
+  lockNoticeText: { fontStyle: 'italic', opacity: 0.75 },
   deletedPill: {
     flexDirection: 'row',
     alignItems: 'center',
