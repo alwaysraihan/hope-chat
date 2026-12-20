@@ -6,16 +6,17 @@
 import { useAppTheme } from '../context/ThemeContext';
 import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
 import {
-  AccessibilityInfo, FlatList, KeyboardAvoidingView, Platform, Pressable, StatusBar, Text, TextInput, View,
+  AccessibilityInfo, FlatList, KeyboardAvoidingView, Platform, Pressable, ScrollView, StatusBar, Text, TextInput, View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming, withDelay } from 'react-native-reanimated';
+import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming, withDelay, withSpring } from 'react-native-reanimated';
 import {
-  ArrowUp, Bot, CalendarClock, ChevronLeft, ImagePlus, Languages, ListChecks, MessageCircleReply, PenLine, ShoppingBag,
+  ArrowUp, Bot, Sparkles, CalendarClock, ChevronLeft, ImagePlus, Languages, ListChecks, MessageCircleReply, PenLine, ShoppingBag,
 } from 'lucide-react-native';
 import { useColors } from '../context/ThemeContext';
 import { useChithiLang } from '../services/chithiLang';
 import { useAppSelector } from '../hooks/redux';
+import LinearGradient from 'react-native-linear-gradient';
 import HopeCharacter from '../components/hope/HopeCharacter';
 
 type Bi = [string, string]; // [en, bn]
@@ -86,19 +87,20 @@ const kindOf = (t: string): string => {
   return 'general';
 };
 
-/** A card with a press scale of 0.97 and a dip in opacity. */
-const Pop = memo(function Pop({ onPress, label, style, children }: { onPress: () => void; label: string; style?: object; children: React.ReactNode }) {
+
+/** A pressable with a spring scale of 0.97 and a slight dip in opacity. */
+const Pop = memo(function Pop({ onPress, label, style, fill, children }: { onPress: () => void; label: string; style?: object; fill?: boolean; children: React.ReactNode }) {
   const s = useSharedValue(1);
-  const a = useAnimatedStyle(() => ({ transform: [{ scale: s.value }], opacity: 1 - (1 - s.value) * 8 }));
+  const a = useAnimatedStyle(() => ({ transform: [{ scale: s.value }], opacity: 1 - (1 - s.value) * 6 }));
   return (
     <Animated.View style={[a, style]}>
       <Pressable
         onPress={onPress}
-        onPressIn={() => { s.value = withTiming(0.97, { duration: 90 }); }}
-        onPressOut={() => { s.value = withTiming(1, { duration: 140 }); }}
+        onPressIn={() => { s.value = withSpring(0.97, { damping: 18, stiffness: 320 }); }}
+        onPressOut={() => { s.value = withSpring(1, { damping: 14, stiffness: 260 }); }}
         accessibilityRole="button"
         accessibilityLabel={label}
-        style={{ flex: 1 }}
+        style={fill ? { flex: 1 } : undefined}
       >
         {children}
       </Pressable>
@@ -114,8 +116,13 @@ function Dot({ delay, color, still }: { delay: number; color: string; still: boo
     return () => cancelAnimation(v);
   }, [delay, still, v]);
   const st = useAnimatedStyle(() => ({ opacity: v.value, transform: [{ translateY: -3 * (v.value - 0.35) }] }));
-  return <Animated.View style={[{ width: 8, height: 8, borderRadius: 4, backgroundColor: color }, st]} />;
+  return <Animated.View style={[{ width: 7, height: 7, borderRadius: 3.5, backgroundColor: color }, st]} />;
 }
+
+const FEATURED = ['message', 'order', 'image', 'translate'];
+const MORE = ['comment', 'caption', 'summary', 'schedule'];
+const TONES = ['#FF4E8C', '#7C5CFF', '#FF9F1C', '#14B8A6'];
+const hex2 = (a: number) => Math.round(a * 255).toString(16).padStart(2, '0');
 
 export default function HopeAIScreen({ navigation }: { navigation: { goBack: () => void } }) {
   const c = useColors();
@@ -149,15 +156,15 @@ export default function HopeAIScreen({ navigation }: { navigation: { goBack: () 
   const floatY = useSharedValue(0);
   useEffect(() => {
     if (reduced) { floatY.value = 0; return; }
-    floatY.value = withRepeat(withSequence(withTiming(-5, { duration: 1600, easing: Easing.inOut(Easing.ease) }), withTiming(0, { duration: 1600, easing: Easing.inOut(Easing.ease) })), -1);
+    floatY.value = withRepeat(withSequence(withTiming(-4, { duration: 1700, easing: Easing.inOut(Easing.ease) }), withTiming(0, { duration: 1700, easing: Easing.inOut(Easing.ease) })), -1);
     return () => cancelAnimation(floatY);
   }, [reduced, floatY]);
   const floatStyle = useAnimatedStyle(() => ({ transform: [{ translateY: floatY.value }] }));
-  const wiggle = useSharedValue(0);
-  const wiggleStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${wiggle.value}deg` }, { scale: 1 + Math.abs(wiggle.value) * 0.01 }] }));
+  const bounce = useSharedValue(1);
+  const bounceStyle = useAnimatedStyle(() => ({ transform: [{ scale: bounce.value }] }));
   const poke = () => {
     setCheer(n => n + 1);
-    if (!reduced) wiggle.value = withSequence(withTiming(-12, { duration: 80 }), withTiming(12, { duration: 120 }), withTiming(-8, { duration: 100 }), withTiming(0, { duration: 100 }));
+    if (!reduced) bounce.value = withSequence(withTiming(0.88, { duration: 90 }), withSpring(1, { damping: 7, stiffness: 240 }));
   };
 
   const reply = useCallback((key: string, k: string): Msg => {
@@ -187,42 +194,67 @@ export default function HopeAIScreen({ navigation }: { navigation: { goBack: () 
 
   const canSend = text.trim().length > 0 && !typing;
   const empty = msgs.length === 0 && !typing;
-  const cardBg = dark ? c.surface : '#FFFFFF';
+  const surface = dark ? c.surface : '#FFFFFF';
+  const pinkText = dark ? '#FF7FAD' : PINK;
+  const capOf = (k: string) => CAPS.find(x => x.key === k) as Cap;
 
   const hero = (
-    <View style={{ paddingHorizontal: 16, paddingTop: 20, paddingBottom: 8 }}>
-      <View style={{ alignItems: 'center' }}>
-        <Pressable onPress={poke} accessibilityRole="button" accessibilityLabel={L('Hope, tap to say hi', 'হোপ, হাই বলতে ট্যাপ করো')} hitSlop={10}>
+    <View style={{ paddingTop: 28, paddingBottom: 12 }}>
+      <View style={{ paddingHorizontal: 24 }}>
+        <Pressable onPress={poke} accessibilityRole="button" accessibilityLabel={L('Hope, tap to say hi', 'হোপ, হাই বলতে ট্যাপ করো')} hitSlop={12} style={{ alignSelf: 'flex-start' }}>
           <Animated.View style={floatStyle}>
-            <Animated.View style={wiggleStyle}>
-              <HopeCharacter size={92} cheer={cheer} />
+            <Animated.View style={bounceStyle}>
+              <HopeCharacter size={64} cheer={cheer} />
             </Animated.View>
           </Animated.View>
         </Pressable>
-        <Text accessibilityRole="header" style={{ marginTop: 16, fontSize: 25, lineHeight: 33, fontWeight: '800', letterSpacing: -0.5, color: c.textPrimary, textAlign: 'center' }}>
-          {first ? L(`Hi ${first}, I'm Hope`, `হাই ${first}, আমি হোপ`) : L("Hi, I'm Hope", 'হাই, আমি হোপ')}
+        <Text accessibilityRole="header" style={{ marginTop: 18, fontSize: 28, lineHeight: 36, fontWeight: '700', letterSpacing: -0.4, color: c.textPrimary }}>
+          {first ? L(`Hi ${first},`, `হাই ${first},`) : L('Hi there,', 'হাই,')}
         </Text>
-        <Text style={{ marginTop: 6, fontSize: 15, lineHeight: 22, color: c.textSecondary, textAlign: 'center', maxWidth: 320 }}>
-          {L('Your personal agent that works for you in HopeChat and Hopenity.', 'তোমার পার্সোনাল এজেন্ট, যে হোপচ্যাট ও হোপেনিটিতে তোমার হয়ে কাজ করবে।')}
+        <Text style={{ fontSize: 28, lineHeight: 36, fontWeight: '700', letterSpacing: -0.4, color: PINK }}>
+          {L('How can I help today?', 'আজ কীভাবে সাহায্য করতে পারি?')}
         </Text>
+        <Text numberOfLines={2} style={{ marginTop: 10, fontSize: 15, lineHeight: 22, color: c.textSecondary }}>
+          {L('Your personal agent for HopeChat and Hopenity.', 'হোপচ্যাট ও হোপেনিটির জন্য তোমার পার্সোনাল এজেন্ট।')}
+        </Text>
+        <Text style={{ marginTop: 28, marginBottom: 12, fontSize: 13, fontWeight: '600', color: c.textSecondary }}>{L('Try asking', 'জিজ্ঞেস করে দেখো')}</Text>
       </View>
-      <View style={{ marginTop: 22, flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
-        {CAPS.map(cap => (
-          <Pop
-            key={cap.key}
-            onPress={() => send(T(cap.ask), cap.key)}
-            label={`${T(cap.title)}. ${T(cap.desc)}`}
-            style={{ width: '48%', flexGrow: 1, minHeight: 132, borderRadius: 20, backgroundColor: cardBg, borderWidth: 1, borderColor: c.hairline }}
-          >
-            <View style={{ padding: 14 }}>
-              <View style={{ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: `${cap.tint}${dark ? '33' : '1F'}` }}>
-                <cap.Icon size={20} color={cap.tint} />
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 24, gap: 12 }}>
+        {FEATURED.map((k, idx) => {
+          const cap = capOf(k);
+          const tone = TONES[idx];
+          const a = dark ? 0.18 : 0.12;
+          return (
+            <Pop key={k} fill onPress={() => send(T(cap.ask), k)} label={`${T(cap.title)}. ${T(cap.desc)}`} style={{ width: 168, height: 132, borderRadius: 22, overflow: 'hidden', backgroundColor: surface }}>
+              <LinearGradient pointerEvents="none" colors={[`${tone}${hex2(a * 1.6)}`, `${tone}${hex2(a * 0.6)}`]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
+              <View style={{ flex: 1, padding: 14, justifyContent: 'space-between' }}>
+                <View style={{ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: dark ? 'rgba(255,255,255,0.10)' : 'rgba(255,255,255,0.70)' }}>
+                  <cap.Icon size={18} color={tone} />
+                </View>
+                <View>
+                  <Text numberOfLines={2} style={{ fontSize: 15, lineHeight: 20, fontWeight: '600', color: c.textPrimary }}>{T(cap.title)}</Text>
+                  <Text numberOfLines={1} style={{ marginTop: 2, fontSize: 12, lineHeight: 16, color: c.textSecondary }}>{T(cap.desc)}</Text>
+                </View>
               </View>
-              <Text style={{ marginTop: 10, fontSize: 15, lineHeight: 21, fontWeight: '700', color: c.textPrimary }}>{T(cap.title)}</Text>
-              <Text style={{ marginTop: 2, fontSize: 12.5, lineHeight: 18, color: c.textSecondary }}>{T(cap.desc)}</Text>
-            </View>
-          </Pop>
-        ))}
+            </Pop>
+          );
+        })}
+      </ScrollView>
+      <View style={{ paddingHorizontal: 24 }}>
+        <Text style={{ marginTop: 28, marginBottom: 12, fontSize: 13, fontWeight: '600', color: c.textSecondary }}>{L('More', 'আরও')}</Text>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+          {MORE.map(k => {
+            const cap = capOf(k);
+            return (
+              <Pop key={k} onPress={() => send(T(cap.ask), k)} label={`${T(cap.title)}. ${T(cap.desc)}`} style={{ borderRadius: 19, backgroundColor: surface, borderWidth: 1, borderColor: c.hairline, maxWidth: '100%' }}>
+                <View style={{ height: 38, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14 }}>
+                  <cap.Icon size={16} color={cap.tint} />
+                  <Text numberOfLines={1} style={{ flexShrink: 1, fontSize: 14, color: c.textPrimary }}>{T(cap.title)}</Text>
+                </View>
+              </Pop>
+            );
+          })}
+        </View>
       </View>
     </View>
   );
@@ -240,23 +272,24 @@ export default function HopeAIScreen({ navigation }: { navigation: { goBack: () 
     const isLast = index === msgs.length - 1;
     return (
       <View style={{ paddingHorizontal: 16 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8, maxWidth: '94%' }}>
-          <HopeCharacter size={30} tiny still />
-          <View style={{ flexShrink: 1, padding: 14, borderRadius: 20, borderTopLeftRadius: 6, backgroundColor: cardBg, borderWidth: 1, borderColor: c.hairline }}>
+        <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8, maxWidth: '92%' }}>
+          <HopeCharacter size={24} tiny still />
+          <View style={{ flexShrink: 1, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 20, backgroundColor: dark ? c.surface : '#F4F4F6', borderWidth: dark ? 0 : 1, borderColor: c.hairline }}>
             <Text accessibilityLabel={`Hope AI: ${item.text}`} style={{ fontSize: 15, lineHeight: 22, color: c.textPrimary }}>{item.text}</Text>
           </View>
         </View>
         {item.replies && isLast && !typing ? (
-          <View style={{ marginTop: 10, marginLeft: 38, flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          <View style={{ marginTop: 10, marginLeft: 32, flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             {item.replies.map(r => (
               <Pressable
                 key={r.key}
                 onPress={() => send(r.label, r.key)}
                 accessibilityRole="button"
                 accessibilityLabel={r.label}
-                style={({ pressed }) => ({ minHeight: 44, paddingHorizontal: 16, justifyContent: 'center', borderRadius: 22, borderWidth: 1, borderColor: PINK, backgroundColor: pressed ? c.primaryTint : 'transparent' })}
+                hitSlop={{ top: 4, bottom: 4 }}
+                style={({ pressed }) => ({ minHeight: 36, paddingHorizontal: 14, justifyContent: 'center', borderRadius: 18, borderWidth: 1, borderColor: 'rgba(255,78,140,0.35)', backgroundColor: pressed ? c.primaryTint : 'transparent' })}
               >
-                <Text style={{ fontSize: 14, fontWeight: '600', color: dark ? '#FF7FAD' : '#FF4E8C' }}>{r.label}</Text>
+                <Text style={{ fontSize: 14, fontWeight: '500', color: pinkText }}>{r.label}</Text>
               </Pressable>
             ))}
           </View>
@@ -265,43 +298,37 @@ export default function HopeAIScreen({ navigation }: { navigation: { goBack: () 
     );
   };
 
-  const seg = (code: 'bn' | 'en', label: string, name: string) => {
-    const on = lang === code;
-    return (
-      <Pressable
-        key={code}
-        onPress={() => setLang(code)}
-        accessibilityRole="button"
-        accessibilityState={{ selected: on }}
-        accessibilityLabel={name}
-        style={{ minWidth: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}
-      >
-        <View style={{ minWidth: 38, height: 30, paddingHorizontal: 8, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? PINK : 'transparent' }}>
-          <Text style={{ fontSize: 13, fontWeight: '700', color: on ? '#FFFFFF' : c.textSecondary }}>{label}</Text>
-        </View>
-      </Pressable>
-    );
-  };
+  const glowA = dark ? 0.20 : 0.14;
 
   return (
-    <View style={{ flex: 1, backgroundColor: c.background, paddingTop: insets.top }}>
+    <View style={{ flex: 1, backgroundColor: c.background }}>
       <StatusBar barStyle={dark ? 'light-content' : 'dark-content'} />
-      <View style={{ flexDirection: 'row', alignItems: 'center', paddingLeft: 4, paddingRight: 8, minHeight: 60, borderBottomWidth: 1, borderBottomColor: c.hairline }}>
+      {empty ? (
+        <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 460 + insets.top }}>
+          <LinearGradient colors={[`rgba(255,78,140,${glowA})`, `rgba(255,78,140,${glowA * 0.35})`, 'rgba(255,78,140,0)']} locations={[0, 0.45, 1]} start={{ x: 0.5, y: 0 }} end={{ x: 0.5, y: 1 }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
+          <LinearGradient colors={['rgba(124,92,255,0.08)', 'rgba(124,92,255,0)']} start={{ x: 1, y: 0 }} end={{ x: 0.3, y: 0.7 }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
+        </View>
+      ) : null}
+      <View style={{ paddingTop: insets.top, flexDirection: 'row', alignItems: 'center', height: 56 + insets.top, paddingHorizontal: 4 }}>
         <Pressable onPress={navigation.goBack} accessibilityRole="button" accessibilityLabel={L('Back', 'পেছনে')} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
           <ChevronLeft size={26} color={c.textPrimary} />
         </Pressable>
-        <View style={{ flex: 1, marginLeft: 2 }}>
-          <Text accessibilityRole="header" style={{ fontSize: 18, fontWeight: '800', color: c.textPrimary }}>Hope AI</Text>
-          <View style={{ alignSelf: 'flex-start', marginTop: 2, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10, backgroundColor: c.primaryTint }}>
-            <Text numberOfLines={1} style={{ fontSize: 11.5, fontWeight: '700', color: dark ? '#FF7FAD' : '#FF4E8C' }}>
-              {L('Personal agent · Coming soon', 'পার্সোনাল এজেন্ট · শিগগিরই আসছে')}
-            </Text>
+        <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+          <HopeCharacter size={28} tiny still />
+          <Text accessibilityRole="header" style={{ fontSize: 17, fontWeight: '600', color: c.textPrimary }}>Hope AI</Text>
+          <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 9, backgroundColor: 'rgba(255,78,140,0.10)' }}>
+            <Text numberOfLines={1} style={{ fontSize: 11, fontWeight: '500', color: pinkText }}>{L('Preview', 'প্রিভিউ')}</Text>
           </View>
         </View>
-        <View accessibilityRole="radiogroup" style={{ flexDirection: 'row', alignItems: 'center', borderRadius: 22, backgroundColor: c.surface }}>
-          {seg('bn', 'বাং', 'বাংলা')}
-          {seg('en', 'EN', 'English')}
-        </View>
+        <Pressable
+          onPress={() => setLang(bn ? 'en' : 'bn')}
+          hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+          accessibilityRole="button"
+          accessibilityLabel={bn ? 'Switch to English' : 'বাংলায় বদলাও'}
+          style={{ minWidth: 44, height: 32, marginRight: 12, paddingHorizontal: 12, borderRadius: 16, borderWidth: 1, borderColor: c.hairline, alignItems: 'center', justifyContent: 'center' }}
+        >
+          <Text style={{ fontSize: 13, fontWeight: '500', color: c.textPrimary }}>{bn ? 'EN' : 'বাং'}</Text>
+        </Pressable>
       </View>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <FlatList
@@ -317,15 +344,22 @@ export default function HopeAIScreen({ navigation }: { navigation: { goBack: () 
           renderItem={renderItem}
           ListFooterComponent={typing ? (
             <View accessibilityLabel={L('Hope AI is typing', 'হোপ এআই লিখছে')} accessibilityLiveRegion="polite" style={{ paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <HopeCharacter size={30} tiny still />
-              <View style={{ flexDirection: 'row', gap: 6, paddingHorizontal: 16, paddingVertical: 16, borderRadius: 20, borderTopLeftRadius: 6, backgroundColor: cardBg, borderWidth: 1, borderColor: c.hairline }}>
+              <HopeCharacter size={24} tiny still />
+              <View style={{ flexDirection: 'row', gap: 5, paddingHorizontal: 14, paddingVertical: 14, borderRadius: 20, backgroundColor: dark ? c.surface : '#F4F4F6', borderWidth: dark ? 0 : 1, borderColor: c.hairline }}>
                 {[0, 160, 320].map(d => <Dot key={d} delay={d} color={PINK} still={reduced} />)}
               </View>
             </View>
           ) : undefined}
         />
-        <View style={{ paddingHorizontal: 12, paddingTop: 8, paddingBottom: insets.bottom + 6, borderTopWidth: 1, borderTopColor: c.hairline, backgroundColor: c.background }}>
-          <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8 }}>
+        <View style={{ paddingHorizontal: 16, paddingTop: 6, paddingBottom: insets.bottom + 8 }}>
+          <View
+            style={{
+              flexDirection: 'row', alignItems: 'flex-end', minHeight: 52, borderRadius: 26, paddingLeft: 16, paddingRight: 8, paddingVertical: 8, gap: 10,
+              backgroundColor: surface, shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 16, shadowOffset: { width: 0, height: 4 }, elevation: 3,
+              borderWidth: dark ? 1 : 0, borderColor: c.hairline,
+            }}
+          >
+            <View style={{ height: 36, justifyContent: 'center' }}><Sparkles size={18} color={c.textSecondary} /></View>
             <TextInput
               value={text}
               onChangeText={setText}
@@ -334,21 +368,22 @@ export default function HopeAIScreen({ navigation }: { navigation: { goBack: () 
               accessibilityLabel={L('Message Hope AI', 'হোপ এআই-কে মেসেজ')}
               multiline
               maxLength={1000}
-              style={{ flex: 1, minHeight: 44, maxHeight: 120, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12, borderRadius: 22, backgroundColor: c.surface, color: c.textPrimary, fontSize: 15 }}
+              style={{ flex: 1, minHeight: 36, maxHeight: 112, paddingTop: Platform.OS === 'ios' ? 8 : 6, paddingBottom: Platform.OS === 'ios' ? 8 : 6, paddingHorizontal: 0, color: c.textPrimary, fontSize: 16, lineHeight: 22 }}
             />
             <Pressable
               onPress={() => send(text)}
               disabled={!canSend}
+              hitSlop={4}
               accessibilityRole="button"
               accessibilityLabel={L('Send', 'পাঠাও')}
               accessibilityState={{ disabled: !canSend }}
-              style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: canSend ? PINK : c.surface }}
+              style={{ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: canSend ? PINK : (dark ? 'rgba(255,255,255,0.10)' : 'rgba(0,0,0,0.06)') }}
             >
-              <ArrowUp size={22} color={canSend ? '#FFFFFF' : c.textSecondary} />
+              <ArrowUp size={20} color={canSend ? '#FFFFFF' : c.textSecondary} />
             </Pressable>
           </View>
-          <Text style={{ marginTop: 6, fontSize: 11.5, lineHeight: 16, textAlign: 'center', color: c.textSecondary }}>
-            {L("Hope AI is in preview. It can't take actions yet.", 'হোপ এআই এখন প্রিভিউতে আছে। এখনো কোনো কাজ করতে পারে না।')}
+          <Text style={{ marginTop: 8, fontSize: 12, lineHeight: 16, textAlign: 'center', color: c.textSecondary }}>
+            {L("Hope AI is in preview and can't take actions yet.", 'হোপ এআই প্রিভিউতে আছে, এখনো কোনো কাজ করতে পারে না।')}
           </Text>
         </View>
       </KeyboardAvoidingView>
