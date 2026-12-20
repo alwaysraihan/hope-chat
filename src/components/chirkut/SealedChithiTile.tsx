@@ -8,6 +8,7 @@ import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withRepe
 import Svg, { Defs, LinearGradient, Polygon, Stop } from 'react-native-svg';
 import FastImage from '@d11/react-native-fast-image';
 import WaxSeal from './WaxSeal';
+import { useLightMotion } from './useLightMotion';
 
 const KRAFT = '#C9A577';
 
@@ -30,19 +31,22 @@ export default function SealedChithiTile({ width, height, coverUrl, from, time, 
   const flapH = Math.round(H * 0.56);
 
   const wiggle = useSharedValue(0);
+  const { light } = useLightMotion();
   useEffect(() => {
+    // Reduced motion / older phones: still. Otherwise a few nudges, then it rests (no endless loop).
+    if (light) return;
     const step = (deg: number, ms: number) => withTiming(deg, { duration: ms, easing: Easing.inOut(Easing.quad) });
     wiggle.value = withDelay(
       600 + (index % 6) * 450,
-      withRepeat(withSequence(step(-2.2, 140), step(2, 160), step(-1.2, 140), step(0, 140), withTiming(0, { duration: 3200 })), -1),
+      withRepeat(withSequence(step(-2.2, 140), step(2, 160), step(-1.2, 140), step(0, 140), withTiming(0, { duration: 3200 })), 3),
     );
-  }, [index, wiggle]);
+  }, [index, wiggle, light]);
   const envStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${wiggle.value}deg` }] }));
 
   const ink = dark ? '#E5E7EB' : '#4B3A28';
   return (
     <View style={[styles.tile, { width, height }]}>
-      <Animated.View style={[styles.env, { width: W, height: H }, envStyle]}>
+      <Animated.View renderToHardwareTextureAndroid style={[styles.env, { width: W, height: H }, envStyle]}>
         {coverUrl ? (
           <FastImage source={{ uri: coverUrl }} style={StyleSheet.absoluteFill} resizeMode="cover" />
         ) : (

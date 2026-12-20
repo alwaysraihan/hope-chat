@@ -27,7 +27,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { CHITHI_CHANGED_EVENT } from '../services/chithiEvents';
 import { markChirkutTabSeen, setChirkutUnread } from '../services/chirkutBadge';
 import { useAppTheme, useColors } from '../context/ThemeContext';
-import { LargeTitleHeader, NavHeader, SectionLabel, Button, EmptyState } from '../ui';
+import { LargeTitleHeader, NavHeader, SectionLabel, Button, EmptyState, ErrorState } from '../ui';
 import { useChithiLang, type ChithiLang } from '../services/chithiLang';
 import { paperLook, chirkutFont, chirkutFontSize } from '../components/chirkut/ChirkutPaper';
 import SealedChithiTile from '../components/chirkut/SealedChithiTile';
@@ -218,7 +218,7 @@ const ChirkutScreen: React.FC<{ navigation: any; route: any; asTab?: boolean }> 
     // Unread: still sealed in its cover, nothing of the text shows until it's opened.
     if (!item.read) {
       return (
-        <Pressable onPress={() => void show(item)} accessibilityRole="button" accessibilityLabel="A sealed letter. Open it" testID={`chirkut-${item.id}`}>
+        <Pressable onPress={() => void show(item)} accessibilityRole="button" accessibilityLabel={L(`A sealed Chithi from ${item.sender ? item.sender.name : someone}, ${ago(item.createdAt, lang)}. Open it`, `${item.sender ? item.sender.name : someone} এর একটি বন্ধ চিঠি, ${ago(item.createdAt, lang)}। খুলতে ট্যাপ করো`)} testID={`chirkut-${item.id}`}>
           <SealedChithiTile
             width={cardW}
             height={196}
@@ -379,10 +379,10 @@ const ChirkutScreen: React.FC<{ navigation: any; route: any; asTab?: boolean }> 
           ListFooterComponent={loadingMore ? <ActivityIndicator color={PINK} style={{ marginVertical: 16 }} /> : null}
           ListEmptyComponent={
             loadFailed ? (
-              <EmptyState
+              <ErrorState
                 title={L("Couldn't load", 'লোড করা যায়নি')}
                 body={L('Check your connection and try again.', 'ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন।')}
-                action={<Button title={L('Try again', 'আবার চেষ্টা করুন')} variant="secondary" onPress={() => { setLoading(true); void load(true); }} />}
+                onRetry={() => { setLoading(true); void load(true); }}
               />
             ) : (
             <View style={st.empty}>

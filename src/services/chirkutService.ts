@@ -24,6 +24,10 @@ export type Chirkut = {
   sender: { userKey: string | null; name: string; username: string | null; image: string | null; verified: boolean } | null;
   /** A real gift that came with the note (paid by the sender). Accept it with a delivery address, or decline it. */
   gift: ChirkutGift | null;
+  /** True only when it was sent from the app by a signed-in person (older servers omit it: no Reply). */
+  canReply?: boolean;
+  /** Set when this note is itself a reply to a Chithi you sent; the excerpt is YOUR original text. */
+  replyTo?: { id: number; excerpt: string } | null;
 };
 
 export type ChirkutGiftStatus = 'AWAITING_ACCEPT' | 'ACCEPTED' | 'SHIPPED' | 'DELIVERED' | 'DECLINED' | 'EXPIRED' | 'CANCELLED' | string;
@@ -62,3 +66,31 @@ export const fetchChirkutSettings = (token: string, pageId?: string | number | n
 export const acceptChirkutGift = (token: string, id: number, address: ChirkutAddress) =>
   call<{ status: string }>(`${BASE}/${id}/gift/accept`, token, { method: 'POST', body: JSON.stringify({ address }) });
 export const declineChirkutGift = (token: string, id: number) => call<{ status: string }>(`${BASE}/${id}/gift/decline`, token, { method: 'POST' });
+
+export type ChirkutReplyInput = { body: string; anonymous: boolean; theme?: string; font?: string; greeting?: string };
+export type ChirkutReplyFailure = 'unavailable' | 'limit' | 'no_reply' | 'words' | 'error';
+export type ChirkutReplyResult = { ok: true; anonymous: boolean } | { ok: false; reason: ChirkutReplyFailure; message: string };
+
+/**
+ * Replies to a Chithi. Never throws: the result says what happened. A 404 means the server does not have
+ * replies yet (an older deploy) or the note is gone; it is never shown as success.
+ */
+export async function replyToChirkut(token: string, id: number, input: ChirkutReplyInput): Promise<ChirkutReplyResult> {
+  let res: Response;
+  try {
+    res = await fetch(`${BASE}/${id}/reply`, { method: 'POST', headers: headers(token), body: JSON.stringify(input) });
+  } catch {
+    return { ok: false, reason: 'error', message: 'Could not reach the server. Check your connection and try again.' };
+  }
+  const json: any = await res.json().catch(() => null);
+  if (res.status === 201 || (res.ok && json?.responseObject?.sent === true)) {
+    return { ok: true, anonymous: json?.responseObject?.anonymous ?? input.anonymous };
+  }
+  const message: string = (typeof json?.message === 'string' && json.message) || (typeof json?.responseObject?.message === 'string' && json.responseObject.message) || 'Could not send the reply.';
+  const code = String(json?.responseObject?.reason ?? json?.reason ?? '');
+  if (res.status === 404) return { ok: false, reason: 'unavailable', message };
+  if (res.status === 429 || code === 'LIMIT') return { ok: false, reason: 'limit', message };
+  if (res.status === 400 && code === 'NO_REPLY') return { ok: false, reason: 'no_reply', message };
+  if (res.status === 400 && code === 'WORDS') return { ok: false, reason: 'words', message };
+  return { ok: false, reason: 'error', message };
+}

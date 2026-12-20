@@ -8,7 +8,7 @@
  */
 import { CameraRoll } from '@react-native-camera-roll/camera-roll';
 import FastImage from '@d11/react-native-fast-image';
-import { Download, Flag, Gift, MoreVertical, Reply, Share2, Trash2, UserX, X } from 'lucide-react-native';
+import { Download, Flag, Gift, ImagePlus, MoreVertical, Reply, Share2, Trash2, UserX, X } from 'lucide-react-native';
 import { NavHeader, IconButton, Button } from '../ui';
 import React, { useEffect, useRef, useState } from 'react';
 import {
@@ -35,6 +35,7 @@ import { ChirkutPaper, paperLook, type ChirkutThemeKey } from '../components/chi
 import ChithiUnfold from '../components/chirkut/ChithiUnfold';
 import { letterDate } from '../components/chirkut/chithiTemplates';
 import ChithiEnvelope from '../components/chirkut/ChithiEnvelope';
+import { LIGHT_FADE_MS, useLightMotion } from '../components/chirkut/useLightMotion';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { Toast } from '../components/Toast';
 import { CHITHI_CHANGED_EVENT } from '../services/chithiEvents';
@@ -111,7 +112,9 @@ const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
 
   const [note, setNote] = useState<Chirkut | null>(route?.params?.note ?? null);
   // An unread চিঠি arrives sealed in its cover and opens like a real letter.
-  const [sealed, setSealed] = useState<boolean>(route?.params?.sealed === true);
+  // Reduced motion / older phones: no envelope and no unfolding, just a short fade to the open letter.
+  const { light } = useLightMotion();
+  const [sealed, setSealed] = useState<boolean>(route?.params?.sealed === true && !light);
   /** Set when the envelope has just been opened: the letter then unfolds from four parts. */
   const [unfolding, setUnfolding] = useState(false);
   const [holdEnvelope, setHoldEnvelope] = useState(false);
@@ -133,6 +136,15 @@ const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
       .then(setNote)
       .catch((e: any) => Toast.error(e?.message || `Could not open this ${label}`));
   }, [route?.params?.id, token, note, label]);
+
+  // The light path skips the envelope, so the letter counts as read as soon as it is shown.
+  useEffect(() => {
+    if (!light || route?.params?.sealed !== true || !note || note.read || !token) return;
+    openChirkut(token, note.id).catch(() => undefined);
+    setNote((cur) => (cur ? { ...cur, read: true } : cur));
+    DeviceEventEmitter.emit(CHITHI_CHANGED_EVENT, { id: note.id, opened: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [light, note?.id]);
 
   const setGiftStatus = (status: string) => {
     setNote((n) => (n && n.gift ? { ...n, gift: { ...n.gift, status } } : n));
@@ -215,6 +227,19 @@ const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
       });
     } catch {
       Toast.error(lang === 'bn' ? 'শেয়ার করা গেল না, আবার চেষ্টা করো' : 'Could not share it. Please try again.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  /** The same picture as Share, handed to the story composer as its photo. */
+  const shareToStory = async () => {
+    try {
+      setBusy(true);
+      const uri = await snapshot();
+      navigation.navigate('CreateStory', { initialImageUri: uri.startsWith('file://') ? uri : `file://${uri}` });
+    } catch {
+      Toast.error(L('Could not make the picture. Please try again.', 'ছবি বানানো গেল না, আবার চেষ্টা করো'));
     } finally {
       setBusy(false);
     }
@@ -321,7 +346,7 @@ const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
             </View>
           ) : (
         <Animated.ScrollView
-          entering={spot.current ? undefined : FadeIn.duration(220)}
+          entering={spot.current ? undefined : FadeIn.duration(LIGHT_FADE_MS)}
           contentContainerStyle={[s.body, { paddingBottom: insets.bottom + 110 }]}
           showsVerticalScrollIndicator={false}
         >
@@ -338,6 +363,13 @@ const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
             onDone={() => setUnfolding(false)}
             renderPaper={paper}
           />
+
+          {note.replyTo ? (
+            <View style={[s.quote, { width: cardW, backgroundColor: isDark ? '#1F1B17' : '#FFFFFF', borderLeftColor: PINK }]} accessible accessibilityLabel={`${L('Reply to your Chithi', 'তোমার চিঠির উত্তর')}: ${note.replyTo.excerpt}`}>
+              <Text style={[s.quoteHead, { color: sub }]}>{L('Reply to your Chithi', 'তোমার চিঠির উত্তর')}</Text>
+              <Text style={[s.quoteText, { color: ink }]} numberOfLines={2}>{note.replyTo.excerpt}</Text>
+            </View>
+          ) : null}
 
           {note.sender ? (
             <View style={s.senderRow}>
@@ -388,8 +420,9 @@ const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
           {/* Reply / Report / Block sender sit under the letter, not in a menu. */}
           {!unfolding && note ? (
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, justifyContent: 'center', paddingTop: 18 }}>
-              {note.sender?.userKey ? (
-                <Button title={L('Reply', 'উত্তর দাও')} size="md" icon={<Reply size={18} color="#FFFFFF" />} onPress={() => navigation.navigate('NewChat')} />
+              {/* Only when the server says this note can be answered (sent from the app by a signed-in person). */}
+              {note.canReply === true ? (
+                <Button title={L('Reply', 'উত্তর দাও')} size="md" icon={<Reply size={18} color="#FFFFFF" />} onPress={() => navigation.navigate('ChithiReply', { id: note.id })} />
               ) : null}
               <Button title="Report" size="md" variant="secondary" icon={<Flag size={18} color={ink} />} onPress={() => act('report')} style={{ backgroundColor: isDark ? '#2A241D' : '#FFFFFF' }} />
               <Button title="Block sender" size="md" variant="secondary" icon={<UserX size={18} color="#FF3B4E" />} onPress={() => act('block')} style={{ backgroundColor: isDark ? '#2A241D' : '#FFFFFF' }} />
@@ -458,11 +491,15 @@ const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
 
       {note ? (
         <View style={[s.bar, { paddingBottom: insets.bottom + 10, backgroundColor: bg, borderTopColor: isDark ? '#2B2622' : '#EFE7DC' }]}>
-          <Pressable onPress={() => void download()} disabled={busy} style={[s.barBtn, s.barGhost, { borderColor: isDark ? '#3A332C' : '#E7DCCF' }]} accessibilityRole="button">
+          <Pressable onPress={() => void download()} disabled={busy} style={[s.barBtn, s.barGhost, { borderColor: isDark ? '#3A332C' : '#E7DCCF' }]} accessibilityRole="button" accessibilityLabel={L('Save to gallery', 'গ্যালারিতে সেভ করো')}>
             <Download size={18} color={ink} />
             <Text style={[s.barGhostText, { color: ink }]}>{lang === 'bn' ? 'সেভ' : 'Save'}</Text>
           </Pressable>
-          <Pressable onPress={() => void share()} disabled={busy} style={[s.barBtn, s.barPrimary]} accessibilityRole="button">
+          <Pressable onPress={() => void shareToStory()} disabled={busy} style={[s.barBtn, s.barGhost, s.barStory, { borderColor: isDark ? '#3A332C' : '#E7DCCF' }]} accessibilityRole="button" accessibilityLabel={L('Share to story', 'স্টোরিতে দাও')} testID="chithi-share-story">
+            <ImagePlus size={18} color={ink} />
+            <Text style={[s.barGhostText, { color: ink }]} numberOfLines={1} adjustsFontSizeToFit>{L('Share to story', 'স্টোরিতে দাও')}</Text>
+          </Pressable>
+          <Pressable onPress={() => void share()} disabled={busy} style={[s.barBtn, s.barPrimary]} accessibilityRole="button" accessibilityLabel={L('Share', 'শেয়ার করো')}>
             {busy ? <ActivityIndicator color="#FFFFFF" /> : <Share2 size={18} color="#FFFFFF" />}
             <Text style={s.barPrimaryText}>{lang === 'bn' ? 'শেয়ার করো' : 'Share'}</Text>
           </Pressable>
@@ -616,8 +653,12 @@ const s = StyleSheet.create({
   bar: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', gap: 10, paddingHorizontal: 16, paddingTop: 10, borderTopWidth: StyleSheet.hairlineWidth },
   barBtn: { height: 50, borderRadius: 25, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   barGhost: { flex: 1, borderWidth: 1.5 },
+  barStory: { flex: 1.6, paddingHorizontal: 8 },
+  quote: { marginTop: 16, borderRadius: 12, borderLeftWidth: 4, paddingVertical: 10, paddingHorizontal: 14 },
+  quoteHead: { fontSize: 12, fontWeight: '700', marginBottom: 3 },
+  quoteText: { fontSize: 14.5, fontStyle: 'italic', lineHeight: 20 },
   barGhostText: { fontSize: 15.5, fontWeight: '700' },
-  barPrimary: { flex: 2, backgroundColor: PINK, shadowColor: PINK, shadowOpacity: 0.35, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 4 },
+  barPrimary: { flex: 1.5, backgroundColor: PINK, shadowColor: PINK, shadowOpacity: 0.35, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 4 },
   barPrimaryText: { color: '#FFFFFF', fontSize: 15.5, fontWeight: '800' },
   sheetBackdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(17,17,24,0.55)' },
   sheet: { borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 18 },

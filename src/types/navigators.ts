@@ -140,6 +140,7 @@ type RootStackNavigatorParamList = AuthNavigatorParamList & {
   /** চিরকুট inbox: personal, or a page's (pageId); `id` opens that note. */
   Chirkut: { id?: string | number; pageId?: string | number } | undefined;
   /** One চিঠি on its own screen: pass the note (from the list) or its id (from a notification). */
+  ChithiReply: { id: number };
   ChirkutNote: { note?: import('../services/chirkutService').Chirkut; id?: string | number; link?: string | null; accept?: boolean; sealed?: boolean };
   TypingIndicator: undefined;
   BlockedUser: {
@@ -202,7 +203,7 @@ type RootStackNavigatorParamList = AuthNavigatorParamList & {
   /** Full-screen Story viewer (ring index into `setStoryFeedRings` cache). */
   StoryViewer: { ringIndex: number };
   /** In-app story creation screen. */
-  CreateStory: undefined;
+  CreateStory: { initialImageUri?: string } | undefined;
   /** List of blocked people and pages with unblock action. */
   BlockedPeople: undefined;
   Devices: undefined;

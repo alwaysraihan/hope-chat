@@ -54,10 +54,10 @@ function openHinge(from: number, bounce: number) {
   'worklet';
   const mid = from / 2;
   return withSequence(
-    withTiming(mid, { duration: 430, easing: Easing.out(Easing.quad) }),
-    withTiming(0, { duration: 330, easing: Easing.in(Easing.quad) }),
-    withTiming(bounce, { duration: 120, easing: Easing.out(Easing.quad) }),
-    withTiming(0, { duration: 230, easing: Easing.inOut(Easing.quad) }),
+    withTiming(mid, { duration: 190, easing: Easing.out(Easing.quad) }),
+    withTiming(0, { duration: 140, easing: Easing.in(Easing.quad) }),
+    withTiming(bounce, { duration: 50, easing: Easing.out(Easing.quad) }),
+    withTiming(0, { duration: 90, easing: Easing.inOut(Easing.quad) }),
   );
 }
 
@@ -81,22 +81,23 @@ export default function ChithiUnfold({ play, width, backColor, renderPaper, onDo
 
   useEffect(() => {
     if (!play || !height || done) return;
-    settle.value = withTiming(1, { duration: 420, easing: Easing.out(Easing.cubic) });
-    flat.value = withDelay(300, withTiming(1, { duration: 1900, easing: Easing.inOut(Easing.cubic) }));
-    ry.value = withDelay(320, openHinge(-180, -7));
+    // About 0.75 s in all (about 1 s for a long letter that then grows).
+    settle.value = withTiming(1, { duration: 200, easing: Easing.out(Easing.cubic) });
+    flat.value = withDelay(80, withTiming(1, { duration: 640, easing: Easing.inOut(Easing.cubic) }));
+    ry.value = withDelay(60, openHinge(-180, -6));
     // The last flap lands without a bounce: a bounce showed the fold and its shading once more.
-    rx.value = withDelay(1500, openHinge(180, 0));
+    rx.value = withDelay(400, openHinge(180, 0));
     // As it lands, the finished letter fades in over the quarters (same place, same size) ...
-    reveal.value = withDelay(2290, withTiming(1, { duration: 240, easing: Easing.out(Easing.quad) }));
+    reveal.value = withDelay(660, withTiming(1, { duration: 120, easing: Easing.out(Easing.quad) }));
     // ... and only then does a shrunken long letter grow to full size.
     grow.value = withDelay(
-      2540,
-      withTiming(1, { duration: fit < 1 ? 420 : 60, easing: Easing.inOut(Easing.cubic) }, (fin) => {
+      780,
+      withTiming(1, { duration: fit < 1 ? 260 : 40, easing: Easing.inOut(Easing.cubic) }, (fin) => {
         if (fin) runOnJS(setDone)(true);
       }),
     );
     // Never leave a letter folded: if an animation is interrupted, finish anyway.
-    const safety = setTimeout(() => setDone(true), 4200);
+    const safety = setTimeout(() => setDone(true), 2200);
     return () => clearTimeout(safety);
   }, [play, height, done, rx, ry, settle, flat, grow, fit, reveal]);
 
@@ -201,16 +202,20 @@ function Quarter({ col, row, angle, axis, hw, hh, W, backColor, renderPaper }: Q
     const tilt = a > 90 ? 180 - a : a;
     return { opacity: Math.min(1, tilt / 80) * 0.55 };
   });
-  const paper = <View style={{ position: 'absolute', left: -col * hw, top: -row * hh, width: W }}>{renderPaper()}</View>;
+  // The paper is drawn once and then only moved (a texture), instead of being redrawn on every frame.
+  const paper = (
+    <View renderToHardwareTextureAndroid shouldRasterizeIOS style={{ position: 'absolute', left: -col * hw, top: -row * hh, width: W }}>
+      {renderPaper()}
+    </View>
+  );
   const hinge = axis === 'y' ? { start: { x: 0, y: 0.5 }, end: { x: 1, y: 0.5 } } : { start: { x: 0.5, y: 0 }, end: { x: 0.5, y: 1 } };
   return (
     <View style={{ width: hw, height: hh, overflow: 'hidden' }}>
       <Animated.View style={[StyleSheet.absoluteFill, faceStyle]}>{paper}</Animated.View>
       {angle ? (
         <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: backColor }, backStyle]}>
-          {/* The ink seen through the paper from behind (the turn itself reverses it). */}
-          <View style={[StyleSheet.absoluteFill, { opacity: 0.09 }]}>{paper}</View>
-          <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(110,90,60,0.05)' }]} />
+          {/* A faint tint stands for the ink seen through the paper (the paper itself is not drawn twice). */}
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(110,90,60,0.08)' }]} />
         </Animated.View>
       ) : null}
       {angle ? (

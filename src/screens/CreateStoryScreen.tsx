@@ -179,7 +179,7 @@ function normalizePickedFileName(fileName?: string | null, fallbackPrefix = 'sto
   if (normalized.length > 0) return normalized;
   return `${fallbackPrefix}_${Date.now()}`;
 }
-const CreateStoryScreen: React.FC<Props> = ({ navigation }) => {
+const CreateStoryScreen: React.FC<Props> = ({ navigation, route }) => {
   const t = useT();
   const insets = useSafeAreaInsets();
   const token = useAppSelector(selectAuthToken);
@@ -364,6 +364,21 @@ const CreateStoryScreen: React.FC<Props> = ({ navigation }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [autoPickTrending, overlays.clear],
   );
+
+  // A picture handed in by another screen (e.g. a Chithi card): used as the photo, the same as a picked one.
+  const initialImageUri = route?.params?.initialImageUri;
+  const preloaded = useRef<string | null>(null);
+  useEffect(() => {
+    if (!initialImageUri || preloaded.current === initialImageUri) return;
+    preloaded.current = initialImageUri;
+    const uri = initialImageUri.startsWith('/') ? `file://${initialImageUri}` : initialImageUri;
+    overlays.clear();
+    setCollage(null);
+    setBackgroundMode(false);
+    setMedia({ path: uri, originalPath: uri, type: 'image', mimeType: 'image/png', fileName: `chithi_${Date.now()}.png` });
+    void autoPickTrending();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialImageUri]);
 
   const handleRemove = useCallback(() => {
     setIsVideoPreviewPaused(false);

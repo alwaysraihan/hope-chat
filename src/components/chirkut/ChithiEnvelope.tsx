@@ -9,6 +9,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import WaxSeal from './WaxSeal';
 import ChithiSound from './ChithiSound';
 import { StyleSheet, View } from 'react-native';
+import { Image } from 'react-native';
+import LinearGradient from 'react-native-linear-gradient';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { ChevronUp } from 'lucide-react-native';
 import Animated, {
@@ -22,7 +24,10 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
-import Svg, { ClipPath, Defs, Image as SvgImage, LinearGradient, Polygon, Rect, Stop } from 'react-native-svg';
+import Svg, { ClipPath, Defs, Image as SvgImage, LinearGradient as SvgGradient, Polygon, Stop } from 'react-native-svg';
+
+// Static layers are drawn once and then only moved: a texture, not a redraw per frame.
+const RASTER = { renderToHardwareTextureAndroid: true, shouldRasterizeIOS: true } as const;
 
 type Props = {
   width: number;
@@ -84,9 +89,9 @@ export default function ChithiEnvelope({ width, coverUrl, paperUrl, paperColor, 
         toY.value = t.cy - (y + flapH + H * 0.04 + PH / 2 - PH * 0.95);
         toSX.value = t.w / PW;
         toSY.value = t.h / PH;
-        gone.value = withTiming(1, { duration: 240, easing: Easing.in(Easing.quad) });
-        glide.value = withTiming(1, { duration: 520, easing: Easing.inOut(Easing.cubic) });
-        later(onOpened, 540);
+        gone.value = withTiming(1, { duration: 160, easing: Easing.in(Easing.quad) });
+        glide.value = withTiming(1, { duration: 320, easing: Easing.inOut(Easing.cubic) });
+        later(onOpened, 330);
       });
     });
   };
@@ -94,11 +99,12 @@ export default function ChithiEnvelope({ width, coverUrl, paperUrl, paperColor, 
   // While it waits: it floats, the flap lifts a little (it can be opened), the arrow points the way.
   const invite = () => {
     const ease = Easing.inOut(Easing.quad);
-    float.value = withRepeat(withSequence(withTiming(-6, { duration: 1300, easing: ease }), withTiming(0, { duration: 1300, easing: ease })), -1);
-    nudge.value = withRepeat(withSequence(withTiming(1, { duration: 650, easing: ease }), withTiming(0, { duration: 650, easing: ease })), -1);
+    // A few cycles, then it rests: no loop runs forever (battery, and an idle screen should be still).
+    float.value = withRepeat(withSequence(withTiming(-6, { duration: 1300, easing: ease }), withTiming(0, { duration: 1300, easing: ease })), 4);
+    nudge.value = withRepeat(withSequence(withTiming(1, { duration: 650, easing: ease }), withTiming(0, { duration: 650, easing: ease })), 8);
     flapClose.value = withDelay(
       900,
-      withRepeat(withSequence(withTiming(16, { duration: 300, easing: ease }), withTiming(0, { duration: 340, easing: ease }), withTiming(0, { duration: 1900 })), -1),
+      withRepeat(withSequence(withTiming(16, { duration: 300, easing: ease }), withTiming(0, { duration: 340, easing: ease }), withTiming(0, { duration: 1900 })), 3),
     );
   };
   const stopInviting = () => {
@@ -114,14 +120,14 @@ export default function ChithiEnvelope({ width, coverUrl, paperUrl, paperColor, 
     opened.current = true;
     setOpening(true);
     stopInviting();
-    float.value = withTiming(0, { duration: 160 });
+    float.value = withTiming(0, { duration: 100 });
     const ease = Easing.bezier(0.22, 0.61, 0.36, 1);
-    seal.value = withTiming(0, { duration: 220 });
-    flapClose.value = withDelay(160, withTiming(90, { duration: 300, easing: Easing.in(Easing.quad) }));
-    flapOpen.value = withDelay(460, withTiming(0, { duration: 340, easing: Easing.out(Easing.quad) }));
-    letter.value = withDelay(760, withTiming(1, { duration: 620, easing: ease }));
+    seal.value = withTiming(0, { duration: 140 });
+    flapClose.value = withDelay(80, withTiming(90, { duration: 200, easing: Easing.in(Easing.quad) }));
+    flapOpen.value = withDelay(260, withTiming(0, { duration: 220, easing: Easing.out(Easing.quad) }));
+    letter.value = withDelay(440, withTiming(1, { duration: 360, easing: ease }));
     // Hand over on the JS side (a worklet callback can be dropped on remount).
-    later(handOver, 760 + 620 + 60);
+    later(handOver, 440 + 360 + 20);
   };
 
   useEffect(() => {
@@ -207,52 +213,30 @@ export default function ChithiEnvelope({ width, coverUrl, paperUrl, paperColor, 
       <View style={{ width: W, height: H, marginTop: flapH }}>
         {/* Back of the envelope (inside), darker */}
         <Animated.View style={[StyleSheet.absoluteFill, goneStyle]}>
-        <Svg width={W} height={H} style={StyleSheet.absoluteFill}>
-          <Defs>
-            <ClipPath id="back">
-              <Rect x={0} y={0} width={W} height={H} rx={6} />
-            </ClipPath>
-          </Defs>
-          {coverUrl ? <SvgImage href={{ uri: coverUrl }} width={W} height={H} preserveAspectRatio="xMidYMid slice" clipPath="url(#back)" /> : <Rect width={W} height={H} rx={6} fill={KRAFT} />}
-          <Rect width={W} height={H} rx={6} fill="rgba(0,0,0,0.28)" />
-        </Svg>
+        <View {...RASTER} style={[StyleSheet.absoluteFill, { borderRadius: 6, overflow: 'hidden', backgroundColor: KRAFT }]}>
+          {coverUrl ? <Image source={{ uri: coverUrl }} style={StyleSheet.absoluteFill} resizeMode="cover" /> : null}
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.28)' }]} />
+        </View>
 
         {/* Flap opened upward: its inside (lining) */}
-        <Animated.View style={[{ position: 'absolute', left: 0, top: -flapH, width: W, height: flapH, transformOrigin: 'bottom' }, openFlapStyle]}>
+        <Animated.View {...RASTER} style={[{ position: 'absolute', left: 0, top: -flapH, width: W, height: flapH, transformOrigin: 'bottom' }, openFlapStyle]}>
           <Svg width={W} height={flapH}>
-            <Defs>
-              <ClipPath id="lining">
-                <Polygon points={`0,${flapH} ${W / 2},0 ${W},${flapH}`} />
-              </ClipPath>
-            </Defs>
-            {coverUrl ? <SvgImage href={{ uri: coverUrl }} width={W} height={flapH} preserveAspectRatio="xMidYMid slice" clipPath="url(#lining)" /> : null}
-            <Polygon points={`0,${flapH} ${W / 2},0 ${W},${flapH}`} fill={coverUrl ? 'rgba(255,248,235,0.55)' : '#B8946A'} />
+            {/* The lining is a plain colour (the cover image is not decoded a third time for it). */}
+            <Polygon points={`0,${flapH} ${W / 2},0 ${W},${flapH}`} fill={coverUrl ? '#EBDCC3' : '#B8946A'} />
           </Svg>
         </Animated.View>
 
         </Animated.View>
 
         {/* The letter, folded in four, sliding out */}
-        <Animated.View style={[styles.letter, { left: (W - PW) / 2, width: PW, height: PH, top: H * 0.04, backgroundColor: paperColor }, letterStyle]}>
-          {paperUrl ? (
-            <Svg width={PW} height={PH}>
-              <SvgImage href={{ uri: paperUrl }} width={PW * 2} height={PH * 2} preserveAspectRatio="xMidYMid slice" />
-            </Svg>
-          ) : null}
+        <Animated.View {...RASTER} style={[styles.letter, { left: (W - PW) / 2, width: PW, height: PH, top: H * 0.04, backgroundColor: paperColor }, letterStyle]}>
+          {paperUrl ? <Image source={{ uri: paperUrl }} style={StyleSheet.absoluteFill} resizeMode="cover" /> : null}
           {/* the back of a folded sheet: soft light, the layers along the folded edges */}
-          <Svg width={PW} height={PH} style={StyleSheet.absoluteFill}>
-            <Defs>
-              <LinearGradient id="pk" x1="0" y1="0" x2="1" y2="1">
-                <Stop offset="0" stopColor="#fff" stopOpacity="0.25" />
-                <Stop offset="1" stopColor="#5a4630" stopOpacity="0.12" />
-              </LinearGradient>
-            </Defs>
-            <Rect width={PW} height={PH} fill="url(#pk)" />
-            <Rect x={PW - 3} y={2} width={1} height={PH - 2} fill="rgba(90,70,45,0.35)" />
-            <Rect x={PW - 1.5} y={3} width={1} height={PH - 3} fill="rgba(90,70,45,0.25)" />
-            <Rect x={2} y={PH - 3} width={PW - 2} height={1} fill="rgba(90,70,45,0.35)" />
-            <Rect x={3} y={PH - 1.5} width={PW - 3} height={1} fill="rgba(90,70,45,0.25)" />
-          </Svg>
+          <LinearGradient colors={['rgba(255,255,255,0.25)', 'rgba(90,70,48,0.12)']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+          <View style={{ position: 'absolute', right: 2, top: 2, bottom: 0, width: 1, backgroundColor: 'rgba(90,70,45,0.35)' }} />
+          <View style={{ position: 'absolute', right: 0.5, top: 3, bottom: 0, width: 1, backgroundColor: 'rgba(90,70,45,0.25)' }} />
+          <View style={{ position: 'absolute', left: 2, right: 0, bottom: 2, height: 1, backgroundColor: 'rgba(90,70,45,0.35)' }} />
+          <View style={{ position: 'absolute', left: 3, right: 0, bottom: 0.5, height: 1, backgroundColor: 'rgba(90,70,45,0.25)' }} />
         </Animated.View>
 
         {/* Front pocket (over the letter), then the closed flap */}
@@ -262,11 +246,11 @@ export default function ChithiEnvelope({ width, coverUrl, paperUrl, paperColor, 
             <ClipPath id="pocket">
               <Polygon points={pocket} />
             </ClipPath>
-            <LinearGradient id="shade" x1="0" y1="0" x2="0" y2="1">
+            <SvgGradient id="shade" x1="0" y1="0" x2="0" y2="1">
               <Stop offset="0" stopColor="#000" stopOpacity="0.10" />
               <Stop offset="0.5" stopColor="#000" stopOpacity="0" />
               <Stop offset="1" stopColor="#000" stopOpacity="0.12" />
-            </LinearGradient>
+            </SvgGradient>
           </Defs>
           {coverUrl ? <SvgImage href={{ uri: coverUrl }} width={W} height={H} preserveAspectRatio="xMidYMid slice" clipPath="url(#pocket)" /> : <Polygon points={pocket} fill={KRAFT} />}
           <Polygon points={pocket} fill="url(#shade)" />
@@ -275,7 +259,7 @@ export default function ChithiEnvelope({ width, coverUrl, paperUrl, paperColor, 
         </Svg>
 
         {/* Flap, closed: folds back first */}
-        <Animated.View style={[{ position: 'absolute', left: 0, top: 0, width: W, height: flapH, transformOrigin: 'top' }, closedFlapStyle]}>
+        <Animated.View {...RASTER} style={[{ position: 'absolute', left: 0, top: 0, width: W, height: flapH, transformOrigin: 'top' }, closedFlapStyle]}>
           <Svg width={W} height={flapH}>
             <Defs>
               <ClipPath id="flap">
