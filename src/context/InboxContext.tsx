@@ -151,8 +151,8 @@ import {
   getEffectiveReactionPalette,
   hasConvReactionPalette,
   shouldEncryptOutgoingMessages,
-  matchWordEffect,
 } from '../services/chatPrefs';
+import { acceptRelayedEffect, effectForText } from '../services/wordEffectMatch';
 
 import { CHAT_SCREEN_WIDTH } from '../data/chatTemplates';
 
@@ -1779,7 +1779,7 @@ export function InboxProvider({
           if (String(mapped.user._id) !== String(localUserIdStr)) {
             appendMessageIfNew(mapped);
             // A word I configured, arriving from them, animates on my side too.
-            const incomingEffect = matchWordEffect(mapped.text ?? '');
+            const incomingEffect = effectForText(mapped.text);
             if (incomingEffect) playWordEffect(incomingEffect.emoji);
             DeviceEventEmitter.emit(RELOAD_CHAT_LIST_EVENT);
           }
@@ -1795,9 +1795,10 @@ export function InboxProvider({
 
     // The peer matched a word effect on their side. The emoji rides along with
     // the event, so it plays here even if this device has no such word saved.
-    const unsubWordEffect = callSocket.onWordEffect(({ chatId, emoji, fromUserId }) => {
+    const unsubWordEffect = callSocket.onWordEffect(({ chatId, emoji, word, fromUserId }) => {
       if (String(chatId) !== String(_conversationId)) return;
       if (fromUserId && String(fromUserId) === String(localUserIdStr)) return;
+      if (!acceptRelayedEffect(word)) return;
       playWordEffect(emoji);
     });
 
@@ -2341,7 +2342,7 @@ export function InboxProvider({
       // Word effects: match on what I typed, animate here, and relay the emoji so
       // the other person sees the same burst without configuring the word.
       outgoing.forEach(msg => {
-        const effect = matchWordEffect(msg.text ?? '');
+        const effect = effectForText(msg.text);
         if (effect) {
           playWordEffect(effect.emoji);
           if (_conversationId) {

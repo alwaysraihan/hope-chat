@@ -94,7 +94,7 @@ export default function PollCard({
             onPress={() => onVote?.(nextVotes(poll, o.id))}
             accessibilityRole={poll.multiple ? 'checkbox' : 'radio'}
             accessibilityState={{ checked: mine, disabled: closed }}
-            accessibilityLabel={`${o.text}, ${pct} percent, ${o.votes} votes${mine ? ', your choice' : ''}`}
+            accessibilityLabel={`${o.text}, ${pct} percent, ${o.votes} ${o.votes === 1 ? 'vote' : 'votes'}${mine ? ', your choice' : ''}`}
             style={{ minHeight: 44, borderRadius: 12, overflow: 'hidden', justifyContent: 'center', paddingHorizontal: 12, marginBottom: 6, backgroundColor: c.background, borderWidth: mine ? 2 : 0, borderColor: c.primaryStrong }}
           >
             <View style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: `${pct}%`, backgroundColor: c.primaryTint }} />
