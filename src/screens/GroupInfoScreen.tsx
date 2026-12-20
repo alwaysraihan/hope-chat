@@ -271,18 +271,6 @@ const GroupInfoScreen: React.FC<Props> = ({ navigation, route }) => {
             <Group>
               <Row
                 first
-                icon={<UserPlus size={18} color="#fff" />}
-                iconBg={colorss.primaryStrong}
-                title="Add members"
-                onPress={() =>
-                  navigation.navigate('AddGroupMembers', {
-                    groupId,
-                    conversationId,
-                    existingMemberIds: groupInfo.members.map(m => m.userId),
-                  })
-                }
-              />
-              <Row
                 icon={<Link size={18} color="#fff" />}
                 iconBg="#7C5CFF"
                 title="Invite link"
