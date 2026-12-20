@@ -606,7 +606,14 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
   if (msg.deleted) {
     return (
       <View
-        style={[styles.column, bubbleWidthStyle, isOwn ? styles.alignRight : leftAlign, runGap]}
+        style={[
+          styles.column,
+          bubbleWidthStyle,
+          isOwn ? styles.alignRight : leftAlign,
+          runGap,
+          // Pills have no joined corners, so back-to-back ones need a small gap.
+          joinsOlder ? { marginTop: 4 } : null,
+        ]}
       >
         {/* A quiet pill, not a bubble: the message is gone, only the fact
             that it was there stays. Long-press removes even that, for you. */}

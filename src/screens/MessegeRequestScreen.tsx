@@ -236,9 +236,10 @@ const MessageRequestsScreen: React.FC<Props> = ({ navigation }) => {
       const summary = mapChatItemToSummary(chat, localUser);
       const incoming = isIncoming(chat, localUser._id);
       const lastTs = chat.messages?.[0]?.createdAt ?? chat.messages?.[0]?.created_at;
+      // Trimmed: a whitespace-only preview drew an empty grey box.
       const previewText =
-        summary.preview ||
-        chat.messages?.[0]?.content ||
+        String(summary.preview ?? '').trim() ||
+        String(chat.messages?.[0]?.content ?? '').trim() ||
         (incoming ? 'Sent you a message request' : 'Your request is pending');
       return {
         summary,
