@@ -38,7 +38,14 @@ export const ProfileRow = memo(function ProfileRow(p: ProfileRowProps) {
         {p.role ? <Text style={{ fontSize: 13.5, color: c.textSecondary }} numberOfLines={1}>{p.role}{p.anytime ? ' · 24/7' : ''}</Text> : null}
         <Text style={{ fontSize: 13.5, color: c.textSecondary }} numberOfLines={1}>{p.nextFree}</Text>
       </View>
-      <Text style={{ fontSize: 15, fontWeight: '700', color: c.textPrimary, textAlign: 'right' }}>{p.price}</Text>
+      <View style={{ alignItems: 'flex-end' }}>
+        {p.price.startsWith('from ') ? (
+          <Text style={{ fontSize: 12, color: c.textSecondary }}>from</Text>
+        ) : null}
+        <Text style={{ fontSize: 14.5, fontWeight: '700', color: c.textPrimary, textAlign: 'right' }} numberOfLines={1}>
+          {p.price.startsWith('from ') ? p.price.slice(5) : p.price}
+        </Text>
+      </View>
     </Pressable>
   );
 });

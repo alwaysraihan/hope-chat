@@ -486,7 +486,6 @@ const ConversationActionScreen: React.FC<Props> = ({ navigation, route }) => {
               onPress={run('reportUser', () => setBlockSheet(true))}
               />
           ) : null}
-          {!isGroup ? <Row icon={tile(MessageCircleWarning, '')} iconBg="#8E8E99" title="Report a problem" onPress={() => navigation.navigate('ReportProblem')} /> : null}
           {isGroup ? <Row icon={tile(LogOut, '')} iconBg={colorss.error} destructive title="Leave group" onPress={run('leave', handleLeave)} /> : null}
           <Row icon={tile(Trash, '')} iconBg={colorss.error} destructive title="Delete chat" onPress={run('delete', handleDelete)} />
         </Group>

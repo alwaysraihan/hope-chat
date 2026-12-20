@@ -614,24 +614,11 @@ export default function Reaction({
           style={[
             styles.row,
             isRight ? styles.rowRight : styles.rowLeft,
-            hasReactions && styles.wrapperWithReaction,
-          ]}
+                      ]}
         >
           <Pressable onLongPress={handleLongPress} onPress={handleMediaPress}>
             {children}
           </Pressable>
-
-          {showMeta || showSeen ? (
-          <MessageTimeMeta
-            showSeen={showSeen}
-            createdAt={currentMessage.createdAt as any}
-            isOwn={isRight}
-            deliveryState={deliveryState}
-            edited={!!currentMessage.editedAt}
-            pending={!!currentMessage.pending}
-            failed={!!currentMessage.failed}
-          />
-          ) : null}
 
           {hasReactions && (
             <Pressable
@@ -647,6 +634,18 @@ export default function Reaction({
               </Text>
             </Pressable>
           )}
+          {showMeta || showSeen ? (
+          <MessageTimeMeta
+            showSeen={showSeen}
+            createdAt={currentMessage.createdAt as any}
+            isOwn={isRight}
+            deliveryState={deliveryState}
+            edited={!!currentMessage.editedAt}
+            pending={!!currentMessage.pending}
+            failed={!!currentMessage.failed}
+          />
+          ) : null}
+
         </View>
       </Swipeable>
 
@@ -767,8 +766,8 @@ const styles = themedStyles(() => StyleSheet.create({
 
   // Reaction badge
   badge: {
-    position: 'absolute',
-    bottom: -18,
+    marginTop: -8,
+    marginBottom: 2,
     backgroundColor: colorss.white,
     borderRadius: 12,
     paddingHorizontal: 8,
@@ -781,8 +780,8 @@ const styles = themedStyles(() => StyleSheet.create({
     shadowRadius: 4,
     shadowOffset: { width: 0, height: 2 },
   },
-  badgeLeft: { left: 28 },
-  badgeRight: { right: 28 },
+  badgeLeft: { alignSelf: 'flex-start', marginLeft: 14 },
+  badgeRight: { alignSelf: 'flex-end', marginRight: 14 },
   badgeText: { fontSize: 13, color: colorss.textPrimary, fontWeight: '500' },
 
   // Time + seen indicator
