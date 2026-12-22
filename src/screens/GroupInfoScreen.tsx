@@ -209,13 +209,8 @@ const GroupInfoScreen: React.FC<Props> = ({ navigation, route }) => {
   const quick: QuickAction[] = [
     { id: 'audio', label: 'Audio', icon: <Phone size={22} color={ic} />, onPress: () => navigation.navigate('AudioCall', callParams) },
     { id: 'video', label: 'Video', icon: <Video size={22} color={ic} />, onPress: () => navigation.navigate('VideoCall', callParams) },
-    ...(isAdmin
-      ? [{
-          id: 'add', label: 'Add', icon: <UserPlus size={22} color={ic} />,
-          onPress: () => navigation.navigate('AddGroupMembers', { groupId, conversationId, existingMemberIds: groupInfo.members.map(m => m.userId) }),
-        }]
-      : []),
     { id: 'mute', label: muted ? 'Unmute' : 'Mute', icon: muted ? <Bell size={22} color={ic} /> : <BellOff size={22} color={ic} />, onPress: handleMute },
+    { id: 'search', label: 'Search', icon: <SearchIcon size={22} color={ic} />, onPress: () => nav.navigate('ChatSearch', { chatId: String(conversationId), chatName: groupInfo.name }) },
   ];
 
   return (
@@ -224,8 +219,8 @@ const GroupInfoScreen: React.FC<Props> = ({ navigation, route }) => {
 
       <KeyboardAwareScrollView bottomOffset={24} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scroll}>
         <View style={styles.header}>
-          <Pressable onPress={handlePickPhoto} disabled={!isAdmin || saving} accessibilityLabel="Group photo">
-            <Avatar uri={groupInfo.photoUrl} name={groupInfo.name} size={88} />
+          <Pressable onPress={handlePickPhoto} disabled={!isAdmin || saving} accessibilityRole="button" accessibilityLabel={isAdmin ? 'Change group photo' : 'Group photo'}>
+            <Avatar uri={groupInfo.photoUrl} name={groupInfo.name} size={108} />
             {isAdmin && (
               <View style={styles.cameraOverlay}>
                 <Camera size={16} color="#fff" />
@@ -254,6 +249,8 @@ const GroupInfoScreen: React.FC<Props> = ({ navigation, route }) => {
                 setEditingName(true);
               }}
               disabled={!isAdmin}
+              accessibilityRole={isAdmin ? 'button' : 'header'}
+              accessibilityLabel={isAdmin ? `${groupInfo.name}, edit group name` : groupInfo.name}
             >
               <Text style={styles.groupName}>{groupInfo.name}</Text>
               {isAdmin && <Text style={styles.tapToEdit}>Tap to edit</Text>}
@@ -292,20 +289,26 @@ const GroupInfoScreen: React.FC<Props> = ({ navigation, route }) => {
         <Group>
           <Row first icon={<ImageIcon size={18} color="#fff" />} iconBg={colorss.success} title="Photos, files and links" onPress={() => navigation.navigate('MediaTab', { screen: 'Media' })} />
           <Row icon={<Pin size={18} color="#fff" />} iconBg="#0A84FF" title="Pinned messages" onPress={() => nav.navigate('PinnedMessages', { chatId: String(conversationId), kind: 'GROUP', canUnpin: isAdmin })} />
-          <Row icon={<SearchIcon size={18} color="#fff" />} iconBg="#8E8E99" title="Search in chat" onPress={() => nav.navigate('ChatSearch', { chatId: String(conversationId), chatName: groupInfo?.name })} />
-          <Row icon={<LockIcon size={18} color="#fff" />} iconBg="#1FB37A" title="Lock chat" onPress={() => isChatLocked(String(conversationId)) ? nav.navigate('ChatLockSettings', { chatId: String(conversationId), chatName: groupInfo?.name ?? '' }) : nav.navigate('ChatLockIntro', { chatId: String(conversationId), chatName: groupInfo?.name ?? '' })} />
+        </Group>
+
+        <SectionLabel>Privacy & safety</SectionLabel>
+        <Group>
+          <Row first icon={<LockIcon size={18} color="#fff" />} iconBg="#1FB37A" title="Lock chat" onPress={() => isChatLocked(String(conversationId)) ? nav.navigate('ChatLockSettings', { chatId: String(conversationId), chatName: groupInfo?.name ?? '' }) : nav.navigate('ChatLockIntro', { chatId: String(conversationId), chatName: groupInfo?.name ?? '' })} />
           <Row icon={<EyeOffIcon size={18} color="#fff" />} iconBg="#636366" title="Hide chat" onPress={() => nav.navigate('HiddenChatsIntro', { chatId: String(conversationId), chatName: groupInfo?.name })} />
         </Group>
 
         <SectionLabel>{`Members · ${count}`}</SectionLabel>
         <Group>
+          {isAdmin ? (
+            <Row first icon={<UserPlus size={18} color="#fff" />} iconBg={colorss.primary} title="Add members" onPress={() => navigation.navigate('AddGroupMembers', { groupId, conversationId, existingMemberIds: groupInfo.members.map(m => m.userId) })} />
+          ) : null}
           {groupInfo.members.slice(0, 6).map((member, i) => {
             const isSelf = normalizeChatUserId(member.userId) === myUserId;
             const mutedL = muteLabel(getMutedUntil(member.userId));
             return (
               <Row
                 key={member.userId}
-                first={i === 0}
+                first={i === 0 && !isAdmin}
                 title={`${member.name ?? member.userId}${isSelf ? ' (You)' : ''}`}
                 subtitle={mutedL ?? undefined}
                 chevron={false}
