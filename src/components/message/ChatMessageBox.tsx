@@ -51,9 +51,12 @@ import { Ban, Phone, PhoneMissed, Video as VideoIcon } from 'lucide-react-native
 
 import { Dialog } from '../AppDialog';
 import PollMessage from '../interactive/PollMessage';
-import LocationCard from '../interactive/LocationCard';
+import { LiveLocationBubble, LocationBubble } from '../location/LocationBubble';
+import { parseLocationText } from '../../services/location/geo';
 import UploadRing from './v2/UploadRing';
-import { ContactBubble, DownloadPlaceholder, FileBubble, ForwardedLabel, StickerBubble } from './TypedBubbles';
+import { ContactBubble, DownloadPlaceholder, ForwardedLabel, StickerBubble } from './TypedBubbles';
+import DocumentBubble from './v2/DocumentBubble';
+import { parseDocumentWire } from '../../services/v2/documentWire';
 import { useAutoDownload } from '../../services/v2/interactive';
 import { useLanguage } from '../../context/LanguageContext';
 import { isDecryptPlaceholder, localizeDecryptPlaceholder } from '../../services/e2ee/decryptState';
@@ -426,7 +429,7 @@ const forcedMedia = new Set<string>();
 
 function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
   const { currentMessage, position, onPressReactions, isGroup, onSenderPress } = props;
-  const { handlePressReplyPreview, handleDelete } = useInboxRowActions();
+  const { handlePressReplyPreview, handleDelete, conversationId } = useInboxRowActions();
   const msg = currentMessage as ExtendedMessage;
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [previewType, setPreviewType] = useState<'image' | 'video'>('image');
@@ -718,8 +721,12 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
 
   // ── Typed kinds: file, location, contact, sticker, GIF ────────────────────
 
-  if (msg.kind && ['file', 'location', 'location_live', 'contact', 'sticker', 'gif'].includes(msg.kind)) {
-    const km = msg.kindMeta;
+  const place = !msg.kind && !media ? parseLocationText(msg.text) : null;
+  // Text that was decrypted late is still the raw wire: show it as the document it is.
+  const lateDocument = msg.kind ? null : parseDocumentWire(msg.text);
+  const typedKind = lateDocument ? 'file' : msg.kind;
+  if (place || (typedKind && ['file', 'location', 'location_live', 'contact', 'sticker', 'gif'].includes(typedKind))) {
+    const km: Record<string, any> | undefined = lateDocument ?? msg.kindMeta;
     const who = senderName || String(msg.user?.name ?? '') || 'Someone';
     const lat = typeof km?.lat === 'number' ? km.lat : typeof km?.latitude === 'number' ? km.latitude : undefined;
     const lng = typeof km?.lng === 'number' ? km.lng : typeof km?.longitude === 'number' ? km.longitude : undefined;
@@ -734,19 +741,18 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
           {ReplySnippet && !bare ? (
             <View style={[styles.replyWrap, isOwn ? styles.replyOwn : styles.replyOther]}>{ReplySnippet}</View>
           ) : null}
-          {msg.kind === 'file' ? <FileBubble meta={km} isOwn={isOwn} autoDownload={autoFile} /> : null}
+          {typedKind === 'file' ? (
+            <DocumentBubble meta={km} isOwn={isOwn} autoDownload={autoFile} messageId={String(msg._id)} />
+          ) : null}
           {msg.kind === 'contact' ? <ContactBubble meta={km} isOwn={isOwn} /> : null}
           {bare ? <StickerBubble meta={km} isGif={msg.kind === 'gif'} isOwn={isOwn} autoDownload={autoPhoto} /> : null}
-          {msg.kind === 'location' ? (
-            <LocationCard state={{ status: 'shared', who, mine: isOwn, coords, label: typeof km?.label === 'string' ? km.label : undefined }} />
+          {place || msg.kind === 'location' ? (
+            <LocationBubble isOwn={isOwn} coords={place ?? coords ?? null} label={typeof km?.label === 'string' ? km.label : undefined} />
           ) : null}
           {msg.kind === 'location_live' ? (
-            typeof km?.expiresAt === 'number' && km.expiresAt > Date.now() ? (
-              <LocationCard state={{ status: 'live', who, mine: isOwn, expiresAt: km.expiresAt, coords }} />
-            ) : (
-              <LocationCard state={{ status: 'ended', who }} />
-            )
+            <LiveLocationBubble isOwn={isOwn} chatId={String(conversationId ?? '')} messageId={String(msg._id)} text={String(msg.text ?? '')} meta={km} />
           ) : null}
+          {msg.failed ? <FailedMessageRow message={msg as IMessage} /> : null}
         </View>
       </Reaction>
     );

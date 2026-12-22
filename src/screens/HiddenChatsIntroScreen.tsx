@@ -61,7 +61,7 @@ export default function HiddenChatsIntroScreen({ navigation, route }: Props) {
       {stage === 'explain' ? (
         <>
           <ScrollView>
-            <PointRow bg="#3A3A44" icon={<EyeOff size={20} color="#fff" />} title="Leaves your list and search" body="Also no badge count. Notifications for hidden chats need an app update that is not in this build yet." />
+            <PointRow bg="#3A3A44" icon={<EyeOff size={20} color="#fff" />} title="Leaves your list and search" body="Also no badge count. Notifications only say “New message”. Calls still show the caller." />
             <PointRow bg="#7C5CFF" icon={shakeAvailable() ? <Vibrate size={20} color="#fff" /> : <Search size={20} color="#fff" />} title={shakeAvailable() ? 'Shake to bring it back' : 'Get it back with your secret code'} body={shakeAvailable() ? 'Shake your phone on Chats, or type your secret code in search.' : 'Type the code in the search bar on Chats, or open Settings, Hidden chats.'} />
             <PointRow bg="#0F8A5F" icon={<Info size={20} color="#fff" />} title="Nothing is deleted or blocked" body={`${chatName} isn't told. Calls and messages still arrive.`} />
             <PointRow bg="#B45309" icon={<TriangleAlert size={20} color="#fff" />} title="It's a screen lock, not extra encryption" body="It hides the chat from anyone looking at your screen. It doesn't protect an unlocked phone." />

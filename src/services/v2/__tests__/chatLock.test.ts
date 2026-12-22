@@ -94,11 +94,11 @@ describe('keychain hashes and biometrics', () => {
   it('moves the hash out of MMKV and still unlocks', async () => {
     const m = mem();
     __setStoreForTests(m);
-    setChatLock('k1', '2580');
+    setChatLock('v1:k1', '2580');
     await new Promise(r => setTimeout(r, 0));
-    expect(JSON.parse(m.data.get('locks_v1')!).k1.hash).toBe('');
-    expect(attemptUnlock('k1', '2580').ok).toBe(true);
-    expect(attemptUnlock('k1', '0000').ok).toBe(false);
+    expect(JSON.parse(m.data.get('locks_v1')!)['v1:k1'].hash).toBe('');
+    expect(attemptUnlock('v1:k1', '2580').ok).toBe(true);
+    expect(attemptUnlock('v1:k1', '0000').ok).toBe(false);
   });
   it('enables and reads back a biometric token', async () => {
     const { enableBiometric, authenticateBiometric, disableBiometric, biometricsAvailable } = require('../chatLock');

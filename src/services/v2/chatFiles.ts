@@ -1,10 +1,11 @@
 /**
- * Documents shared in a chat: recognising them, listing them from the messages
- * API, and downloading one to the cache to open or share it.
+ * Documents shared in a chat: recognising them and listing them from the messages
+ * API. Downloading is in documents.ts, the wire format in documentWire.ts.
  */
-import RNFS from 'react-native-fs';
-import Share from 'react-native-share';
 import { fetchHopenityChatMessages } from '../chatService';
+import { extensionOfName, safeFileName } from './documentWire';
+
+export { extensionOfName, safeFileName };
 
 export type ChatFile = {
   id: string;
@@ -29,11 +30,6 @@ const KIND_BY_EXTENSION: Record<string, FileKind> = {
   mp4: 'video', mov: 'video', mkv: 'video', webm: 'video',
 };
 
-export function extensionOfName(name: string): string {
-  const dot = name.lastIndexOf('.');
-  return dot > 0 ? name.slice(dot + 1).toLowerCase() : '';
-}
-
 export function fileKind(name: string, mime?: string): FileKind {
   const byName = KIND_BY_EXTENSION[extensionOfName(name)];
   if (byName) return byName;
@@ -44,19 +40,6 @@ export function fileKind(name: string, mime?: string): FileKind {
   if (m.startsWith('video/')) return 'video';
   if (m.startsWith('text/')) return 'text';
   return 'other';
-}
-
-/** The name comes from another person: no paths, no control characters, bounded length. */
-export function safeFileName(name: string): string {
-  const base = (name.split(/[/\\]/).pop() ?? '')
-    // eslint-disable-next-line no-control-regex
-    .replace(/[\u0000-\u001f<>:"|?*#%]/g, '_')
-    .replace(/^\.+/, '')
-    .trim();
-  if (!base) return 'file';
-  if (base.length <= 80) return base;
-  const ext = extensionOfName(base).slice(0, 10);
-  return ext ? `${base.slice(0, 79 - ext.length)}.${ext}` : base.slice(0, 80);
 }
 
 /** A raw API message row as a shared file, or null when it is anything else. */
@@ -101,7 +84,7 @@ export async function fetchChatFiles(
   const files: ChatFile[] = [];
   let cursor = before;
   for (let page = 0; page < PAGES_PER_LOAD; page += 1) {
-    const res = await fetchHopenityChatMessages(chatId, token, { limit: PAGE_LIMIT, before: cursor, isGroup: useV2 });
+    const res = await fetchHopenityChatMessages(chatId, token, { limit: PAGE_LIMIT, before: cursor, isGroup: useV2, throwOnError: true });
     const rows = res.messages as unknown as Record<string, unknown>[];
     for (const row of rows) {
       const file = chatFileFromMessage(row);
@@ -120,37 +103,4 @@ export async function fetchChatFiles(
   // Newest first, whichever order the server used within a page.
   files.sort((a, b) => Number(b.id) - Number(a.id));
   return { files, nextBefore: cursor ?? null };
-}
-
-function hashOf(s: string): string {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < s.length; i += 1) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193) >>> 0;
-  return h.toString(16);
-}
-
-/** Download to the cache (once), then hand it to the system sheet to open, save or share. */
-export async function openChatFile(file: { url: string; name: string; mime?: string }): Promise<void> {
-  if (!/^https?:\/\//i.test(file.url)) throw new Error('Unsupported file address');
-  const name = safeFileName(file.name);
-  const dir = `${RNFS.CachesDirectoryPath}/chatfiles/${hashOf(file.url)}`;
-  const path = `${dir}/${name}`;
-  if (!(await RNFS.exists(path))) {
-    await RNFS.mkdir(dir);
-    const partial = `${path}.part`;
-    try {
-      const result = await RNFS.downloadFile({ fromUrl: file.url, toFile: partial }).promise;
-      if (result.statusCode !== 200) throw new Error(`Download failed (${result.statusCode})`);
-      await RNFS.moveFile(partial, path);
-    } catch (e) {
-      await RNFS.unlink(partial).catch(() => {});
-      throw e;
-    }
-  }
-  await Share.open({
-    url: `file://${path}`,
-    type: file.mime,
-    filename: name,
-    useInternalStorage: true,
-    failOnCancel: false,
-  });
 }

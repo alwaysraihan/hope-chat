@@ -1,4 +1,5 @@
 import { decodePollText } from './v2/pollWire';
+import { parseLocationText } from './location/geo';
 import type {
   BookingCardPayload,
   BookingCardStatus,
@@ -8,6 +9,7 @@ import type {
   StoryReplyPayload,
 } from '../components/types/chat';
 import { normalizeChatUserId } from '../utils/chatUserId';
+import { parseDocumentWire } from './v2/documentWire';
 
 /** Last message row from chat list API — extend as backend adds fields. */
 export type ApiLastMessageLike = {
@@ -146,6 +148,8 @@ function typedKindPreview(last: ApiLastMessageLike, senderIsLocal: boolean): { t
   if (t === 'system') {
     return { text: String(last.content ?? '').trim(), noPrefix: true };
   }
+  const doc = parseDocumentWire(last.content);
+  if (doc) return { text: `📎 File · ${truncateForPreview(doc.name, 40)}` };
   const meta = last.meta ?? last.metadata ?? {};
   switch (t) {
     case 'file': {
@@ -207,6 +211,9 @@ function formatChatListPreviewBase(
   const lastSender = last.senderId ?? (last as { sender_id?: string }).sender_id;
   const senderIsLocal =
     !!lastSender && normalizeChatUserId(lastSender) === local;
+
+  const place = parseLocationText(last.content);
+  if (place) return `${senderIsLocal ? 'You: ' : ''}📍 ${place.live ? 'Live location' : 'Location'}`;
 
   // Polls: the question is inside the decrypted content. Never show the
   // server's "update HopeChat" text meant for old apps.
@@ -571,11 +578,26 @@ export function mapApiMessageToTimeline(
     }
   }
 
+  // A document: its URL, name and size are inside the decrypted content.
+  const doc = parseDocumentWire(messageText);
+  if (doc) {
+    const kindMeta = { url: doc.url, name: doc.name, size: doc.size, mime: doc.mime, wire: messageText.trim() };
+    return {
+      text: typedKindLabel('file', kindMeta),
+      messageKind: 'text',
+      kind: 'file',
+      kindMeta,
+      forwarded: raw.forwarded === true || raw.isForwarded === true ? true : undefined,
+      delivery,
+    };
+  }
+
   const rawMetaObj = raw.meta && typeof raw.meta === 'object' && !Array.isArray(raw.meta) ? (raw.meta as Record<string, unknown>) : undefined;
   const forwarded = raw.forwarded === true || raw.isForwarded === true || rawMetaObj?.forwarded === true || meta.forwarded === true ? true : undefined;
   if ((RENDERED_TYPED_KINDS as readonly string[]).includes(rawType)) {
     return {
-      text: typedKindLabel(rawType, rawMetaObj),
+      // A live location keeps its (decrypted) content: the starting point and the share's key.
+      text: rawType === 'location_live' && messageText ? messageText : typedKindLabel(rawType, rawMetaObj),
       messageKind: 'text',
       kind: rawType,
       kindMeta: rawMetaObj,

@@ -3,6 +3,8 @@ import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Clock } from 'lucide-react-native';
 import { useColors } from '../../context/ThemeContext';
+import { useT } from '../../hooks/useT';
+import { markLocalRemoval } from '../../services/messageRequests';
 import { deleteConversationForMe } from '../../services/chatService';
 import { rememberDeletedRequest } from '../../services/v2/deletedRequests';
 import { Dialog } from '../AppDialog';
@@ -21,6 +23,7 @@ export function confirmDeleteRequest({ chatId, name, v2, token, onDeleted }: {
       text: 'Delete',
       style: 'destructive',
       onPress: async () => {
+        markLocalRemoval(chatId);
         const ok = await deleteConversationForMe(chatId, token, v2);
         if (!ok) { Toast.error('Could not delete. Try again.'); return; }
         rememberDeletedRequest(chatId, v2);
@@ -34,6 +37,7 @@ export function confirmDeleteRequest({ chatId, name, v2, token, onDeleted }: {
 /** Block, Delete, Accept: equal-size choices. */
 export function RequestActions({ busy, onAccept, onDelete, onBlock }: { busy?: boolean; onAccept: () => void; onDelete: () => void; onBlock: () => void }) {
   const c = useColors();
+  const t = useT();
   const pill = (label: string, onPress: () => void, color: string, bg: string, spin?: boolean) => (
     <Pressable
       onPress={onPress}
@@ -48,21 +52,23 @@ export function RequestActions({ busy, onAccept, onDelete, onBlock }: { busy?: b
   );
   return (
     <View style={{ flexDirection: 'row', gap: 8 }}>
-      {pill('Block', onBlock, c.error, c.surface2)}
-      {pill('Delete', onDelete, c.textPrimary, c.surface2)}
-      {pill('Accept', onAccept, '#fff', c.primaryStrong, busy)}
+      {pill(t.request_block, onBlock, c.error, c.surface2)}
+      {pill(t.request_delete, onDelete, c.textPrimary, c.surface2)}
+      {pill(t.request_accept, onAccept, '#fff', c.primaryStrong, busy)}
     </View>
   );
 }
 
-/** Sits above the composer of an unaccepted request. */
+/** Takes the composer's place until the request is accepted: the conversation above is read-only. */
 export function RequestCard({ name, ...actions }: { name: string; busy?: boolean; onAccept: () => void; onDelete: () => void; onBlock: () => void }) {
   const c = useColors();
+  const t = useT();
+  const { bottom } = useSafeAreaInsets();
   return (
-    <View style={{ backgroundColor: c.surface, borderRadius: 22, marginHorizontal: 12, marginBottom: 10, padding: 14, gap: 12 }}>
+    <View style={{ backgroundColor: c.surface, borderRadius: 22, marginHorizontal: 12, marginBottom: Math.max(10, bottom), padding: 14, gap: 12 }}>
       <View style={{ gap: 3 }}>
-        <Text accessibilityRole="header" style={{ color: c.textPrimary, fontSize: 16, fontWeight: '800', textAlign: 'center' }} numberOfLines={1}>{`${name || 'Someone'} wants to chat`}</Text>
-        <Text style={{ color: c.textSecondary, fontSize: 13.5, lineHeight: 19, textAlign: 'center' }}>They won’t know you saw this until you reply. Replying accepts the request.</Text>
+        <Text accessibilityRole="header" style={{ color: c.textPrimary, fontSize: 16, fontWeight: '800', textAlign: 'center' }} numberOfLines={1}>{`${name || 'Someone'} ${t.request_wants_to_chat}`}</Text>
+        <Text style={{ color: c.textSecondary, fontSize: 13.5, lineHeight: 19, textAlign: 'center' }}>{t.request_private_hint}</Text>
       </View>
       <RequestActions {...actions} />
     </View>

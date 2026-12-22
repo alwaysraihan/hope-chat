@@ -25,6 +25,7 @@ import {
 } from '../e2ee/conversationCrypto';
 import { decryptGroupForChat } from '../e2ee/groupKeyring';
 import { readPlaintext } from '../e2ee/sessionStore';
+import { parseDocumentWire } from '../v2/documentWire';
 
 const DM_PREFIX = 'HC1:';
 const GROUP_PREFIX = 'HCG1:';
@@ -57,7 +58,7 @@ function localUserIdForNotification(): string {
   }
 }
 
-export function decryptNotificationBody(
+function decryptedBody(
   data: Record<string, string>,
 ): string | null {
   const cipher = String(data.cipher ?? '').trim();
@@ -96,4 +97,11 @@ export function decryptNotificationBody(
     // Key derivation or decryption failed — keep the placeholder.
   }
   return null;
+}
+
+/** The decrypted text to show; a document shows its name, never its link. */
+export function decryptNotificationBody(data: Record<string, string>): string | null {
+  const out = decryptedBody(data);
+  const doc = parseDocumentWire(out);
+  return doc ? `📎 ${doc.name}` : out;
 }

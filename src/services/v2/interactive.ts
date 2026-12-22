@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { createMMKV } from 'react-native-mmkv';
 import { V2_MOCKS_ENABLED } from './mockFlag';
 import { enc, mapFailure, v2Request, type V2Reply } from './v2Http';
+import { readIndex, upsertIndex } from '../search/searchIndexStore';
 import {
   CatchUpMessage, CatchUpSummary, DataSaverSettings, DEFAULT_DATA_SAVER, DEFAULT_QUICK_REPLIES, IndexedMessage,
   Member, PollData, createDownloadGate, SearchKind, shouldAutoDownload, buildCatchUp, cleanQuickReplies, searchIndex, QUICK_REPLY_LIMIT,
@@ -275,27 +276,13 @@ export function setChatTranslate(chatId: string, v: { mode: TranslateMode; to: '
 
 /* ───────── Search index (on the device, §15.9) ───────── */
 
-const INDEX_CAP = 1500;
 /** Call with messages as they are decrypted/opened. Only this phone's index is ever searched. */
-export function indexMessages(chatId: string, msgs: IndexedMessage[]) {
-  const byId = new Map(read<IndexedMessage[]>(`idx:${chatId}`, []).map(m => [m.id, m]));
-  for (const m of msgs) byId.set(m.id, m);
-  const all = [...byId.values()].sort((a, b) => b.at - a.at).slice(0, INDEX_CAP);
-  write(`idx:${chatId}`, all);
+export function indexMessages(chatId: string, msgs: IndexedMessage[], removeIds?: readonly string[]) {
+  upsertIndex(chatId, msgs, removeIds);
 }
 export function searchChat(chatId: string, query: string, kind: SearchKind = 'all'): IndexedMessage[] {
-  const items = read<IndexedMessage[]>(`idx:${chatId}`, []);
-  if (items.length === 0 && V2_MOCKS_ENABLED) {
-    // MOCK(backend): sample hits only. Real data comes from indexMessages(); media filters can use GET /api/v2/chats/:chatId/media?kind=
-    return searchIndex(SAMPLE_INDEX, query, kind);
-  }
-  return searchIndex(items, query, kind);
+  return searchIndex(readIndex(chatId), query, kind);
 }
-const SAMPLE_INDEX: IndexedMessage[] = [
-  { id: 's1', sender: 'Rafi', text: 'Reunion er plan ta Friday te final kori?', at: Date.now() - 86_400_000, kind: 'text' },
-  { id: 's2', sender: 'Sadia', text: 'https://example.com/picnic', at: Date.now() - 2 * 86_400_000, kind: 'link' },
-  { id: 's3', sender: 'Rafi', text: 'Photo', at: Date.now() - 3 * 86_400_000, kind: 'photo' },
-];
 
 /* ───────── Catch up (on-device, §15.10) ───────── */
 
@@ -482,57 +469,9 @@ export const LIVE_PLANS: LivePlan[] = [
   { id: '8h', label: '8 hours', ms: 8 * 60 * 60 * 1000 },
 ];
 
-const fix = (n: number) => n.toFixed(5);
-export const formatCoords = (c: Coords): string => `${fix(c.lat)}, ${fix(c.lng)}`;
-/** Apple Maps link: opens in any browser or Maps. Used in the chat text. */
-export const mapsWebUrl = (c: Coords): string => `https://maps.apple.com/?ll=${fix(c.lat)},${fix(c.lng)}`;
-/** The plain text a location is sent as (there is no location message kind). */
-export const locationMessageText = (c: Coords): string => `\u{1F4CD} Location: ${mapsWebUrl(c)}`;
-/** Native maps deep link: Apple Maps on iOS, geo: on Android. */
-export function nativeMapsUrl(c: Coords, os: string): string {
-  return os === 'android' ? `geo:${fix(c.lat)},${fix(c.lng)}?q=${fix(c.lat)},${fix(c.lng)}` : mapsWebUrl(c);
-}
-
-type Geo = typeof import('@react-native-community/geolocation').default;
-const geo = (): Geo => require('@react-native-community/geolocation').default;
-
-/** Asks for permission (the system prompt shows once). 'denied' includes "blocked in Settings". */
-export function requestLocationPermission(): Promise<'granted' | 'denied'> {
-  return new Promise(resolve => {
-    try {
-      geo().requestAuthorization(() => resolve('granted'), () => resolve('denied'));
-    } catch {
-      resolve('denied');
-    }
-  });
-}
-const toCoords = (p: { coords: { latitude: number; longitude: number; accuracy?: number } }): Coords => ({ lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy });
-const GEO_OPTS = { enableHighAccuracy: true, timeout: 20000, maximumAge: 10000 };
-
-export function getCurrentCoords(): Promise<Coords> {
-  return new Promise((resolve, reject) => {
-    geo().getCurrentPosition(p => resolve(toCoords(p)), e => reject(e), GEO_OPTS);
-  });
-}
-/** Watches the position until `ms` pass or stop() is called. Nothing leaves the device from here. */
-export function startLiveWatch(ms: number, onPosition: (c: Coords) => void, onEnd: (why: 'expired' | 'stopped' | 'error') => void): { stop: () => void } {
-  let done = false;
-  const g = geo();
-  const id = g.watchPosition(p => !done && onPosition(toCoords(p)), () => finish('error'), { ...GEO_OPTS, distanceFilter: 10 });
-  const timer = setTimeout(() => finish('expired'), ms);
-  function finish(why: 'expired' | 'stopped' | 'error') {
-    if (done) return;
-    done = true;
-    clearTimeout(timer);
-    g.clearWatch(id);
-    onEnd(why);
-  }
-  return { stop: () => finish('stopped') };
-}
-
 /* ───────── Live location sharing on the server (§15.8) ───────── */
 
-export type LiveShareResult = { ok: true; shareId: string; expiresAt: number | null } | { ok: false; reason: 'unavailable' | 'forbidden' | 'limit' | 'error' };
+export type LiveShareResult = { ok: true; shareId: string; expiresAt: number | null; messageId?: string } | { ok: false; reason: 'unavailable' | 'forbidden' | 'limit' | 'error' };
 const liveBase = (chatId: string) => `/api/v2/chats/${enc(chatId)}/live-location`;
 function liveFail(r: V2Reply): Extract<LiveShareResult, { ok: false }> {
   if (r.unavailable) return { ok: false, reason: 'unavailable' };
@@ -540,17 +479,14 @@ function liveFail(r: V2Reply): Extract<LiveShareResult, { ok: false }> {
   if (r.status === 409 || r.status === 429) return { ok: false, reason: 'limit' };
   return { ok: false, reason: 'error' };
 }
-// POST /api/v2/chats/:chatId/live-location { duration: '15m' | '1h' | '8h' } -> { id, expiresAt }
-export async function startLiveShare(chatId: string, plan: LivePlan['id']): Promise<LiveShareResult> {
-  const r = await v2Request('POST', liveBase(chatId), { duration: plan });
+// POST /api/v2/chats/:chatId/live-location { duration: '15m' | '1h' | '8h', content, clientMessageId } -> { share, message }
+export async function startLiveShare(chatId: string, plan: LivePlan['id'], extra: { content?: string; clientMessageId?: string } = {}): Promise<LiveShareResult> {
+  const r = await v2Request('POST', liveBase(chatId), { duration: plan, ...extra });
   if (!r.ok) return liveFail(r);
-  const exp = r.data?.expiresAt ? new Date(String(r.data.expiresAt)).getTime() : NaN;
-  return { ok: true, shareId: String(r.data?.id), expiresAt: Number.isFinite(exp) ? exp : null };
-}
-// PUT /api/v2/chats/:chatId/live-location/:id { lat, lng } (every 5 to 15 seconds). Returns false once the share has ended.
-export async function updateLiveShare(chatId: string, shareId: string, c: Coords): Promise<boolean> {
-  const r = await v2Request('PUT', `${liveBase(chatId)}/${enc(shareId)}`, { lat: c.lat, lng: c.lng });
-  return r.ok;
+  const share = r.data?.share ?? r.data;
+  const exp = share?.expiresAt ? new Date(String(share.expiresAt)).getTime() : NaN;
+  const messageId = r.data?.message?.id ?? share?.messageId;
+  return { ok: true, shareId: String(share?.id), expiresAt: Number.isFinite(exp) ? exp : null, ...(messageId != null ? { messageId: String(messageId) } : {}) };
 }
 // DELETE /api/v2/chats/:chatId/live-location/:id
 export async function stopLiveShare(chatId: string, shareId: string): Promise<boolean> {

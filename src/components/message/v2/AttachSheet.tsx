@@ -1,8 +1,9 @@
 import React, { useMemo } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
-import { BarChart3, ShoppingCart, Package, Camera, Image as ImageIcon, Mic, ShoppingBag, MapPin } from 'lucide-react-native';
+import { BarChart3, ShoppingCart, Package, Camera, Image as ImageIcon, Mic, ShoppingBag, MapPin, FileText } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColors } from '../../../context/ThemeContext';
+import { useT } from '../../../hooks/useT';
 
 export interface AttachSheetProps {
   visible: boolean;
@@ -10,6 +11,7 @@ export interface AttachSheetProps {
   onPhotos: () => void;
   onCamera: () => void;
   onVoice: () => void;
+  onDocument?: () => void;
   /** Hoppi product share (opens the existing ShopSheet). */
   onProduct: () => void;
   /** Groups only: omit to hide the Poll tile. */
@@ -28,6 +30,7 @@ const AttachSheet: React.FC<AttachSheetProps> = ({
   onPhotos,
   onCamera,
   onVoice,
+  onDocument,
   onProduct,
   onPoll,
   onProducts,
@@ -35,6 +38,7 @@ const AttachSheet: React.FC<AttachSheetProps> = ({
   onLocation,
 }) => {
   const colors = useColors();
+  const t = useT();
   const { bottom } = useSafeAreaInsets();
   const s = useMemo(
     () =>
@@ -71,12 +75,13 @@ const AttachSheet: React.FC<AttachSheetProps> = ({
   );
 
   const items = [
-    // Only actions that work today. File, Post, Chithi, Ask for help, Poll and
+    // Only actions that work today. Post, Chithi, Ask for help, Poll and
     // Location are in the prototype but not built yet (backend guide §3), so
     // they are deliberately absent rather than dead.
     { key: 'photos', label: 'Photos', Icon: ImageIcon, run: onPhotos, tint: colors.success, ink: colors.success },
     { key: 'camera', label: 'Camera', Icon: Camera, run: onCamera, tint: '#0A84FF', ink: '#0A84FF' },
     { key: 'voice', label: 'Voice', Icon: Mic, run: onVoice, tint: colors.warning, ink: colors.warning },
+    ...(onDocument ? [{ key: 'document', label: t.doc_document, Icon: FileText, run: onDocument, tint: '#5856D6', ink: '#5856D6' }] : []),
     { key: 'product', label: 'Product', Icon: ShoppingBag, run: onProduct, tint: colors.primary, ink: colors.primaryStrong },
     ...(onProducts ? [{ key: 'products', label: 'Products', Icon: Package, run: onProducts, tint: '#1FB37A', ink: '#1FB37A' }] : []),
     ...(onCart ? [{ key: 'cart', label: 'Cart', Icon: ShoppingCart, run: onCart, tint: '#FF9F0A', ink: '#FF9F0A' }] : []),

@@ -9,6 +9,7 @@ import {
   StyleSheet,
   ImageBackground,
   Platform,
+  DeviceEventEmitter,
 } from 'react-native';
 import {
   Day,
@@ -39,9 +40,20 @@ import { useAppTheme } from '../context/ThemeContext';
 import { getWallpaperSettings, DEFAULT_WALLPAPER } from '../services/v2/expression';
 import { RootStackNavigatorParamList } from '../types/navigators';
 import type { ConversationSummary } from '../context/ChatsContext';
-import { useChats } from '../context/ChatsContext';
+import { mapChatItemToSummary, useChats } from '../context/ChatsContext';
 import type { ExtendedMessage } from '../components/types/chat';
-import { acceptHopenityChatRequest, fetchHopenityChatDirectory } from '../services/chatService';
+import { acceptHopenityChatRequest, fetchChatRequests, fetchHopenityChatDirectory, markHopenityChatRead } from '../services/chatService';
+import {
+  REQUEST_CHANGED_EVENT,
+  isLocalRemoval,
+  isSameChat,
+  requestKey,
+  revertAccepted,
+  singleFlight,
+  upsertAccepted,
+  type RequestChange,
+} from '../services/messageRequests';
+import { useT } from '../hooks/useT';
 import { fetchMyBookings } from '../services/premiumCallService';
 import { fetchFriendshipStatus } from '../services/friendsService';
 import { getBookingForChat } from '../services/bookingChatMap';
@@ -63,6 +75,7 @@ import { callSocket } from '../services/callSocket';
 import { fetchChatTheme } from '../services/userSettingsService';
 import { getEffectiveAppearance, getConvAppearance, setConvAppearance } from '../services/chatPrefs';
 import { Toast } from '../components/Toast';
+import { threadIndexRows } from '../services/search/threadRows';
 import { THEME_1, THEME_2, THEME_3, THEME_4, THEME_5 } from '../assets';
 import { formatLastSeenLine } from '../utils/formatLastSeen';
 import { selectActivePage } from '../redux/features/auth/authSlice';
@@ -92,7 +105,7 @@ import {
 } from '../services/v2/interactive';
 import ThreadCatchUp from '../components/interactive/ThreadCatchUp';
 import { isShopChat } from '../services/v2/shopChat';
-import { isChatLocked, isChatUnlocked } from '../services/v2/chatLock';
+import { isChatLocked, isChatUnlocked, lockKeyOf } from '../services/v2/chatLock';
 import { getMySendState, onSendBlocked, sendStateCopy, type SendState } from '../services/v2/groupAdmin';
 const PRESET_IMAGES: Record<number, number> = {
   1: THEME_1, 2: THEME_2, 3: THEME_3, 4: THEME_4, 5: THEME_5,
@@ -110,13 +123,17 @@ const LIST_PROPS = {
   windowSize: 9,
 };
 
+/** The message just jumped to from search, pins or saved. */
+const HIGHLIGHT_STYLE = { backgroundColor: 'rgba(255,78,140,0.16)' };
+
 type Props = NativeStackScreenProps<RootStackNavigatorParamList, 'Inbox'>;
 
 const InboxScreenInner: React.FC<
-  Props & { conversation: ConversationSummary; onRequestAccepted: () => void }
-> = ({ navigation, route, conversation, onRequestAccepted }) => {
+  Props & { conversation: ConversationSummary; onAcceptRequest: () => Promise<void> }
+> = ({ navigation, route, conversation, onAcceptRequest }) => {
   const colorss = useColors();
   const { isDark: wpIsDark } = useAppTheme();
+  const t = useT();
   const acceptStyles = useMemo(() => StyleSheet.create({
     banner: {
       paddingHorizontal: 14,
@@ -283,28 +300,14 @@ const InboxScreenInner: React.FC<
   );
 
   const handleAcceptRequest = useCallback(async () => {
-    if (!token || acceptBusy) return;
+    if (acceptBusy) return;
     setAcceptBusy(true);
     try {
-      const { ok, message } = await acceptHopenityChatRequest(conversation.id, token, { preferV2: !conversation.isV1Chat });
-      if (!ok) {
-        Dialog.alert(
-          'Could not accept',
-          message ?? 'The request could not be accepted. Please try again.',
-        );
-        return;
-      }
-      onRequestAccepted();
+      await onAcceptRequest();
     } finally {
       setAcceptBusy(false);
     }
-  }, [
-    acceptBusy,
-    conversation.id,
-    conversation.isV1Chat,
-    onRequestAccepted,
-    token,
-  ]);
+  }, [acceptBusy, onAcceptRequest]);
 
   const {
     messages,
@@ -316,6 +319,7 @@ const InboxScreenInner: React.FC<
     refreshTrigger,
     loadingMore,
     loadingFirstPage,
+    historyReady,
     hasMore,
     onSend,
     loadEarlier,
@@ -350,6 +354,13 @@ const InboxScreenInner: React.FC<
 
   // ── GiftedChat FlatList ref for reply-tap scroll ───────────────────────────
   const messageContainerRef = useRef<any>(null);
+  const [highlightId, setHighlightId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!highlightId) return undefined;
+    const clear = setTimeout(() => setHighlightId(null), 2500);
+    return () => clearTimeout(clear);
+  }, [highlightId]);
+
 
   useEffect(() => {
     registerScrollToMessage((targetId) => {
@@ -677,7 +688,15 @@ const InboxScreenInner: React.FC<
 
   const jumpRef = useRef<(id: string) => void>(() => {});
   const renderInputToolbar = useCallback(
-    (p: unknown) => (
+    (p: unknown) => needsAcceptance ? (
+      <RequestCard
+        name={conversation.name}
+        busy={acceptBusy}
+        onAccept={handleAcceptRequest}
+        onDelete={handleDeleteRequest}
+        onBlock={() => navigation.navigate('BlockedUser', { chatId: conversation.id, peerName: conversation.name, isBlocked: false, useV2: !conversation.isV1Chat, isRequest: true })}
+      />
+    ) : (
       <>
         <ThreadCatchUp chatId={String(conversation.id)} unread={conversation.unreadCount ?? 0} onOpenMessage={id => jumpRef.current(id)} />
         {pendingShare ? (
@@ -688,15 +707,7 @@ const InboxScreenInner: React.FC<
             onDismiss={() => setPendingShare(null)}
           />
         ) : null}
-        {needsAcceptance ? (
-          <RequestCard
-            name={conversation.name}
-            busy={acceptBusy}
-            onAccept={handleAcceptRequest}
-            onDelete={handleDeleteRequest}
-            onBlock={() => navigation.navigate('BlockedUser', { chatId: conversation.id, peerName: conversation.name, isBlocked: false, useV2: !conversation.isV1Chat })}
-          />
-        ) : isSentRequest && sentCount > 0 ? (
+        {isSentRequest && sentCount > 0 ? (
           <SentRequestNote name={conversation.name} left={Math.max(0, REQUEST_MESSAGE_LIMIT - sentCount)} />
         ) : null}
         {/* At the limit the server refuses more messages, so the note replaces the composer. */}
@@ -822,6 +833,7 @@ const InboxScreenInner: React.FC<
       }
       const position: 'left' | 'right' = isOwn ? 'right' : 'left';
       return (
+        <View style={String(ext._id) === highlightId ? HIGHLIGHT_STYLE : undefined}>
         <SendPop active={isOwn && !!ext.pending}>
         <ChatMessageBox
           {...props}
@@ -838,11 +850,13 @@ const InboxScreenInner: React.FC<
           }}
         />
         </SendPop>
+        </View>
       );
     },
     [
       refreshTrigger,
       loadingFirstPage,
+      highlightId,
       navigation,
       token,
       user?._id,
@@ -903,42 +917,87 @@ const InboxScreenInner: React.FC<
     return () => setMessageActionHandlers(null);
   }, [peerName, pins, chatId, pinsV1, loadPins]);
 
-  const jumpToMessage = useCallback(
-    (targetId: string) => {
+  const scrollToLoaded = useCallback(
+    (targetId: string): boolean => {
       const idx = (messages as IMessage[]).findIndex(m => String(m._id) === String(targetId));
-      if (idx < 0 || !messageContainerRef.current) return;
+      if (idx < 0 || !messageContainerRef.current) return false;
       try {
         messageContainerRef.current.scrollToIndex({ index: idx, animated: true, viewPosition: 0.5 });
       } catch {
-        /* row not rendered yet: stay put */
+        /* handled by onScrollToIndexFailed */
       }
+      setHighlightId(String(targetId));
+      return true;
     },
     [messages],
   );
-  jumpRef.current = jumpToMessage;
-  const jumpId = route.params.jumpToMessageId;
-  const jumpedRef = useRef<string | null>(null);
-  useEffect(() => {
-    if (!jumpId || jumpedRef.current === jumpId) return undefined;
-    if (!(messages as IMessage[]).some(m => String(m._id) === String(jumpId))) return undefined;
-    jumpedRef.current = jumpId;
-    const t = setTimeout(() => jumpToMessage(jumpId), 350);
-    return () => clearTimeout(t);
-  }, [jumpId, messages, jumpToMessage]);
+  const scrollRef = useRef(scrollToLoaded);
+  scrollRef.current = scrollToLoaded;
 
-  // Local search index: text messages only, kept on this phone.
+  // A message that is not loaded yet goes through the route param, which pages back to it.
+  const jumpToMessage = useCallback(
+    (targetId: string) => {
+      if (!scrollRef.current(targetId)) navigation.setParams({ jumpToMessageId: String(targetId) });
+    },
+    [navigation],
+  );
+  jumpRef.current = jumpToMessage;
+
+  const jumpId = route.params.jumpToMessageId;
+  /** Paging state of the current jump: how many pages, and the size of the thread at the last request. */
+  const jumpPaging = useRef({ id: '', pages: 0, size: -1 });
+  const jumpTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (jumpTimer.current) clearTimeout(jumpTimer.current);
+  }, []);
   useEffect(() => {
-    const rows = (messages as ExtendedMessage[])
-      .filter(m => typeof m.text === 'string' && m.text.trim() && !m.system && !m.media && !m.deleted)
-      .slice(0, 300)
-      .map(m => ({
-        id: String(m._id),
-        sender: (m.user as any)?.name ?? '',
-        text: m.text as string,
-        at: new Date(m.createdAt as any).getTime() || 0,
-        kind: 'text' as const,
-      }));
-    if (rows.length) indexMessages(chatId, rows);
+    if (!jumpId) return;
+    if (jumpPaging.current.id !== jumpId) jumpPaging.current = { id: jumpId, pages: 0, size: -1 };
+    const size = messages.length;
+    if ((messages as IMessage[]).some(m => String(m._id) === String(jumpId))) {
+      // Let the list lay out first. Clearing the param lets the same message be jumped to again.
+      jumpTimer.current = setTimeout(() => {
+        scrollRef.current(jumpId);
+        navigation.setParams({ jumpToMessageId: undefined });
+      }, 350);
+      return;
+    }
+    if (!historyReady || loadingMore) return;
+    const paging = jumpPaging.current;
+    // Stop when the history ran out, a page brought nothing (offline), or it is very far back.
+    if (hasMore && paging.pages < 60 && paging.size !== size) {
+      paging.pages += 1;
+      paging.size = size;
+      loadEarlier();
+    } else {
+      jumpPaging.current = { id: '', pages: 0, size: -1 };
+      Toast.info(t.message_gone);
+      navigation.setParams({ jumpToMessageId: undefined });
+    }
+  }, [jumpId, messages, historyReady, hasMore, loadingMore, loadEarlier, navigation, t]);
+
+  // FlatList cannot jump to a row it has not measured: go near it, then try again.
+  const listProps = useMemo(
+    () => ({
+      ...LIST_PROPS,
+      onScrollToIndexFailed: (info: { index: number; averageItemLength: number }) => {
+        messageContainerRef.current?.scrollToOffset({ offset: info.averageItemLength * info.index, animated: false });
+        setTimeout(() => {
+          try {
+            messageContainerRef.current?.scrollToIndex({ index: info.index, animated: true, viewPosition: 0.5 });
+          } catch {
+            /* stay near */
+          }
+        }, 250);
+      },
+    }),
+    [],
+  );
+
+  // Local search index, kept on this phone.
+  useEffect(() => {
+    const { rows, removed } = threadIndexRows(messages as ExtendedMessage[]);
+    if (rows.length || removed.length) indexMessages(chatId, rows, removed);
   }, [messages, chatId]);
 
   // Scheduled messages for this chat send from here (the thread encrypts at send time).
@@ -1270,7 +1329,7 @@ const InboxScreenInner: React.FC<
             renderMessage={renderMessage}
             isTyping={peerIsTyping}
             renderTypingIndicator={renderTypingIndicator}
-            listProps={LIST_PROPS}
+            listProps={listProps}
             // gifted-chat v3 replaced the old loadEarlier/infiniteScroll/
             // onLoadEarlier/isLoadingEarlier props with this single object —
             // the old names are silently ignored (same pattern as the
@@ -1456,8 +1515,14 @@ const InboxScreenInner: React.FC<
 const InboxGate: React.FC<Props> = props => {
   const colorss = useColors();
   const insets = useSafeAreaInsets();
-  const { conversations, listLoading, setConversations, reloadConversations } = useChats();
+  const { conversations, listLoading, setConversations, reloadConversations, adjustRequestCount } = useChats();
+  const gateProfile = useAppSelector(selectHopenityProfile);
+  const gateUser = useAppSelector(s => s.auth.giftedChatUser);
+  const localId = normalizeChatUserId(gateUser?._id) || normalizeChatUserId(gateProfile?.userId) || 'me';
   const id = props.route.params.conversationId;
+  const t = useT();
+  const gateToken = useAppSelector(selectAuthToken);
+  const gatePage = useAppSelector(selectActivePage);
   // Accepted from this screen. The thread may be open from a seed that never enters
   // the list until the reload lands, so the flag is cleared here too.
   const [acceptedId, setAcceptedId] = useState<string | null>(null);
@@ -1480,12 +1545,32 @@ const InboxGate: React.FC<Props> = props => {
    * that exists perfectly well. A params-derived stub lets the thread mount
    * immediately; the real row replaces it as soon as the list arrives.
    */
+  // A notification opens a request with no seed, and requests are not in the chat list.
+  const [requestRow, setRequestRow] = useState<ConversationSummary | null>(null);
+  const known = seed?.id === id || conversations.some(c => c.id === id);
+  useEffect(() => {
+    if (known || !id || !gateToken || props.route.params.isGroupBooking) return undefined;
+    let live = true;
+    fetchChatRequests(gateToken, gatePage?.id ? Number(gatePage.id) : undefined)
+      .then(({ chats }) => {
+        const row = chats.find(c => String(c.id) === String(id));
+        if (live && row) setRequestRow(mapChatItemToSummary(row, { _id: localId, name: '' }));
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [known, id, gateToken, gatePage?.id, localId, props.route.params.isGroupBooking]);
+
   const baseConv = useMemo(() => {
     const found = conversations.find(c => c.id === id);
-    if (found) return found;
+    // v1 and v2 ids collide: a request opened from the folder must not show the other chat.
+    const otherChat = !!found && seed?.id === id && !!seed.needsAcceptance && !!found.isV1Chat !== !!seed.isV1Chat;
+    if (found && !otherChat) return found;
     if (seed?.id === id) {
       return { ...seed, messages: seed.messages?.length ? seed.messages : [] };
     }
+    if (requestRow && requestRow.id === id) return requestRow;
     if (!id) return undefined;
     return {
       id,
@@ -1502,6 +1587,7 @@ const InboxGate: React.FC<Props> = props => {
     conversations,
     id,
     seed,
+    requestRow,
     props.route.params.displayName,
     props.route.params.avatarUrl,
     props.route.params.isGroupBooking,
@@ -1512,9 +1598,51 @@ const InboxGate: React.FC<Props> = props => {
     [baseConv, acceptedId, id],
   );
 
+  // Becomes a normal chat at once; the server answer only confirms or undoes it.
+  const acceptRequest = useCallback(async () => {
+    if (!gateToken || !conv) return;
+    const chat = conv;
+    const v2 = !chat.isV1Chat;
+    setAcceptedId(String(id));
+    setConversations(prev => upsertAccepted(prev, chat));
+    adjustRequestCount(-1);
+    const { ok, gone } = await singleFlight(requestKey(chat.id, v2), () =>
+      acceptHopenityChatRequest(chat.id, gateToken, { preferV2: v2 }),
+    );
+    if (ok) {
+      AccessibilityInfo.announceForAccessibility('Request accepted. You can chat now.');
+      markHopenityChatRead(chat.id, gateToken, false, v2).catch(() => undefined);
+      void reloadConversations();
+      return;
+    }
+    setAcceptedId(null);
+    setConversations(prev => revertAccepted(prev, chat));
+    if (!gone) {
+      adjustRequestCount(1);
+      Toast.error(t.request_accept_failed);
+      return;
+    }
+    Toast.error(t.request_gone);
+    DeviceEventEmitter.emit(REQUEST_CHANGED_EVENT, { chatId: chat.id, type: 'removed', v1: !v2 });
+    void reloadConversations();
+    if (props.navigation.canGoBack()) props.navigation.goBack();
+  }, [gateToken, conv, id, setConversations, adjustRequestCount, reloadConversations, props.navigation, t]);
+
+  // Answered on another device while this request is open.
+  useEffect(() => {
+    if (!conv?.needsAcceptance) return undefined;
+    const sub = DeviceEventEmitter.addListener(REQUEST_CHANGED_EVENT, (change: RequestChange) => {
+      if (!isSameChat(change, conv)) return;
+      if (change.type === 'accepted') onRequestAccepted();
+      else if (!isLocalRemoval(change.chatId) && props.navigation.isFocused() && props.navigation.canGoBack()) {
+        props.navigation.goBack();
+      }
+    });
+    return () => sub.remove();
+  }, [conv, onRequestAccepted, props.navigation]);
+
   // The intro card used to claim "You're friends on Hopenity" for anyone with a
   // peer id — including strangers you'd only sent a message request to.
-  const gateToken = useAppSelector(selectAuthToken);
   const [friendStatus, setFriendStatus] = useState<string | null>(null);
   useEffect(() => {
     const peer = conv?.isGroup ? null : conv?.peerUserId;
@@ -1571,16 +1699,19 @@ const InboxGate: React.FC<Props> = props => {
   ]);
 
   // A locked chat opens through the unlock screen; it then returns here.
-  const lockedOut = isChatLocked(id) && !isChatUnlocked(String(id));
+  // A stub built from a notification doesn't know v1 from v2: then both locks apply.
+  const lockKey = conv ? lockKeyOf(conv) : String(id);
+  const lockedOut = isChatLocked(lockKey) && !isChatUnlocked(lockKey);
   useEffect(() => {
     if (!lockedOut) return;
     props.navigation.replace('ChatUnlock', {
-      chatId: String(id),
+      chatId: lockKey,
       chatName: props.route.params.displayName ?? conv?.name ?? '',
+      avatarUrl: props.route.params.avatarUrl ?? conv?.avatarUrl ?? undefined,
       next: { route: 'Inbox', params: props.route.params },
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lockedOut, id]);
+  }, [lockedOut, lockKey]);
 
   // Bail-out AFTER every hook. This used to sit above `useMemo`, so the hook
   // count changed between the "not found" and "found" renders — React's
@@ -1625,7 +1756,7 @@ const InboxGate: React.FC<Props> = props => {
       needsAcceptance={!!conv.needsAcceptance}
       onRequestAccepted={onRequestAccepted}
     >
-      <InboxScreenInner {...props} conversation={conv} onRequestAccepted={onRequestAccepted} />
+      <InboxScreenInner {...props} conversation={conv} onAcceptRequest={acceptRequest} />
     </InboxProvider>
   );
 };

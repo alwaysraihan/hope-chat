@@ -1,4 +1,5 @@
 import { shouldShowIncomingTyping } from '../services/typingGate';
+import { REQUEST_CHANGED_EVENT, isV2Message } from '../services/messageRequests';
 import React, {
   createContext,
   useCallback,
@@ -177,6 +178,8 @@ type ChatsContextValue = {
   pendingRequestCount: number;
   /** Call when the Requests folder is opened — clears the badge. */
   markRequestsSeen: () => void;
+  /** Optimistic badge change when a request is answered; the next refresh confirms it. */
+  adjustRequestCount: (delta: number) => void;
 };
 
 const ChatsContext = createContext<ChatsContextValue | null>(null);
@@ -1527,6 +1530,11 @@ export function ChatsProvider({ children }: { children: React.ReactNode }) {
         }
 
         const target = prev[idx]!;
+        // v1 and v2 ids collide: this message belongs to another chat (often a new request).
+        if (!target.isGroup && isV2Message(message) === !!target.isV1Chat) {
+          void reloadConversations();
+          return prev;
+        }
         const raw = message as unknown as ApiLastMessageLike & { id?: string | number };
         // Socket rows carry the wire content; the preview must show what the
         // thread shows, never the ciphertext or a lock placeholder.
@@ -1781,8 +1789,22 @@ export function ChatsProvider({ children }: { children: React.ReactNode }) {
   // Dev builds only: a demo group with one message of every kind (see mockGroup.ts).
   const shownConversations = useMemo(() => withMockGroup(conversations), [conversations]);
 
+  const adjustRequestCount = useCallback((delta: number) => {
+    setPendingRequestCount(n => Math.max(0, n + delta));
+  }, []);
+
+  // Accepting or removing a request (also on another device, or by the other person) updates every screen.
+  useEffect(() => {
+    if (!token) return undefined;
+    return callSocket.onRequestChanged(change => {
+      DeviceEventEmitter.emit(REQUEST_CHANGED_EVENT, change);
+      DeviceEventEmitter.emit(RELOAD_CHAT_LIST_EVENT);
+    });
+  }, [token]);
+
   const value = useMemo(
     () => ({
+      adjustRequestCount,
       conversations: shownConversations,
       setConversations,
       bumpUnread,
@@ -1795,6 +1817,7 @@ export function ChatsProvider({ children }: { children: React.ReactNode }) {
       markRequestsSeen,
     }),
     [
+      adjustRequestCount,
       bumpUnread,
       shownConversations,
       hasMoreConversations,

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { openChatAtMessage } from '../services/search/openChatAtMessage';
 import { ActivityIndicator, ScrollView, Text, View } from 'react-native';
 import { AtSign } from 'lucide-react-native';
 import { useColors } from '../context/ThemeContext';
@@ -28,7 +29,7 @@ export default function MentionsScreen({ navigation, route }: { navigation: any;
         ) : (
           <Group style={{ marginTop: 12 }}>
             {items.map((m, i) => (
-              <Row key={m.id} first={i === 0} title={m.text} subtitle={`${m.sender} in ${m.chatName} · ${formatWhen(m.at)}`} onPress={() => navigation.navigate({ name: 'Inbox', params: { jumpToMessageId: m.id, chatId: m.chatId }, merge: true })} />
+              <Row key={m.id} first={i === 0} title={m.text} subtitle={`${m.sender} in ${m.chatName} · ${formatWhen(m.at)}`} onPress={() => openChatAtMessage(navigation, m.chatId, m.id)} />
             ))}
           </Group>
         )}

@@ -6,11 +6,19 @@ import React, {
   useState,
 } from 'react';
 import { useColors } from '../hooks/useColors';
-import { isChatHidden, matchesSecretCode } from '../services/v2/chatLock';
+import { isChatHidden, isChatLocked, matchesSecretCode, usePrivacyVersion } from '../services/v2/chatLock';
+import { formatWhen, highlightParts } from '../services/v2/interactive';
+import { rankByName, snippet } from '../services/search/searchCore';
+import { searchAllMessages, searchableChats, type MessageHit } from '../services/search/globalSearch';
+import { readIndex } from '../services/search/searchIndexStore';
+import { expiryChecker } from '../services/search/expired';
+import { fetchHistoryPage } from '../services/search/history';
+import { openChatAtMessage } from '../services/search/openChatAtMessage';
 import { EyeOff } from 'lucide-react-native';
 import {
   Animated,
   FlatList,
+  SectionList,
   StyleSheet,
   Text,
   TextInput,
@@ -38,7 +46,7 @@ import { selectHopenityProfile } from '../redux/features/auth/authSlice';
 import { normalizeChatUserId } from '../utils/chatUserId';
 import { resolveLiveKitRoomName } from '../utils/livekitRoomId';
 import { API_BASE_URL } from '../config/env';
-import { useChats } from '../context/ChatsContext';
+import { useChats, type ConversationSummary } from '../context/ChatsContext';
 import { ErrorState } from '../ui';
 import { useT } from '../hooks/useT';
 import { getOrCreatePeerChat } from '../services/chatService';
@@ -145,12 +153,13 @@ async function fetchUsers(
   searchTerm: string,
   token: string | null,
   limit = 20,
+  signal?: AbortSignal,
 ): Promise<UserResult[]> {
   const params = new URLSearchParams({ limit: String(limit) });
   if (searchTerm) params.set('searchTerm', searchTerm.trim());
   const res = await fetch(
     `${API_BASE_URL}/api/v1/search/users?${params.toString()}`,
-    { headers: token ? { Authorization: `Bearer ${token}` } : {} },
+    { headers: token ? { Authorization: `Bearer ${token}` } : {}, signal },
   );
   if (!res.ok) throw new Error(`search ${res.status}`);
   const json = await res.json();
@@ -162,6 +171,16 @@ async function fetchUsers(
   return Array.isArray(results) ? results : [];
 }
 
+type ResultRow =
+  | { type: 'person'; key: string; user: UserResult }
+  | { type: 'group'; key: string; chat: ConversationSummary }
+  | { type: 'message'; key: string; hit: MessageHit<ConversationSummary> };
+
+/** How many older chat-list pages a search pulls in, so chats further down are findable by name. */
+const CHAT_PAGES_FOR_SEARCH = 8;
+/** Chats with hits that are re-read once, so unsent or deleted messages drop out. */
+const CHATS_TO_REFRESH = 5;
+
 // --- Screen -------------------------------------------------------------------
 
 const SearchScreen: React.FC<Props> = ({ navigation }) => {
@@ -171,7 +190,7 @@ const SearchScreen: React.FC<Props> = ({ navigation }) => {
   const token = useAppSelector(s => s.auth.token);
   const profile = useAppSelector(selectHopenityProfile);
   const giftedChatUser = useAppSelector(s => s.auth.giftedChatUser);
-  const { conversations } = useChats();
+  const { conversations, loadMoreConversations, loadingMoreConversations } = useChats();
   const localUserId =
     normalizeChatUserId(giftedChatUser?._id) ||
     normalizeChatUserId(profile?.userId) ||
@@ -184,28 +203,31 @@ const SearchScreen: React.FC<Props> = ({ navigation }) => {
     getSearchHistory(),
   );
 
-  const [results, setResults] = useState<UserResult[]>([]);
   // The secret code opens hidden chats; it is never sent to the search API or saved to history.
-  const secretMatch = matchesSecretCode(query);
+  const secretMatch = useMemo(() => matchesSecretCode(query), [query]);
+  const typed = secretMatch ? '' : query.trim();
+  const privacyVersion = usePrivacyVersion();
+  /** Chats that may appear anywhere on this screen: hidden and locked ones never do. */
+  const chats = useMemo(
+    () => searchableChats(conversations, isChatHidden, isChatLocked),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [conversations, privacyVersion],
+  );
   const hiddenPeers = useMemo(
     () => new Set(conversations.filter(c => isChatHidden(c.id) && c.peerUserId != null).map(c => normalizeChatUserId(c.peerUserId))),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [conversations, query],
+    [conversations, privacyVersion],
   );
-  const visibleResults = useMemo(
-    () => results.filter(u => !hiddenPeers.has(normalizeChatUserId(u.user_id))),
-    [results, hiddenPeers],
-  );
-  const [searchLoading, setSearchLoading] = useState(false);
-  const [searchFailed, setSearchFailed] = useState(false);
-  const [attempt, setAttempt] = useState(0);
 
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Server people results remember which search they answer, so a slow reply is never shown.
+  const [server, setServer] = useState<{ term: string; users: UserResult[]; failed: boolean }>({ term: '', users: [], failed: false });
+  const [attempt, setAttempt] = useState(0);
+  const term = typed.replace(/^@+/, '');
 
   // Friends from accepted chats (the only people the user may want to message)
   const friends = useMemo<UserResult[]>(
     () =>
-      conversations
+      chats
         .filter(c => !c.isGroup && !c.needsAcceptance && c.peerUserId)
         // A person can have two chats (old + new system, or personal + page):
         // list them once.
@@ -218,30 +240,88 @@ const SearchScreen: React.FC<Props> = ({ navigation }) => {
           isVerified: false,
           isOnline: c.isOnline,
         })),
-    [conversations],
+    [chats],
   );
 
-  // Debounced search on query change
+  // Debounced; a newer keystroke cancels the request in flight.
   useEffect(() => {
-    if (!query.trim() || secretMatch) {
-      setResults([]);
-      setSearchFailed(false);
-      return;
-    }
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-    // Loading from the first keystroke, so "no results" never flashes while the debounce waits.
-    setSearchLoading(true);
-    setSearchFailed(false);
-    debounceRef.current = setTimeout(() => {
-      fetchUsers(query.trim(), token, 30)
-        .then(setResults)
-        .catch(() => { setResults([]); setSearchFailed(true); })
-        .finally(() => setSearchLoading(false));
-    }, 400);
+    if (!term) return;
+    const abort = new AbortController();
+    setServer(prev => (prev.failed ? { term: '', users: [], failed: false } : prev));
+    const timer = setTimeout(() => {
+      fetchUsers(term, token, 30, abort.signal)
+        .then(users => {
+          if (!abort.signal.aborted) setServer({ term, users, failed: false });
+        })
+        .catch(() => {
+          if (!abort.signal.aborted) setServer({ term, users: [], failed: true });
+        });
+    }, 350);
     return () => {
-      if (debounceRef.current) clearTimeout(debounceRef.current);
+      clearTimeout(timer);
+      abort.abort();
     };
-  }, [query, token, secretMatch, attempt]);
+  }, [term, token, attempt]);
+
+  // Name search covers more than the first page of the chat list.
+  const morePages = useRef(0);
+  useEffect(() => {
+    if (!typed || loadingMoreConversations || morePages.current >= CHAT_PAGES_FOR_SEARCH) return;
+    morePages.current += 1;
+    void loadMoreConversations();
+  }, [typed, loadingMoreConversations, loadMoreConversations]);
+
+  const people = useMemo(() => {
+    if (!term) return [];
+    const mine = rankByName(friends, term, u => u.name);
+    const known = new Set(mine.map(u => normalizeChatUserId(u.user_id)));
+    const others = (server.term === term ? server.users : []).filter(u => {
+      const id = normalizeChatUserId(u.user_id);
+      return !known.has(id) && !hiddenPeers.has(id);
+    });
+    return [...mine, ...others];
+  }, [term, friends, server, hiddenPeers]);
+
+  const groups = useMemo(
+    () => (typed ? rankByName(chats.filter(c => c.isGroup), typed, c => c.name) : []),
+    [chats, typed],
+  );
+
+  // Message text is matched on this phone (end-to-end encrypted), slightly after typing stops.
+  const [messageQuery, setMessageQuery] = useState('');
+  useEffect(() => {
+    const timer = setTimeout(() => setMessageQuery(typed), 180);
+    return () => clearTimeout(timer);
+  }, [typed]);
+  const [indexVersion, setIndexVersion] = useState(0);
+  const messageHits = useMemo(
+    () => searchAllMessages(chats, messageQuery, readIndex, expiryChecker()),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [chats, messageQuery, indexVersion],
+  );
+
+  const refreshed = useRef(new Set<string>());
+  useEffect(() => {
+    if (!token) return;
+    const stale = [...new Set(messageHits.map(h => h.chat))]
+      .slice(0, CHATS_TO_REFRESH)
+      .filter(c => !refreshed.current.has(String(c.id)));
+    for (const c of stale) {
+      refreshed.current.add(String(c.id));
+      fetchHistoryPage({
+        chatId: String(c.id),
+        token,
+        isGroup: !!c.isGroup,
+        useV2: !!c.isGroup || !c.isV1Chat,
+        me: localUserId,
+        peerUserId: c.peerUserId,
+        names: c.groupMemberNames,
+        myName: 'You',
+      })
+        .then(() => setIndexVersion(v => v + 1))
+        .catch(() => undefined);
+    }
+  }, [messageHits, token, localUserId]);
 
   const openChat = useCallback(
     async (user: UserResult | SearchHistoryEntry) => {
@@ -341,6 +421,73 @@ const SearchScreen: React.FC<Props> = ({ navigation }) => {
     [openChat],
   );
 
+  const openMessage = useCallback(
+    ({ chat, message }: MessageHit<ConversationSummary>) => {
+      openChatAtMessage(navigation, String(chat.id), message.id, {
+        displayName: chat.name,
+        avatarUrl: chat.avatarUrl ?? null,
+        seedConversation: chat,
+      });
+    },
+    [navigation],
+  );
+
+  const openGroup = useCallback(
+    (chat: ConversationSummary) => {
+      navigation.navigate('Inbox', {
+        conversationId: String(chat.id),
+        displayName: chat.name,
+        avatarUrl: chat.avatarUrl ?? null,
+        seedConversation: chat,
+      });
+    },
+    [navigation],
+  );
+
+  const sections: { key: string; title: string; data: ResultRow[] }[] = [];
+  if (activeTab === 'All' || activeTab === 'People') {
+    sections.push({ key: 'people', title: t.section_people, data: (activeTab === 'All' ? people.slice(0, 6) : people).map(user => ({ type: 'person', key: `p${user.user_id}`, user })) });
+  }
+  if (activeTab === 'All' || activeTab === 'Groups') {
+    sections.push({ key: 'groups', title: t.tab_groups, data: groups.map(chat => ({ type: 'group', key: `g${chat.id}`, chat })) });
+  }
+  if (activeTab === 'All' || activeTab === 'Messages') {
+    sections.push({ key: 'messages', title: t.section_messages, data: messageHits.map(hit => ({ type: 'message', key: `m${hit.chat.id}:${hit.message.id}`, hit })) });
+  }
+  const shownSections = sections.filter(sec => sec.data.length > 0);
+  const peopleFailed = server.term === term && server.failed;
+  const waiting = messageQuery !== typed || (!!term && server.term !== term);
+  const wantsPeople = activeTab === 'All' || activeTab === 'People';
+  const wantsMessages = activeTab === 'All' || activeTab === 'Messages';
+
+  const renderRow = ({ item }: { item: ResultRow }) => {
+    if (item.type === 'person') return renderUser({ item: item.user });
+    const chat = item.type === 'group' ? item.chat : item.hit.chat;
+    return (
+      <TouchableOpacity
+        style={styles.userRow}
+        activeOpacity={0.75}
+        onPress={() => (item.type === 'group' ? openGroup(item.chat) : openMessage(item.hit))}
+      >
+        <FastImage source={chat.avatarUrl ? { uri: chat.avatarUrl } : IC_PROFILE} style={styles.avatar} />
+        <View style={{ flex: 1 }}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
+            <Text style={[styles.userName, { flexShrink: 1 }]} numberOfLines={1}>{chat.name}</Text>
+            {item.type === 'message' ? <Text style={styles.userSub}>{formatWhen(item.hit.message.at)}</Text> : null}
+          </View>
+          {item.type === 'message' ? (
+            <Text style={styles.userSub} numberOfLines={2}>
+              {item.hit.message.sender && item.hit.message.sender !== chat.name ? `${item.hit.message.sender}: ` : ''}
+              {highlightParts(snippet(item.hit.message.text, messageQuery), messageQuery).map((part, i) => (
+                <Text key={i} style={part.match ? { color: colors.primary, fontWeight: '700' } : undefined}>{part.text}</Text>
+              ))}
+            </Text>
+          ) : null}
+        </View>
+      </TouchableOpacity>
+    );
+  };
+
   // -- Search results view --
   if (query.trim()) {
     return (
@@ -396,31 +543,42 @@ const SearchScreen: React.FC<Props> = ({ navigation }) => {
               <Text style={{ fontSize: 13, color: colors.textSecondary }}>Matches your secret code. Only you see this row.</Text>
             </View>
           </TouchableOpacity>
-        ) : searchLoading ? (
+        ) : shownSections.length === 0 && waiting ? (
           <View style={styles.listPad}>
             {[...Array(8)].map((_, i) => (
               <SkeletonRow key={i} />
             ))}
           </View>
-        ) : searchFailed ? (
-          <ErrorState onRetry={() => setAttempt(a => a + 1)} />
-        ) : visibleResults.length === 0 ? (
+        ) : shownSections.length === 0 && peopleFailed && wantsPeople ? (
+          <ErrorState onRetry={() => setAttempt(n => n + 1)} />
+        ) : shownSections.length === 0 ? (
           <View style={styles.empty}>
             <Text style={styles.emptyText}>
               {t.no_results} "{query}"
             </Text>
+            {wantsMessages ? <Text style={styles.userSub}>{t.search_on_phone_hint}</Text> : null}
           </View>
         ) : (
-          <FlatList
-            data={visibleResults}
-            keyExtractor={u => u.user_id}
+          <SectionList
+            sections={shownSections}
+            keyExtractor={row => row.key}
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
-            contentContainerStyle={[
-              styles.listPad,
-              { paddingBottom: bottom + 20 },
-            ]}
-            renderItem={renderUser}
+            stickySectionHeadersEnabled={false}
+            initialNumToRender={12}
+            contentContainerStyle={[styles.listPad, { paddingBottom: bottom + 20 }]}
+            renderSectionHeader={({ section }) => <Text style={[styles.sectionTitle, { marginTop: 10 }]}>{section.title}</Text>}
+            renderItem={renderRow}
+            ListFooterComponent={
+              <View style={{ paddingTop: 12, gap: 8 }}>
+                {peopleFailed && wantsPeople ? (
+                  <TouchableOpacity onPress={() => setAttempt(n => n + 1)} accessibilityRole="button">
+                    <Text style={styles.editText}>{t.try_again}</Text>
+                  </TouchableOpacity>
+                ) : null}
+                {wantsMessages ? <Text style={styles.userSub}>{t.search_on_phone_hint}</Text> : null}
+              </View>
+            }
           />
         )}
       </SafeAreaView>
@@ -441,7 +599,6 @@ const SearchScreen: React.FC<Props> = ({ navigation }) => {
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
         contentContainerStyle={[styles.listPad, { paddingBottom: bottom + 20 }]}
-        ListEmptyComponent={null}
         ListHeaderComponent={
           <>
             {/* -- Recent Searches -- */}
@@ -561,7 +718,7 @@ function Header({
         <SearchIcon size={18} color={colors.textSecondary} />
         <TextInput
           style={styles.input}
-          placeholder={t.search_placeholder}
+          placeholder={t.search_messages_people}
           placeholderTextColor={colors.textSecondary}
           value={query}
           onChangeText={onChangeQuery}

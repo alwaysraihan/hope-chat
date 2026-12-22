@@ -1,8 +1,8 @@
 import Foundation
 import UserNotifications
 
-/// Replaces the generic banner body with the decrypted message (HC1 DMs and
-/// HCG1 groups). HC2 (double ratchet) is never run here. On any failure the
+/// Locked or hidden chats get "HopeChat" / "New message" only. Otherwise replaces
+/// the generic banner body with the decrypted message (HC1 DMs and HCG1 groups). HC2 (double ratchet) is never run here. On any failure the
 /// server's original content is delivered untouched. Never logs.
 final class NotificationService: UNNotificationServiceExtension {
   private var contentHandler: ((UNNotificationContent) -> Void)?
@@ -20,15 +20,19 @@ final class NotificationService: UNNotificationServiceExtension {
     bestAttempt = mutable
     let info = request.content.userInfo
     let shared = NotificationService.sharedState()
+    // Locked or hidden chat: no sender, no text, no actions. Done first, so the
+    // copy delivered when time runs out is already clean.
+    let secret = NotificationService.isPrivate(userInfo: info, keys: shared.privateKeys)
+    if secret, let mutable = mutable { NotificationService.makePrivate(mutable, bn: shared.bn) }
     // "Show previews" is off by default: then the banner keeps the server's
     // generic text, as on Android.
-    if let mutable = mutable, shared.previews,
+    if let mutable = mutable, !secret, shared.previews,
       let text = NotificationService.decryptedBody(userInfo: info, localUserId: shared.userId)
     {
       mutable.body = text
     }
     // Reply / Mark as read (the app registers the category's actions).
-    if let mutable = mutable, let category = NotificationService.replyCategory(userInfo: info) {
+    if let mutable = mutable, !secret, let category = NotificationService.replyCategory(userInfo: info) {
       mutable.categoryIdentifier = category
     }
     // HopeChat's own message sound (bundled in the app, not this extension).
@@ -62,6 +66,29 @@ final class NotificationService: UNNotificationServiceExtension {
     return !chatId.isEmpty && muted.contains(chatId)
   }
 
+  /// A message, mention or reminder push for a locked or hidden chat: listed by the app (`keys` are
+  /// "v1:<id>" / "v2:<id>"), or already redacted by the server. A push that does
+  /// not say which system it is from matches either.
+  static func isPrivate(userInfo: [AnyHashable: Any], keys: [String]) -> Bool {
+    guard ["MESSAGE", "MENTION", "MESSAGE_REMINDER"].contains(str(userInfo, "type").uppercased()) else { return false }
+    if str(userInfo, "redacted").lowercased() == "true" { return true }
+    let chatId = str(userInfo, "chatId", "chat_id", "conversationId")
+    guard !chatId.isEmpty else { return false }
+    let isGroup = str(userInfo, "is_group", "isGroup").lowercased() == "true"
+      || !str(userInfo, "group_name", "groupName").isEmpty
+    let scope = isGroup ? "v2" : str(userInfo, "chat_scope", "chatScope").lowercased()
+    let scopes = scope == "v1" || scope == "v2" ? [scope] : ["v1", "v2"]
+    return scopes.contains { keys.contains("\($0):\(chatId)") }
+  }
+
+  static func makePrivate(_ content: UNMutableNotificationContent, bn: Bool) {
+    content.title = "HopeChat"
+    content.subtitle = ""
+    content.body = bn ? "নতুন মেসেজ" : "New message"
+    content.categoryIdentifier = ""
+    content.attachments = []
+  }
+
   override func serviceExtensionTimeWillExpire() {
     if let handler = contentHandler, let content = bestAttempt { handler(content) }
   }
@@ -78,17 +105,19 @@ final class NotificationService: UNNotificationServiceExtension {
 
   /// What the app shares with us. A file from an older app build has no
   /// `previews` key (treated as off, the app's default) and no `muted` key (none muted).
-  static func sharedState() -> (userId: String, previews: Bool, muted: [String]) {
+  static func sharedState() -> (userId: String, previews: Bool, muted: [String], privateKeys: [String], bn: Bool) {
     guard
       let dir = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup),
       let data = try? Data(contentsOf: dir.appendingPathComponent(sharedFile)),
       let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
       (obj["v"] as? Int) == 1,
       let id = obj["userId"] as? String
-    else { return ("", false, []) }
+    else { return ("", false, [], [], false) }
     let muted = (obj["muted"] as? [Any])?.compactMap { ($0 as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) }
       .filter { !$0.isEmpty } ?? []
-    return (id.trimmingCharacters(in: .whitespacesAndNewlines), (obj["previews"] as? Bool) == true, muted)
+    let privateKeys = (obj["private"] as? [Any])?.compactMap { $0 as? String } ?? []
+    return (id.trimmingCharacters(in: .whitespacesAndNewlines), (obj["previews"] as? Bool) == true, muted,
+            privateKeys, (obj["bn"] as? Bool) == true)
   }
 
   /// A disappearing-timer message ("\u{2063}⏱ Disappearing messages: 24 hours [86400]")

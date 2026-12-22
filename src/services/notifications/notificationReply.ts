@@ -94,18 +94,48 @@ export function resolveReplyTarget(
   return { chatId, isGroup: false, useV2: !candidates[0]!.isV1Chat, peerUserId, pageId };
 }
 
+/** The lock key a push is about. Without a scope and not a group, the id alone: both systems. */
+export function notificationLockKey(data: Record<string, string>): string {
+  const chatId = pick(data, 'chatId', 'chat_id', 'conversationId');
+  const isGroup = pick(data, 'is_group', 'isGroup') === 'true' || pick(data, 'group_name', 'groupName').length > 0;
+  const scope = isGroup ? 'v2' : pick(data, 'chat_scope', 'chatScope').toLowerCase();
+  return chatId && (scope === 'v1' || scope === 'v2') ? `${scope}:${chatId}` : chatId;
+}
+
+/**
+ * A message push that must show no sender and no text: the chat is locked or
+ * hidden here, or the server redacted it because it is on another device.
+ * If the lock state cannot be read, stay private.
+ */
+export function isPrivateNotification(data: Record<string, string>): boolean {
+  if ((data.type ?? '').toUpperCase() !== 'MESSAGE') return false;
+  if (pick(data, 'redacted').toLowerCase() === 'true') return true;
+  const key = notificationLockKey(data);
+  if (!key) return false;
+  try {
+    return isChatLocked(key) || isChatHidden(key);
+  } catch {
+    return true;
+  }
+}
+
+export function privateNotificationBody(): string {
+  let bn = false;
+  try {
+    bn = getAppLanguage() === 'bn';
+  } catch {
+    bn = false;
+  }
+  return bn ? 'নতুন মেসেজ' : 'New message';
+}
+
 /** Whether a notification for this payload may offer Reply / Mark as read. */
 export function canReplyFromNotification(data: Record<string, string>): boolean {
   if ((data.type ?? '').toUpperCase() !== 'MESSAGE') return false;
   const chatId = pick(data, 'chatId', 'chat_id', 'conversationId');
   if (!chatId || chatId === 'hopechat-official') return false;
   // A locked or hidden chat must not be answerable from the lock screen.
-  try {
-    if (isChatLocked(chatId) || isChatHidden(chatId)) return false;
-  } catch {
-    return false;
-  }
-  return true;
+  return !isPrivateNotification(data);
 }
 
 type Session = { token: string; userId: string };

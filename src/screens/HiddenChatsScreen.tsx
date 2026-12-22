@@ -9,7 +9,7 @@ import { useChats } from '../context/ChatsContext';
 import { Note } from '../components/privacy/parts';
 import { useOpenChat } from '../components/privacy/useOpenChat';
 import { useShake } from '../components/privacy/useShakeToReveal';
-import { getHiddenSettings, hiddenChatIds, shakeAvailable, unhideChat, usePrivacyVersion } from '../services/v2/chatLock';
+import { getHiddenSettings, hiddenChatIds, isChatHidden, lockKeyOf, shakeAvailable, unhideChat, usePrivacyVersion } from '../services/v2/chatLock';
 
 type Props = { navigation: any };
 
@@ -32,7 +32,7 @@ export default function HiddenChatsScreen({ navigation }: Props) {
   useShake(() => navigation.goBack(), canShake, settings.sensitivity);
   const [left, setLeft] = useState(total);
   const ids = hiddenChatIds();
-  const chats = useMemo(() => conversations.filter(x => ids.includes(String(x.id))), [conversations, ids.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
+  const chats = useMemo(() => conversations.filter(x => isChatHidden(lockKeyOf(x))), [conversations, ids.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (total <= 0) return;
@@ -84,13 +84,13 @@ export default function HiddenChatsScreen({ navigation }: Props) {
           <Group>
             {chats.map((ch, i) => (
               <Row
-                key={ch.id}
+                key={lockKeyOf(ch)}
                 first={i === 0}
                 icon={<Avatar uri={ch.avatarUrl} name={ch.name} size={32} />}
                 title={ch.name}
                 subtitle={plainPreview(ch.preview)}
                 onPress={() => open(ch)}
-                right={<Text accessibilityRole="button" accessibilityLabel={`Unhide ${ch.name}`} onPress={() => confirmUnhide(String(ch.id), ch.name)} style={{ minHeight: 44, minWidth: 44, textAlignVertical: 'center', paddingHorizontal: 6, color: c.primaryStrong, fontWeight: '700' }}>Unhide</Text>}
+                right={<Text accessibilityRole="button" accessibilityLabel={`Unhide ${ch.name}`} onPress={() => confirmUnhide(lockKeyOf(ch), ch.name)} style={{ minHeight: 44, minWidth: 44, textAlignVertical: 'center', paddingHorizontal: 6, color: c.primaryStrong, fontWeight: '700' }}>Unhide</Text>}
                 chevron={false}
               />
             ))}

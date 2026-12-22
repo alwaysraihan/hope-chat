@@ -293,8 +293,8 @@ const GroupInfoScreen: React.FC<Props> = ({ navigation, route }) => {
           <Row first icon={<ImageIcon size={18} color="#fff" />} iconBg={colorss.success} title="Photos, files and links" onPress={() => navigation.navigate('MediaTab', { screen: 'Media' })} />
           <Row icon={<Pin size={18} color="#fff" />} iconBg="#0A84FF" title="Pinned messages" onPress={() => nav.navigate('PinnedMessages', { chatId: String(conversationId), kind: 'GROUP', canUnpin: isAdmin })} />
           <Row icon={<SearchIcon size={18} color="#fff" />} iconBg="#8E8E99" title="Search in chat" onPress={() => nav.navigate('ChatSearch', { chatId: String(conversationId), chatName: groupInfo?.name })} />
-          <Row icon={<LockIcon size={18} color="#fff" />} iconBg="#1FB37A" title="Lock chat" onPress={() => isChatLocked(String(conversationId)) ? nav.navigate('ChatLockSettings', { chatId: String(conversationId), chatName: groupInfo?.name ?? '' }) : nav.navigate('ChatLockIntro', { chatId: String(conversationId), chatName: groupInfo?.name ?? '' })} />
-          <Row icon={<EyeOffIcon size={18} color="#fff" />} iconBg="#636366" title="Hide chat" onPress={() => nav.navigate('HiddenChatsIntro', { chatId: String(conversationId), chatName: groupInfo?.name })} />
+          <Row icon={<LockIcon size={18} color="#fff" />} iconBg="#1FB37A" title="Lock chat" onPress={() => isChatLocked(`v2:${conversationId}`) ? nav.navigate('ChatLockSettings', { chatId: `v2:${conversationId}`, chatName: groupInfo?.name ?? '' }) : nav.navigate('ChatLockIntro', { chatId: `v2:${conversationId}`, chatName: groupInfo?.name ?? '' })} />
+          <Row icon={<EyeOffIcon size={18} color="#fff" />} iconBg="#636366" title="Hide chat" onPress={() => nav.navigate('HiddenChatsIntro', { chatId: `v2:${conversationId}`, chatName: groupInfo?.name })} />
         </Group>
 
         <SectionLabel>{`Members · ${count}`}</SectionLabel>

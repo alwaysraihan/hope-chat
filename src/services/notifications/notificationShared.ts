@@ -9,6 +9,9 @@
  * No derived key, token, roster, or plaintext is ever written here. HC2
  * (double ratchet) is deliberately not decryptable by the extension.
  *
+ * `private` lists locked and hidden chats as scoped keys ("v1:5", "v2:9"), nothing
+ * else about them: the extension shows generic text for those. `bn` picks its language.
+ *
  * `previews` mirrors Settings > Notifications > "Show previews" (off by
  * default). The extension only replaces the banner text when it is true, the
  * same rule the Android banner follows.
@@ -19,18 +22,44 @@ import RNFS from 'react-native-fs';
 export const NSE_APP_GROUP = 'group.com.hopenity.shared';
 export const NSE_SHARED_FILE = 'hopechat-nse-v1.json';
 
-export type NseSharedPayload = { v: 1; userId: string; previews: boolean; muted: string[] };
+export type NseSharedPayload = { v: 1; userId: string; previews: boolean; muted: string[]; private?: string[]; bn?: true };
 
 /** `muted` = chat ids the user muted; the extension plays those silently. */
 export function buildNseSharedPayload(
   userId: string,
   previews = false,
   muted: readonly string[] = [],
+  privateKeys: readonly string[] = [],
+  bn = false,
 ): NseSharedPayload {
-  const ids = Array.from(
-    new Set(muted.map(m => String(m ?? '').trim()).filter(m => m.length > 0)),
+  const clean = (list: readonly string[]) => Array.from(
+    new Set(list.map(m => String(m ?? '').trim()).filter(m => m.length > 0)),
   );
-  return { v: 1, userId, previews: previews === true, muted: ids };
+  const secret = clean(privateKeys);
+  return {
+    v: 1, userId, previews: previews === true, muted: clean(muted),
+    ...(secret.length ? { private: secret } : {}),
+    ...(bn ? { bn: true as const } : {}),
+  };
+}
+
+function currentPrivate(): string[] {
+  try {
+    // Lazy: chatLock pulls in the keychain and storage modules.
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    return (require('../v2/chatLock').privateChatKeys() as string[]) ?? [];
+  } catch {
+    return [];
+  }
+}
+
+function currentBn(): boolean {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    return require('../chatPrefs').getAppLanguage() === 'bn';
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -81,7 +110,7 @@ export async function syncNotificationSharedStore(
       if (await RNFS.exists(path)) await RNFS.unlink(path);
       return;
     }
-    await RNFS.writeFile(path, JSON.stringify(buildNseSharedPayload(id, previews, currentMuted())), 'utf8');
+    await RNFS.writeFile(path, JSON.stringify(buildNseSharedPayload(id, previews, currentMuted(), currentPrivate(), currentBn())), 'utf8');
   } catch {
     // The banner simply keeps the server's text if this cannot be written.
   }
@@ -91,6 +120,16 @@ export async function syncNotificationSharedStore(
 export async function syncNotificationPreviews(previews: boolean): Promise<void> {
   if (!lastUserId) return;
   await syncNotificationSharedStore(lastUserId, previews);
+}
+
+let lastPrivate = '';
+
+/** Locked or hidden chats changed: rewrite the file for the signed-in user. */
+export async function syncNotificationPrivate(): Promise<void> {
+  const next = currentPrivate().join(',');
+  if (!lastUserId || next === lastPrivate) return;
+  lastPrivate = next;
+  await syncNotificationSharedStore(lastUserId, lastPreviews);
 }
 
 /** The muted chat list changed: rewrite the file for the signed-in user. */

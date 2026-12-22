@@ -1,6 +1,5 @@
 import React from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
-import { EyeOff } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { NOTIFICATION_PENDING_TEXT, NOTIFICATION_REWRITE_READY } from '../services/v2/chatLock';
 
@@ -44,12 +43,10 @@ export default function ChatLockNotificationsScreen({ navigation, route }: Props
         <Label>Normal chat</Label>
         <Card title="Contact name" body="A sample message" />
         <Label>{`Locked chat${name ? ` (${name})` : ''}`}</Label>
-        <Card title="New message" />
+        <Card title="HopeChat" body="New message" />
         <Label>Hidden chat</Label>
-        <View style={{ marginHorizontal: 14, padding: 14, borderRadius: 20, borderWidth: 1.5, borderStyle: 'dashed', borderColor: 'rgba(255,255,255,0.6)', flexDirection: 'row', gap: 10, alignItems: 'center' }}>
-          <EyeOff size={20} color={INK} />
-          <Text style={{ flex: 1, fontSize: 14, color: INK }}>No notification at all. The message waits for you.</Text>
-        </View>
+        <Card title="HopeChat" body="New message" />
+        <Text style={{ fontSize: 14, lineHeight: 20, color: INK, paddingHorizontal: 22, paddingTop: 6 }}>Calls still show who is calling.</Text>
       </ScrollView>
       <View style={{ position: 'absolute', left: 0, right: 0, bottom: Math.max(insets.bottom, 12) + 16, alignItems: 'center' }}>
         <Pressable onPress={() => navigation.goBack()} accessibilityRole="button" accessibilityLabel="Back to the app" style={{ minHeight: 44, paddingHorizontal: 22, borderRadius: 22, backgroundColor: CARD, justifyContent: 'center' }}>

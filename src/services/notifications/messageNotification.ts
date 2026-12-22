@@ -11,6 +11,8 @@ import { shouldSilenceNotification } from './notificationShared';
 import { getLockScreenPreviews, PRIVATE_PREVIEW_TEXT } from '../v2/notifPrefs';
 import {
   canReplyFromNotification,
+  isPrivateNotification,
+  privateNotificationBody,
   MARK_READ_ACTION_ID,
   MESSAGE_CATEGORY_ID,
   MUTE_ACTION_ID,
@@ -199,6 +201,50 @@ export function notificationChatId(data: Record<string, string>): string {
   return pick(data, 'chatId', 'chat_id', 'conversationId');
 }
 
+/** What a locked or hidden chat's notification may keep: enough to open the chat, nothing to read. */
+const ROUTING_KEYS = [
+  'type', 'chatId', 'chat_id', 'conversationId', 'chat_scope', 'chatScope', 'is_group', 'isGroup',
+  'sender_user_id', 'senderUserId', 'senderId', 'sender_id', 'target_page_id', 'targetPageId', 'pageId', 'redacted',
+];
+
+function routingData(data: Record<string, string>): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const k of ROUTING_KEYS) if (typeof data[k] === 'string') out[k] = data[k]!;
+  if (pick(data, 'group_name', 'groupName')) out.is_group = 'true';
+  return out;
+}
+
+/** "HopeChat" / "New message": no sender, photo, group name, text or actions. */
+async function displayPrivateNotification(data: Record<string, string>): Promise<void> {
+  const chatId = notificationChatId(data);
+  let mutedIds: string[] = [];
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    mutedIds = require('../chatPrefs').getMutedConversationIds() as string[];
+  } catch { /* treat as not muted */ }
+  const silent = shouldSilenceNotification('MESSAGE', chatId, mutedIds);
+  await ensureMessagesChannel();
+  await notifee.displayNotification({
+    id: chatId ? `msg_${chatId}` : `msg_${Date.now()}`,
+    title: 'HopeChat',
+    body: privateNotificationBody(),
+    data: routingData(data),
+    android: {
+      channelId: silent ? MUTED_CHANNEL_ID : MESSAGE_CHANNEL_ID,
+      importance: silent ? AndroidImportance.LOW : AndroidImportance.HIGH,
+      smallIcon: 'ic_stat_notification',
+      color: NOTIFICATION_ACCENT,
+      groupId: MESSAGE_GROUP_ID,
+      pressAction: { id: 'default', launchActivity: 'default' },
+    },
+    ios: {
+      ...(silent ? { interruptionLevel: 'passive' as const } : {}),
+      threadId: chatId ? `chat_${chatId}` : undefined,
+    },
+  });
+  await refreshSummary().catch(() => undefined);
+}
+
 /**
  * Messenger-style chat banner: the sender's Hopenity name as the title, their
  * profile photo as the avatar, and the start of the message as the body.
@@ -209,6 +255,7 @@ export async function displayMessagingNotification(
 ): Promise<void> {
   const type = (data.type ?? '').toUpperCase();
   if (!ALLOWED_PUSH_TYPES.has(type)) return;
+  if (isPrivateNotification(data)) return displayPrivateNotification(data);
 
   const senderName = pick(
     data,
@@ -490,9 +537,9 @@ export async function showReplyFailure(
     await ensureMessagesChannel();
     await notifee.displayNotification({
       id: `msg_${chatId}`,
-      title: pick(data, 'group_name', 'groupName', 'sender_name', 'senderName') || 'HopeChat',
+      title: (!isPrivateNotification(data) && pick(data, 'group_name', 'groupName', 'sender_name', 'senderName')) || 'HopeChat',
       body: message,
-      data: { ...data, history: '' },
+      data: isPrivateNotification(data) ? routingData(data) : { ...data, history: '' },
       android: {
         channelId:
           pick(data, 'is_group', 'isGroup') === 'true' || pick(data, 'group_name', 'groupName')

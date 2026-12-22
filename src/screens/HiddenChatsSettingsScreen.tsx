@@ -8,7 +8,7 @@ import { Segments, TextLink } from '../components/privacy/parts';
 import { Toast } from '../components/Toast';
 import { useBiometrics } from '../components/privacy/useBiometrics';
 import {
-  AUTO_HIDE_OPTIONS, BIOMETRIC_UNAVAILABLE_TEXT, HIDDEN_BIO_KEY, NOTIFICATION_PENDING_TEXT, disableBiometric, enableBiometric, getHiddenSettings, hasSecretCode, updateHiddenSettings, usePrivacyVersion,
+  AUTO_HIDE_OPTIONS, BIOMETRIC_UNAVAILABLE_TEXT, HIDDEN_BIO_KEY, disableBiometric, enableBiometric, getHiddenSettings, hasSecretCode, updateHiddenSettings, usePrivacyVersion,
 } from '../services/v2/chatLock';
 
 type Props = { navigation: any };
@@ -55,7 +55,7 @@ export default function HiddenChatsSettingsScreen({ navigation }: Props) {
         <SectionLabel>Protection</SectionLabel>
         <Group>
           <Row first icon={<ScanFace size={18} color="#fff" />} iconBg="#0A84FF" title={`${bio.label[0].toUpperCase() + bio.label.slice(1)} to reveal`} subtitle={bio.available ? 'Asked before a shake opens hidden chats' : bio.ready ? BIOMETRIC_UNAVAILABLE_TEXT : undefined} toggle={{ value: s.faceId && bio.available, onChange: v => void toggleBio(v), disabled: !bio.available }} />
-          <Row icon={<Bell size={18} color="#fff" />} iconBg="#FF3B4E" title="Remind me of new messages" subtitle={`A plain “New message”, no name. ${NOTIFICATION_PENDING_TEXT}`} toggle={{ value: s.remind, onChange: v => updateHiddenSettings({ remind: v }) }} />
+          <Row icon={<Bell size={18} color="#fff" />} iconBg="#FF3B4E" title="Notifications" subtitle="Hidden chats only say “New message”, with no name. Calls still show the caller." chevron={false} />
         </Group>
         <SectionLabel>Secret code</SectionLabel>
         <Group>

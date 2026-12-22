@@ -4,6 +4,9 @@
  * E2EE rule: scheduling, summaries and search all run on this phone.
  */
 
+import { extractLinks, findRanges, matchesNormalized, searchTokens } from '../search/searchCore';
+import { foldedText } from '../search/globalSearch';
+
 /* ───────── Banglish to বাংলা (simple phonetic table, works offline) ───────── */
 
 const WORDS: Record<string, string> = {
@@ -256,43 +259,40 @@ export type SearchKind = 'all' | 'photo' | 'link' | 'file' | 'voice';
 export type IndexedMessage = {
   id: string;
   sender: string;
+  /** Message text; a file's name; empty for a photo, video or voice note. */
   text: string;
   at: number;
   kind: Exclude<SearchKind, 'all'> | 'text';
+  /** Set on videos, which are listed with the photos. */
+  media?: 'video';
 };
 
 export function detectKind(text: string, messageType?: string): IndexedMessage['kind'] {
   const t = (messageType ?? '').toLowerCase();
-  if (t.includes('image') || t === 'photo') return 'photo';
-  if (t.includes('audio') || t === 'voice') return 'voice';
+  if (t.includes('image') || t.includes('video') || t === 'photo') return 'photo';
+  if (t.includes('audio') || t.includes('voice')) return 'voice';
   if (t.includes('file') || t === 'document') return 'file';
-  if (/https?:\/\/\S+/i.test(text)) return 'link';
+  if (extractLinks(text).length) return 'link';
   return 'text';
 }
 
 export function searchIndex(items: IndexedMessage[], query: string, kind: SearchKind = 'all'): IndexedMessage[] {
-  const q = query.trim().toLowerCase();
+  const tokens = searchTokens(query);
   return items
-    .filter(m => (kind === 'all' ? true : m.kind === kind) && (q === '' ? kind !== 'all' : m.text.toLowerCase().includes(q)))
+    .filter(m => (kind === 'all' || m.kind === kind) && (tokens.length === 0 ? kind !== 'all' : matchesNormalized(foldedText(m), tokens)))
     .sort((a, b) => b.at - a.at);
 }
 
 /** Split text into [before, match, after] pieces for highlighting. */
 export function highlightParts(text: string, query: string): { text: string; match: boolean }[] {
-  const q = query.trim();
-  if (!q) return [{ text, match: false }];
   const out: { text: string; match: boolean }[] = [];
-  const lower = text.toLowerCase();
-  const ql = q.toLowerCase();
   let i = 0;
-  for (;;) {
-    const j = lower.indexOf(ql, i);
-    if (j < 0) break;
-    if (j > i) out.push({ text: text.slice(i, j), match: false });
-    out.push({ text: text.slice(j, j + q.length), match: true });
-    i = j + q.length;
+  for (const [s, e] of findRanges(text, query)) {
+    if (s > i) out.push({ text: text.slice(i, s), match: false });
+    out.push({ text: text.slice(s, e), match: true });
+    i = e;
   }
-  if (i < text.length) out.push({ text: text.slice(i), match: false });
+  if (i < text.length || !out.length) out.push({ text: text.slice(i), match: false });
   return out;
 }
 

@@ -32,8 +32,8 @@ import QuickRepliesBar from '../interactive/QuickRepliesBar';
 import BanglishToggle from '../interactive/BanglishToggle';
 import AttachSheet from './v2/AttachSheet';
 import PollComposer from '../interactive/PollComposer';
-import SheetFrame from '../interactive/SheetFrame';
-import { LocationShare } from '../interactive/LocationCard';
+import LocationPicker from '../location/LocationPicker';
+import { startLive } from '../../services/location/liveStore';
 import SchedulePicker from '../interactive/SchedulePicker';
 import { addScheduled } from '../../services/v2/interactive';
 import { Toast } from '../Toast';
@@ -172,6 +172,7 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
     replyTo,
     handleCameraPress,
     handleGalleryPress,
+    handleDocumentPress,
     handleVoiceRecordingStart,
     handleVoiceRecordingComplete,
     handleVoiceRecordingCancel,
@@ -184,6 +185,8 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
     user,
     conversationId: threadId,
     peerName: threadName,
+    sealOutgoing,
+    liveLocationSupported,
   } = useInbox();
   const { isDark, colors } = useAppTheme();
   const [showAttach, setShowAttach] = useState(false);
@@ -542,6 +545,7 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
         visible={showAttach}
         onClose={() => setShowAttach(false)}
         onPhotos={handleGalleryPress}
+        onDocument={handleDocumentPress}
         onCamera={handleCameraPress}
         onVoice={handleVoiceRecordingStart}
         onProduct={openSellerSheet}
@@ -557,12 +561,16 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
           onSend={text => onSendRef.current?.({ text }, true)}
         />
       ) : null}
-      <SheetFrame visible={showLocation} title="Share location" onClose={() => setShowLocation(false)}>
-        <LocationShare
-          onSendText={text => onSendRef.current?.({ text }, true)}
-          onDone={() => setShowLocation(false)}
-        />
-      </SheetFrame>
+      <LocationPicker
+        visible={showLocation}
+        onClose={() => setShowLocation(false)}
+        onSendOnce={text => onSendRef.current?.({ text }, true)}
+        onStartLive={
+          liveLocationSupported && threadId
+            ? (coords, plan) => startLive({ chatId: String(threadId), coords, plan, seal: sealOutgoing })
+            : undefined
+        }
+      />
       {threadId ? (
         <PollComposer
           visible={showPoll}

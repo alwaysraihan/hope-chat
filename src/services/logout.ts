@@ -29,6 +29,9 @@ import { removeSavedAccount } from './savedAccounts';
 import { userIdFromBlob } from './hopenitySharedAuth';
 import { clearAutoLoginAck } from './chatPrefs';
 import { clearOfflineCacheForLogout } from './offlineCache';
+import { stopAllLiveShares } from './location/liveStore';
+import { clearSearchIndex } from './search/searchIndexStore';
+import { syncNotificationSharedStore } from './notifications/notificationShared';
 import { clearAllE2eeData } from './e2ee/sessionStore';
 import { clearPeerIdentities } from './e2ee/safetyNumber';
 import { clearSenderKeys } from './e2ee/senderKey';
@@ -116,6 +119,7 @@ export function performLogout(
   }
 
   // 2. Stop this device from ringing for the account being signed out.
+  stopAllLiveShares(); // needs the auth token too
   unregisterFcmToken();
   unregisterVoipToken();
 
@@ -123,6 +127,9 @@ export function performLogout(
   //    device. They are keyed per user so the next account never reads them, but
   //    leaving them on disk keeps one person's chat history on a shared phone.
   clearOfflineCacheForLogout();
+  clearSearchIndex();
+  // The iOS notification extension's file (user id, muted, locked and hidden chat keys).
+  void syncNotificationSharedStore('');
 
   // 3b. Wipe encryption state: ratchet sessions, cached plaintext and known
   //     peer identities. Leaving decrypted message bodies and live sessions on

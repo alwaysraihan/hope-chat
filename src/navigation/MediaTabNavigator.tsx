@@ -1,10 +1,12 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { View } from 'react-native';
 import { createBottomTabNavigator, type BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { MediaTabNavigatorParamList } from '../types/navigators';
 import MediaFilesLinksScreen from '../screens/MediaFilesLinksScreen';
 import FilesScreen from '../screens/FilesScreen';
 import LinksScreen from '../screens/LinksScreen';
+import { chatFromRoutes } from '../services/v2/chatFromRoutes';
+import { useLockGate } from '../services/search/useLockGate';
 import { Chip, NavHeader } from '../ui';
 import { useColors } from '../hooks/useColors';
 
@@ -12,7 +14,11 @@ const Tab = createBottomTabNavigator<MediaTabNavigatorParamList>();
 
 const LABELS: Record<string, string> = { Media: 'Media', Files: 'Files', Links: 'Links' };
 
-const MediaTabNavigator = () => {
+const MediaTabNavigator = ({ navigation, route }: { navigation: any; route: { params?: object } }) => {
+  const [chat] = useState(() => chatFromRoutes(navigation.getState()?.routes ?? []));
+  // Long-pressing a locked chat reaches its info screen: its media still needs the passcode.
+  const locked = useLockGate(navigation, chat?.chatId, '', { route: 'MediaTab', params: route.params });
+  if (locked) return null;
   return (
     <Tab.Navigator
       screenOptions={{

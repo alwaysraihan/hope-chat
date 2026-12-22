@@ -26,6 +26,7 @@ import { Toast } from '../components/Toast';
 import { sendRefusalCopy, slowModeWait } from '../services/v2/v2Http';
 import { emitSendBlocked, sendStateFromRefusal } from '../services/v2/groupAdmin';
 import { reportUserFlow } from '../services/reportAbuse';
+import { removeFromIndex } from '../services/search/searchIndexStore';
 import {
   decryptIncoming,
   isV2Envelope,
@@ -125,6 +126,7 @@ import {
 import {
   formatChatListPreview,
   mapApiMessageToTimeline,
+  typedKindLabel,
 } from '../services/chatMessagePreview';
 import {
   CALL_OUTCOME_APPLIED_EVENT,
@@ -163,6 +165,10 @@ import { CHAT_SCREEN_WIDTH } from '../data/chatTemplates';
 
 import { Dialog } from '../components/AppDialog';
 import MediaPreviewSheet, { type PickedMedia } from '../components/message/v2/MediaPreviewSheet';
+import DocumentPreviewSheet from '../components/message/v2/DocumentPreviewSheet';
+import { pickDocument, type PickedDocument } from '../services/v2/documents';
+import { buildDocumentWire, extensionOfName, parseDocumentWire } from '../services/v2/documentWire';
+import { translations } from '../i18n/translations';
 import { finishUpload, setUploadProgress, startUpload } from '../services/v2/uploadProgress';
 import RNFS from 'react-native-fs';
 import { captionStep, localFileExists, retryPlan, type HeldCaption } from '../utils/messageRetry';
@@ -185,6 +191,8 @@ export type HandleLongPress = (
 interface InboxContextValue {
   /** Encrypt text for this chat the same way a text message is. Null: refused. */
   sealOutgoing: (plain: string, ownId?: string) => Promise<string | null>;
+  /** False on v1 chats, where live location routes do not apply. */
+  liveLocationSupported: boolean;
   // ── State
   messages: ExtendedMessage[];
   setText: (t: string) => void;
@@ -199,6 +207,8 @@ interface InboxContextValue {
   loadingMore: boolean;
   /** True while the first page of a thread is loading, so the screen doesn't look like an empty chat. */
   loadingFirstPage: boolean;
+  /** The newest page has arrived (or failed), so paging further back is safe. */
+  historyReady: boolean;
   hasMore: boolean;
   replyTo: ExtendedMessage | null;
   /** True while the other participant is actively typing in this conversation. */
@@ -239,6 +249,7 @@ interface InboxContextValue {
 
   // ── Media / camera
   handleCameraPress: () => void;
+  handleDocumentPress: () => void;
   handleGalleryPress: () => void;
 
   // ── Seller product share
@@ -391,6 +402,8 @@ function restartedUpload(failed: ExtendedMessage): ExtendedMessage {
     media: { ...failed.media!, uploading: true, error: false, remoteUri: undefined, url: undefined },
   };
 }
+
+const DOCUMENT_REJECTIONS = { type: 'doc_bad_type', size: 'doc_too_big', empty: 'doc_empty', unreadable: 'doc_unreadable' } as const;
 
 export function InboxProvider({
   children,
@@ -658,6 +671,7 @@ export function InboxProvider({
   const allMessagesRef = useRef<ExtendedMessage[]>([]);
   const [loadingMore, setLoadingMore] = useState(false);
   const [loadingFirstPage, setLoadingFirstPage] = useState(false);
+  const [historyReady, setHistoryReady] = useState(false);
   const [hasMore, setHasMore] = useState(true);
   const pageRef = useRef(1);
   allMessagesRef.current = allMessages;
@@ -1054,6 +1068,9 @@ export function InboxProvider({
         };
       }
 
+      const quotedDocument = parseDocumentWire(replyText);
+      if (quotedDocument) replyText = typedKindLabel('file', quotedDocument);
+
       const replyToMapped = rawReplyTo
         ? {
             _id: String(rawReplyTo.id ?? rawReplyTo._id ?? ''),
@@ -1378,6 +1395,8 @@ export function InboxProvider({
         if (!needsAcceptanceRef.current) markHopenityChatRead(_conversationId, token, isGroup, useV2Messages).catch(() => undefined);
       } catch (err) {
         console.error('[InboxProvider] load chat messages error:', err);
+      } finally {
+        setHistoryReady(true);
       }
     };
 
@@ -1677,7 +1696,12 @@ export function InboxProvider({
               String(m._id) === serverId &&
               optimistic?.text &&
               isDecryptPlaceholder(m.text)
-                ? { ...m, text: optimistic.text, pendingCipherText: undefined }
+                ? {
+                    ...m,
+                    text: optimistic.text,
+                    pendingCipherText: undefined,
+                    ...(optimistic.kind ? { kind: optimistic.kind, kindMeta: optimistic.kindMeta } : {}),
+                  }
                 : m,
             );
         }
@@ -2107,6 +2131,14 @@ export function InboxProvider({
   const setText = useCallback(
     (t: string) => {
       if (!_conversationId || !localUserIdStr) return;
+      // Opening a chat reports an empty composer: that is not typing. A request stays private.
+      if (!t.trim() || needsAcceptanceRef.current) {
+        if (lastTypingPingRef.current > 0) {
+          lastTypingPingRef.current = 0;
+          callSocket.emitStopTyping(_conversationId, localUserIdStr);
+        }
+        return;
+      }
 
       // Throttled: this fired a socket emit on EVERY keystroke, so a normal
       // sentence sent 40+ messages, each of which the server answered with two
@@ -2783,6 +2815,10 @@ export function InboxProvider({
 
   const handleReact = useCallback(
     (emoji: string, message: IMessage) => {
+      if (needsAcceptanceRef.current) {
+        Toast.info('Accept the request to react.');
+        return;
+      }
       const msg = message as ExtendedMessage;
       if (msg.deleted || msg.pending || msg.failed) return;
       const existing = msg.reactions ?? [];
@@ -2883,7 +2919,8 @@ export function InboxProvider({
           Dialog.alert('Could not delete', error ?? 'Please try again.');
           // Put it back: the server still has it visible.
           setAllMessages(prevList);
-          
+        } else if (_conversationId) {
+          removeFromIndex(String(_conversationId), [id]);
         }
       };
 
@@ -2967,9 +3004,12 @@ export function InboxProvider({
       const isMine = String(msg.user?._id ?? '') === String(localUserIdStr ?? '');
       const isPlainText =
         !msg.media &&
+        msg.kind !== 'file' &&
+        !parseDocumentWire(msg.text) &&
         !msg.threadIntro &&
         !msg.donationRequest &&
-        (msg.messageKind == null || msg.messageKind === 'text');
+        (msg.messageKind == null || msg.messageKind === 'text') &&
+        msg.kind !== 'location_live';
       return isMine && isPlainText && isWithinEditWindow(msg.createdAt) && !msg.deleted && !msg.pending && !msg.failed && !!msg.text;
     },
     [localUserIdStr],
@@ -3181,6 +3221,144 @@ function isVideoAsset(asset: {
     [sendMediaMessage, sendCaption],
   );
 
+  // ─── Documents: pick, preview, send ────────────────────────────────────────
+
+  const [pickedDocument, setPickedDocument] = useState<PickedDocument | null>(null);
+
+  const handleDocumentPress = useCallback(async () => {
+    const result = await pickDocument();
+    if (result.status === 'picked') setPickedDocument(result.document);
+    else if (result.status === 'rejected') Toast.error(translations[getAppLanguage()][DOCUMENT_REJECTIONS[result.reason]]);
+  }, []);
+
+  const cancelPickedDocument = useCallback(() => setPickedDocument(null), []);
+
+  /** Uploads like a photo, then sends the file's URL as an ordinary sealed message. */
+  const sendDocumentMessage = useCallback(
+    async (doc: PickedDocument, retryOf?: ExtendedMessage, onFailed?: (id: string) => void): Promise<'sent' | 'failed' | 'cancelled'> => {
+      const meta = { name: doc.name, size: doc.size, mime: doc.mime, localUri: doc.uri };
+      const msg: ExtendedMessage = {
+        ...(retryOf ?? { _id: `doc_${Date.now()}`, createdAt: new Date(), user: { _id: user._id } }),
+        text: typedKindLabel('file', meta),
+        messageKind: 'text',
+        kind: 'file',
+        kindMeta: { ...meta, uploading: true },
+        pending: true,
+        failed: false,
+      };
+      if (retryOf) updateMessage(msg._id, msg);
+      else appendMessage(msg);
+      const uploadId = String(msg._id);
+      const signal = startUpload(uploadId);
+      const cancelled = () => {
+        if (retryOf) updateMessage(msg._id, { kindMeta: meta, pending: false, failed: true });
+        else deleteMessage(msg._id);
+        return 'cancelled' as const;
+      };
+      // Why the server's scan said no, if it did.
+      let scanRefusal: string | undefined;
+
+      if (_conversationId && token) {
+        try {
+          const url = (await ensureRequestAccepted())
+            ? await uploadChatMedia(doc.uri, 'file', token, {
+                signal,
+                onProgress: f => setUploadProgress(uploadId, f),
+                // The real name stays inside the encrypted message.
+                fileName: `document.${extensionOfName(doc.name)}`,
+                mimeType: doc.mime,
+                onRefused: r => {
+                  scanRefusal = r.reason;
+                },
+              })
+            : null;
+          if (signal.aborted) return cancelled();
+          finishUpload(uploadId);
+          if (url) {
+            const wire = buildDocumentWire(url, doc.name, doc.size);
+            updateMessage(msg._id, { kindMeta: { ...meta, url, wire } });
+            const sealed = await sealOutgoing(wire, uploadId);
+            if (sealed == null) throw new Error('e2ee-downgrade-refused');
+            const { message: sent, refusal } = await sendHopenityChatMessageResult(
+              _conversationId,
+              sealed,
+              token,
+              activePage?.id ?? null,
+              useV2Messages,
+              null,
+              null,
+              msg._id,
+            );
+            if (!sent) {
+              if (refusal) noteRefusal(msg._id, refusal);
+              throw new Error('document-send-failed');
+            }
+            updateConversationPreview(
+              formatChatListPreview({ content: wire, senderId: localUserIdStr }, localUserIdStr),
+              msg.createdAt as Date,
+            );
+            if (sent.id != null && sealed !== wire) cachePlaintext(String(sent.id), wire);
+            const parsed = mapApiMessageToTimeline(sent as Record<string, unknown>);
+            const ackSender =
+              extractMessageSenderId(sent as Record<string, unknown>) || String(sent.senderId ?? '').trim();
+            confirmMessage(msg._id, {
+              pending: false,
+              _id: String(sent.id ?? msg._id),
+              createdAt: sent.createdAt ? new Date(sent.createdAt) : msg.createdAt,
+              user: { _id: ackSender ? normalizeChatUserId(ackSender) || ackSender : localUserIdStr },
+              ...(parsed.delivery ? { delivery: parsed.delivery } : {}),
+            });
+            return 'sent';
+          }
+        } catch (err) {
+          console.error('[InboxProvider] document send error:', err);
+        }
+      }
+
+      if (signal.aborted) return cancelled();
+      finishUpload(uploadId);
+      const copy = translations[getAppLanguage()];
+      // A file the scan blocked can never go: the bubble says why and offers no retry.
+      const harmful = scanRefusal === 'MALWARE_DETECTED';
+      updateMessage(msg._id, {
+        kindMeta: meta,
+        pending: false,
+        failed: true,
+        ...(harmful ? { retryBlockedReason: copy.doc_blocked } : {}),
+      });
+      if (harmful) Toast.error(copy.doc_blocked);
+      else if (scanRefusal === 'SCAN_UNAVAILABLE') Toast.error(copy.doc_scan_unavailable);
+      onFailed?.(uploadId);
+      return 'failed';
+    },
+    [
+      user._id,
+      appendMessage,
+      updateMessage,
+      deleteMessage,
+      confirmMessage,
+      updateConversationPreview,
+      _conversationId,
+      token,
+      localUserIdStr,
+      sealOutgoing,
+      activePage?.id,
+      useV2Messages,
+      ensureRequestAccepted,
+      noteRefusal,
+    ],
+  );
+
+  const sendPickedDocument = useCallback(
+    async (doc: PickedDocument, caption: string) => {
+      setPickedDocument(null);
+      const held: HeldCaption | null = caption ? { text: caption } : null;
+      const hold = held ? (id: string) => heldCaptions.current.set(id, held) : undefined;
+      if ((await sendDocumentMessage(doc, undefined, hold)) === 'sent' && held) sendCaption(held);
+    },
+    [sendDocumentMessage, sendCaption],
+  );
+
   // ─── Retry / discard a failed bubble ───────────────────────────────────────
 
   const retryingIds = useRef<Set<string>>(new Set());
@@ -3220,7 +3398,11 @@ function isVideoAsset(asset: {
             await sendVoiceMessage(plan.uri, msg.media?.duration ?? 0, msg);
             return;
           }
-          if ((await sendMediaMessage(plan.uri, plan.type, msg.media?.thumbnail, msg)) !== 'sent') return;
+          const sent =
+            plan.kind === 'document'
+              ? await sendDocumentMessage({ uri: plan.uri, name: plan.name, size: plan.size, mime: plan.mime }, msg)
+              : await sendMediaMessage(plan.uri, plan.type, msg.media?.thumbnail, msg);
+          if (sent !== 'sent') return;
           const held = heldCaptions.current.get(id);
           if (!held) return;
           heldCaptions.current.delete(id);
@@ -3238,7 +3420,7 @@ function isVideoAsset(asset: {
         }
       })();
     },
-    [updateMessage, deliverMessage, sendMediaMessage, sendVoiceMessage, sendCaption],
+    [updateMessage, deliverMessage, sendMediaMessage, sendVoiceMessage, sendDocumentMessage, sendCaption],
   );
 
   /** Delete-message on the failed sheet: the server never had it. */
@@ -3317,6 +3499,8 @@ function isVideoAsset(asset: {
   const value = useMemo(
     () => ({
       sealOutgoing,
+      /** Live location lives on v2 threads only; a v1 chat id could name someone else's thread. */
+      liveLocationSupported: useV2Messages,
       // State
       mentionCandidates,
       messages: messagesForUi,
@@ -3331,6 +3515,7 @@ function isVideoAsset(asset: {
       inputAnimation,
       loadingMore,
       loadingFirstPage,
+      historyReady,
       hasMore,
       replyTo,
       peerIsTyping,
@@ -3365,6 +3550,7 @@ function isVideoAsset(asset: {
       // Media
       handleCameraPress,
       handleGalleryPress,
+      handleDocumentPress,
       sellerSheetVisible,
       openSellerSheet,
       closeSellerSheet,
@@ -3387,6 +3573,7 @@ function isVideoAsset(asset: {
       swipeRef,}),
     [
       sealOutgoing,
+      useV2Messages,
       messagesForUi,
       setText,
       initialText,
@@ -3399,6 +3586,7 @@ function isVideoAsset(asset: {
       inputAnimation,
       loadingMore,
       loadingFirstPage,
+      historyReady,
       hasMore,
       replyTo,
       peerIsTyping,
@@ -3427,6 +3615,7 @@ function isVideoAsset(asset: {
       handleLongPress,
       handleCameraPress,
       handleGalleryPress,
+      handleDocumentPress,
       sellerSheetVisible,
       openSellerSheet,
       closeSellerSheet,
@@ -3476,6 +3665,7 @@ function isVideoAsset(asset: {
         {children}
       </InboxRowActionsContext.Provider>
       <MediaPreviewSheet items={pickedMedia} onCancel={cancelPickedMedia} onSend={sendPickedMedia} />
+      <DocumentPreviewSheet document={pickedDocument} onCancel={cancelPickedDocument} onSend={sendPickedDocument} />
     </InboxContext.Provider>
   );
 }

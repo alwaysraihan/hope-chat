@@ -8,7 +8,7 @@ import { Dialog } from '../components/AppDialog';
 import { BottomBar, Hero, Note, TextLink } from '../components/privacy/parts';
 import { PressableIcon } from '../components/privacy/PressableIcon';
 import {
-  clearSecretCodeAndUnhideAll, lockedChatIds, removeAllChatLocks, removeChatLock, verifyAccountPassword,
+  clearSecretCodeAndUnhideAll, lockedChatCount, removeAllChatLocks, removeChatLock, verifyAccountPassword,
 } from '../services/v2/chatLock';
 
 type Props = {
@@ -32,7 +32,7 @@ export default function ChatLockResetScreen({ navigation, route }: Props) {
   const [error, setError] = useState('');
   const [done, setDone] = useState(false);
   const hidden = p.kind === 'hidden';
-  const total = lockedChatIds().length;
+  const total = lockedChatCount();
 
   const submit = async () => {
     setBusy(true);

@@ -17,7 +17,8 @@ import { X, Check } from 'lucide-react-native';
 import { useColors } from '../../hooks/useColors';
 import { useChats } from '../../context/ChatsContext';
 import type { ConversationSummary } from '../../context/ChatsContext';
-import { sendHopenityChatMessage } from '../../services/chatService';
+import { forwardContent, forwardToChat } from '../../services/forwardMessage';
+import { normalizeChatUserId } from '../../utils/chatUserId';
 import { useAppSelector } from '../../hooks/redux';
 import {
   selectAuthToken,
@@ -26,7 +27,7 @@ import {
 import type { ExtendedMessage } from '../types/chat';
 import { EmptyState, SearchField } from '../../ui';
 import { Toast } from '../Toast';
-import { isChatHidden } from '../../services/v2/chatLock';
+import { isChatHidden, lockKeyOf } from '../../services/v2/chatLock';
 import { fonts, spacing, radius } from '../../theme';
 
 const MAX_SELECT = 5;
@@ -41,6 +42,7 @@ const ForwardModal: React.FC<Props> = ({ message, onClose }) => {
   const { conversations, listLoading } = useChats();
   const token = useAppSelector(selectAuthToken);
   const activePage = useAppSelector(selectActivePage);
+  const userId = useAppSelector(state => state.auth.profile?.userId);
 
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [sending, setSending] = useState(false);
@@ -49,10 +51,14 @@ const ForwardModal: React.FC<Props> = ({ message, onClose }) => {
   // Hidden chats stay out of every list, this one too.
   const shown = useMemo(() => {
     const t = q.trim().toLowerCase();
-    return conversations.filter(c => !isChatHidden(c.id) && (!t || (c.name ?? '').toLowerCase().includes(t)));
+    return conversations.filter(c => !isChatHidden(lockKeyOf(c)) && (!t || (c.name ?? '').toLowerCase().includes(t)));
   }, [conversations, q]);
 
-  const forwardText = message.text || '';
+  const forwardText = forwardContent(message);
+  // A photo, video or voice note shows its kind, not its address.
+  const previewText = message.media
+    ? { image: 'Photo', video: 'Video', voice: 'Voice message' }[message.media.type as 'image' | 'video' | 'voice'] ?? 'Attachment'
+    : message.text || forwardText;
 
   const styles = useMemo(
     () =>
@@ -194,16 +200,17 @@ const ForwardModal: React.FC<Props> = ({ message, onClose }) => {
   const handleSend = useCallback(async () => {
     if (selected.size === 0 || !forwardText || sending) return;
     setSending(true);
-    const targets = conversations.filter(c => selected.has(c.id));
+    const targets = conversations.filter(c => selected.has(lockKeyOf(c)));
+    const localUserId = normalizeChatUserId(userId ?? '') || String(userId ?? '');
     const results = await Promise.allSettled(
       targets.map(c =>
-        sendHopenityChatMessage(
-          c.id,
-          forwardText,
-          token,
-          activePage?.id ?? null,
-          c.isGroup,
-        ),
+        forwardToChat({
+          chat: c,
+          content: forwardText,
+          token: token ?? '',
+          localUserId,
+          pageId: activePage?.id ?? null,
+        }),
       ),
     );
     setSending(false);
@@ -213,22 +220,24 @@ const ForwardModal: React.FC<Props> = ({ message, onClose }) => {
       return r.status === 'rejected' || !r.value;
     });
     if (failed.length) {
-      setSelected(new Set(failed.map(c => c.id)));
+      setSelected(new Set(failed.map(lockKeyOf)));
       Toast.error(`Not sent to ${failed.map(c => c.name).join(', ')}. Try again.`);
       return;
     }
     setSent(true);
     setTimeout(onClose, 700);
-  }, [selected, forwardText, sending, conversations, token, activePage, onClose]);
+  }, [selected, forwardText, sending, conversations, token, userId, activePage, onClose]);
 
   const renderItem = useCallback(
     ({ item }: { item: ConversationSummary }) => {
-      const isSelected = selected.has(item.id);
+      // Keyed by generation and id: a v1 and a v2 chat can share an id.
+      const key = lockKeyOf(item);
+      const isSelected = selected.has(key);
       const initial = (item.name ?? '?').trim().charAt(0).toUpperCase() || '?';
       return (
         <TouchableOpacity
           style={[styles.item, isSelected && styles.itemSelected]}
-          onPress={() => toggle(item.id)}
+          onPress={() => toggle(key)}
           activeOpacity={0.7}
         >
           {item.avatarUrl ? (
@@ -284,10 +293,10 @@ const ForwardModal: React.FC<Props> = ({ message, onClose }) => {
           </View>
 
           {/* Message preview */}
-          {!!forwardText && (
+          {!!previewText && (
             <View style={styles.preview}>
               <Text style={styles.previewText} numberOfLines={2}>
-                {forwardText}
+                {previewText}
               </Text>
             </View>
           )}
@@ -305,7 +314,7 @@ const ForwardModal: React.FC<Props> = ({ message, onClose }) => {
           <FlatList
             data={shown}
             keyboardShouldPersistTaps="handled"
-            keyExtractor={c => c.id}
+            keyExtractor={lockKeyOf}
             renderItem={renderItem}
             contentContainerStyle={{ paddingBottom: 16, paddingTop: 8 }}
             showsVerticalScrollIndicator={false}

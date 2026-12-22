@@ -5,10 +5,18 @@ export type RetryPlan =
   | { kind: 'text' }
   | { kind: 'media'; type: 'image' | 'video'; uri: string }
   | { kind: 'voice'; uri: string }
+  | { kind: 'document'; uri: string; name: string; size: number; mime: string }
   /** A media bubble with no local copy to upload: nothing may be sent. */
   | { kind: 'missing' };
 
-export function retryPlan(msg: Pick<ExtendedMessage, 'text' | 'media'>): RetryPlan {
+export function retryPlan(msg: Pick<ExtendedMessage, 'text' | 'media' | 'kind' | 'kindMeta'>): RetryPlan {
+  if (msg.kind === 'file') {
+    // Its text is only a label: it must never be sent as a text message.
+    const { localUri, name, size, mime } = (msg.kindMeta ?? {}) as Record<string, unknown>;
+    return typeof localUri === 'string' && localUri
+      ? { kind: 'document', uri: localUri, name: String(name), size: Number(size), mime: String(mime) }
+      : { kind: 'missing' };
+  }
   const type = msg.media?.type;
   if (type === 'image' || type === 'video' || type === 'voice') {
     const uri = msg.media?.localUri;

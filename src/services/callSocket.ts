@@ -8,6 +8,7 @@
  * time -- so its browser-environment detection code runs only after the React
  * Native bridge is fully set up.
  */
+import type { RequestChange } from './messageRequests';
 import { API_BASE_URL } from '../config/env';
 import { handleGroupRekeyEvent } from './e2ee/groupRekey';
 import { onGroupMembershipChanged, syncSenderKeys } from './e2ee/groupSenderKeys';
@@ -98,6 +99,7 @@ class CallSocketService {
   private messagePinnedListeners: Set<MessagePinnedListener> = new Set();
   private messageReactionListeners: Set<MessageReactionListener> = new Set();
   private newMessageListeners: Set<NewMessageListener> = new Set();
+  private requestChangedListeners: Set<(e: RequestChange) => void> = new Set();
   /** "chatId:messageId" → first-seen time, for deduping the double new_message fan-out. */
   private recentMessageIds: Map<string, number> = new Map();
   /** Room → when its callee last acked ringing (see wasRingingRecently). */
@@ -106,6 +108,8 @@ class CallSocketService {
   private userStoppedTypingListeners: Set<TypingListener> = new Set();
   private nicknamesUpdatedListeners: Set<NicknamesUpdatedListener> = new Set();
   private chatThemeUpdatedListeners: Set<ChatThemeUpdatedListener> = new Set();
+  private chatLockListeners: Set<() => void> = new Set();
+  private locationListeners: Set<(event: 'location:started' | 'location:update' | 'location:stopped', data: Record<string, unknown>) => void> = new Set();
   private pollUpdatedListeners: Set<(e: { chatId: string; pollId: string }) => void> = new Set();
   private wordEffectListeners: Set<WordEffectListener> = new Set();
   private groupCallStateListeners: Set<GroupCallStateListener> = new Set();
@@ -257,6 +261,16 @@ class CallSocketService {
         }));
         this.messageReactionListeners.forEach(l => { try { l({ chatId, messageId, reactions }); } catch { /* */ } });
       });
+      // A message request was accepted or removed (possibly on another device).
+      for (const [event, type] of [['chat_request_accepted', 'accepted'], ['chat_request_removed', 'removed']] as const) {
+        this.socket.on(event, (data: unknown) => {
+          const d = (data ?? {}) as Record<string, unknown>;
+          const chatId = String(d.chatId ?? d.id ?? '');
+          if (!chatId) return;
+          const change: RequestChange = { chatId, type, v1: d.chatScope ? d.chatScope === 'v1' : undefined };
+          this.requestChangedListeners.forEach(l => { try { l(change); } catch { /* */ } });
+        });
+      }
       this.socket.on('new_message', (data: unknown) => {
         if (!data || typeof data !== 'object') return;
         const d = data as Record<string, unknown>;
@@ -333,6 +347,12 @@ class CallSocketService {
         };
         this.wordEffectListeners.forEach(l => { try { l(payload); } catch { /* */ } });
       });
+      for (const ev of ['location:started', 'location:update', 'location:stopped'] as const) {
+        this.socket.on(ev, (data: unknown) => {
+          if (!data || typeof data !== 'object') return;
+          this.locationListeners.forEach(l => { try { l(ev, data as Record<string, unknown>); } catch { /* */ } });
+        });
+      }
       // Counts only; the bubble refetches. No voter ids travel here.
       for (const ev of ['poll:updated', 'poll:closed']) {
         this.socket.on(ev, (data: unknown) => {
@@ -343,6 +363,10 @@ class CallSocketService {
           this.pollUpdatedListeners.forEach(l => { try { l(e); } catch { /* */ } });
         });
       }
+      // Carries no passcode: only "your locks changed", then the app refetches.
+      this.socket.on('chat_lock:updated', () => {
+        this.chatLockListeners.forEach(l => { try { l(); } catch { /* */ } });
+      });
       this.socket.on('chat_theme_updated', (data: unknown) => {
         if (!data || typeof data !== 'object') return;
         const d = data as Record<string, unknown>;
@@ -538,6 +562,11 @@ class CallSocketService {
     return () => this.messageReactionListeners.delete(listener);
   }
 
+  onRequestChanged(listener: (e: RequestChange) => void): () => void {
+    this.requestChangedListeners.add(listener);
+    return () => this.requestChangedListeners.delete(listener);
+  }
+
   onNewMessage(listener: NewMessageListener): () => void {
     this.newMessageListeners.add(listener);
     return () => this.newMessageListeners.delete(listener);
@@ -615,9 +644,19 @@ class CallSocketService {
     return () => this.wordEffectListeners.delete(listener);
   }
 
+  onLocationEvent(listener: (event: 'location:started' | 'location:update' | 'location:stopped', data: Record<string, unknown>) => void): () => void {
+    this.locationListeners.add(listener);
+    return () => { this.locationListeners.delete(listener); };
+  }
+
   onPollUpdated(listener: (e: { chatId: string; pollId: string }) => void): () => void {
     this.pollUpdatedListeners.add(listener);
     return () => { this.pollUpdatedListeners.delete(listener); };
+  }
+
+  onChatLockUpdated(listener: () => void): () => void {
+    this.chatLockListeners.add(listener);
+    return () => this.chatLockListeners.delete(listener);
   }
 
   onChatThemeUpdated(listener: ChatThemeUpdatedListener): () => void {

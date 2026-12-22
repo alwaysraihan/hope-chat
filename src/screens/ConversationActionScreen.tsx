@@ -89,7 +89,7 @@ import ReportSheet from '../components/chatinfo/ReportSheet';
 import { Toast } from '../components/Toast';
 
 import { Dialog } from '../components/AppDialog';
-import { isChatLocked } from '../services/v2/chatLock';
+import { isChatLocked, lockKeyOf } from '../services/v2/chatLock';
 type Props = NativeStackScreenProps<RootStackNavigatorParamList, 'ConversationAction'>;
 
 const ConversationActionScreen: React.FC<Props> = ({ navigation, route }) => {
@@ -135,6 +135,7 @@ const ConversationActionScreen: React.FC<Props> = ({ navigation, route }) => {
   // Groups and v2-native DMs (no conversationKey) must block via the v2 endpoint —
   // mirrors the useV2Messages selection used for sending messages.
   const useV2Block = !!isGroup || !isV1Chat;
+  const lockKey = lockKeyOf({ id: conversationId, isGroup: !!isGroup, isV1Chat });
 
   const [isBlocked, setIsBlocked] = useState(false);
   useEffect(() => {
@@ -512,8 +513,8 @@ const ConversationActionScreen: React.FC<Props> = ({ navigation, route }) => {
           <Row first icon={tile(ImageIcon, '')} iconBg={colorss.success} title="Photos, files and links" onPress={() => navigation.navigate('MediaTab', { screen: 'Media' })} />
           <Row icon={tile(Pin, '')} iconBg="#0A84FF" title="Pinned messages" onPress={() => navigation.navigate('PinnedMessages', { chatId: String(conversationId), kind: isGroup ? 'GROUP' : 'DM', canUnpin: true, isV1Chat: !isGroup && !!isV1Chat, peerUserId: peerUserId ? String(peerUserId) : undefined })} />
           <Row icon={tile(Search, '')} iconBg="#8E8E99" title="Search in chat" onPress={() => navigation.navigate('ChatSearch', { chatId: String(conversationId), chatName: conversationName })} />
-          <Row icon={tile(Lock, '')} iconBg="#1FB37A" title="Lock chat" onPress={() => isChatLocked(String(conversationId)) ? navigation.navigate('ChatLockSettings', { chatId: String(conversationId), chatName: conversationName }) : navigation.navigate('ChatLockIntro', { chatId: String(conversationId), chatName: conversationName })} />
-          <Row icon={tile(EyeOff, '')} iconBg="#636366" title="Hide chat" onPress={() => navigation.navigate('HiddenChatsIntro', { chatId: String(conversationId), chatName: conversationName })} />
+          <Row icon={tile(Lock, '')} iconBg="#1FB37A" title="Lock chat" onPress={() => isChatLocked(lockKey) ? navigation.navigate('ChatLockSettings', { chatId: lockKey, chatName: conversationName }) : navigation.navigate('ChatLockIntro', { chatId: lockKey, chatName: conversationName })} />
+          <Row icon={tile(EyeOff, '')} iconBg="#636366" title="Hide chat" onPress={() => navigation.navigate('HiddenChatsIntro', { chatId: lockKey, chatName: conversationName })} />
           {!isGroup ? <Row icon={tile(Users, '')} iconBg="#0A84FF" title={`Create group with ${conversationName.split(' ')[0]}`} onPress={() => (peerUserId ? navigation.navigate('GroupSetup', { selectedUserIds: [peerUserId], selectedNames: [conversationName] }) : navigation.navigate('NewGroup'))} /> : null}
           <Row icon={tile(ArrowDownToLine, '')} iconBg={colorss.success} title="Auto-save photos" onPress={() => navigation.navigate('AutoSavePhotos')} />
           <Row icon={pinned ? tile(PinOff, '') : tile(Pin, '')} iconBg="#8E8E99" title={pinned ? 'Unpin chat' : 'Pin chat'} onPress={run('pin', handlePin)} />

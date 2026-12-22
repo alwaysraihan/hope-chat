@@ -10,6 +10,7 @@ import FastImage from '@d11/react-native-fast-image';
 
 import { ExtendedMessage } from '../types/chat';
 import { themedStyles, colorss } from '../../theme';
+import { parseLocationText } from '../../services/location/geo';
 
 //  Types
 
@@ -53,6 +54,8 @@ const ReplyPreview: React.FC<ReplyPreviewProps> = ({
       // URL is what made a reply to a product look like a raw link, and a reply
       // to a video read as an ordinary message. Name the thing instead.
       const t = replyTo.text.trim();
+      const place = parseLocationText(t);
+      if (place) return place.live ? '📍  Live location' : '📍  Location';
       if (/^https?:\/\/(www\.)?hoppi\.live\/product\//i.test(t)) {
         return '🛍️  Product';
       }

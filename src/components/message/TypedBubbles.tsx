@@ -1,11 +1,8 @@
 import React from 'react';
-import { ActivityIndicator, Image, Linking, Pressable, Text, View } from 'react-native';
+import { Image, Linking, Pressable, Text, View } from 'react-native';
 import { Download, Forward, Phone, UserRound } from 'lucide-react-native';
 import { useColors } from '../../context/ThemeContext';
 import { formatBytes } from '../../services/v2/storage';
-import { extensionOfName, fileKind, openChatFile } from '../../services/v2/chatFiles';
-import FileTypeIcon from './v2/FileTypeIcon';
-import { Toast } from '../Toast';
 
 type Meta = Record<string, unknown> | undefined;
 
@@ -53,52 +50,6 @@ export function DownloadPlaceholder({
         <Download size={22} color="#fff" strokeWidth={2.2} accessible={false} />
       </View>
       <Text style={{ color: c.textPrimary, fontSize: 13, fontWeight: '600' }}>{`${label}${size}`}</Text>
-    </Pressable>
-  );
-}
-
-export function FileBubble({ meta, isOwn, autoDownload }: { meta: Meta; isOwn: boolean; autoDownload: boolean }) {
-  const c = useColors();
-  const [forced, setForced] = React.useState(false);
-  const name = str(meta, 'name', 'fileName', 'filename') || 'File';
-  const url = str(meta, 'url', 'remoteUri');
-  const size = num(meta, 'size', 'bytes');
-  const mime = str(meta, 'mime', 'mimeType');
-  const [busy, setBusy] = React.useState(false);
-  if (!isOwn && !autoDownload && !forced) {
-    return <DownloadPlaceholder label={name} sizeBytes={size} onPress={() => setForced(true)} width={240} height="auto" />;
-  }
-  const open = async () => {
-    if (busy) return;
-    setBusy(true);
-    try {
-      await openChatFile({ url, name, mime: mime || undefined });
-    } catch {
-      Toast.error("Couldn't open this file. Try again.");
-    } finally {
-      setBusy(false);
-    }
-  };
-  const fg = isOwn ? '#fff' : c.textPrimary;
-  const sub = isOwn ? 'rgba(255,255,255,0.8)' : c.textSecondary;
-  const detail = [extensionOfName(name).toUpperCase(), size ? formatBytes(size) : ''].filter(Boolean).join(' · ');
-  return (
-    <Pressable
-      onPress={() => void open()}
-      disabled={!url}
-      accessibilityRole="button"
-      accessibilityState={{ busy }}
-      accessibilityLabel={`File ${name}${size ? `, ${formatBytes(size)}` : ''}${url ? '. Tap to download and open' : ''}`}
-      style={{ width: 250, flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 16, backgroundColor: isOwn ? c.bubbleOut : c.surface }}
-    >
-      <View style={{ width: 40, height: 40, borderRadius: 10, backgroundColor: 'rgba(127,127,127,0.18)', alignItems: 'center', justifyContent: 'center' }}>
-        <FileTypeIcon kind={fileKind(name, mime)} size={22} color={fg} />
-      </View>
-      <View style={{ flex: 1 }}>
-        <Text numberOfLines={1} ellipsizeMode="middle" style={{ color: fg, fontWeight: '600', fontSize: 14.5 }}>{name}</Text>
-        {detail ? <Text style={{ color: sub, fontSize: 12.5 }}>{detail}</Text> : null}
-      </View>
-      {url ? (busy ? <ActivityIndicator size="small" color={fg} /> : <Download size={18} color={sub} accessible={false} />) : null}
     </Pressable>
   );
 }

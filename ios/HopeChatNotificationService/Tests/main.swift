@@ -3,6 +3,7 @@
 // groupConversationCrypto.ts logic): see key hex + wire strings below.
 import Foundation
 import CryptoKit
+import UserNotifications
 
 let msg = "Hello সালাম 👋 test"
 let dmWire = "HC1:NY2leuc2z4mB8uiPVzRKTjT5WsIPmju49ss/USeR5qGiu3itaMK5CND/C+MsjmNH9TMp5Ul7wsxOtnMEiZs3Ccwz5BYavyo="
@@ -53,4 +54,28 @@ check("calls ring even in a muted chat",
       !NotificationService.isMuted(userInfo: ["type": "CALL", "chatId": "c1"], muted: ["c1"]))
 check("no chat id is never muted",
       !NotificationService.isMuted(userInfo: ["type": "MESSAGE"], muted: ["c1"]))
+let locked = ["v1:5", "v2:9"]
+func msg5(_ extra: [String: String]) -> [AnyHashable: Any] {
+  var info: [String: String] = ["type": "MESSAGE", "chatId": "5"]
+  info.merge(extra) { _, b in b }
+  return info
+}
+check("locked v1 chat is private", NotificationService.isPrivate(userInfo: msg5(["chat_scope": "v1"]), keys: locked))
+check("same id in the other system is not",
+      !NotificationService.isPrivate(userInfo: msg5(["chat_scope": "v2"]), keys: locked))
+check("unknown system matches either", NotificationService.isPrivate(userInfo: msg5([:]), keys: locked))
+check("a group is v2", !NotificationService.isPrivate(userInfo: msg5(["is_group": "true"]), keys: locked))
+check("redacted by the server is private",
+      NotificationService.isPrivate(userInfo: msg5(["redacted": "true"]), keys: []))
+check("calls are never rewritten",
+      !NotificationService.isPrivate(userInfo: ["type": "CALL", "chatId": "5"], keys: locked))
+let secret = UNMutableNotificationContent()
+secret.title = "Asha"
+secret.body = "see you"
+secret.categoryIdentifier = "hc_message"
+NotificationService.makePrivate(secret, bn: false)
+check("private content is generic",
+      secret.title == "HopeChat" && secret.body == "New message" && secret.categoryIdentifier.isEmpty)
+NotificationService.makePrivate(secret, bn: true)
+check("private content in Bangla", secret.body == "নতুন মেসেজ")
 exit(failed == 0 ? 0 : 1)

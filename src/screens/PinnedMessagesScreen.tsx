@@ -33,7 +33,8 @@ const PinnedMessagesScreen = ({ navigation, route }: any) => {
     { text: 'Unpin all', style: 'destructive', onPress: async () => { (await unpinAll(chatId, v1)) ? void load() : Toast.error("Couldn't unpin. Try again"); } },
     { text: 'Cancel', style: 'cancel' },
   ]);
-  const jump = (p: Pin) => navigation.navigate({ name: 'Inbox', merge: true, params: { jumpToMessageId: p.messageId } });
+  // The thread is directly underneath: go back to it rather than opening a second one.
+  const jump = (p: Pin) => navigation.popTo('Inbox', { jumpToMessageId: p.messageId }, { merge: true });
 
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>

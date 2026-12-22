@@ -103,10 +103,12 @@ import BookingRateScreen from '../screens/BookingRateScreen';
 import CreatorDashboardScreen from '../screens/CreatorDashboardScreen';
 import BookingRulesScreen from '../screens/BookingRulesScreen';
 import BookingRequestScreen from '../screens/BookingRequestScreen';
+import { useChatLockSync } from '../components/privacy/useChatLockSync';
 
 const RootStack = createNativeStackNavigator<RootStackNavigatorParamList>();
 
 const StackNavigator = () => {
+  useChatLockSync();
   return (
     <RootStack.Navigator
       initialRouteName="BottomTab"

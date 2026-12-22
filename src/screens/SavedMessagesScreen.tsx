@@ -1,4 +1,5 @@
 import React, { useCallback, useState } from 'react';
+import { openChatAtMessage } from '../services/search/openChatAtMessage';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { Bookmark, Lock } from 'lucide-react-native';
 import { useFocusEffect } from '@react-navigation/native';
@@ -29,7 +30,7 @@ export default function SavedMessagesScreen({ navigation }: { navigation: any })
   useFocusEffect(useCallback(() => { refresh(); return sync(); }, [sync]));
   const shown = items.filter(i => filter === 'all' || i.kind === filter);
 
-  const open = (m: SavedMessage) => navigation.navigate({ name: 'Inbox', params: { jumpToMessageId: m.messageId, chatId: m.chatId }, merge: true });
+  const open = (m: SavedMessage) => openChatAtMessage(navigation, m.chatId, m.messageId);
   const remove = (m: SavedMessage) => { unsaveMessage(m.chatId, m.messageId); setUndo(m); refresh(); };
 
   return (

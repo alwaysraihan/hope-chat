@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, DeviceEventEmitter, FlatList, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Defs, FeGaussianBlur, Filter, Text as SvgText } from 'react-native-svg';
 import { Mail } from 'lucide-react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -31,8 +30,16 @@ import { Avatar, Button, EmptyState, NavHeader, Pill } from '../ui';
 import { RequestActions, confirmDeleteRequest } from '../components/message/RequestCard';
 import { isRequestDeleted } from '../services/v2/deletedRequests';
 import { Toast } from '../components/Toast';
+import { callSocket } from '../services/callSocket';
+import {
+  REQUEST_CHANGED_EVENT,
+  requestKey,
+  revertAccepted,
+  singleFlight,
+  upsertAccepted,
+  type RequestChange,
+} from '../services/messageRequests';
 
-import { Dialog } from '../components/AppDialog';
 type Props = NativeStackScreenProps<
   RootStackNavigatorParamList,
   'MessageRequests'
@@ -58,18 +65,14 @@ type RequestRowData = {
 
 type RequestRowProps = {
   row: RequestRowData;
-  busy: boolean;
   onAccept: (row: RequestRowData) => void;
   onDelete: (row: RequestRowData) => void;
   onBlock: (row: RequestRowData) => void;
   onOpen: (row: RequestRowData) => void;
 };
 
-/**
- * Memoized card: the screen re-renders on every accept-spinner tick and requests
- * refetch. The preview stays blurred until the request is opened.
- */
-const RequestRow = React.memo(function RequestRow({ row, busy, onAccept, onDelete, onBlock, onOpen }: RequestRowProps) {
+/** Memoized card: the screen re-renders on every requests refetch. */
+const RequestRow = React.memo(function RequestRow({ row, onAccept, onDelete, onBlock, onOpen }: RequestRowProps) {
   const c = useColors();
   const { summary, incoming, previewText, secondaryTime } = row;
   return (
@@ -90,22 +93,13 @@ const RequestRow = React.memo(function RequestRow({ row, busy, onAccept, onDelet
           </View>
           {incoming ? null : <Pill label="Waiting" />}
         </View>
-        <View style={{ marginTop: 10, paddingVertical: 10, paddingHorizontal: 12, borderRadius: 14, backgroundColor: c.background, overflow: 'hidden' }}>
-          {incoming ? (
-            <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ height: 20 }}>
-              <Svg width="100%" height={20}>
-                <Defs><Filter id="requestBlur" x="-5%" y="-50%" width="110%" height="200%"><FeGaussianBlur stdDeviation={3.5} /></Filter></Defs>
-                <SvgText x={2} y={15} fontSize={14.5} fill={c.textSecondary} filter="url(#requestBlur)">{previewText.slice(0, 60)}</SvgText>
-              </Svg>
-            </View>
-          ) : (
-            <Text numberOfLines={1} style={{ fontSize: 14.5, color: c.textSecondary }}>{previewText}</Text>
-          )}
+        <View style={{ marginTop: 10, paddingVertical: 10, paddingHorizontal: 12, borderRadius: 14, backgroundColor: c.background }}>
+          <Text numberOfLines={3} style={{ fontSize: 14.5, lineHeight: 20, color: incoming ? c.textPrimary : c.textSecondary }}>{previewText}</Text>
         </View>
       </Pressable>
       {incoming ? (
         <View style={{ marginTop: 12 }}>
-          <RequestActions busy={busy} onAccept={() => onAccept(row)} onDelete={() => onDelete(row)} onBlock={() => onBlock(row)} />
+          <RequestActions onAccept={() => onAccept(row)} onDelete={() => onDelete(row)} onBlock={() => onBlock(row)} />
         </View>
       ) : null}
     </View>
@@ -132,7 +126,7 @@ const MessageRequestsScreen: React.FC<Props> = ({ navigation }) => {
     [giftedChatUser, profile],
   );
 
-  const { reloadConversations, markRequestsSeen } = useChats();
+  const { reloadConversations, markRequestsSeen, setConversations, adjustRequestCount } = useChats();
 
   // Opening the folder clears the badge — the user has now seen these.
   useEffect(() => {
@@ -148,7 +142,8 @@ const MessageRequestsScreen: React.FC<Props> = ({ navigation }) => {
     );
     return (cached as HopenityChatItem[] | null) ?? [];
   });
-  const [acceptingId, setAcceptingId] = useState<string | null>(null);
+  /** Rows being accepted: hidden even if a refetch still returns them. */
+  const [hidden, setHidden] = useState<Set<string>>(() => new Set());
   const [hasMore, setHasMore] = useState(false);
   const [nextOffset, setNextOffset] = useState(0);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -226,13 +221,43 @@ const MessageRequestsScreen: React.FC<Props> = ({ navigation }) => {
     }, [loadRequested]),
   );
 
+  // Live while open: new message, unsend or edit, and accept or removal from another device.
+  useFocusEffect(
+    useCallback(() => {
+      let timer: ReturnType<typeof setTimeout> | null = null;
+      const refresh = () => {
+        if (timer) return;
+        timer = setTimeout(() => {
+          timer = null;
+          void loadRequested(true);
+        }, 400);
+      };
+      const offs = [
+        callSocket.onNewMessage(refresh),
+        callSocket.onMessageDeleted(refresh),
+        callSocket.onMessageEdited(refresh),
+      ];
+      const sub = DeviceEventEmitter.addListener(REQUEST_CHANGED_EVENT, (change: RequestChange) => {
+        setRequested(prev =>
+          prev.filter(x => String(x.id) !== change.chatId || (change.v1 !== undefined && change.v1 !== !!(x as { conversationKey?: unknown }).conversationKey)),
+        );
+        refresh();
+      });
+      return () => {
+        if (timer) clearTimeout(timer);
+        offs.forEach(off => off());
+        sub.remove();
+      };
+    }, [loadRequested]),
+  );
+
   const rows = useMemo<RequestRowData[]>(() => {
     const isV2 = (chat: HopenityChatItem) =>
       (chat as { _source?: string })._source === 'v2' || (chat as { conversationKey?: unknown }).conversationKey == null;
     const visible = requested.filter(
       chat => !isRequestDeleted(String(chat.id), isV2(chat), chat.messages?.[0]?.createdAt ?? chat.messages?.[0]?.created_at),
     );
-    return visible.map(chat => {
+    return visible.filter(chat => !hidden.has(requestKey(String(chat.id), isV2(chat)))).map(chat => {
       const summary = mapChatItemToSummary(chat, localUser);
       const incoming = isIncoming(chat, localUser._id);
       const lastTs = chat.messages?.[0]?.createdAt ?? chat.messages?.[0]?.created_at;
@@ -249,32 +274,39 @@ const MessageRequestsScreen: React.FC<Props> = ({ navigation }) => {
         secondaryTime: formatChatTime(lastTs),
       };
     });
-  }, [requested, localUser]);
+  }, [requested, localUser, hidden]);
 
+  // The row leaves at once; it comes back only if the server says no.
   const onAccept = useCallback(
     async (row: RequestRowData) => {
       if (!token) return;
-      setAcceptingId(row.summary.id);
-      try {
-        const { ok, message } = await acceptHopenityChatRequest(
-          row.summary.id,
-          token,
-          { preferV2: row.preferV2 },
-        );
-        if (ok) {
-          Toast.success(`You can chat with ${row.summary.name} now`);
-          await Promise.all([loadRequested(true), reloadConversations()]);
-        } else {
-          Dialog.alert(
-            'Could not accept',
-            message ?? 'The request could not be accepted. Please try again.',
-          );
-        }
-      } finally {
-        setAcceptingId(null);
+      const { id } = row.summary;
+      const key = requestKey(id, row.preferV2);
+      const chat = { ...row.summary, isV1Chat: !row.preferV2 };
+      const hide = (on: boolean) =>
+        setHidden(prev => {
+          const next = new Set(prev);
+          if (on) next.add(key);
+          else next.delete(key);
+          return next;
+        });
+      hide(true);
+      setConversations(prev => upsertAccepted(prev, chat));
+      adjustRequestCount(-1);
+      const { ok, gone } = await singleFlight(key, () =>
+        acceptHopenityChatRequest(id, token, { preferV2: row.preferV2 }),
+      );
+      if (ok) {
+        Toast.success(`You can chat with ${row.summary.name} now`);
+      } else {
+        setConversations(prev => revertAccepted(prev, chat));
+        if (!gone) adjustRequestCount(1);
+        Toast.error(gone ? t.request_gone : t.request_accept_failed);
       }
+      await Promise.all([loadRequested(true), reloadConversations()]);
+      hide(false);
     },
-    [token, loadRequested, reloadConversations],
+    [token, loadRequested, reloadConversations, setConversations, adjustRequestCount, t],
   );
 
   const onOpen = useCallback(
@@ -316,15 +348,15 @@ const MessageRequestsScreen: React.FC<Props> = ({ navigation }) => {
 
   const onBlock = useCallback(
     (row: RequestRowData) =>
-      navigation.navigate('BlockedUser', { chatId: row.summary.id, peerName: row.summary.name, isBlocked: false, useV2: row.preferV2 }),
+      navigation.navigate('BlockedUser', { chatId: row.summary.id, peerName: row.summary.name, isBlocked: false, useV2: row.preferV2, isRequest: true }),
     [navigation],
   );
 
   const renderItem = useCallback(
     ({ item }: { item: RequestRowData }) => (
-      <RequestRow row={item} busy={acceptingId === item.summary.id} onAccept={onAccept} onDelete={onDelete} onBlock={onBlock} onOpen={onOpen} />
+      <RequestRow row={item} onAccept={onAccept} onDelete={onDelete} onBlock={onBlock} onOpen={onOpen} />
     ),
-    [acceptingId, onAccept, onDelete, onBlock, onOpen],
+    [onAccept, onDelete, onBlock, onOpen],
   );
 
   const keyExtractor = useCallback((item: RequestRowData) => item.summary.id, []);
@@ -336,7 +368,6 @@ const MessageRequestsScreen: React.FC<Props> = ({ navigation }) => {
         data={rows}
         renderItem={renderItem}
         keyExtractor={keyExtractor}
-        extraData={acceptingId}
         showsVerticalScrollIndicator={false}
         initialNumToRender={6}
         windowSize={7}

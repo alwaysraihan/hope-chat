@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  DeviceEventEmitter,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -17,6 +18,10 @@ import {
   blockHopeChatUser,
   unblockHopeChatUser,
 } from '../services/chatService';
+import { Toast } from '../components/Toast';
+import { useT } from '../hooks/useT';
+import { REQUEST_CHANGED_EVENT, markLocalRemoval } from '../services/messageRequests';
+import { RELOAD_CHAT_LIST_EVENT } from '../context/ChatsContext';
 
 type Props = NativeStackScreenProps<RootStackNavigatorParamList, 'BlockedUser'>;
 
@@ -25,6 +30,7 @@ const BlockUserScreen = ({ navigation, route }: Props) => {
   const { chatId, peerName, isBlocked, useV2 } = route.params;
   const token = useAppSelector(selectAuthToken);
   const [busy, setBusy] = useState(false);
+  const t = useT();
 
   const styles = useMemo(() => StyleSheet.create({
     sheet: {
@@ -70,11 +76,26 @@ const BlockUserScreen = ({ navigation, route }: Props) => {
       if (isBlocked) {
         await unblockHopeChatUser(chatId, token, useV2);
       } else {
-        await blockHopeChatUser(chatId, token, useV2);
+        if (route.params.isRequest) markLocalRemoval(chatId);
+        const ok = await blockHopeChatUser(chatId, token, useV2);
+        if (!ok) {
+          Toast.error(t.request_block_failed);
+          return;
+        }
+        if (route.params.isRequest) {
+          Toast.info(t.request_blocked_toast);
+          DeviceEventEmitter.emit(REQUEST_CHANGED_EVENT, { chatId, type: 'removed', v1: !useV2 });
+          DeviceEventEmitter.emit(RELOAD_CHAT_LIST_EVENT);
+          // Close this sheet and, if the request itself is open underneath, that too.
+          const routes = navigation.getState().routes;
+          if (routes[routes.length - 2]?.name === 'Inbox') navigation.pop(2);
+          else navigation.goBack();
+          return;
+        }
       }
       navigation.goBack();
     } catch {
-      navigation.goBack();
+      Toast.error(t.request_block_failed);
     } finally {
       setBusy(false);
     }

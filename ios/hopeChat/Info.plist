@@ -44,7 +44,7 @@
 	<key>NSCameraUsageDescription</key>
 	<string>Hope Chat needs your camera for video calls and to take photos and videos to send in chats.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>HopeChat uses your location only when you choose to share it in a chat.</string>
+	<string>HopeChat uses your location to show where you are on a map and to send it to a chat when you choose to share your current or live location.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>HopeChat uses Face ID to open chats you have locked.</string>
 	<key>NSMicrophoneUsageDescription</key>

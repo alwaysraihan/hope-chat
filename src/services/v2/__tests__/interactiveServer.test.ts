@@ -16,7 +16,7 @@ const lastUrl = () => fetchMock.mock.calls[fetchMock.mock.calls.length - 1][0] a
 const lastInit = () => fetchMock.mock.calls[fetchMock.mock.calls.length - 1][1] as any;
 beforeEach(() => { fetchMock.mockReset(); mocks = false; });
 
-import { closePoll, createPoll, getMentions, getPoll, listReminders, listSaved, mapMention, mapPoll, pollFailure, pollsAvailable, addReminder, saveMessage, startLiveShare, stopLiveShare, syncSaved, unsaveMessage, updateLiveShare, votePoll } from '../interactive';
+import { closePoll, createPoll, getMentions, getPoll, listReminders, listSaved, mapMention, mapPoll, pollFailure, pollsAvailable, addReminder, saveMessage, startLiveShare, stopLiveShare, syncSaved, unsaveMessage, votePoll } from '../interactive';
 
 const draft = { question: 'Q', options: ['a', 'b'], multiple: false, anonymous: true, closesAt: null };
 const tick = () => new Promise(r => setTimeout(r, 0));
@@ -67,7 +67,8 @@ it('live location share calls', async () => {
   reply(200, { id: 5, expiresAt: '2026-01-01T01:00:00Z' });
   expect(await startLiveShare('c1', '1h')).toMatchObject({ ok: true, shareId: '5' });
   expect(JSON.parse(lastInit().body)).toEqual({ duration: '1h' });
-  reply(200, {}); expect(await updateLiveShare('c1', '5', { lat: 1, lng: 2 })).toBe(true);
+  reply(201, { share: { id: '9', expiresAt: '2026-01-01T01:00:00Z' }, message: { id: 41 } });
+  expect(await startLiveShare('c1', '15m', { content: 'HC1:x' })).toMatchObject({ ok: true, shareId: '9', messageId: '41' });
   reply(200, {}); expect(await stopLiveShare('c1', '5')).toBe(true);
   expect(lastInit().method).toBe('DELETE');
   reply(404); expect(await startLiveShare('c1', '15m')).toEqual({ ok: false, reason: 'unavailable' });

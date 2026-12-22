@@ -1,4 +1,6 @@
+import { isEmptyRequest } from './messageRequests';
 import { API_BASE_URL } from '../config/env';
+import { removeChatIndex } from './search/searchIndexStore';
 import { callSocket } from './callSocket';
 import { formatClock12h } from '../utils/formatLastSeen';
 
@@ -659,7 +661,7 @@ export async function getOrCreatePeerChatWithInfo(
 export async function fetchHopenityChatMessages(
   chatId: string | number,
   token?: string | null,
-  params?: { limit?: number; before?: number | string; isGroup?: boolean },
+  params?: { limit?: number; before?: number | string; isGroup?: boolean; throwOnError?: boolean },
 ): Promise<HopenityChatMessagesPage> {
   const searchParams = new URLSearchParams();
   if (params?.limit != null) searchParams.set('limit', String(params.limit));
@@ -681,6 +683,8 @@ export async function fetchHopenityChatMessages(
     method: 'GET',
     headers,
   });
+
+  if (params?.throwOnError && response.ok === false) throw new Error(`messages ${response.status}`);
 
   const json = await response.json().catch(() => null);
   return unwrapChatMessagesEnvelope(json);
@@ -731,6 +735,8 @@ export async function deleteConversationForMe(
       `${API_BASE_URL}/api/${v2 ? 'v2' : 'v1'}/chats/${encodeURIComponent(String(chatId))}`,
       { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } },
     );
+    // A deleted chat must not keep matching in search.
+    if (res.ok) removeChatIndex(String(chatId));
     return res.ok;
   } catch {
     return false;
@@ -839,7 +845,8 @@ export async function fetchChatRequests(
       typeof payload?.pagination?.nextOffset === 'number'
         ? payload.pagination.nextOffset
         : (offset ?? 0) + chats.length;
-    return { chats, total, httpStatus, hasMore, nextOffset };
+    // Safety net for older servers: opening a chat is not a request. Paging offsets stay unfiltered.
+    return { chats: chats.filter(c => !isEmptyRequest(c as Parameters<typeof isEmptyRequest>[0])), total, httpStatus, hasMore, nextOffset };
   } catch {
     return { chats: [], total: 0, httpStatus: 0, hasMore: false, nextOffset: offset ?? 0 };
   }
@@ -883,16 +890,17 @@ export async function markHopenityChatRead(
  * (not yours) or — worst case — 200 "already accepted" without touching the real
  * request, which then sits in the Requests folder forever. Callers that know the
  * row's origin (v1 rows carry a conversationKey / `_source: "v1"`) must pass
- * `preferV2` so the right endpoint is tried first; the other generation stays as
- * a fallback on ANY failure since the server now cross-delegates.
+ * `preferV2` so the right endpoint is tried first. The server cross-delegates, so
+ * the other generation is tried only on 404: after a real refusal it could accept
+ * an unrelated request that shares the id.
  *
- * Returns { ok, message } so the caller can surface API errors to the user.
+ * Returns { ok, message, gone }; `gone` means the request can no longer be answered.
  */
 export async function acceptHopenityChatRequest(
   chatId: string | number,
   token?: string | null,
   opts?: { preferV2?: boolean },
-): Promise<{ ok: boolean; message: string | null }> {
+): Promise<{ ok: boolean; message: string | null; gone?: boolean }> {
   if (!token) return { ok: false, message: 'Not signed in.' };
 
   const cid = encodeURIComponent(String(chatId));
@@ -903,7 +911,7 @@ export async function acceptHopenityChatRequest(
 
   const attempt = async (
     version: 'v1' | 'v2',
-  ): Promise<{ ok: boolean; message: string | null }> => {
+  ): Promise<{ ok: boolean; message: string | null; status?: number }> => {
     try {
       const r = await fetch(
         `${API_BASE_URL}/api/${version}/chats/${cid}/request/accept`,
@@ -911,7 +919,7 @@ export async function acceptHopenityChatRequest(
       );
       if (r.ok) return { ok: true, message: null };
       const j = await r.json().catch(() => null);
-      return { ok: false, message: (j?.message ?? j?.error ?? null) as string | null };
+      return { ok: false, message: (j?.message ?? j?.error ?? null) as string | null, status: r.status };
     } catch (e) {
       return { ok: false, message: e instanceof Error ? e.message : 'Network error.' };
     }
@@ -919,10 +927,10 @@ export async function acceptHopenityChatRequest(
 
   const order: Array<'v1' | 'v2'> = opts?.preferV2 ? ['v2', 'v1'] : ['v1', 'v2'];
   const first = await attempt(order[0]);
-  if (first.ok) return first;
-  const second = await attempt(order[1]);
-  if (second.ok) return second;
-  return { ok: false, message: first.message ?? second.message };
+  if (first.ok) return { ok: true, message: null };
+  const result = first.status === 404 ? await attempt(order[1]) : first;
+  if (result.ok) return { ok: true, message: null };
+  return { ok: false, message: first.message ?? result.message, gone: result.status === 403 || result.status === 404 };
 }
 
 /**
@@ -1183,17 +1191,24 @@ export async function fetchMessageReactions(
 
 export async function uploadChatMedia(
   localUri: string,
-  mediaType: 'image' | 'video' | 'voice',
+  mediaType: 'image' | 'video' | 'voice' | 'file',
   token?: string | null,
-  opts: { onProgress?: (fraction: number) => void; signal?: AbortSignal } = {},
+  opts: {
+    onProgress?: (fraction: number) => void;
+    signal?: AbortSignal;
+    fileName?: string;
+    mimeType?: string;
+    /** The server refused: its `reason` code (e.g. MALWARE_DETECTED, SCAN_UNAVAILABLE) and message. */
+    onRefused?: (refusal: { status: number; reason?: string; message?: string }) => void;
+  } = {},
 ): Promise<string | null> {
   if (!localUri || !token || opts.signal?.aborted) return null;
 
   const url = `${API_BASE_URL}/api/v1/upload`;
-  const fileName = getUploadFileName(localUri, mediaType);
+  const fileName = opts.fileName ?? getUploadFileName(localUri, mediaType === 'file' ? 'image' : mediaType);
   // Derived from the RESOLVED filename, so the pair the server receives is
   // always self-consistent.
-  const mimeType = getUploadMimeType(mediaType, fileName);
+  const mimeType = opts.mimeType ?? getUploadMimeType(mediaType === 'file' ? 'image' : mediaType, fileName);
 
   const formData = new FormData();
   formData.append('file', {
@@ -1210,7 +1225,8 @@ export async function uploadChatMedia(
   // wedged mid-request) never settles, so the bubble spins forever with no way
   // to retry. Video gets a longer budget than a photo because it is legitimately
   // bigger, not because it is expected to be slow.
-  const timeoutMs = mediaType === 'video' ? 180_000 : 60_000;
+  // A 100 MB document on a slow mobile uplink takes many minutes; it has a cancel button.
+  const timeoutMs = mediaType === 'file' ? 30 * 60_000 : mediaType === 'video' ? 180_000 : 60_000;
   // XHR rather than fetch: fetch cannot report upload progress in React Native.
   const response = await new Promise<{ status: number; body: string } | null>(resolve => {
     const xhr = new XMLHttpRequest();
@@ -1250,6 +1266,11 @@ export async function uploadChatMedia(
       `[upload] ${mediaType} failed HTTP ${response.status}:`,
       String(json?.message ?? '').slice(0, 200),
     );
+    opts.onRefused?.({
+      status: response.status,
+      reason: typeof json?.reason === 'string' ? json.reason : undefined,
+      message: typeof json?.message === 'string' ? json.message : undefined,
+    });
     return null;
   }
 

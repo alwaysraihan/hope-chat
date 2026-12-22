@@ -145,6 +145,8 @@ type RootStackNavigatorParamList = AuthNavigatorParamList & {
   ChirkutNote: { note?: import('../services/chirkutService').Chirkut; id?: string | number; link?: string | null; accept?: boolean; sealed?: boolean };
   TypingIndicator: undefined;
   BlockedUser: {
+    /** Opened from a message request: close the request too. */
+    isRequest?: boolean;
     chatId: string;
     peerName: string;
     isBlocked: boolean;

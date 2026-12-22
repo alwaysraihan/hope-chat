@@ -22,7 +22,7 @@ import { getOfficialAccount, officialAvailable, refreshOfficial } from '../servi
 import { Avatar, ErrorState } from '../ui';
 import { Lock } from 'lucide-react-native';
 import { useShakeToReveal } from '../components/privacy/useShakeToReveal';
-import { isChatHidden, isChatInMainList, isChatLocked, isChatUnlocked, lockedChatIds, usePrivacyVersion } from '../services/v2/chatLock';
+import { isChatHidden, isChatInMainList, isChatLocked, isChatUnlocked, lockKeyOf, usePrivacyVersion } from '../services/v2/chatLock';
 import { useOpenChat } from '../components/privacy/useOpenChat';
 import { useSponsoredAd } from '../components/ads/useSponsoredAd';
 import { placeSponsored, type Ad } from '../services/v2/ads';
@@ -159,14 +159,9 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
   } = useChats();
   // Hidden chats and locked chats that opted out of the main list never show here.
   const conversations = useMemo(
-    () => allConversations.filter(c => !isChatHidden(c.id) && isChatInMainList(String(c.id))),
+    () => allConversations.filter(c => !isChatHidden(lockKeyOf(c)) && isChatInMainList(lockKeyOf(c))),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [allConversations, privacyVersion],
-  );
-  const lockedCount = useMemo(
-    () => lockedChatIds().length,
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [privacyVersion],
   );
   const sp = useSponsoredAd({
     onOpen: ad => navigation.navigate('ClickToChatAd', { ad }),
@@ -632,12 +627,12 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
       ) : (
       <ConversationItem
         item={
-          isChatLocked(item.id) && !isChatUnlocked(String(item.id))
+          isChatLocked(lockKeyOf(item)) && !isChatUnlocked(lockKeyOf(item))
             ? { ...item, pinned: !!item.pinned, preview: 'Locked chat', unreadCount: 0, isUnread: false, isTyping: false }
             : { ...item, pinned: !!item.pinned }
         }
         previewIconNode={
-          isChatLocked(item.id) && !isChatUnlocked(String(item.id)) ? (
+          isChatLocked(lockKeyOf(item)) && !isChatUnlocked(lockKeyOf(item)) ? (
             <Lock size={14} color={colorss.textSecondary} />
           ) : undefined
         }
@@ -985,17 +980,6 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
           </View>
         ) : null}
 
-        {lockedCount > 0 ? (
-          <ConversationItem
-            item={{ id: 'locked-folder', name: 'Locked chats', preview: `${lockedCount} chat${lockedCount === 1 ? '' : 's'} · Open with passcode`, time: '', unreadCount: 0 }}
-            avatarNode={
-              <View style={{ width: 54, height: 54, borderRadius: 27, backgroundColor: colorss.surface, alignItems: 'center', justifyContent: 'center' }}>
-                <Lock size={22} color={colorss.textSecondary} />
-              </View>
-            }
-            onPress={() => navigation.navigate('ChatLockedChats')}
-          />
-        ) : null}
       </>
     ),
     [
@@ -1006,7 +990,6 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
       showStoryStrips,
       styles,
       official,
-      lockedCount,
       colorss,
     ],
   );

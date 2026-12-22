@@ -1,33 +1,69 @@
-import React, { useMemo, useState } from 'react';
-import { Dimensions, Image, Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
-import ImageViewing from 'react-native-image-viewing';
-import { Image as ImageIcon } from 'lucide-react-native';
-import { IC_PROFILE } from '../assets';
+import React, { useState } from 'react';
+import { ActivityIndicator, Dimensions, Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
+import { useNavigation } from '@react-navigation/native';
+import FastImage from '@d11/react-native-fast-image';
+import Video from 'react-native-video';
+import { Image as ImageIcon, Play } from 'lucide-react-native';
+import MediaPreviewModal from '../components/message/ImagePreviewModal';
 import { useColors } from '../hooks/useColors';
-import { getSharedPhotos } from '../services/v2/chatInfo';
+import { useT } from '../hooks/useT';
+import { useLanguage } from '../context/LanguageContext';
+import { Button, EmptyState, ErrorState } from '../ui';
+import { chatFromRoutes } from '../services/v2/chatFromRoutes';
+import type { HistoryItem } from '../services/search/history';
+import { useChatHistory, useHistoryContext } from '../services/search/useChatHistory';
 
 const GAP = 2;
 const COLS = 3;
 const ITEM = (Dimensions.get('window').width - GAP * (COLS - 1)) / COLS;
 
+const isVisual = (i: HistoryItem) => i.media?.type === 'image' || i.media?.type === 'video';
+
+/** Photos and videos of the chat, newest first, grouped by month, read page by page from history. */
 const MediaFilesLinksScreen = (_props: { navigation?: any }) => {
   const c = useColors();
-  const [visible, setVisible] = useState(false);
-  const [imageIndex, setImageIndex] = useState(0);
-  const photos = useMemo(() => getSharedPhotos(), []);
+  const t = useT();
+  const { lang } = useLanguage();
+  const navigation = useNavigation();
+  // The tabs carry no params; the chat is the info screen underneath them.
+  const [chat] = useState(() => chatFromRoutes(navigation.getParent()?.getState()?.routes ?? []));
+  const ctx = useHistoryContext(chat?.chatId, chat?.useV2);
+  const history = useChatHistory(ctx, isVisual, { maxPages: 5, wanted: 30 });
+  const [open, setOpen] = useState<HistoryItem['media'] | null>(null);
 
   // One section per month, rows of 3 (tight grid, 2px gutters).
-  const sections = useMemo(() => {
-    const byMonth = new Map<string, typeof photos>();
-    photos.forEach(p => byMonth.set(p.month, [...(byMonth.get(p.month) ?? []), p]));
-    return [...byMonth.entries()].map(([title, items]) => {
-      const rows: (typeof photos)[] = [];
-      for (let i = 0; i < items.length; i += COLS) rows.push(items.slice(i, i + COLS));
-      return { title, data: rows };
-    });
-  }, [photos]);
+  const sections: { title: string; data: HistoryItem[][] }[] = [];
+  const byMonth = new Map<string, HistoryItem[]>();
+  for (const item of history.items) {
+    const month = new Date(item.at).toLocaleDateString(lang === 'bn' ? 'bn-BD' : 'en-US', { month: 'long', year: 'numeric' });
+    const list = byMonth.get(month);
+    if (list) list.push(item);
+    else byMonth.set(month, [item]);
+  }
+  byMonth.forEach((items, title) => {
+    const data: HistoryItem[][] = [];
+    for (let i = 0; i < items.length; i += COLS) data.push(items.slice(i, i + COLS));
+    sections.push({ title, data });
+  });
 
-  const images = photos.map(p => ({ uri: p.uri ?? Image.resolveAssetSource(IC_PROFILE)?.uri ?? "" }));
+  if (history.status === 'failed' && !history.items.length) {
+    return (
+      <View style={{ flex: 1, backgroundColor: c.background }}>
+        <ErrorState onRetry={history.retry} />
+      </View>
+    );
+  }
+
+  const footer =
+    history.status === 'loading' ? (
+      <ActivityIndicator style={{ marginTop: 24 }} color={c.primary} />
+    ) : history.status === 'failed' ? (
+      <ErrorState onRetry={history.retry} />
+    ) : history.hasMore ? (
+      <View style={{ padding: 14 }}>
+        <Button title={t.look_further} variant="secondary" onPress={history.loadMore} />
+      </View>
+    ) : undefined;
 
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
@@ -36,27 +72,47 @@ const MediaFilesLinksScreen = (_props: { navigation?: any }) => {
         keyExtractor={(row, i) => row[0]?.id ?? String(i)}
         stickySectionHeadersEnabled={false}
         showsVerticalScrollIndicator={false}
+        initialNumToRender={8}
+        windowSize={5}
         renderSectionHeader={({ section }) => (
           <Text style={[styles.month, { color: c.textPrimary }]}>{section.title}</Text>
         )}
         renderItem={({ item: row }) => (
           <View style={{ flexDirection: 'row', gap: GAP, marginBottom: GAP }}>
-            {row.map(p => (
-              <Pressable
-                key={p.id}
-                onPress={() => { setImageIndex(photos.findIndex(x => x.id === p.id)); setVisible(true); }}
-                style={{ width: ITEM, height: ITEM, backgroundColor: c.surface2, alignItems: 'center', justifyContent: 'center' }}
-              >
-                {p.uri
-                  ? <Image source={{ uri: p.uri }} style={{ width: '100%', height: '100%' }} />
-                  : <ImageIcon size={22} color={c.textTertiary} />}
-              </Pressable>
-            ))}
+            {row.map(p => {
+              const m = p.media!;
+              return (
+                <Pressable
+                  key={p.id}
+                  onPress={() => setOpen(m)}
+                  accessibilityRole="button"
+                  accessibilityLabel={m.type === 'video' ? t.kind_video : t.kind_photo}
+                  style={{ width: ITEM, height: ITEM, backgroundColor: c.surface2, alignItems: 'center', justifyContent: 'center' }}
+                >
+                  {m.type === 'image' || m.thumbnail ? (
+                    <FastImage source={{ uri: m.type === 'image' ? m.url : m.thumbnail }} style={styles.tile} />
+                  ) : (
+                    <Video source={{ uri: m.url }} paused resizeMode="cover" style={styles.fill} />
+                  )}
+                  {m.type === 'video' ? <Play size={26} color="#fff" fill="#fff" /> : null}
+                </Pressable>
+              );
+            })}
           </View>
         )}
-        ListEmptyComponent={<Text style={{ color: c.textSecondary, textAlign: 'center', marginTop: 60 }}>No photos yet</Text>}
+        ListEmptyComponent={
+          history.status === 'ready' ? (
+            <EmptyState icon={<ImageIcon size={32} color={c.textTertiary} />} title={history.hasMore ? t.no_recent_media : t.no_photos} />
+          ) : undefined
+        }
+        ListFooterComponent={footer}
       />
-      <ImageViewing key={imageIndex} images={images} imageIndex={imageIndex} visible={visible} onRequestClose={() => setVisible(false)} />
+      <MediaPreviewModal
+        visible={!!open}
+        mediaUrl={open?.url ?? null}
+        mediaType={open?.type === 'video' ? 'video' : 'image'}
+        onClose={() => setOpen(null)}
+      />
     </View>
   );
 };
@@ -64,5 +120,7 @@ const MediaFilesLinksScreen = (_props: { navigation?: any }) => {
 export default MediaFilesLinksScreen;
 
 const styles = StyleSheet.create({
+  tile: { width: ITEM, height: ITEM },
+  fill: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
   month: { fontWeight: '700', fontSize: 15, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 8 },
 });

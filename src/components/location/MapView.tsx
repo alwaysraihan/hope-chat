@@ -1,0 +1,81 @@
+import React, { forwardRef, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Linking, Text, View } from 'react-native';
+import { WebView } from 'react-native-webview';
+import type { ShouldStartLoadRequest, WebViewMessageEvent } from 'react-native-webview/lib/WebViewTypes';
+import { useAppTheme } from '../../context/ThemeContext';
+import { useT } from '../../hooks/useT';
+import { Button } from '../../ui';
+import { parseMapMessage, type LatLng } from '../../services/location/geo';
+import { ATTRIBUTION_URL, MAP_BASE_URL, isMapPage, mapHtml } from '../../services/location/mapHtml';
+
+export type MapHandle = { set: (c: LatLng, follow?: boolean) => void; recenter: (c: LatLng) => void };
+
+/** Leaflet map. `initial` is read once; later positions go through the ref. */
+const LeafletMap = forwardRef<MapHandle, { initial: LatLng; mode: 'pick' | 'view'; onMoved?: (c: LatLng) => void; onReady?: () => void; label: string }>(
+  function LeafletMap({ initial, mode, onMoved, onReady, label }, ref) {
+    const { isDark, colors } = useAppTheme();
+    const t = useT();
+    const web = useRef<WebView<object>>(null);
+    const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
+    const [attempt, setAttempt] = useState(0);
+    const first = useRef(initial);
+    const source = useMemo(() => ({ html: mapHtml(first.current, mode, isDark), baseUrl: MAP_BASE_URL }), [mode, isDark]);
+
+    useImperativeHandle(ref, () => ({
+      set: (c, follow) => web.current?.injectJavaScript(`window.hc&&window.hc.set(${Number(c.lat)},${Number(c.lng)},${Number(c.accuracy) || 0},${!!follow});true;`),
+      recenter: c => web.current?.injectJavaScript(`window.hc&&window.hc.recenter(${Number(c.lat)},${Number(c.lng)});true;`),
+    }), []);
+
+    return (
+      <View style={{ flex: 1 }} accessibilityLabel={label}>
+        <WebView<object>
+          key={attempt}
+          ref={web}
+          source={source}
+          // '*' on purpose: a URL outside the whitelist is handed to the system to open. This way every navigation
+          // reaches onShouldStartLoadWithRequest, which refuses all but the inline page.
+          originWhitelist={['*']}
+          allowFileAccess={false}
+          allowFileAccessFromFileURLs={false}
+          allowUniversalAccessFromFileURLs={false}
+          javaScriptCanOpenWindowsAutomatically={false}
+          domStorageEnabled={false}
+          geolocationEnabled={false}
+          mixedContentMode="never"
+          allowsLinkPreview={false}
+          applicationNameForUserAgent="HopeChat/1.0"
+          sharedCookiesEnabled={false}
+          thirdPartyCookiesEnabled={false}
+          scrollEnabled={false}
+          overScrollMode="never"
+          setSupportMultipleWindows={false}
+          style={{ flex: 1, backgroundColor: colors.surface2 }}
+          onShouldStartLoadWithRequest={(req: ShouldStartLoadRequest) => {
+            if (isMapPage(req.url)) return true;
+            if (req.url === ATTRIBUTION_URL) void Linking.openURL(ATTRIBUTION_URL);
+            return false;
+          }}
+          onError={() => setState('error')}
+          onMessage={(e: WebViewMessageEvent) => {
+            const m = parseMapMessage(e.nativeEvent.data);
+            if (!m) return;
+            if (m.type === 'ready') { setState('ready'); onReady?.(); }
+            else if (m.type === 'error') setState('error');
+            else if (mode === 'pick') onMoved?.({ lat: m.lat, lng: m.lng });
+          }}
+        />
+        {state !== 'ready' ? (
+          <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 24, backgroundColor: colors.surface2 }}>
+            {state === 'loading' ? <ActivityIndicator color={colors.primary} /> : (
+              <>
+                <Text style={{ color: colors.textSecondary, textAlign: 'center' }}>{t.loc_map_error}</Text>
+                <Button title={t.loc_retry} variant="secondary" size="md" onPress={() => { setState('loading'); setAttempt(a => a + 1); }} />
+              </>
+            )}
+          </View>
+        ) : null}
+      </View>
+    );
+  },
+);
+export default LeafletMap;

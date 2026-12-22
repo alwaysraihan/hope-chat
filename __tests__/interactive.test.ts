@@ -7,7 +7,7 @@ import {
   activeMentionQuery, insertMention, filterMembers, buildCatchUp, searchIndex, highlightParts, shouldAutoDownload,
   DEFAULT_DATA_SAVER, cleanQuickReplies, scheduleQuickTimes, shouldOfferCatchUp, PollData,
   addScheduled, listScheduled, dueScheduled, removeScheduled, saveMessage, isSaved, unsaveMessage, addReminder, snoozeReminder,
-  indexMessages, searchChat, liveLocationAvailable, locationMessageText, nativeMapsUrl,
+  indexMessages, searchChat, liveLocationAvailable,
 } from '../src/services/v2/interactive';
 
 describe('banglish', () => {
@@ -112,7 +112,5 @@ describe('device mockStore', () => {
     indexMessages('c', [{ id: '1', sender: 'a', text: 'find me', at: 1, kind: 'text' }]);
     expect(searchChat('c', 'find')).toHaveLength(1);
     expect(liveLocationAvailable()).toBe(true);
-    expect(locationMessageText({ lat: 23.8103, lng: 90.4125 })).toBe('\u{1F4CD} Location: https://maps.apple.com/?ll=23.81030,90.41250');
-    expect(nativeMapsUrl({ lat: 1, lng: 2 }, 'android')).toBe('geo:1.00000,2.00000?q=1.00000,2.00000');
   });
 });

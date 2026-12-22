@@ -6,7 +6,7 @@ import { Avatar, EmptyState, Group, NavHeader, Row, type } from '../ui';
 import { useChats } from '../context/ChatsContext';
 import { Note } from '../components/privacy/parts';
 import { useOpenChat } from '../components/privacy/useOpenChat';
-import { isChatUnlocked, lockedChatIds, usePrivacyVersion } from '../services/v2/chatLock';
+import { isChatLocked, isChatUnlocked, lockKeyOf, lockedChatIds, rawChatId, usePrivacyVersion } from '../services/v2/chatLock';
 
 type Props = { navigation: any };
 
@@ -17,7 +17,8 @@ export default function ChatLockedChatsScreen({ navigation }: Props) {
   const { conversations } = useChats();
   const open = useOpenChat(navigation);
   const ids = lockedChatIds();
-  const chats = useMemo(() => conversations.filter(x => ids.includes(String(x.id))), [conversations, ids.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
+  const chats = useMemo(() => conversations.filter(x => isChatLocked(lockKeyOf(x))), [conversations, ids.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
+  const missing = new Set(ids.map(rawChatId).filter(id => !chats.some(x => String(x.id) === id))).size;
   return (
     <View style={{ flex: 1, backgroundColor: ids.length === 0 ? c.background : c.cardBg }}>
       <NavHeader background={ids.length === 0 ? c.background : c.cardBg} title="Locked chats" onBack={() => navigation.goBack()} />
@@ -28,10 +29,10 @@ export default function ChatLockedChatsScreen({ navigation }: Props) {
           <Text style={[type.sub, { color: c.textSecondary, paddingHorizontal: 20, paddingBottom: 12, lineHeight: 20 }]}>Each chat has its own passcode. A chat locks again after the time set in its Lock settings.</Text>
           <Group>
             {chats.map((ch, i) => {
-              const unlocked = isChatUnlocked(String(ch.id));
+              const unlocked = isChatUnlocked(lockKeyOf(ch));
               return (
                 <Row
-                  key={ch.id}
+                  key={lockKeyOf(ch)}
                   first={i === 0}
                   icon={<Avatar uri={ch.avatarUrl} name={ch.name} size={32} />}
                   title={ch.name}
@@ -42,11 +43,11 @@ export default function ChatLockedChatsScreen({ navigation }: Props) {
               );
             })}
           </Group>
-          {chats.length < ids.length ? <Note grouped>{`${ids.length - chats.length} locked chat${ids.length - chats.length === 1 ? ' isn' : 's aren'}'t loaded in your chat list yet.`}</Note> : null}
+          {missing > 0 ? <Note grouped>{`${missing} locked chat${missing === 1 ? ' isn' : 's aren'}'t loaded in your chat list yet.`}</Note> : null}
           <View style={{ height: 14 }} />
           <Group>
             {chats.map((ch, i) => (
-              <Row key={ch.id} first={i === 0} icon={<Settings size={18} color="#fff" />} iconBg="#8E8E99" title={chats.length > 1 ? `Lock settings: ${ch.name}` : 'Lock settings'} subtitle="Passcode, Face ID, auto-lock" onPress={() => navigation.navigate('ChatLockSettings', { chatId: String(ch.id), chatName: ch.name })} />
+              <Row key={lockKeyOf(ch)} first={i === 0} icon={<Settings size={18} color="#fff" />} iconBg="#8E8E99" title={chats.length > 1 ? `Lock settings: ${ch.name}` : 'Lock settings'} subtitle="Passcode, Face ID, auto-lock" onPress={() => navigation.navigate('ChatLockSettings', { chatId: lockKeyOf(ch), chatName: ch.name })} />
             ))}
           </Group>
           <Note grouped>Locked chats in your main list show only a lock. You can change that in each chat's Lock settings.</Note>

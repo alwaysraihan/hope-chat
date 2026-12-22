@@ -4,7 +4,7 @@ import { selectHopenityProfile } from '../../redux/features/auth/authSlice';
 import { normalizeChatUserId } from '../../utils/chatUserId';
 import { resolveLiveKitRoomName } from '../../utils/livekitRoomId';
 import type { ConversationSummary } from '../../context/ChatsContext';
-import { isChatLocked, isChatUnlocked } from '../../services/v2/chatLock';
+import { isChatLocked, isChatUnlocked, lockKeyOf } from '../../services/v2/chatLock';
 
 /**
  * Opens a chat the same way HomeScreen does, but sends locked chats through the unlock
@@ -22,8 +22,9 @@ export function useOpenChat(navigation: { navigate: (...a: any[]) => void }) {
         avatarUrl: item.avatarUrl ?? undefined,
         liveKitRoom: resolveLiveKitRoomName({ conversationId: item.id, peerUserId: item.peerUserId, localUserId, isGroup: item.isGroup }),
       };
-      if (isChatLocked(item.id) && !isChatUnlocked(item.id)) {
-        navigation.navigate('ChatUnlock', { chatId: item.id, chatName: item.name, avatarUrl: item.avatarUrl ?? null, next: { route: 'Inbox', params } });
+      const key = lockKeyOf(item);
+      if (isChatLocked(key) && !isChatUnlocked(key)) {
+        navigation.navigate('ChatUnlock', { chatId: key, chatName: item.name, avatarUrl: item.avatarUrl ?? null, next: { route: 'Inbox', params } });
       } else {
         navigation.navigate('Inbox', params);
       }
