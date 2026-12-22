@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import SheetModal from '../../ui/SheetModal';
 import {
   Dimensions,
   Linking,
@@ -26,7 +25,7 @@ import BookingCardBubble from './BookingCardBubble';
 import StoryReplyBubble from './StoryReplyBubble';
 import MediaPreviewModal from './ImagePreviewModal';
 import ReplyPreview from './ReplyPreview';
-import Reaction from './Reaction';
+import Reaction, { useOpenMessageMenu } from './Reaction';
 import FailedMessageRow from './v2/FailedMessageRow';
 import { ExtendedMessage } from '../types/chat';
 import { useInboxRowActions } from '../../context/InboxContext';
@@ -312,115 +311,11 @@ async function autoSaveMediaOnce(
   }
 }
 
-// ─── Component ────────────────────────────────────────────────────────────────
-
-// ─── Media action sheet (replaces system Alert) ───────────────────────────────
-
-function MediaActionSheet({
-  url,
-  type,
-  onClose,
-  onDelete,
-}: {
-  url: string | null;
-  type: 'image' | 'video';
-  onClose: () => void;
-  /**
-   * Only present for the user's own media. Long-pressing media opens THIS sheet,
-   * which swallowed the gesture before the reaction tray (where Delete lives)
-   * could appear — so a photo or video could never be deleted after sending.
-   */
-  onDelete?: () => void;
-}) {
-  if (!url) return null;
-  const label = type === 'video' ? 'video' : 'photo';
-  return (
-    <SheetModal visible={!!url} onClose={onClose}>
-      <View style={sheet.container}>
-        <View style={sheet.handle} />
-        <TouchableOpacity
-          style={sheet.action}
-          onPress={() => {
-            onClose();
-            downloadMediaToGallery(url, type);
-          }}
-          activeOpacity={0.7}
-        >
-          <Text style={sheet.actionIcon}>{type === 'video' ? '🎬' : '🖼️'}</Text>
-          <Text style={sheet.actionText}>Save {label} to gallery</Text>
-        </TouchableOpacity>
-        {onDelete ? (
-          <>
-            <View style={sheet.divider} />
-            <TouchableOpacity
-              style={sheet.action}
-              onPress={() => {
-                onClose();
-                onDelete();
-              }}
-              activeOpacity={0.7}
-            >
-              <Text style={sheet.actionIcon}>🗑️</Text>
-              <Text style={[sheet.actionText, sheet.destructiveText]}>
-                Delete {label}
-              </Text>
-            </TouchableOpacity>
-          </>
-        ) : null}
-        <View style={sheet.divider} />
-        <TouchableOpacity
-          style={sheet.action}
-          onPress={onClose}
-          activeOpacity={0.7}
-        >
-          <Text style={sheet.cancelText}>Cancel</Text>
-        </TouchableOpacity>
-      </View>
-    </SheetModal>
-  );
+/** A photo or video bubble: tap opens it, long-press opens the message menu (reply, forward, save, unsend). */
+function MediaTouchable(props: React.ComponentProps<typeof TouchableOpacity>) {
+  const openMenu = useOpenMessageMenu();
+  return <TouchableOpacity {...props} onLongPress={openMenu ?? undefined} delayLongPress={350} activeOpacity={0.92} />;
 }
-
-const sheet = themedStyles(() => StyleSheet.create({
-  destructiveText: { color: '#E5484D' },
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)' },
-  container: {
-    backgroundColor: colorss.white,
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    paddingBottom: Platform.OS === 'ios' ? 32 : 16,
-    paddingHorizontal: 0,
-  },
-  handle: {
-    width: 36,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: colorss.border,
-    alignSelf: 'center',
-    marginTop: 10,
-    marginBottom: 8,
-  },
-  action: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 14,
-    paddingHorizontal: 20,
-    paddingVertical: 16,
-  },
-  actionIcon: { fontSize: 22 },
-  actionText: { fontSize: 16, fontWeight: '500', color: colorss.textPrimary },
-  divider: {
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: colorss.border,
-    marginHorizontal: 0,
-  },
-  cancelText: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: colorss.error,
-    textAlign: 'center',
-    flex: 1,
-  },
-}));
 
 // ─── Component ────────────────────────────────────────────────────────────────
 
@@ -433,8 +328,6 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
   const msg = currentMessage as ExtendedMessage;
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [previewType, setPreviewType] = useState<'image' | 'video'>('image');
-  const [sheetUrl, setSheetUrl] = useState<string | null>(null);
-  const [sheetType, setSheetType] = useState<'image' | 'video'>('image');
   const { isDark, colors } = useAppTheme();
   const { lang } = useLanguage();
   // Data saver: photos and videos from others wait for a tap when auto-download is off.
@@ -452,17 +345,10 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
   // Modals mount on first use (not per row up front) and then STAY mounted, so
   // their close animation still plays.
   const [previewEverOpened, setPreviewEverOpened] = useState(false);
-  const [sheetEverOpened, setSheetEverOpened] = useState(false);
   const openPreview = useCallback((url: string, type: 'image' | 'video') => {
     setPreviewEverOpened(true);
     setPreviewType(type);
     setPreviewUrl(url);
-  }, []);
-
-  const openSheet = useCallback((url: string, type: 'image' | 'video') => {
-    setSheetEverOpened(true);
-    setSheetType(type);
-    setSheetUrl(url);
   }, []);
 
   if (msg.threadIntro) {
@@ -802,7 +688,7 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
   if (media?.type === 'image') {
     const imageUri = media.url ?? media.remoteUri ?? media.localUri ?? '';
     return (
-      <Reaction {...reactionProps}>
+      <Reaction {...reactionProps} onSaveMedia={imageUri && !media.uploading ? () => void downloadMediaToGallery(imageUri, 'image') : undefined}>
         <View
           style={[styles.column, bubbleWidthStyle, isOwn ? styles.alignRight : leftAlign, runGap]}
         >
@@ -822,15 +708,10 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
           {!isOwn && !autoPhoto && !mediaForced && !media.localUri ? (
             <DownloadPlaceholder label="Photo" sizeBytes={media.size} onPress={() => setMediaForced(true)} />
           ) : (
-          <TouchableOpacity
+          <MediaTouchable
             onPress={() =>
               !media.uploading && imageUri && openPreview(imageUri, 'image')
             }
-            onLongPress={() =>
-              !media.uploading && imageUri && openSheet(imageUri, 'image')
-            }
-            activeOpacity={0.92}
-            delayLongPress={350}
           >
             <FastImage
               source={{ uri: imageUri }}
@@ -847,7 +728,7 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
                 <Text style={styles.overlayText}>Upload failed</Text>
               </View>
             )}
-          </TouchableOpacity>
+          </MediaTouchable>
           )}
         </View>
         {previewEverOpened ? (
@@ -857,16 +738,6 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
           mediaUrl={previewUrl}
           mediaType="image"
           onClose={() => setPreviewUrl(null)}
-        />
-
-        ) : null}
-        {sheetEverOpened ? (
-
-          <MediaActionSheet
-          url={sheetUrl}
-          type={sheetType}
-          onClose={() => setSheetUrl(null)}
-          onDelete={isOwn ? () => handleDelete(msg as IMessage) : undefined}
         />
 
         ) : null}
@@ -880,7 +751,7 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
     const videoUri = media.url ?? media.remoteUri ?? media.localUri ?? '';
     const thumbUri = media.thumbnail ?? undefined;
     return (
-      <Reaction {...reactionProps}>
+      <Reaction {...reactionProps} onSaveMedia={videoUri && !media.uploading ? () => void downloadMediaToGallery(videoUri, 'video') : undefined}>
         <View
           style={[styles.column, bubbleWidthStyle, isOwn ? styles.alignRight : leftAlign, runGap]}
         >
@@ -890,16 +761,11 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
           {!isOwn && !autoVideo && !mediaForced && !media.localUri ? (
             <DownloadPlaceholder label="Video" sizeBytes={media.size} onPress={() => setMediaForced(true)} />
           ) : (
-          <TouchableOpacity
+          <MediaTouchable
             style={styles.mediaWrapper}
             onPress={() =>
               !media.uploading && videoUri && openPreview(videoUri, 'video')
             }
-            onLongPress={() =>
-              !media.uploading && videoUri && openSheet(videoUri, 'video')
-            }
-            activeOpacity={0.92}
-            delayLongPress={350}
           >
             {thumbUri ? (
               <FastImage
@@ -925,7 +791,7 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
                 <UploadRing messageId={String(msg._id)} />
               </View>
             )}
-          </TouchableOpacity>
+          </MediaTouchable>
           )}
           {previewEverOpened ? (
 
@@ -934,16 +800,6 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
             mediaUrl={previewUrl}
             mediaType="video"
             onClose={() => setPreviewUrl(null)}
-          />
-
-          ) : null}
-          {sheetEverOpened ? (
-
-            <MediaActionSheet
-            url={sheetUrl}
-            type={sheetType}
-            onClose={() => setSheetUrl(null)}
-            onDelete={isOwn ? () => handleDelete(msg as IMessage) : undefined}
           />
 
           ) : null}

@@ -24,6 +24,7 @@ import {
   Pin,
   MoreHorizontal,
   Plus,
+  Download,
 } from 'lucide-react-native';
 import ReactionPicker from '../expression/ReactionPicker';
 import { getMessageActionHandlers } from '../../services/v2/messageActionBus';
@@ -47,7 +48,16 @@ type ReactionProps = {
   showMeta?: boolean;
   /** Latest outgoing message: the only one that carries the Seen status. */
   showSeen?: boolean;
+  /** Photos and videos: adds "Save to gallery" to the message menu. */
+  onSaveMedia?: () => void;
 };
+
+/**
+ * Lets a bubble's own touchable (a photo, a video) open this message's menu on long-press:
+ * an inner touchable takes the gesture, so the outer long-press never fires.
+ */
+const MessageMenuContext = React.createContext<(() => void) | null>(null);
+export const useOpenMessageMenu = () => React.useContext(MessageMenuContext);
 
 type ActionButton = {
   id: string;
@@ -116,6 +126,7 @@ export default function Reaction({
   children,
   showMeta = true,
   showSeen = false,
+  onSaveMedia,
 }: ReactionProps) {
   const colors = useColors();
   // Pull all actions from context — zero prop drilling
@@ -377,6 +388,16 @@ export default function Reaction({
       },
     },
     ...editAction,
+    ...(onSaveMedia
+      ? [
+          {
+            id: 'save',
+            label: 'Save to gallery',
+            icon: <Download size={19} color={colors.textPrimary} />,
+            onPress: () => closeTray(onSaveMedia),
+          },
+        ]
+      : []),
     ...(currentMessage.text && !currentMessage.system
       ? [
           {
@@ -638,7 +659,7 @@ export default function Reaction({
                       ]}
         >
           <Pressable onLongPress={handleLongPress} onPress={handleMediaPress}>
-            {children}
+            <MessageMenuContext.Provider value={handleLongPress}>{children}</MessageMenuContext.Provider>
           </Pressable>
 
           {hasReactions && (
