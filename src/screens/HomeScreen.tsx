@@ -955,7 +955,11 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
     },
   }), [colorss]);
 
-  const ListHeader = useCallback(
+  // An element, not a component: FlatList mounts a component prop as its own
+  // type, so a new function after every poll, message or presence change
+  // remounted the whole story strip (avatars reloaded, strip scrolled back,
+  // header height jumped). An element is updated in place instead.
+  const listHeader = useMemo(
     () => (
       <>
         {showStoryStrips ? (
@@ -1050,7 +1054,7 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
             renderItem={renderFriend}
             keyExtractor={item => `friend_${item.userId}`}
             contentInsetAdjustmentBehavior="automatic"
-            ListHeaderComponent={ListHeader}
+            ListHeaderComponent={listHeader}
             showsVerticalScrollIndicator={false}
             contentContainerStyle={styles.listContent}
             onEndReached={() => void loadFriends(false)}
@@ -1091,7 +1095,7 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
             contentInsetAdjustmentBehavior="automatic"
             initialNumToRender={12}
             windowSize={9}
-            ListHeaderComponent={ListHeader}
+            ListHeaderComponent={listHeader}
             showsVerticalScrollIndicator={false}
             contentContainerStyle={styles.listContent}
             onEndReached={() => void loadMoreConversations()}
