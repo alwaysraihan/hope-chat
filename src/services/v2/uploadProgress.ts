@@ -43,6 +43,11 @@ export function cancelUpload(id: string): void {
   emit();
 }
 
+/** The signal of an upload that is registered (queued or running), or null if it was cancelled. */
+export function getUploadSignal(id: string): AbortSignal | null {
+  return entries.get(id)?.controller.signal ?? null;
+}
+
 export function finishUpload(id: string): void {
   if (entries.delete(id)) emit();
 }

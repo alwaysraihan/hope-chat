@@ -169,7 +169,7 @@ import DocumentPreviewSheet from '../components/message/v2/DocumentPreviewSheet'
 import { pickDocument, type PickedDocument } from '../services/v2/documents';
 import { buildDocumentWire, extensionOfName, parseDocumentWire } from '../services/v2/documentWire';
 import { translations } from '../i18n/translations';
-import { finishUpload, setUploadProgress, startUpload } from '../services/v2/uploadProgress';
+import { finishUpload, getUploadSignal, setUploadProgress, startUpload } from '../services/v2/uploadProgress';
 import RNFS from 'react-native-fs';
 import { prepareChatVideo } from '../services/media/chatVideo';
 import { clearOldTrims } from '../services/media/mediaEdit';
@@ -2643,6 +2643,18 @@ export function InboxProvider({
 
   // ─── Send media (image / video) ────────────────────────────────────────────
 
+  const newMediaMessage = useCallback(
+    (localUri: string, mediaType: 'image' | 'video', thumbnail?: string): ExtendedMessage => ({
+      _id: `media_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      text: '',
+      createdAt: new Date(),
+      user: { _id: user._id },
+      media: { type: mediaType, localUri, thumbnail, uploading: true },
+      pending: true,
+    }),
+    [user._id],
+  );
+
   const sendMediaMessage = useCallback(
     async (
       localUri: string,
@@ -2651,20 +2663,18 @@ export function InboxProvider({
       /** Re-send this failed bubble in place rather than adding one. */
       retryOf?: ExtendedMessage,
       onFailed?: (id: string) => void,
+      /** A bubble queueMedia already put in the thread (multi-send): use it instead of adding one. */
+      queued?: ExtendedMessage,
     ): Promise<'sent' | 'failed' | 'cancelled'> => {
-      const msg: ExtendedMessage = retryOf ? restartedUpload(retryOf) : {
-        _id: `media_${Date.now()}`,
-        text: '',
-        createdAt: new Date(),
-        user: { _id: user._id },
-        media: { type: mediaType, localUri, thumbnail, uploading: true },
-        pending: true,
-      };
+      const msg: ExtendedMessage = queued ?? (retryOf ? restartedUpload(retryOf) : newMediaMessage(localUri, mediaType, thumbnail));
 
-      if (retryOf) updateMessage(msg._id, msg);
+      if (queued) {
+        // Cancelled while it waited its turn: its bubble is already gone.
+        if (!getUploadSignal(String(queued._id))) return 'cancelled';
+      } else if (retryOf) updateMessage(msg._id, msg);
       else appendMessage(msg);
       const uploadId = String(msg._id);
-      const signal = startUpload(uploadId);
+      const signal = queued ? getUploadSignal(uploadId)! : startUpload(uploadId);
       // A cancelled first send disappears; a cancelled retry goes back to "Not sent".
       const cancelled = () => {
         if (retryOf) {
@@ -2703,8 +2713,10 @@ export function InboxProvider({
             });
             if (prepared.status === 'cancelled' || signal.aborted) return cancelled();
             if (prepared.status === 'too_large') {
+              // Retrying can't help, so no "Not sent" bubble: it goes, like a cancel.
               Toast.error(`That video is too long to send. Videos can be up to 50 MB, about ${MAX_CHAT_VIDEO_MINUTES} minutes.`);
-              throw new Error('video-too-large');
+              finishUpload(uploadId);
+              return cancelled();
             }
             uploadUri = prepared.uri;
           }
@@ -2829,6 +2841,7 @@ export function InboxProvider({
       useV2Messages,
       ensureRequestAccepted,
       noteRefusal,
+      newMediaMessage,
     ],
   );
 
@@ -3205,14 +3218,27 @@ function isVideoAsset(asset: {
       const hold = held ? (id: string) => heldCaptions.current.set(id, held) : undefined;
       // Sequential on purpose: ten parallel multipart POSTs on a mobile uplink
       // slow each other into timeouts, and one at a time keeps the order.
+      // Every bubble shows at once with its own ring and X (like WhatsApp), then
+      // each is compressed and uploaded in turn. A cancel while waiting removes it.
+      const queue = items.map(item => {
+        const msg = newMediaMessage(item.uri, item.type);
+        appendMessage(msg);
+        const signal = startUpload(String(msg._id));
+        let started = false;
+        signal.addEventListener('abort', () => {
+          if (!started) deleteMessage(msg._id);
+        });
+        return { item, msg, start: () => (started = true) };
+      });
       const results: string[] = [];
-      for (const item of items) {
-        results.push(await sendMediaMessage(item.uri, item.type, undefined, undefined, hold));
+      for (const { item, msg, start } of queue) {
+        start();
+        results.push(await sendMediaMessage(item.uri, item.type, undefined, undefined, hold, msg));
       }
       // If nothing went out the caption waits on the failed bubble and follows its retry.
       if (held && !held.messageId && results.includes('sent')) sendCaption(held);
     },
-    [sendMediaMessage, sendCaption],
+    [sendMediaMessage, sendCaption, newMediaMessage, appendMessage, deleteMessage],
   );
 
   // ─── Documents: pick, preview, send ────────────────────────────────────────

@@ -39,6 +39,11 @@ describe('planChatVideo', () => {
     expect(MAX_CHAT_VIDEO_MINUTES).toBeGreaterThanOrEqual(10);
   });
 
+  it('sends a long clip as it is when the original already fits', () => {
+    // 15 minutes of 1080p at a low bitrate: too long to re-encode into 50 MB, but it is only 34 MB.
+    expect(planChatVideo({ fileSizeBytes: 34 * MB, width: 1920, height: 1080, durationSec: 15 * 60 })).toEqual({ action: 'send_as_is' });
+  });
+
   it('compresses when the length is unknown', () => {
     expect(planChatVideo({ fileSizeBytes: 80 * MB })).toMatchObject({ action: 'compress', maxSize: LONG_EDGE_720 });
   });

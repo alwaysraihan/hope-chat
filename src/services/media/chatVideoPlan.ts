@@ -65,7 +65,8 @@ export function planChatVideo(probe: VideoProbe): ChatVideoPlan {
   if (!(duration > 0)) return { action: 'compress', maxSize: LONG_EDGE_720, bitrate: UNKNOWN_LENGTH_BPS };
 
   const fit = bitrateForLength(duration);
-  if (fit < MIN_VIDEO_BPS) return { action: 'too_long' };
+  // Too long to compress into 50 MB, but the original may already fit: send that.
+  if (fit < MIN_VIDEO_BPS) return size > 0 && size <= CHAT_VIDEO_LIMIT_BYTES ? { action: 'send_as_is' } : { action: 'too_long' };
   const bitrate = Math.min(MAX_VIDEO_BPS, fit);
   return { action: 'compress', maxSize: bitrate < BPS_FOR_720 ? LONG_EDGE_480 : LONG_EDGE_720, bitrate };
 }

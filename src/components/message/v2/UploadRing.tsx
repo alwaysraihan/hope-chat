@@ -23,6 +23,7 @@ export default function UploadRing({ messageId }: { messageId: string }) {
       style={s.wrap}
     >
       <View style={s.ring}>
+        <View style={s.disc} />
         <Svg width={SIZE} height={SIZE}>
           <Circle cx={SIZE / 2} cy={SIZE / 2} r={R} stroke="rgba(255,255,255,0.3)" strokeWidth={STROKE} fill="none" />
           <Circle
@@ -50,6 +51,14 @@ export default function UploadRing({ messageId }: { messageId: string }) {
 const s = StyleSheet.create({
   wrap: { alignItems: 'center', gap: 6 },
   ring: { width: SIZE, height: SIZE },
+  // Keeps the ring and X readable over bright photos and video frames.
+  disc: { ...StyleSheet.absoluteFill, borderRadius: SIZE / 2, backgroundColor: 'rgba(0,0,0,0.45)' },
   center: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
-  label: { color: '#fff', fontSize: 12.5, fontWeight: '600' },
+  label: {
+    color: '#fff',
+    fontSize: 12.5,
+    fontWeight: '600',
+    textShadowColor: 'rgba(0,0,0,0.6)',
+    textShadowRadius: 3,
+  },
 });

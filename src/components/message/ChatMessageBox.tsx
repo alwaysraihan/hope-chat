@@ -781,11 +781,14 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
                 resizeMode="cover"
               />
             )}
-            <View style={styles.videoPlayOverlay}>
-              <View style={styles.playCircle}>
-                <Text style={styles.playTriangle}>▶</Text>
+            {/* The play button only once it can play: under the upload ring the two overlapped. */}
+            {!media.uploading ? (
+              <View style={styles.videoPlayOverlay}>
+                <View style={styles.playCircle}>
+                  <Text style={styles.playTriangle}>▶</Text>
+                </View>
               </View>
-            </View>
+            ) : null}
             {media.uploading && (
               <View style={styles.overlay}>
                 <UploadRing messageId={String(msg._id)} />

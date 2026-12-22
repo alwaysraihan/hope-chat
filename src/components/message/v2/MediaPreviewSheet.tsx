@@ -3,6 +3,7 @@ import {
   Image,
   KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -13,8 +14,20 @@ import {
 } from 'react-native';
 import Video from 'react-native-video';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Crop, Pencil, Play, Scissors, Send, Trash2, X } from 'lucide-react-native';
-import { cropPhoto, editPhoto, trimVideo } from '../../../services/media/mediaEdit';
+import {
+  Crop,
+  Pencil,
+  Play,
+  Scissors,
+  Send,
+  Trash2,
+  X,
+} from 'lucide-react-native';
+import {
+  cropPhoto,
+  editPhoto,
+  trimVideo,
+} from '../../../services/media/mediaEdit';
 import { Toast } from '../../Toast';
 
 export type PickedMedia = { uri: string; type: 'image' | 'video' };
@@ -28,8 +41,10 @@ type Props = {
 
 /** Review picked photos and videos, add a caption, then send. */
 export default function MediaPreviewSheet({ items, onCancel, onSend }: Props) {
-  const { width } = useWindowDimensions();
-  const { top, bottom } = useSafeAreaInsets();
+  const { width: windowWidth } = useWindowDimensions();
+  const { top, bottom, left, right } = useSafeAreaInsets();
+  // Pages fill the width inside the safe area (side insets only matter in landscape).
+  const width = windowWidth - left - right;
   const [list, setList] = useState<PickedMedia[]>([]);
   const [index, setIndex] = useState(0);
   const [caption, setCaption] = useState('');
@@ -69,10 +84,21 @@ export default function MediaPreviewSheet({ items, onCancel, onSend }: Props) {
     setEditing(true);
     try {
       const out =
-        tool === 'trim' ? await trimVideo(item.uri) : tool === 'crop' ? await cropPhoto(item.uri) : await editPhoto(item.uri);
-      if (out) setList(prev => prev.map((m, i) => (i === current ? { ...m, uri: out } : m)));
+        tool === 'trim'
+          ? await trimVideo(item.uri)
+          : tool === 'crop'
+            ? await cropPhoto(item.uri)
+            : await editPhoto(item.uri);
+      if (out)
+        setList(prev =>
+          prev.map((m, i) => (i === current ? { ...m, uri: out } : m)),
+        );
     } catch {
-      Toast.error(tool === 'trim' ? "Couldn't open the video trimmer." : "Couldn't open the photo editor.");
+      Toast.error(
+        tool === 'trim'
+          ? "Couldn't open the video trimmer."
+          : "Couldn't open the photo editor.",
+      );
     } finally {
       setEditing(false);
     }
@@ -87,94 +113,180 @@ export default function MediaPreviewSheet({ items, onCancel, onSend }: Props) {
 
   return (
     <Modal visible animationType="slide" onRequestClose={onCancel}>
-      <KeyboardAvoidingView behavior="padding" style={[s.root, { paddingTop: top, paddingBottom: Math.max(bottom, 8) }]}>
-        <View style={s.header}>
-          <Pressable style={s.iconBtn} onPress={onCancel} accessibilityRole="button" accessibilityLabel="Cancel">
-            <X size={24} color="#fff" />
-          </Pressable>
-          <Text style={s.count}>{list.length > 1 ? `${current + 1} of ${list.length}` : ''}</Text>
-          <View style={s.tools}>
-            {list[current]?.type === 'video' ? (
-              <Pressable style={s.iconBtn} onPress={() => void edit('trim')} disabled={editing} accessibilityRole="button" accessibilityLabel="Trim video">
-                <Scissors size={22} color="#fff" />
-              </Pressable>
-            ) : (
-              <>
-                <Pressable style={s.iconBtn} onPress={() => void edit('crop')} disabled={editing} accessibilityRole="button" accessibilityLabel="Crop photo">
-                  <Crop size={22} color="#fff" />
-                </Pressable>
-                <Pressable style={s.iconBtn} onPress={() => void edit('edit')} disabled={editing} accessibilityRole="button" accessibilityLabel="Edit photo: draw, text, stickers, filters">
-                  <Pencil size={22} color="#fff" />
-                </Pressable>
-              </>
-            )}
-            <Pressable style={s.iconBtn} onPress={removeCurrent} disabled={editing} accessibilityRole="button" accessibilityLabel="Remove this item">
-              <Trash2 size={22} color="#fff" />
-            </Pressable>
-          </View>
-        </View>
-
-        <ScrollView
-          ref={pager}
-          horizontal
-          pagingEnabled
-          showsHorizontalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-          onMomentumScrollEnd={e => setIndex(Math.round(e.nativeEvent.contentOffset.x / width))}
-          style={s.pager}
+      {/* Safe-area padding lives outside the KeyboardAvoidingView: with behavior="padding" it sets its own
+          paddingBottom (0 with the keyboard closed), which pushed the caption bar under the home indicator. */}
+      <View
+        style={[
+          s.root,
+          {
+            paddingTop: top,
+            paddingBottom: Math.max(bottom, 8),
+            paddingLeft: left,
+            paddingRight: right,
+          },
+        ]}
+      >
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          style={s.fill1}
         >
-          {list.map((m, i) => (
-            <View key={m.uri} style={{ width, flex: 1 }}>
-              {m.type === 'image' ? (
-                <Image source={{ uri: m.uri }} style={s.fill} resizeMode="contain" accessibilityLabel={`Photo ${i + 1}`} />
-              ) : i === current ? (
-                <Video source={{ uri: m.uri }} style={s.fill} resizeMode="contain" paused controls />
-              ) : null}
-            </View>
-          ))}
-        </ScrollView>
-
-        {list.length > 1 ? (
-          <ScrollView horizontal style={s.strip} contentContainerStyle={s.stripContent} keyboardShouldPersistTaps="handled">
-            {list.map((m, i) => (
+          <View style={s.header}>
+            <Pressable
+              style={s.iconBtn}
+              onPress={onCancel}
+              accessibilityRole="button"
+              accessibilityLabel="Cancel"
+            >
+              <X size={24} color="#fff" />
+            </Pressable>
+            <Text style={s.count}>
+              {list.length > 1 ? `${current + 1} of ${list.length}` : ''}
+            </Text>
+            <View style={s.tools}>
+              {list[current]?.type === 'video' ? (
+                <Pressable
+                  style={s.iconBtn}
+                  onPress={() => void edit('trim')}
+                  disabled={editing}
+                  accessibilityRole="button"
+                  accessibilityLabel="Trim video"
+                >
+                  <Scissors size={22} color="#fff" />
+                </Pressable>
+              ) : (
+                <>
+                  <Pressable
+                    style={s.iconBtn}
+                    onPress={() => void edit('crop')}
+                    disabled={editing}
+                    accessibilityRole="button"
+                    accessibilityLabel="Crop photo"
+                  >
+                    <Crop size={22} color="#fff" />
+                  </Pressable>
+                  <Pressable
+                    style={s.iconBtn}
+                    onPress={() => void edit('edit')}
+                    disabled={editing}
+                    accessibilityRole="button"
+                    accessibilityLabel="Edit photo: draw, text, stickers, filters"
+                  >
+                    <Pencil size={22} color="#fff" />
+                  </Pressable>
+                </>
+              )}
               <Pressable
-                key={m.uri}
-                onPress={() => goTo(i)}
+                style={s.iconBtn}
+                onPress={removeCurrent}
+                disabled={editing}
                 accessibilityRole="button"
-                accessibilityLabel={`${m.type === 'video' ? 'Video' : 'Photo'} ${i + 1}`}
-                accessibilityState={{ selected: i === current }}
-                style={[s.thumb, i === current && s.thumbActive]}
+                accessibilityLabel="Remove this item"
               >
-                {m.type === 'image' ? <Image source={{ uri: m.uri }} style={s.fill} /> : <Play size={20} color="#fff" />}
+                <Trash2 size={22} color="#fff" />
               </Pressable>
+            </View>
+          </View>
+
+          <ScrollView
+            ref={pager}
+            horizontal
+            pagingEnabled
+            showsHorizontalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            onMomentumScrollEnd={e =>
+              setIndex(Math.round(e.nativeEvent.contentOffset.x / width))
+            }
+            style={s.pager}
+          >
+            {list.map((m, i) => (
+              <View key={m.uri} style={{ width, flex: 1 }}>
+                {m.type === 'image' ? (
+                  <Image
+                    source={{ uri: m.uri }}
+                    style={s.fill}
+                    resizeMode="contain"
+                    accessibilityLabel={`Photo ${i + 1}`}
+                  />
+                ) : i === current ? (
+                  <Video
+                    source={{ uri: m.uri }}
+                    style={s.fill}
+                    resizeMode="contain"
+                    paused
+                    controls
+                  />
+                ) : null}
+              </View>
             ))}
           </ScrollView>
-        ) : null}
 
-        <View style={s.composer}>
-          <TextInput
-            value={caption}
-            onChangeText={setCaption}
-            placeholder="Add a caption…"
-            placeholderTextColor="#9A9AA5"
-            style={s.input}
-            multiline
-            maxLength={1000}
-            accessibilityLabel="Caption"
-          />
-          <Pressable style={s.send} onPress={send} accessibilityRole="button" accessibilityLabel="Send">
-            <Send size={20} color="#fff" />
-          </Pressable>
-        </View>
-      </KeyboardAvoidingView>
+          {list.length > 1 ? (
+            <ScrollView
+              horizontal
+              style={s.strip}
+              contentContainerStyle={s.stripContent}
+              keyboardShouldPersistTaps="handled"
+            >
+              {list.map((m, i) => (
+                <Pressable
+                  key={m.uri}
+                  onPress={() => goTo(i)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${m.type === 'video' ? 'Video' : 'Photo'} ${i + 1}`}
+                  accessibilityState={{ selected: i === current }}
+                  style={[s.thumb, i === current && s.thumbActive]}
+                >
+                  {m.type === 'image' ? (
+                    <Image source={{ uri: m.uri }} style={s.fill} />
+                  ) : (
+                    <Play size={20} color="#fff" />
+                  )}
+                </Pressable>
+              ))}
+            </ScrollView>
+          ) : null}
+
+          <View style={s.composer}>
+            <TextInput
+              value={caption}
+              onChangeText={setCaption}
+              placeholder="Add a caption…"
+              placeholderTextColor="#9A9AA5"
+              style={s.input}
+              multiline
+              maxLength={1000}
+              accessibilityLabel="Caption"
+            />
+            <Pressable
+              style={s.send}
+              onPress={send}
+              accessibilityRole="button"
+              accessibilityLabel="Send"
+            >
+              <Send size={20} color="#fff" />
+            </Pressable>
+          </View>
+        </KeyboardAvoidingView>
+      </View>
     </Modal>
   );
 }
 
 const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#000' },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 8 },
-  iconBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  fill1: { flex: 1 },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 8,
+  },
+  iconBtn: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   count: { color: '#fff', fontSize: 15, fontWeight: '600' },
   tools: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   pager: { flex: 1 },
@@ -193,7 +305,13 @@ const s = StyleSheet.create({
     borderColor: 'transparent',
   },
   thumbActive: { borderColor: '#FF4E8C' },
-  composer: { flexDirection: 'row', alignItems: 'flex-end', gap: 10, paddingHorizontal: 12, paddingTop: 8 },
+  composer: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingTop: 8,
+  },
   input: {
     flex: 1,
     minHeight: 44,
@@ -205,5 +323,12 @@ const s = StyleSheet.create({
     color: '#fff',
     fontSize: 15.5,
   },
-  send: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#FF4E8C', alignItems: 'center', justifyContent: 'center' },
+  send: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: '#FF4E8C',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
 });
