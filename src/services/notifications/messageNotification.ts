@@ -1,4 +1,5 @@
 import notifee, {
+  AndroidGroupAlertBehavior,
   AndroidImportance,
   AndroidStyle,
 } from '@notifee/react-native';
@@ -17,7 +18,11 @@ import {
   replyActionLabels,
 } from './notificationReply';
 
-export const MESSAGE_CHANNEL_ID = 'hopechat_messages_v1';
+export const MESSAGE_CHANNEL_ID = 'hopechat_messages_v2';
+export const GROUP_CHANNEL_ID = 'hopechat_groups_v1';
+/** Channels are immutable, so a new sound meant a new id. */
+const OLD_MESSAGE_CHANNEL_ID = 'hopechat_messages_v1';
+let oldChannelDeleted = false;
 /** Muted chats: shown, but no sound / no heads-up. */
 export const MUTED_CHANNEL_ID = 'hopechat_messages_muted_v1';
 /** Small-icon tint, the same pink Hopenity uses (res/values/colors.xml notification_accent). */
@@ -66,7 +71,8 @@ async function refreshSummary(): Promise<void> {
     const displayed = await notifee.getDisplayedNotifications();
     const chats = displayed.filter(
       n =>
-        n.notification?.android?.channelId === MESSAGE_CHANNEL_ID &&
+        (n.notification?.android?.channelId === MESSAGE_CHANNEL_ID ||
+          n.notification?.android?.channelId === GROUP_CHANNEL_ID) &&
         n.id !== SUMMARY_NOTIFICATION_ID,
     );
     if (chats.length === 0) {
@@ -101,6 +107,8 @@ async function refreshSummary(): Promise<void> {
         color: NOTIFICATION_ACCENT,
         groupId: MESSAGE_GROUP_ID,
         groupSummary: true,
+        // Only the chat's own row sounds, not the roll-up after it.
+        groupAlertBehavior: AndroidGroupAlertBehavior?.CHILDREN,
         pressAction: { id: 'default', launchActivity: 'default' },
       },
     });
@@ -119,11 +127,28 @@ async function refreshSummary(): Promise<void> {
 export const ALLOWED_PUSH_TYPES = new Set(['MESSAGE', 'DONATION_REQUEST']);
 
 export async function ensureMessagesChannel(): Promise<void> {
+  if (!oldChannelDeleted) {
+    try {
+      await notifee.deleteChannel(OLD_MESSAGE_CHANNEL_ID);
+      oldChannelDeleted = true;
+    } catch {
+      /* try again next time */
+    }
+  }
   await notifee.createChannel({
     id: MESSAGE_CHANNEL_ID,
     name: 'Messages & Requests',
     importance: AndroidImportance.HIGH,
-    sound: 'default',
+    sound: 'hc_message',
+    vibration: true,
+    lights: true,
+    lightColor: NOTIFICATION_ACCENT,
+  });
+  await notifee.createChannel({
+    id: GROUP_CHANNEL_ID,
+    name: 'Group messages',
+    importance: AndroidImportance.HIGH,
+    sound: 'hc_group',
     vibration: true,
     lights: true,
     lightColor: NOTIFICATION_ACCENT,
@@ -328,7 +353,11 @@ export async function displayMessagingNotification(
     mutedIds = require('../chatPrefs').getMutedConversationIds() as string[];
   } catch { /* treat as not muted */ }
   const silent = shouldSilenceNotification(type, chatId, mutedIds);
-  const channelId = silent ? MUTED_CHANNEL_ID : MESSAGE_CHANNEL_ID;
+  const channelId = silent
+    ? MUTED_CHANNEL_ID
+    : isGroup
+      ? GROUP_CHANNEL_ID
+      : MESSAGE_CHANNEL_ID;
   const importance = silent ? AndroidImportance.LOW : AndroidImportance.HIGH;
 
   await ensureMessagesChannel();
@@ -465,7 +494,10 @@ export async function showReplyFailure(
       body: message,
       data: { ...data, history: '' },
       android: {
-        channelId: MESSAGE_CHANNEL_ID,
+        channelId:
+          pick(data, 'is_group', 'isGroup') === 'true' || pick(data, 'group_name', 'groupName')
+            ? GROUP_CHANNEL_ID
+            : MESSAGE_CHANNEL_ID,
         smallIcon: 'ic_stat_notification',
         color: NOTIFICATION_ACCENT,
         groupId: MESSAGE_GROUP_ID,

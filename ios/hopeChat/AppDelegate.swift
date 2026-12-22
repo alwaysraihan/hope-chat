@@ -62,6 +62,13 @@ class AppDelegate: UIResponder, UIApplicationDelegate, PKPushRegistryDelegate {
     let callKitAllowed = AppDelegate.computeCallKitAllowed()
     UserDefaults.standard.set(callKitAllowed, forKey: AppDelegate.callKitAllowedKey)
     if callKitAllowed {
+      // CallKit reads the settings JS saved last time; a VoIP push can arrive
+      // before JS runs after an update, so add the ringtone here too.
+      let key = "RNCallKeepSettings"
+      if var settings = UserDefaults.standard.dictionary(forKey: key) {
+        settings["ringtoneSound"] = "hc_ringtone.caf"
+        UserDefaults.standard.set(settings, forKey: key)
+      }
       let registry = PKPushRegistry(queue: DispatchQueue.main)
       registry.delegate = self
       registry.desiredPushTypes = [.voIP]

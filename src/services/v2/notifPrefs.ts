@@ -31,3 +31,22 @@ export function setLockScreenPreviews(v: boolean): void {
     /* ignore */
   }
 }
+
+const K_IN_APP_SOUNDS = 'in_app_sounds_v1';
+
+/** Sounds inside the app (the "sent" tick) are ON unless turned off. */
+export function getInAppSounds(): boolean {
+  try {
+    return store().getBoolean(K_IN_APP_SOUNDS) !== false;
+  } catch {
+    return true;
+  }
+}
+
+export function setInAppSounds(v: boolean): void {
+  try {
+    store().set(K_IN_APP_SOUNDS, v);
+  } catch {
+    /* ignore */
+  }
+}

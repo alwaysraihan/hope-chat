@@ -1,11 +1,10 @@
 package com.hopechat
 
+import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioManager
-import android.media.Ringtone
-import android.media.RingtoneManager
-import android.media.ToneGenerator
-import android.os.Build
+import android.media.MediaPlayer
+import android.media.SoundPool
 import android.os.Handler
 import android.os.Looper
 import android.view.WindowManager
@@ -22,26 +21,14 @@ class HopeChatCallRingtoneModule(private val reactContext: ReactApplicationConte
 
   override fun getName(): String = NAME
 
-  private var ringtone: Ringtone? = null
+  private var ringtonePlayer: MediaPlayer? = null
+  private var ringbackPlayer: MediaPlayer? = null
+
+  private var soundPool: SoundPool? = null
+  private val uiSoundIds = HashMap<String, Int>()
+  private val loadedUiSounds = HashSet<Int>()
 
   private val mainHandler = Handler(Looper.getMainLooper())
-
-  private var outgoingHandler: Handler? = null
-  private var outgoingToneGen: ToneGenerator? = null
-
-  private val outgoingRingRunnable =
-    object : Runnable {
-      override fun run() {
-        val h = outgoingHandler ?: return
-        val tg = outgoingToneGen ?: return
-        try {
-          tg.startTone(ToneGenerator.TONE_SUP_RINGTONE, 2200)
-        } catch (_: Exception) {
-          /* device may not support this tone type */
-        }
-        h.postDelayed(this, 2600)
-      }
-    }
 
   companion object {
     const val NAME = "HopeChatCallRingtone"
@@ -85,33 +72,46 @@ class HopeChatCallRingtoneModule(private val reactContext: ReactApplicationConte
   @ReactMethod fun setPendingRejectData(json: String) { pendingRejectJson.set(json) }
   @ReactMethod fun consumePendingRejectData(promise: Promise) { promise.resolve(pendingRejectJson.getAndSet(null)) }
 
-  private fun stopIncomingRingtoneOnMainSync() {
+  private fun releasePlayer(player: MediaPlayer?) {
     try {
-      ringtone?.stop()
+      player?.stop()
     } catch (_: Exception) {
       /* noop */
-    } finally {
-      ringtone = null
     }
+    try {
+      player?.release()
+    } catch (_: Exception) {
+      /* noop */
+    }
+  }
+
+  private fun stopIncomingRingtoneOnMainSync() {
+    releasePlayer(ringtonePlayer)
+    ringtonePlayer = null
   }
 
   private fun stopOutgoingRingbackOnMainSync() {
-    outgoingHandler?.removeCallbacks(outgoingRingRunnable)
-    outgoingHandler = null
-    try {
-      outgoingToneGen?.release()
-    } catch (_: Exception) {
-      /* noop */
-    } finally {
-      outgoingToneGen = null
-    }
+    releasePlayer(ringbackPlayer)
+    ringbackPlayer = null
   }
 
-  /** `ToneGenerator.Builder` is API 29+; use legacy ctor for consistent compile across AGP/SDK combos. */
-  private fun createVoiceCallToneGenerator(): ToneGenerator? =
+  private fun audioManager(): AudioManager? =
+    reactContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+
+  /** Attributes have to be set before prepare, so they go through `MediaPlayer.create`. */
+  private fun startLoop(resId: Int, usage: Int): MediaPlayer? =
     try {
-      @Suppress("DEPRECATION")
-      ToneGenerator(AudioManager.STREAM_VOICE_CALL, 90)
+      val attributes =
+        AudioAttributes
+          .Builder()
+          .setUsage(usage)
+          .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+          .build()
+      val sessionId = audioManager()?.generateAudioSessionId() ?: 0
+      MediaPlayer.create(reactContext, resId, attributes, sessionId)?.apply {
+        isLooping = true
+        start()
+      }
     } catch (_: Exception) {
       null
     }
@@ -121,36 +121,9 @@ class HopeChatCallRingtoneModule(private val reactContext: ReactApplicationConte
     mainHandler.post incomingWork@{
       stopOutgoingRingbackOnMainSync()
       stopIncomingRingtoneOnMainSync()
-      try {
-        var uri =
-          RingtoneManager.getActualDefaultRingtoneUri(
-            reactContext,
-            RingtoneManager.TYPE_RINGTONE,
-          )
-        if (uri == null) {
-          uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
-        }
-        if (uri == null) {
-          uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
-        }
-        if (uri == null) return@incomingWork
-        val rt = RingtoneManager.getRingtone(reactContext, uri) ?: return@incomingWork
-        ringtone = rt
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-          rt.audioAttributes =
-            AudioAttributes
-              .Builder()
-              .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
-              .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-              .build()
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-          rt.isLooping = true
-        }
-        rt.play()
-      } catch (_: Exception) {
-        /* noop */
-      }
+      // Silent and vibrate modes get no sound.
+      if (audioManager()?.ringerMode != AudioManager.RINGER_MODE_NORMAL) return@incomingWork
+      ringtonePlayer = startLoop(R.raw.hc_ringtone, AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
     }
   }
 
@@ -164,19 +137,65 @@ class HopeChatCallRingtoneModule(private val reactContext: ReactApplicationConte
 
   @ReactMethod
   fun startOutgoingRingback() {
-    mainHandler.post outgoingWork@{
+    mainHandler.post {
       stopOutgoingRingbackOnMainSync()
       stopIncomingRingtoneOnMainSync()
-      val tg = createVoiceCallToneGenerator() ?: return@outgoingWork
-      outgoingToneGen = tg
-      val h = Handler(Looper.getMainLooper())
-      outgoingHandler = h
-      h.post(outgoingRingRunnable)
+      // Signalling usage follows the call's earpiece / speaker route.
+      ringbackPlayer =
+        startLoop(R.raw.hc_ringback, AudioAttributes.USAGE_VOICE_COMMUNICATION_SIGNALLING)
     }
   }
 
   @ReactMethod
   fun stopOutgoingRingback() {
     mainHandler.post { stopOutgoingRingbackOnMainSync() }
+  }
+
+  /** Short in-app sounds; only when the ringer is on. */
+  @ReactMethod
+  fun playUiSound(name: String) {
+    mainHandler.post uiWork@{
+      if (audioManager()?.ringerMode != AudioManager.RINGER_MODE_NORMAL) return@uiWork
+      val resId =
+        when (name) {
+          "sent" -> R.raw.hc_sent
+          else -> return@uiWork
+        }
+      try {
+        val pool = soundPool ?: createSoundPool().also { soundPool = it }
+        val id = uiSoundIds[name]
+        if (id == null) {
+          // Loading is asynchronous: the listener plays it once it is ready.
+          uiSoundIds[name] = pool.load(reactContext, resId, 1)
+        } else if (loadedUiSounds.contains(id)) {
+          pool.play(id, 1f, 1f, 1, 0, 1f)
+        }
+      } catch (_: Exception) {
+        /* a missing sound must never break sending */
+      }
+    }
+  }
+
+  private fun createSoundPool(): SoundPool {
+    val pool =
+      SoundPool
+        .Builder()
+        .setMaxStreams(2)
+        .setAudioAttributes(
+          AudioAttributes
+            .Builder()
+            .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build(),
+        ).build()
+    pool.setOnLoadCompleteListener { loaded, sampleId, status ->
+      if (status == 0) {
+        mainHandler.post {
+          loadedUiSounds.add(sampleId)
+          loaded.play(sampleId, 1f, 1f, 1, 0, 1f)
+        }
+      }
+    }
+    return pool
   }
 }

@@ -7,6 +7,12 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		D5A0C0020000000000000001 /* hc_message.caf in Resources */ = {isa = PBXBuildFile; fileRef = D5A0C0010000000000000001 /* hc_message.caf */; };
+		D5A0C0020000000000000002 /* hc_group.caf in Resources */ = {isa = PBXBuildFile; fileRef = D5A0C0010000000000000002 /* hc_group.caf */; };
+		D5A0C0020000000000000003 /* hc_ringtone.caf in Resources */ = {isa = PBXBuildFile; fileRef = D5A0C0010000000000000003 /* hc_ringtone.caf */; };
+		D5A0C0020000000000000004 /* hc_ringback.caf in Resources */ = {isa = PBXBuildFile; fileRef = D5A0C0010000000000000004 /* hc_ringback.caf */; };
+		D5A0C0020000000000000005 /* hc_sent.caf in Resources */ = {isa = PBXBuildFile; fileRef = D5A0C0010000000000000005 /* hc_sent.caf */; };
+		D5A0C0020000000000000006 /* hc_logo.caf in Resources */ = {isa = PBXBuildFile; fileRef = D5A0C0010000000000000006 /* hc_logo.caf */; };
 		03B57D3E91192FC28E80D702 /* Pods_hopeChat.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 5145340DA7D0BCED46435FEB /* Pods_hopeChat.framework */; };
 		AB1C00000000000000000008 /* NotificationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB1C00000000000000000004 /* NotificationService.swift */; };
 		AB1C00000000000000000009 /* HopeChatCrypto.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB1C00000000000000000005 /* HopeChatCrypto.swift */; };
@@ -67,6 +73,12 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		D5A0C0010000000000000001 /* hc_message.caf */ = {isa = PBXFileReference; lastKnownFileType = file; path = hc_message.caf; sourceTree = "<group>"; };
+		D5A0C0010000000000000002 /* hc_group.caf */ = {isa = PBXFileReference; lastKnownFileType = file; path = hc_group.caf; sourceTree = "<group>"; };
+		D5A0C0010000000000000003 /* hc_ringtone.caf */ = {isa = PBXFileReference; lastKnownFileType = file; path = hc_ringtone.caf; sourceTree = "<group>"; };
+		D5A0C0010000000000000004 /* hc_ringback.caf */ = {isa = PBXFileReference; lastKnownFileType = file; path = hc_ringback.caf; sourceTree = "<group>"; };
+		D5A0C0010000000000000005 /* hc_sent.caf */ = {isa = PBXFileReference; lastKnownFileType = file; path = hc_sent.caf; sourceTree = "<group>"; };
+		D5A0C0010000000000000006 /* hc_logo.caf */ = {isa = PBXFileReference; lastKnownFileType = file; path = hc_logo.caf; sourceTree = "<group>"; };
 		AB1C00000000000000000004 /* NotificationService.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NotificationService.swift; sourceTree = "<group>"; };
 		AB1C00000000000000000005 /* HopeChatCrypto.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = HopeChatCrypto.swift; sourceTree = "<group>"; };
 		AB1C00000000000000000006 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
@@ -129,6 +141,20 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		D5A0C0030000000000000001 /* Sounds */ = {
+			isa = PBXGroup;
+			children = (
+				D5A0C0010000000000000001 /* hc_message.caf */,
+				D5A0C0010000000000000002 /* hc_group.caf */,
+				D5A0C0010000000000000003 /* hc_ringtone.caf */,
+				D5A0C0010000000000000004 /* hc_ringback.caf */,
+				D5A0C0010000000000000005 /* hc_sent.caf */,
+				D5A0C0010000000000000006 /* hc_logo.caf */,
+			);
+			name = Sounds;
+			path = hopeChat/Sounds;
+			sourceTree = "<group>";
+		};
 		AB1C00000000000000000003 /* HopeChatNotificationService */ = {
 			isa = PBXGroup;
 			children = (
@@ -160,6 +186,7 @@
 				C2B0F0010000000000000004 /* TiroBangla-Regular.ttf */,
 				E704C8F461E42C5D73F6BB3E /* SceneDelegate.swift */,
 				AEC7473696E719AACA0201D1 /* HopeChatReplyRelay.swift */,
+				D5A0C0030000000000000001 /* Sounds */,
 			);
 			name = hopeChat;
 			sourceTree = "<group>";
@@ -359,6 +386,12 @@
 				C2B0F0020000000000000002 /* Caveat-Regular.ttf in Resources */,
 				C2B0F0020000000000000003 /* Atma-SemiBold.ttf in Resources */,
 				C2B0F0020000000000000004 /* TiroBangla-Regular.ttf in Resources */,
+				D5A0C0020000000000000001 /* hc_message.caf in Resources */,
+				D5A0C0020000000000000002 /* hc_group.caf in Resources */,
+				D5A0C0020000000000000003 /* hc_ringtone.caf in Resources */,
+				D5A0C0020000000000000004 /* hc_ringback.caf in Resources */,
+				D5A0C0020000000000000005 /* hc_sent.caf in Resources */,
+				D5A0C0020000000000000006 /* hc_logo.caf in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

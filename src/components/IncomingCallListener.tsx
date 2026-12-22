@@ -1068,6 +1068,7 @@ const IncomingCallListener = () => {
         appName: 'HopeChat',
         supportsVideo: true,
         includesCallsInRecents: true,
+        ringtoneSound: 'hc_ringtone.caf',
       },
       android: {
         alertTitle: '',

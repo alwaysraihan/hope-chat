@@ -31,6 +31,10 @@ final class NotificationService: UNNotificationServiceExtension {
     if let mutable = mutable, let category = NotificationService.replyCategory(userInfo: info) {
       mutable.categoryIdentifier = category
     }
+    // HopeChat's own message sound (bundled in the app, not this extension).
+    if let mutable = mutable, let sound = NotificationService.messageSound(userInfo: info) {
+      mutable.sound = UNNotificationSound(named: UNNotificationSoundName(sound))
+    }
     // Muted chat: a push CANNOT be dropped from this extension (that needs the
     // restricted com.apple.developer.usernotifications.filtering entitlement),
     // so a muted chat still appears in the list, but without sound and
@@ -40,6 +44,15 @@ final class NotificationService: UNNotificationServiceExtension {
       if #available(iOS 15.0, *) { mutable.interruptionLevel = .passive }
     }
     contentHandler(mutable ?? request.content)
+  }
+
+  /// Sound file for a message push; nil for other types (server's sound stays).
+  /// The backend marks group messages with `is_group` / `group_name`.
+  static func messageSound(userInfo: [AnyHashable: Any]) -> String? {
+    guard str(userInfo, "type").uppercased() == "MESSAGE" else { return nil }
+    let isGroup = str(userInfo, "is_group", "isGroup").lowercased() == "true"
+      || !str(userInfo, "group_name", "groupName").isEmpty
+    return isGroup ? "hc_group.caf" : "hc_message.caf"
   }
 
   /// Message pushes for a chat the user muted. Calls and other types still ring.

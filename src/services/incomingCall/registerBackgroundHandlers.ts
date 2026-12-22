@@ -11,7 +11,9 @@ import { HANGUP_ACTION_ID, stopLiveKitCallForeground } from '../livekit/liveKitC
 import { notifyCallEndedByRoom, notifyCallRinging } from '../invitePeerToHopeChatCall';
 
 import {
+  GROUP_CHANNEL_ID,
   MESSAGE_CHANNEL_ID,
+  MUTED_CHANNEL_ID,
   displayMessagingNotification,
 } from '../notifications/messageNotification';
 
@@ -54,6 +56,8 @@ const HOPECHAT_OWNED_CHANNEL_IDS = new Set([
   INCOMING_CALL_ANDROID_CHANNEL_ID,
   'hopechat_ongoing_call',
   MESSAGE_CHANNEL_ID,
+  GROUP_CHANNEL_ID,
+  MUTED_CHANNEL_ID,
 ]);
 
 /**

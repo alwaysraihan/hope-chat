@@ -8,7 +8,8 @@ import notifee, {
 import { INCOMING_CALL_MESSAGE_TYPE, type IncomingCallPayload } from './payload';
 
 /** Bump when channel semantics change (channels are mostly immutable once created). */
-export const INCOMING_CALL_ANDROID_CHANNEL_ID = 'incoming_calls_v3';
+export const INCOMING_CALL_ANDROID_CHANNEL_ID = 'incoming_calls_v4';
+const OLD_INCOMING_CALL_CHANNEL_ID = 'incoming_calls_v3';
 
 /** Single slot so ringing updates Replace previous rather than stacking. */
 export const INCOMING_CALL_NOTIFICATION_ID = 'hopechat_incoming_call';
@@ -17,12 +18,18 @@ const MAIN_COMPONENT_NAME = 'hopeChat';
 
 export async function ensureIncomingCallAndroidChannel(): Promise<void> {
   if (Platform.OS !== 'android') return;
+  try {
+    await notifee.deleteChannel(OLD_INCOMING_CALL_CHANNEL_ID);
+  } catch {
+    /* a leftover channel is only cosmetic */
+  }
+  // No `sound`: the native module loops hc_ringtone (and obeys the ringer
+  // mode), so a channel sound would ring on top of it.
   await notifee.createChannel({
     id: INCOMING_CALL_ANDROID_CHANNEL_ID,
     name: 'Incoming calls',
     description: 'High-priority ringing for incoming voice and video calls',
     importance: AndroidImportance.HIGH,
-    sound: 'default',
     vibration: true,
     lights: true,
     bypassDnd: true,
@@ -103,7 +110,6 @@ export async function displayAndroidIncomingCallNotification(
           pressAction: { id: 'accept', launchActivity: 'default' },
         },
       ],
-      sound: 'default',
       vibrationPattern: [400, 800, 400, 800],
     },
   });

@@ -10,4 +10,4 @@
   way to pin them: https://developer.android.com/build/shrink-code#keep-resources
 -->
 <resources xmlns:tools="http://schemas.android.com/tools"
-    tools:keep="@drawable/ic_stat_notification,@mipmap/ic_launcher,@mipmap/ic_launcher_round" />
+    tools:keep="@drawable/ic_stat_notification,@mipmap/ic_launcher,@mipmap/ic_launcher_round,@raw/hc_message,@raw/hc_group,@raw/hc_ringtone,@raw/hc_ringback,@raw/hc_sent,@raw/hc_logo" />

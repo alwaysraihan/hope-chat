@@ -19,6 +19,7 @@ import {
   View,
   ViewStyle,
 } from 'react-native';
+import { useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { IMessage } from 'react-native-gifted-chat';
 import { Toast } from '../components/Toast';
@@ -165,6 +166,7 @@ import MediaPreviewSheet, { type PickedMedia } from '../components/message/v2/Me
 import { finishUpload, setUploadProgress, startUpload } from '../services/v2/uploadProgress';
 import RNFS from 'react-native-fs';
 import { captionStep, localFileExists, retryPlan, type HeldCaption } from '../utils/messageRetry';
+import { playSentSound } from '../services/uiSounds';
 // Re-export for tests / tooling that imported from this module
 export { DEFAULT_MESSAGES } from '../data/chatTemplates';
 
@@ -1638,6 +1640,16 @@ export function InboxProvider({
    */
   const ackedIdsRef = useRef<Map<string, string>>(new Map());
 
+  // A send can finish after the chat was closed; then it stays quiet.
+  const navigation = useNavigation();
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
   const confirmMessage = useCallback(
     (localId: string | number, patch: Partial<ExtendedMessage>) => {
       const serverId = patch._id != null ? String(patch._id) : null;
@@ -1668,8 +1680,10 @@ export function InboxProvider({
       
       setAllMessages(prev => apply(prev));
       bumpRefresh();
+      // Only the send paths call this, once, when the server acknowledges.
+      if (mountedRef.current && navigation.isFocused()) playSentSound();
     },
-    [bumpRefresh, threadIntroPeer],
+    [bumpRefresh, threadIntroPeer, navigation],
   );
 
   const deleteMessage = useCallback(
