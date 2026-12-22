@@ -9,8 +9,9 @@ import { ActivityIndicator, Keyboard, TextInput, TouchableOpacity, View } from '
 import { KeyboardStickyView } from 'react-native-keyboard-controller';
 import {
   getOrCreatePeerChatWithVersion,
-  sendHopenityChatMessage,
+  sendHopenityChatMessageResult,
 } from '../../../services/chatService';
+import { isRequestLimit } from '../../../services/v2/v2Http';
 import { StoryIcon } from '../shared/StoryIcon';
 import styles from './styles';
 
@@ -46,7 +47,11 @@ export const StoryReplyBar = ({
       const chat = await getOrCreatePeerChatWithVersion(targetUserId, token);
       if (!chat) throw new Error('No chat');
       // Same generation switch InboxContext uses: a v2 thread must get a v2 message, or it never shows in the chat.
-      const sent = await sendHopenityChatMessage(chat.chatId, message, token, undefined, !chat.isV1Chat, null, storyId);
+      const { message: sent, refusal } = await sendHopenityChatMessageResult(chat.chatId, message, token, undefined, !chat.isV1Chat, null, storyId);
+      if (refusal && isRequestLimit(refusal.body)) {
+        toast({ title: refusal.message, preset: 'error' });
+        return;
+      }
       if (!sent) throw new Error('Not sent');
       setText('');
       Keyboard.dismiss();

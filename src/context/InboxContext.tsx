@@ -22,7 +22,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { IMessage } from 'react-native-gifted-chat';
 import { Toast } from '../components/Toast';
-import { sendRefusalCopy, slowModeWait } from '../services/v2/v2Http';
+import { isRequestLimit, sendRefusalCopy, slowModeWait } from '../services/v2/v2Http';
 import { emitSendBlocked, sendStateFromRefusal } from '../services/v2/groupAdmin';
 import { reportUserFlow } from '../services/reportAbuse';
 import {
@@ -70,7 +70,6 @@ import {
   markHopenityChatRead,
   reactToMessage,
   fetchMessageReactions,
-  sendHopenityChatMessage,
   sendHopenityChatMessageResult,
   type SendRefusal,
   type DeleteScope,
@@ -352,6 +351,7 @@ interface InboxProviderProps {
 /** Human text for a refused send; the server's own wording when it gives one. */
 function sendRefusalText(refusal: SendRefusal): string {
   const m = refusal.message.trim();
+  if (isRequestLimit(refusal.body)) return m;
   if (/accept/i.test(m) && /wait/i.test(m)) {
     return 'Message request sent. You can send more once they accept.';
   }
@@ -2497,13 +2497,18 @@ export function InboxProvider({
                   ? encryptGroupMessage(remoteUri, groupCryptoKey!)
                   : encryptMessagePayload(remoteUri, dmCryptoKey!);
             }
-            const sent = await sendHopenityChatMessage(
+            const { message: sent, refusal } = await sendHopenityChatMessageResult(
               _conversationId,
               wire,
               token,
               activePage?.id ?? null,
               useV2Messages,
             );
+            if (refusal && isRequestLimit(refusal.body)) {
+              updateMessage(msg._id, { pending: false, failed: true });
+              Toast.error(sendRefusalText(refusal));
+              return;
+            }
             if (sent?.id) {
               const p = mapApiMessageToTimeline(
                 sent as Record<string, unknown>,
@@ -2626,13 +2631,18 @@ export function InboxProvider({
                   ? encryptGroupMessage(remoteUri, groupCryptoKey!)
                   : encryptMessagePayload(remoteUri, dmCryptoKey!);
             }
-            const sent = await sendHopenityChatMessage(
+            const { message: sent, refusal } = await sendHopenityChatMessageResult(
               _conversationId,
               wire,
               token,
               activePage?.id ?? null,
               useV2Messages,
             );
+            if (refusal && isRequestLimit(refusal.body)) {
+              updateMessage(msg._id, { pending: false, failed: true });
+              Toast.error(sendRefusalText(refusal));
+              return;
+            }
             if (sent?.id) {
               const p = mapApiMessageToTimeline(
                 sent as Record<string, unknown>,

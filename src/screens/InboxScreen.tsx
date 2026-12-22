@@ -20,7 +20,8 @@ import {
   TimeProps,
 } from 'react-native-gifted-chat';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Lock as LockIcon, Phone as PhoneIcon, Video as VideoIcon } from 'lucide-react-native';
+import { Lock as LockIcon, Phone as PhoneIcon, TriangleAlert, Video as VideoIcon } from 'lucide-react-native';
+import { looksLikeSpam } from '../utils/spamCheck';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useFocusEffect } from '@react-navigation/native';
 
@@ -638,6 +639,14 @@ const InboxScreenInner: React.FC<
   }, [isSentRequest, messages, user?._id]);
   const sentRequestLocked = isSentRequest && sentCount >= REQUEST_MESSAGE_LIMIT;
 
+  // A warning on a request that has not been accepted: the server's flag, or the same rules on the decrypted text.
+  const maybeSpam = useMemo(() => {
+    if (!needsAcceptance) return false;
+    if (conversation.maybeSpam) return true;
+    const me = normalizeChatUserId(user?._id) || 'me';
+    return (messages as ExtendedMessage[]).some(m => !m.system && normalizeChatUserId((m as any).user?._id) !== me && looksLikeSpam(m.text));
+  }, [needsAcceptance, conversation.maybeSpam, messages, user?._id]);
+
   const handleDeleteRequest = useCallback(() => {
     confirmDeleteRequest({
       chatId: conversation.id,
@@ -1135,6 +1144,15 @@ const InboxScreenInner: React.FC<
           navigation.navigate('PinnedMessages', { chatId, kind: conversation.isGroup ? 'GROUP' : 'DM', canUnpin: true })
         }
       />
+
+      {maybeSpam ? (
+        <View accessibilityRole="alert" style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingVertical: 10, backgroundColor: colorss.surface2 }}>
+          <TriangleAlert size={18} color={colorss.error} />
+          <Text style={{ flex: 1, color: colorss.textPrimary, fontSize: 13.5, lineHeight: 18 }}>
+            This request may be spam. Don’t open links or send money or codes.
+          </Text>
+        </View>
+      ) : null}
 
       {/* A call is live in this group — offer to walk into it. */}
       {conversation.isGroup && groupCall?.active ? (

@@ -16,7 +16,7 @@ import { useChats } from '../context/ChatsContext';
 /** Chats with unread messages, the prototype's badge on the Chats tab. */
 export function useUnreadChatCount(): number {
   const { conversations } = useChats();
-  return React.useMemo(() => conversations.filter(c => (c.unreadCount ?? 0) > 0).length, [conversations]);
+  return React.useMemo(() => conversations.filter(c => !c.needsAcceptance && (c.unreadCount ?? 0) > 0).length, [conversations]);
 }
 
 /**

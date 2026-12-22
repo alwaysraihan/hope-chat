@@ -660,7 +660,7 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
   );
 
   const unreadChatCount = useMemo(
-    () => conversations.filter(c => (c.unreadCount ?? 0) > 0).length + sealedLetters.length,
+    () => conversations.filter(c => !c.needsAcceptance && (c.unreadCount ?? 0) > 0).length + sealedLetters.length,
     [conversations, sealedLetters.length],
   );
 
