@@ -1,4 +1,4 @@
-import { applyDelivered, applyRead, groupSeenByMessage, keepDeliveryUpgrades, latestSeenOwnId, receiptIndicator } from '../src/utils/receipts';
+import { applyDelivered, applyRead, groupSeenByMessage, keepDeliveryUpgrades, latestSeenOwnId, receiptIndicator, seenThrough } from '../src/utils/receipts';
 import { mergeFetchedAsc } from '../src/utils/messageMerge';
 import type { ExtendedMessage } from '../src/components/types/chat';
 
@@ -73,5 +73,22 @@ describe('group seen-by avatars', () => {
 
   it('shows nothing for an older server', () => {
     expect(groupSeenByMessage([msg({ _id: '1' })], 'me1').size).toBe(0);
+  });
+});
+
+describe('seenThrough', () => {
+  const list = [msg({ _id: '1' }), msg({ _id: '2' }), msg({ _id: '3' })];
+  const seen = new Map([
+    ['2', ['ana']],
+    ['3', ['bo', 'cy']],
+  ]);
+  it('counts readers placed under this message and every later one', () => {
+    expect(seenThrough(seen, list, '1')).toEqual(['ana', 'bo', 'cy']);
+    expect(seenThrough(seen, list, '2')).toEqual(['ana', 'bo', 'cy']);
+    expect(seenThrough(seen, list, '3')).toEqual(['bo', 'cy']);
+  });
+  it('falls back to the avatars under the message when it is not in the list', () => {
+    expect(seenThrough(seen, list, '9')).toEqual([]);
+    expect(seenThrough(seen, [], '3')).toEqual(['bo', 'cy']);
   });
 });

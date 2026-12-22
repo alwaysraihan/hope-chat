@@ -31,6 +31,7 @@ import { getMessageActionHandlers } from '../../services/v2/messageActionBus';
 
 import ReactorList from './ReactorList';
 import ReceiptStatus, { SeenByRow } from './ReceiptStatus';
+import SeenByList from './SeenByList';
 import { receiptIndicator } from '../../utils/receipts';
 import MediaPreviewModal from './ImagePreviewModal';
 import { copyableText } from '../../utils/copyableText';
@@ -143,6 +144,7 @@ export default function Reaction({
     conversationId,
     seenMessageId,
     groupSeen,
+    groupSeenThrough,
     groupMembers,
     isGroup,
     peerAvatarUrl,
@@ -514,6 +516,8 @@ export default function Reaction({
     isGroup,
   });
   const seenBy = groupSeen.get(String(currentMessage._id));
+  // Filled when the avatars are tapped; everyone who has seen this message, not only who stopped here.
+  const [seenList, setSeenList] = useState<string[] | null>(null);
 
   //  Render
   return (
@@ -699,7 +703,16 @@ export default function Reaction({
 
         </View>
       </Swipeable>
-      {seenBy ? <SeenByRow readerIds={seenBy} members={groupMembers} /> : null}
+      {seenBy ? (
+        <SeenByRow
+          readerIds={seenBy}
+          members={groupMembers}
+          onPress={() => setSeenList(groupSeenThrough(String(currentMessage._id)))}
+        />
+      ) : null}
+      {seenList ? (
+        <SeenByList visible onClose={() => setSeenList(null)} readerIds={seenList} members={groupMembers} />
+      ) : null}
 
       {/* Reactor list modal */}
       <Modal transparent visible={reactorListVisible} animationType="slide">

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { Check } from 'lucide-react-native';
 import { Avatar } from '../../ui';
 import { isSameUser, type ReceiptIndicator } from '../../utils/receipts';
@@ -51,15 +51,28 @@ const MAX_HEADS = 5;
 type Member = { userId: string; name: string; avatar?: string | null };
 
 /** Messenger's group "seen by": overlapping member avatars, right-aligned under the message. */
-export function SeenByRow({ readerIds, members }: { readerIds: string[]; members: ReadonlyArray<Member> }) {
+export function SeenByRow({
+  readerIds,
+  members,
+  onPress,
+}: {
+  readerIds: string[];
+  members: ReadonlyArray<Member>;
+  /** Opens the full "Seen by" list. */
+  onPress?: () => void;
+}) {
   const readers = readerIds.map(id => members.find(m => isSameUser(m.userId, id)));
   const names = readers.map(m => m?.name).filter(Boolean);
   const extra = readerIds.length - MAX_HEADS;
+  const label = names.length === readerIds.length ? `Seen by ${names.join(', ')}` : `Seen by ${readerIds.length}`;
   return (
-    <View
-      accessible
-      accessibilityRole="image"
-      accessibilityLabel={names.length === readerIds.length ? `Seen by ${names.join(', ')}` : `Seen by ${readerIds.length}`}
+    <Pressable
+      onPress={onPress}
+      disabled={!onPress}
+      hitSlop={8}
+      accessibilityRole={onPress ? 'button' : 'image'}
+      accessibilityLabel={label}
+      accessibilityHint={onPress ? 'Shows everyone who has seen it' : undefined}
       style={{ flexDirection: 'row', alignSelf: 'flex-end', alignItems: 'center', marginTop: 2, marginRight: 12 }}
     >
       {readers.slice(0, MAX_HEADS).map((m, i) => (
@@ -68,6 +81,6 @@ export function SeenByRow({ readerIds, members }: { readerIds: string[]; members
         </View>
       ))}
       {extra > 0 ? <Text style={{ color: GREY, fontSize: 10, marginLeft: 2 }}>+{extra}</Text> : null}
-    </View>
+    </Pressable>
   );
 }

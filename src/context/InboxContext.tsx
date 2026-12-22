@@ -93,7 +93,7 @@ import {
   stripIntro,
   isWithinEditWindow,
 } from '../utils/messageMerge';
-import { keepDeliveryUpgrades } from '../utils/receipts';
+import { keepDeliveryUpgrades, seenThrough } from '../utils/receipts';
 import { useGroupSeen, useMessageReceipts } from '../hooks/useMessageReceipts';
 import { buildGroupKeyring } from '../services/e2ee/groupKeyring';
 import { sealTextForChat } from '../services/e2ee/sealForChat';
@@ -332,6 +332,8 @@ export type InboxRowActions = Pick<
   seenMessageId: string | null;
   /** Group only: message id -> members whose "seen" avatar sits under it. */
   groupSeen: ReadonlyMap<string, string[]>;
+  /** Group only: everyone who has seen this message, for the "Seen by" list. */
+  groupSeenThrough: (messageId: string) => string[];
   groupMembers: ReadonlyArray<{ userId: string; name: string; avatar?: string | null }>;
   isGroup: boolean;
   peerAvatarUrl: string | null;
@@ -3705,6 +3707,7 @@ function isVideoAsset(asset: {
       conversationId: _conversationId,
       seenMessageId,
       groupSeen,
+      groupSeenThrough: (messageId: string) => seenThrough(groupSeen, allMessagesRef.current, messageId),
       groupMembers,
       isGroup,
       peerAvatarUrl,

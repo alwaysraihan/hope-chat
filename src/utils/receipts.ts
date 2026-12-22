@@ -119,3 +119,19 @@ export function groupSeenByMessage(
   }
   return out;
 }
+
+/**
+ * Everyone who has seen `messageId` in a group: the members whose avatar sits under it or under any
+ * later message (each member is placed once, at the newest message they read). `list` is oldest first.
+ */
+export function seenThrough(
+  groupSeen: ReadonlyMap<string, string[]>,
+  list: ReadonlyArray<ExtendedMessage>,
+  messageId: string,
+): string[] {
+  const at = list.findIndex(m => String(m._id) === messageId);
+  if (at < 0) return [...(groupSeen.get(messageId) ?? [])];
+  const out: string[] = [];
+  for (let k = at; k < list.length; k++) out.push(...(groupSeen.get(String(list[k]!._id)) ?? []));
+  return out;
+}
