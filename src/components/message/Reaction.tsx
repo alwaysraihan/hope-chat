@@ -33,6 +33,7 @@ import ReactorList from './ReactorList';
 import ReceiptStatus, { SeenByRow } from './ReceiptStatus';
 import { receiptIndicator } from '../../utils/receipts';
 import MediaPreviewModal from './ImagePreviewModal';
+import { copyableText } from '../../utils/copyableText';
 import { useInboxRowActions } from '../../context/InboxContext';
 import { ExtendedMessage, Anchor } from '../types/chat';
 import { themedStyles, colorss } from '../../theme';
@@ -365,6 +366,8 @@ export default function Reaction({
     isOwn: isRight,
   };
 
+  const copyText = copyableText(currentMessage as any);
+
   const actions: ActionButton[] = reactionsOnly ? [] : [
     {
       id: 'reply',
@@ -378,15 +381,20 @@ export default function Reaction({
       icon: <Forward size={19} color={colors.textPrimary} />,
       onPress: () => closeTray(() => handleForward(currentMessage)),
     },
-    {
-      id: 'copy',
-      label: 'Copy',
-      icon: <Copy size={19} color={colors.textPrimary} />,
-      onPress: () => {
-        if (currentMessage.text) Clipboard.setString(currentMessage.text);
-        closeTray();
-      },
-    },
+    // Copy only when there is text someone typed (not a photo, voice note, file or location).
+    ...(copyText
+      ? [
+          {
+            id: 'copy',
+            label: 'Copy',
+            icon: <Copy size={19} color={colors.textPrimary} />,
+            onPress: () => {
+              Clipboard.setString(copyText);
+              closeTray();
+            },
+          },
+        ]
+      : []),
     ...editAction,
     ...(onSaveMedia
       ? [
