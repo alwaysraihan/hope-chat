@@ -51,6 +51,7 @@ import { Ban, Phone, PhoneMissed, Video as VideoIcon } from 'lucide-react-native
 import { Dialog } from '../AppDialog';
 import PollMessage from '../interactive/PollMessage';
 import LocationCard from '../interactive/LocationCard';
+import { parseLocationText } from '../../services/v2/interactive';
 import { ContactBubble, DownloadPlaceholder, FileBubble, ForwardedLabel, StickerBubble } from './TypedBubbles';
 import { useAutoDownload } from '../../services/v2/interactive';
 import { useLanguage } from '../../context/LanguageContext';
@@ -703,8 +704,11 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
 
   // ── Typed kinds: file, location, contact, sticker, GIF ────────────────────
 
-  if (msg.kind && ['file', 'location', 'location_live', 'contact', 'sticker', 'gif'].includes(msg.kind)) {
-    const km = msg.kindMeta;
+  // A shared place arrives as plain text (see locationMessageText); it gets the same card as the location kind.
+  const sentPlace = !msg.kind && !media && msg.text ? parseLocationText(msg.text) : null;
+  const typedKind = sentPlace ? 'location' : msg.kind;
+  if (typedKind && ['file', 'location', 'location_live', 'contact', 'sticker', 'gif'].includes(typedKind)) {
+    const km: Record<string, unknown> | undefined = sentPlace ? { ...sentPlace.coords, label: sentPlace.label } : msg.kindMeta;
     const who = senderName || String(msg.user?.name ?? '') || 'Someone';
     const lat = typeof km?.lat === 'number' ? km.lat : typeof km?.latitude === 'number' ? km.latitude : undefined;
     const lng = typeof km?.lng === 'number' ? km.lng : typeof km?.longitude === 'number' ? km.longitude : undefined;
@@ -719,19 +723,20 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
           {ReplySnippet && !bare ? (
             <View style={[styles.replyWrap, isOwn ? styles.replyOwn : styles.replyOther]}>{ReplySnippet}</View>
           ) : null}
-          {msg.kind === 'file' ? <FileBubble meta={km} isOwn={isOwn} autoDownload={autoFile} /> : null}
-          {msg.kind === 'contact' ? <ContactBubble meta={km} isOwn={isOwn} /> : null}
+          {typedKind === 'file' ? <FileBubble meta={km} isOwn={isOwn} autoDownload={autoFile} /> : null}
+          {typedKind === 'contact' ? <ContactBubble meta={km} isOwn={isOwn} /> : null}
           {bare ? <StickerBubble meta={km} isGif={msg.kind === 'gif'} isOwn={isOwn} autoDownload={autoPhoto} /> : null}
-          {msg.kind === 'location' ? (
+          {typedKind === 'location' ? (
             <LocationCard state={{ status: 'shared', who, mine: isOwn, coords, label: typeof km?.label === 'string' ? km.label : undefined }} />
           ) : null}
-          {msg.kind === 'location_live' ? (
+          {typedKind === 'location_live' ? (
             typeof km?.expiresAt === 'number' && km.expiresAt > Date.now() ? (
               <LocationCard state={{ status: 'live', who, mine: isOwn, expiresAt: km.expiresAt, coords }} />
             ) : (
               <LocationCard state={{ status: 'ended', who }} />
             )
           ) : null}
+          {msg.failed ? <FailedMessageRow message={msg as IMessage} /> : null}
         </View>
       </Reaction>
     );

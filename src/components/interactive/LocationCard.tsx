@@ -9,6 +9,7 @@ import {
   LIVE_PLANS, formatCoords, formatWhen, getCurrentCoords, locationMessageText, nativeMapsUrl, requestLocationPermission, startLiveWatch,
   type Coords, type LivePlan,
 } from '../../services/v2/interactive';
+import { cachedPlaceName, geocodeKey, reverseGeocode } from '../../services/geocode';
 
 export type LocationCardState =
   | { status: 'live'; expiresAt: number; who: string; mine: boolean; coords?: Coords }
@@ -27,8 +28,35 @@ const openInMaps = (c: Coords) => { void Linking.openURL(nativeMapsUrl(c, Platfo
 // Live sharing has no backend yet: nobody in the chat would receive the updates. Turn on only when the server relays them.
 const LIVE_SHARING_READY: boolean = false;
 
+/** Place name for `coords`: the sender's `label` if there is one, else this phone's geocoder. undefined = still looking. */
+function usePlaceName(coords?: Coords, label?: string): string | null | undefined {
+  const key = coords && !label ? geocodeKey(coords.lat, coords.lng) : null;
+  const [found, setFound] = useState<{ key: string; name: string | null } | null>(null);
+  useEffect(() => {
+    if (!key) return;
+    let on = true;
+    const [lat, lng] = key.split(',').map(Number);
+    void reverseGeocode(lat!, lng!).then(name => { if (on) setFound({ key, name }); });
+    return () => { on = false; };
+  }, [key]);
+  if (label) return label;
+  if (!coords || !key) return null;
+  if (found?.key === key) return found.name;
+  return cachedPlaceName(coords.lat, coords.lng) ?? undefined;
+}
+
+/** The place name; coordinates only when no name could be found. */
+function PlaceLine({ coords, name, size }: { coords: Coords; name: string | null | undefined; size: number }) {
+  const c = useColors();
+  return (
+    <Text selectable style={{ color: name === undefined ? c.textSecondary : c.textPrimary, fontSize: size }}>
+      {name === undefined ? 'Finding place name…' : name ?? formatCoords(coords)}
+    </Text>
+  );
+}
+
 /**
- * A location card: "Live" badge (text, not colour), time left, coordinates and Open in Maps. No map is drawn: there is
+ * A location card: "Live" badge (text, not colour), time left, place name and Open in Maps. No map is drawn: there is
  * no map package. Your own live share has a visible Stop sharing button.
  */
 export default function LocationCard({ state, onStop }: { state: LocationCardState; onStop?: () => void }) {
@@ -36,6 +64,8 @@ export default function LocationCard({ state, onStop }: { state: LocationCardSta
   const live = state.status === 'live';
   const shared = state.status === 'shared';
   const coords = live || shared ? state.coords : undefined;
+  const label = shared ? state.label : undefined;
+  const place = usePlaceName(coords, label);
   return (
     <View style={{ width: 270, borderRadius: 20, backgroundColor: c.cardBg, padding: 14, gap: 8 }} accessibilityLabel={live ? `${state.who} is sharing live location` : shared ? `${state.who} shared a location` : `${state.who} stopped sharing location`}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -43,8 +73,7 @@ export default function LocationCard({ state, onStop }: { state: LocationCardSta
         <Text style={{ color: c.textPrimary, fontWeight: '700', flex: 1 }}>{live && state.mine ? 'Your live location' : shared && state.mine ? 'Your location' : `${state.who}'s location`}</Text>
         {shared ? null : <Text style={{ color: live ? '#fff' : c.textSecondary, backgroundColor: live ? c.primaryStrong : c.surface2, fontSize: 12, fontWeight: '800', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 13, overflow: 'hidden' }}>{live ? 'LIVE' : 'Ended'}</Text>}
       </View>
-      {shared && state.label ? <Text style={{ color: c.textPrimary, fontSize: 14 }}>{state.label}</Text> : null}
-      {coords ? <Text selectable style={{ color: c.textPrimary, fontSize: 15 }}>{formatCoords(coords)}</Text> : null}
+      {coords ? <PlaceLine coords={coords} name={place} size={15} /> : label ? <Text style={{ color: c.textPrimary, fontSize: 14 }}>{label}</Text> : null}
       {shared ? null : <Text style={{ color: c.textSecondary, fontSize: 13 }}>{live ? `Ends ${formatWhen(state.expiresAt)}` : 'Sharing has stopped. The last place is not kept.'}</Text>}
       {coords ? <Button title="Open in Maps" variant="secondary" size="md" onPress={() => openInMaps(coords)} /> : null}
       {live && state.mine && onStop ? <Button title="Stop sharing" variant="secondary" size="md" onPress={() => confirmStop('Everyone in this chat', onStop)} /> : null}
@@ -56,7 +85,7 @@ type Phase = 'idle' | 'asking' | 'denied' | 'error' | 'sharing' | 'ended';
 
 /**
  * Body of the "Location" share sheet. Share once, or live for 15 min / 1 h / 8 h. Nothing is sent to the chat by itself:
- * the person taps "Send to chat", which calls onSendText with "📍 Location: https://maps.apple.com/?ll=lat,lng".
+ * the person taps "Send to chat", which calls onSendText with "📍 Location: <place name>\n<maps link>".
  * The watch stops on unmount, on Stop sharing and when the time is up.
  */
 export function LocationShare({ onSendText, onDone }: { onSendText: (text: string) => void; onDone?: () => void }) {
@@ -66,6 +95,7 @@ export function LocationShare({ onSendText, onDone }: { onSendText: (text: strin
   const [coords, setCoords] = useState<Coords | null>(null);
   const [expiresAt, setExpiresAt] = useState(0);
   const watch = useRef<{ stop: () => void } | null>(null);
+  const place = usePlaceName(coords ?? undefined);
   useEffect(() => () => watch.current?.stop(), []);
 
   const ensure = useCallback(async () => {
@@ -79,7 +109,7 @@ export function LocationShare({ onSendText, onDone }: { onSendText: (text: strin
     try {
       const p = await getCurrentCoords();
       setCoords(p);
-      onSendText(locationMessageText(p));
+      onSendText(locationMessageText(p, await reverseGeocode(p.lat, p.lng)));
       onDone?.();
     } catch { setPhase('error'); }
   };
@@ -111,9 +141,9 @@ export function LocationShare({ onSendText, onDone }: { onSendText: (text: strin
       <View style={box} accessibilityLiveRegion="polite">
         <Text style={title}>{live ? 'Sharing your live location here' : 'Sharing has stopped'}</Text>
         <Text style={body}>{live ? `Until ${formatWhen(expiresAt)}. Your chat only gets a message when you tap Send to chat.` : 'The last place is not kept.'}</Text>
-        {coords ? <Text selectable style={{ color: c.textPrimary, fontSize: 16 }}>{formatCoords(coords)}</Text> : <Text style={body}>Finding your position…</Text>}
+        {coords ? <PlaceLine coords={coords} name={place} size={16} /> : <Text style={body}>Finding your position…</Text>}
         {coords ? <Button title="Open in Maps" variant="secondary" onPress={() => openInMaps(coords)} /> : null}
-        {live && coords ? <Button title="Send to chat" onPress={() => { onSendText(locationMessageText(coords)); onDone?.(); }} /> : null}
+        {live && coords ? <Button title="Send to chat" onPress={() => { onSendText(locationMessageText(coords, place)); onDone?.(); }} /> : null}
         {live ? <Button title="Stop sharing" variant="secondary" onPress={stop} /> : <Button title="Done" onPress={onDone} />}
       </View>
     );

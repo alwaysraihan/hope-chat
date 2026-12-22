@@ -30,6 +30,7 @@ import { userIdFromBlob } from './hopenitySharedAuth';
 import { clearAutoLoginAck } from './chatPrefs';
 import { clearOfflineCacheForLogout } from './offlineCache';
 import { clearAllE2eeData } from './e2ee/sessionStore';
+import { clearGeocodeCache } from './geocode';
 import { clearPeerIdentities } from './e2ee/safetyNumber';
 import { clearSenderKeys } from './e2ee/senderKey';
 import { clearGroupSenderKeyState } from './e2ee/groupSenderKeys';
@@ -128,6 +129,7 @@ export function performLogout(
   //     peer identities. Leaving decrypted message bodies and live sessions on
   //     a shared device would undo the point of encrypting them.
   clearAllE2eeData();
+  clearGeocodeCache();
   clearPeerIdentities();
   // Group sender keys and cached peer bundles are key material too — leaving
   // them behind on a shared device would let the next account's owner decrypt

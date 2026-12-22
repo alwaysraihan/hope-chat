@@ -486,8 +486,24 @@ const fix = (n: number) => n.toFixed(5);
 export const formatCoords = (c: Coords): string => `${fix(c.lat)}, ${fix(c.lng)}`;
 /** Apple Maps link: opens in any browser or Maps. Used in the chat text. */
 export const mapsWebUrl = (c: Coords): string => `https://maps.apple.com/?ll=${fix(c.lat)},${fix(c.lng)}`;
-/** The plain text a location is sent as (there is no location message kind). */
-export const locationMessageText = (c: Coords): string => `\u{1F4CD} Location: ${mapsWebUrl(c)}`;
+/**
+ * The plain text a location is sent as (there is no location message kind). The place name, when known, goes on the
+ * first line; older apps just show both lines and the link still works.
+ */
+export function locationMessageText(c: Coords, name?: string | null): string {
+  const label = String(name ?? '').replace(/\s+/g, ' ').trim().slice(0, 80);
+  return `\u{1F4CD} Location: ${label ? `${label}\n` : ''}${mapsWebUrl(c)}`;
+}
+const LOCATION_TEXT_RE = /^\u{1F4CD} Location: (?:([^\n]{1,80})\n)?https:\/\/maps\.apple\.com\/\?ll=(-?\d{1,2}(?:\.\d+)?),(-?\d{1,3}(?:\.\d+)?)$/u;
+/** Reads a message made by locationMessageText. Anything else (including text with extra words) is null. */
+export function parseLocationText(text: string): { coords: Coords; label?: string } | null {
+  const m = LOCATION_TEXT_RE.exec(text.trim());
+  if (!m) return null;
+  const lat = Number(m[2]);
+  const lng = Number(m[3]);
+  if (Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
+  return { coords: { lat, lng }, label: m[1] };
+}
 /** Native maps deep link: Apple Maps on iOS, geo: on Android. */
 export function nativeMapsUrl(c: Coords, os: string): string {
   return os === 'android' ? `geo:${fix(c.lat)},${fix(c.lng)}?q=${fix(c.lat)},${fix(c.lng)}` : mapsWebUrl(c);
