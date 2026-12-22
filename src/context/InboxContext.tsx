@@ -70,7 +70,6 @@ import {
   markHopenityChatRead,
   reactToMessage,
   fetchMessageReactions,
-  sendHopenityChatMessage,
   sendHopenityChatMessageResult,
   type SendRefusal,
   type DeleteScope,
@@ -164,6 +163,8 @@ import { CHAT_SCREEN_WIDTH } from '../data/chatTemplates';
 import { Dialog } from '../components/AppDialog';
 import MediaPreviewSheet, { type PickedMedia } from '../components/message/v2/MediaPreviewSheet';
 import { finishUpload, setUploadProgress, startUpload } from '../services/v2/uploadProgress';
+import RNFS from 'react-native-fs';
+import { captionStep, localFileExists, retryPlan, type HeldCaption } from '../utils/messageRetry';
 // Re-export for tests / tooling that imported from this module
 export { DEFAULT_MESSAGES } from '../data/chatTemplates';
 
@@ -375,6 +376,16 @@ function sendRefusalText(refusal: SendRefusal): string {
 
 /** Same effect again within this window is the same trigger, not a new one. */
 const WORD_EFFECT_DEDUPE_MS = 3000;
+
+/** A failed voice/photo/video bubble, reset to "uploading" for another attempt. */
+function restartedUpload(failed: ExtendedMessage): ExtendedMessage {
+  return {
+    ...failed,
+    pending: true,
+    failed: false,
+    media: { ...failed.media!, uploading: true, error: false, remoteUri: undefined, url: undefined },
+  };
+}
 
 export function InboxProvider({
   children,
@@ -2229,6 +2240,27 @@ export function InboxProvider({
     [isGroup, sealForGroup, peerUserId, token, _conversationId, dmCryptoKey],
   );
 
+  /**
+   * The server refused on purpose (message request not accepted yet, blocked,
+   * too fast). Say so, or it looks like an outage and the person keeps tapping
+   * retry on something that cannot go.
+   */
+  const noteRefusal = useCallback(
+    (id: string | number, refusal: NonNullable<Awaited<ReturnType<typeof sendHopenityChatMessageResult>>['refusal']>) => {
+      const wait = slowModeWait(refusal.status, refusal.body);
+      if (wait > 0) slowBlockedUntil.current = Date.now() + wait * 1000;
+      const copy = sendRefusalCopy(refusal.status, refusal.body);
+      // Announcement mode or mute: no retry can work, so say why on the bubble and lock the composer.
+      const blocked = sendStateFromRefusal(refusal.status, refusal.body);
+      if (blocked && copy) {
+        updateMessage(id, { retryBlockedReason: copy });
+        emitSendBlocked(String(_conversationId), blocked);
+      }
+      Toast.error(copy ?? sendRefusalText(refusal));
+    },
+    [updateMessage, _conversationId],
+  );
+
   const deliverMessage = useCallback(
     (stamped: ExtendedMessage, replyToIdIn: string | number | null) => {
       if (!_conversationId || !token) return;
@@ -2250,21 +2282,7 @@ export function InboxProvider({
             .then(({ message: res, refusal }) => {
               if (!res) {
                 updateMessage(stamped._id, { pending: false, failed: true });
-                // The server refused on purpose (message request not accepted
-                // yet, blocked, too fast). Say so, or it looks like an outage and
-                // the person keeps tapping retry on something that cannot go.
-                if (refusal) {
-                  const wait = slowModeWait(refusal.status, refusal.body);
-                  if (wait > 0) slowBlockedUntil.current = Date.now() + wait * 1000;
-                  const copy = sendRefusalCopy(refusal.status, refusal.body);
-                  // Announcement mode or mute: no retry can work, so say why on the bubble and lock the composer.
-                  const blocked = sendStateFromRefusal(refusal.status, refusal.body);
-                  if (blocked && copy) {
-                    updateMessage(stamped._id, { retryBlockedReason: copy });
-                    emitSendBlocked(String(_conversationId), blocked);
-                  }
-                  Toast.error(copy ?? sendRefusalText(refusal));
-                }
+                if (refusal) noteRefusal(stamped._id, refusal);
                 return;
               }
 
@@ -2319,37 +2337,8 @@ export function InboxProvider({
       user.name,
       resolveReplyToId,
       sealOutgoing,
+      noteRefusal,
     ],
-  );
-
-  /** Tap-to-retry for a bubble that failed to send. */
-  const retryMessage = useCallback(
-    (message: IMessage) => {
-      const msg = message as ExtendedMessage;
-      if (!msg.failed) return;
-      if (msg.retryBlockedReason) {
-        Toast.error(msg.retryBlockedReason);
-        return;
-      }
-      const waitMs = slowBlockedUntil.current - Date.now();
-      if (waitMs > 0) {
-        Toast.error(`Slow mode: wait ${Math.ceil(waitMs / 1000)} second${waitMs > 1000 ? 's' : ''}`);
-        return;
-      }
-      updateMessage(msg._id, { pending: true, failed: false });
-      deliverMessage(msg, msg.replyTo?._id ?? null);
-    },
-    [updateMessage, deliverMessage],
-  );
-
-  /** Delete-message on the failed sheet: the server never had it. */
-  const discardMessage = useCallback(
-    (message: IMessage) => {
-      const msg = message as ExtendedMessage;
-      if (!msg.failed) return;
-      deleteMessage(msg._id);
-    },
-    [deleteMessage],
   );
 
   const onSend = useCallback(
@@ -2454,8 +2443,8 @@ export function InboxProvider({
   // ─── Send voice ────────────────────────────────────────────────────────────
 
   const sendVoiceMessage = useCallback(
-    async (audioPath: string, duration: number) => {
-      const msg: ExtendedMessage = {
+    async (audioPath: string, duration: number, retryOf?: ExtendedMessage) => {
+      const msg: ExtendedMessage = retryOf ? restartedUpload(retryOf) : {
         _id: `voice_${Date.now()}`,
         text: '',
         createdAt: new Date(),
@@ -2469,7 +2458,8 @@ export function InboxProvider({
         pending: true,
       };
 
-      appendMessage(msg);
+      if (retryOf) updateMessage(msg._id, msg);
+      else appendMessage(msg);
       updateConversationPreview(
         formatChatListPreview(
           {
@@ -2520,13 +2510,20 @@ export function InboxProvider({
                   ? encryptGroupMessage(remoteUri, groupCryptoKey!)
                   : encryptMessagePayload(remoteUri, dmCryptoKey!);
             }
-            const sent = await sendHopenityChatMessage(
+            const { message: sent, refusal } = await sendHopenityChatMessageResult(
               _conversationId,
               wire,
               token,
               activePage?.id ?? null,
               useV2Messages,
+              null,
+              null,
+              msg._id,
             );
+            if (!sent) {
+              if (refusal) noteRefusal(msg._id, refusal);
+              throw new Error('media-send-failed');
+            }
             if (sent?.id) {
               const p = mapApiMessageToTimeline(
                 sent as Record<string, unknown>,
@@ -2579,6 +2576,11 @@ export function InboxProvider({
       dmCryptoKey,
       groupCryptoKey,
       isGroup,
+      peerUserId,
+      activePage?.id,
+      useV2Messages,
+      ensureRequestAccepted,
+      noteRefusal,
     ],
   );
 
@@ -2589,8 +2591,11 @@ export function InboxProvider({
       localUri: string,
       mediaType: 'image' | 'video',
       thumbnail?: string,
+      /** Re-send this failed bubble in place rather than adding one. */
+      retryOf?: ExtendedMessage,
+      onFailed?: (id: string) => void,
     ): Promise<'sent' | 'failed' | 'cancelled'> => {
-      const msg: ExtendedMessage = {
+      const msg: ExtendedMessage = retryOf ? restartedUpload(retryOf) : {
         _id: `media_${Date.now()}`,
         text: '',
         createdAt: new Date(),
@@ -2599,9 +2604,19 @@ export function InboxProvider({
         pending: true,
       };
 
-      appendMessage(msg);
+      if (retryOf) updateMessage(msg._id, msg);
+      else appendMessage(msg);
       const uploadId = String(msg._id);
       const signal = startUpload(uploadId);
+      // A cancelled first send disappears; a cancelled retry goes back to "Not sent".
+      const cancelled = () => {
+        if (retryOf) {
+          updateMessage(msg._id, { media: { ...msg.media!, uploading: false, error: true }, pending: false, failed: true });
+        } else {
+          deleteMessage(msg._id);
+        }
+        return 'cancelled' as const;
+      };
       // The chat list only changes once the upload is through, so a cancelled send leaves no trace.
       const previewSent = () =>
         updateConversationPreview(
@@ -2626,10 +2641,7 @@ export function InboxProvider({
                 onProgress: f => setUploadProgress(uploadId, f),
               })
             : null;
-          if (signal.aborted) {
-            deleteMessage(msg._id);
-            return 'cancelled';
-          }
+          if (signal.aborted) return cancelled();
           finishUpload(uploadId);
           if (remoteUri) {
             previewSent();
@@ -2668,13 +2680,20 @@ export function InboxProvider({
                   ? encryptGroupMessage(remoteUri, groupCryptoKey!)
                   : encryptMessagePayload(remoteUri, dmCryptoKey!);
             }
-            const sent = await sendHopenityChatMessage(
+            const { message: sent, refusal } = await sendHopenityChatMessageResult(
               _conversationId,
               wire,
               token,
               activePage?.id ?? null,
               useV2Messages,
+              null,
+              null,
+              msg._id,
             );
+            if (!sent) {
+              if (refusal) noteRefusal(msg._id, refusal);
+              throw new Error('media-send-failed');
+            }
             if (sent?.id) {
               const p = mapApiMessageToTimeline(
                 sent as Record<string, unknown>,
@@ -2707,16 +2726,14 @@ export function InboxProvider({
         }
       }
 
-      if (signal.aborted) {
-        deleteMessage(msg._id);
-        return 'cancelled';
-      }
+      if (signal.aborted) return cancelled();
       finishUpload(uploadId);
       updateMessage(msg._id, {
         media: { ...msg.media!, uploading: false, error: true },
         pending: false,
         failed: true,
       });
+      onFailed?.(uploadId);
       return 'failed';
     },
     [
@@ -2734,6 +2751,11 @@ export function InboxProvider({
       dmCryptoKey,
       groupCryptoKey,
       isGroup,
+      peerUserId,
+      activePage?.id,
+      useV2Messages,
+      ensureRequestAccepted,
+      noteRefusal,
     ],
   );
 
@@ -3096,48 +3118,124 @@ function isVideoAsset(asset: {
 
   const cancelPickedMedia = useCallback(() => setPickedMedia(null), []);
 
-  const sendPickedMedia = useCallback(
-    async (items: PickedMedia[], caption: string) => {
-      setPickedMedia(null);
-      // Sequential on purpose: ten parallel multipart POSTs on a mobile uplink
-      // slow each other into timeouts, and one at a time keeps the order.
-      const results: string[] = [];
-      for (const item of items) {
-        results.push(await sendMediaMessage(item.uri, item.type));
-      }
-      if (!caption) return;
-      if (!results.includes('sent')) {
-        // Nothing went out: give the words back instead of dropping them.
-        if (results.includes('failed')) setInitialText(caption);
-        return;
-      }
-      // The caption goes as an ordinary text message after the media, so the
-      // upload and message payloads stay what older app versions understand.
+  /** Captions of batches that had a failed item, keyed by that item's message id. */
+  const heldCaptions = useRef<Map<string, HeldCaption>>(new Map());
+
+  // The caption goes as an ordinary text message after the media, so the
+  // upload and message payloads stay what older app versions understand.
+  const sendCaption = useCallback(
+    (held: HeldCaption) => {
       const msg: ExtendedMessage = {
         _id: `caption_${Date.now()}`,
-        text: caption,
+        text: held.text,
         createdAt: new Date(),
         user: { _id: user._id, name: typeof user.name === 'string' ? user.name : 'You' },
         pending: true,
       };
+      held.messageId = String(msg._id);
       appendMessage(msg);
       updateConversationPreview(
-        formatChatListPreview({ content: caption, senderId: localUserIdStr }, localUserIdStr),
+        formatChatListPreview({ content: held.text, senderId: localUserIdStr }, localUserIdStr),
         msg.createdAt as Date,
       );
       if (_conversationId && token) deliverMessage(msg, null);
     },
-    [
-      sendMediaMessage,
-      user._id,
-      user.name,
-      appendMessage,
-      updateConversationPreview,
-      localUserIdStr,
-      _conversationId,
-      token,
-      deliverMessage,
-    ],
+    [user._id, user.name, appendMessage, updateConversationPreview, localUserIdStr, _conversationId, token, deliverMessage],
+  );
+
+  const sendPickedMedia = useCallback(
+    async (items: PickedMedia[], caption: string) => {
+      setPickedMedia(null);
+      const held: HeldCaption | null = caption ? { text: caption } : null;
+      // Held as soon as an item fails, so a retry made while the rest upload still finds it.
+      const hold = held ? (id: string) => heldCaptions.current.set(id, held) : undefined;
+      // Sequential on purpose: ten parallel multipart POSTs on a mobile uplink
+      // slow each other into timeouts, and one at a time keeps the order.
+      const results: string[] = [];
+      for (const item of items) {
+        results.push(await sendMediaMessage(item.uri, item.type, undefined, undefined, hold));
+      }
+      // If nothing went out the caption waits on the failed bubble and follows its retry.
+      if (held && !held.messageId && results.includes('sent')) sendCaption(held);
+    },
+    [sendMediaMessage, sendCaption],
+  );
+
+  // ─── Retry / discard a failed bubble ───────────────────────────────────────
+
+  const retryingIds = useRef<Set<string>>(new Set());
+
+  /** Tap-to-retry for a bubble that failed to send. */
+  const retryMessage = useCallback(
+    (message: IMessage) => {
+      const msg = message as ExtendedMessage;
+      if (!msg.failed) return;
+      if (msg.retryBlockedReason) {
+        Toast.error(msg.retryBlockedReason);
+        return;
+      }
+      const waitMs = slowBlockedUntil.current - Date.now();
+      if (waitMs > 0) {
+        Toast.error(`Slow mode: wait ${Math.ceil(waitMs / 1000)} second${waitMs > 1000 ? 's' : ''}`);
+        return;
+      }
+      const plan = retryPlan(msg);
+      if (plan.kind === 'text') {
+        updateMessage(msg._id, { pending: true, failed: false });
+        deliverMessage(msg, msg.replyTo?._id ?? null);
+        return;
+      }
+      const id = String(msg._id);
+      if (retryingIds.current.has(id)) return;
+      retryingIds.current.add(id);
+      void (async () => {
+        try {
+          if (plan.kind === 'missing' || !(await localFileExists(plan.uri, RNFS))) {
+            Toast.error('This file is no longer on your phone. Delete the message and attach it again.');
+            return;
+          }
+          // The bubble may have been deleted or delivered while the file was checked.
+          if (!allMessagesRef.current.some(m => String(m._id) === id && m.failed)) return;
+          if (plan.kind === 'voice') {
+            await sendVoiceMessage(plan.uri, msg.media?.duration ?? 0, msg);
+            return;
+          }
+          if ((await sendMediaMessage(plan.uri, plan.type, msg.media?.thumbnail, msg)) !== 'sent') return;
+          const held = heldCaptions.current.get(id);
+          if (!held) return;
+          heldCaptions.current.delete(id);
+          const step = captionStep(held, allMessagesRef.current);
+          if (step === 'send') sendCaption(held);
+          else if (step === 'retry') {
+            const failed = allMessagesRef.current.find(m => String(m._id) === held.messageId);
+            if (failed) {
+              updateMessage(failed._id, { pending: true, failed: false });
+              deliverMessage(failed, null);
+            }
+          }
+        } finally {
+          retryingIds.current.delete(id);
+        }
+      })();
+    },
+    [updateMessage, deliverMessage, sendMediaMessage, sendVoiceMessage, sendCaption],
+  );
+
+  /** Delete-message on the failed sheet: the server never had it. */
+  const discardMessage = useCallback(
+    (message: IMessage) => {
+      const msg = message as ExtendedMessage;
+      if (!msg.failed) return;
+      const id = String(msg._id);
+      const held = heldCaptions.current.get(id);
+      heldCaptions.current.delete(id);
+      // The last bubble holding an unsent caption: give the words back instead of dropping them.
+      if (held && !held.messageId && ![...heldCaptions.current.values()].includes(held)) {
+        setInitialText(held.text);
+      }
+      deleteMessage(msg._id);
+    },
+    [deleteMessage],
   );
 
   // ─── Seller product share sheet ────────────────────────────────────────────
