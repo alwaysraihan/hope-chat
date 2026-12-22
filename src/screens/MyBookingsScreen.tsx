@@ -334,7 +334,7 @@ export default function MyBookingsScreen({ navigation }: Props) {
             }
 
             // Upload video to CDN
-            const remoteUri = await uploadChatMedia(asset.uri, 'video', token);
+            const remoteUri = await uploadChatMedia(asset.uri, 'video', token, { asSent: false });
             if (!remoteUri) {
               Dialog.alert(
                 'Upload Failed',

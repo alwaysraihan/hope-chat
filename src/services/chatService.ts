@@ -1206,6 +1206,11 @@ export async function uploadChatMedia(
     mimeType?: string;
     /** The server refused: its `reason` code (e.g. MALWARE_DETECTED, SCAN_UNAVAILABLE) and message. */
     onRefused?: (refusal: { status: number; reason?: string; message?: string }) => void;
+    /**
+     * Chat media (default): the server stores a video as sent, never compressed or
+     * re-encoded; it only removes the GPS and other metadata. False lets it compress.
+     */
+    asSent?: boolean;
   } = {},
 ): Promise<string | null> {
   if (!localUri || !token || opts.signal?.aborted) return null;
@@ -1222,6 +1227,7 @@ export async function uploadChatMedia(
     type: mimeType,
     name: fileName,
   } as any);
+  if (opts.asSent !== false) formData.append('purpose', 'chat');
 
   const headers: Record<string, string> = {
     Authorization: `Bearer ${token}`,

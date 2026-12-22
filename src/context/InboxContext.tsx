@@ -3114,7 +3114,8 @@ function isVideoAsset(asset: {
     launchCamera(
       {
         mediaType: 'mixed' as MediaType,
-        videoQuality: 'low',
+        // Chat videos go as recorded: no compression on the phone or the server.
+        videoQuality: 'high',
         quality: 0.8,
         // Downscale before upload. Without a cap a 12MP camera photo goes up at
         // full resolution (4–8 MB), which is why sending an image felt slow;
@@ -3144,7 +3145,7 @@ function isVideoAsset(asset: {
         mediaType: 'mixed' as MediaType,
         selectionLimit: 10,   // up to 10 at once (WhatsApp-style)
         quality: 0.8,
-        videoQuality: 'low',  // hardware-compress videos before upload
+        videoQuality: 'high', // chat videos go as they are (gallery picks are never re-encoded anyway)
         // Same cap as the camera path — gallery originals are just as large.
         maxWidth: 1600,
         maxHeight: 1600,
