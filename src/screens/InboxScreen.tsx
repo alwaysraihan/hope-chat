@@ -66,7 +66,7 @@ import { Toast } from '../components/Toast';
 import { THEME_1, THEME_2, THEME_3, THEME_4, THEME_5 } from '../assets';
 import { formatLastSeenLine } from '../utils/formatLastSeen';
 import { selectActivePage } from '../redux/features/auth/authSlice';
-import { showMemberActions } from '../utils/memberActions';
+import { ThreadMemberSheet } from '../components/group/ThreadMemberSheet';
 import { ShopSheet } from '../components/message/ShopSheet';
 import SharePreviewBar, { type PendingShare } from '../components/message/SharePreviewBar';
 import TypingBubble from '../components/message/TypingBubble';
@@ -183,6 +183,7 @@ const InboxScreenInner: React.FC<
   const { conversations: allConversations, setConversations, reloadConversations } = useChats();
   const conversationsRef = useRef(allConversations);
   conversationsRef.current = allConversations;
+  const [tappedSender, setTappedSender] = useState<{ userId: string; name: string } | null>(null);
   const [acceptBusy, setAcceptBusy] = useState(false);
   // Window-y of the chat body. The keyboard offset was a fixed `insets.top + 60`
   // (header only), so whenever a banner sat above the chat — request, sent-request,
@@ -830,18 +831,10 @@ const InboxScreenInner: React.FC<
           onPressReactions={() => navigation.navigate('Reactions')}
           onCallBack={kind => callActionsRef.current[kind]?.()}
           onSenderPress={(tappedId, senderName) => {
-            // resolvedUid falls back to the literal string 'unknown' when the
-            // sender couldn't be matched to local/peer — opening that as a
-            // deep link silently fails on Hopenity's side (no such user).
+            // 'unknown' means the sender couldn't be matched; there is no
+            // profile or chat to open for it.
             if (!tappedId || tappedId === 'unknown') return;
-            if (normalizeChatUserId(tappedId) === normalizeChatUserId(user._id)) return;
-            showMemberActions({
-              userId: tappedId,
-              name: senderName,
-              navigation,
-              token,
-              conversations: conversationsRef.current,
-            });
+            setTappedSender({ userId: tappedId, name: senderName });
           }}
         />
         </SendPop>
@@ -1379,6 +1372,15 @@ const InboxScreenInner: React.FC<
       {forwardingMessage && (
         <ForwardModal message={forwardingMessage} onClose={clearForwarding} />
       )}
+      <ThreadMemberSheet
+        sender={tappedSender}
+        groupId={String(conversation.id)}
+        myUserId={user?._id}
+        token={token}
+        navigation={navigation}
+        conversations={conversationsRef.current}
+        onClose={() => setTappedSender(null)}
+      />
       <PinSheet
         visible={!!pinTarget}
         chatId={chatId}

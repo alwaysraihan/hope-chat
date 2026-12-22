@@ -1,8 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { Pressable, Switch, Text, View } from 'react-native';
-import { Bell, BellOff, MessageCircle, ShieldCheck, ShieldOff, UserMinus } from 'lucide-react-native';
+import { Bell, BellOff, ShieldCheck, ShieldOff, User, UserMinus } from 'lucide-react-native';
 import { useColors } from '../../hooks/useColors';
-import { Avatar, Group, Row, type } from '../../ui';
+import { Avatar, Button, Group, Row, type } from '../../ui';
+import { useT } from '../../hooks/useT';
+import { openHopenityProfile } from '../../services/hopenityLinking';
+import { useMemberProfile } from './useMemberProfile';
 import { Dialog } from '../AppDialog';
 import { Toast } from '../Toast';
 import { GroupSheet, SheetButtons, SheetTitle } from './GroupSheet';
@@ -10,12 +13,15 @@ import { RoleBadge } from './RoleBadge';
 import { RadioMark } from './Choice';
 import { removeGroupMember, setGroupMemberAdmin, type GroupMember } from '../../services/groupService';
 import { adminFeaturesLive, getMutedUntil, MUTE_OPTIONS, muteLabel, muteMember, rightsSummary, getAdminRights, ROLE_LABEL, type MuteDuration, type Role } from '../../services/v2/groupAdmin';
-import { showMemberActions } from '../../utils/memberActions';
+import { openDirectChatWith } from '../../utils/memberActions';
 
 type Step = 'actions' | 'mute' | 'remove';
 type Props = {
   member: GroupMember | null;
-  role: Role;
+  /** Omitted where the role is not known (group thread). */
+  role?: Role;
+  /** The tapped person is the viewer: only "View profile". */
+  isSelf?: boolean;
   /** Viewer's own role. */
   viewerRole: Role;
   groupId: string;
@@ -27,13 +33,15 @@ type Props = {
   onChanged: (opts?: { removedUserId?: string }) => void;
 };
 
-/** grpmemberact / grpmemberadmin / grpmute / grpremoveconfirm as one sheet with steps. */
-export function MemberSheets({ member, role, viewerRole, groupId, token, navigation, conversations, onClose, onChanged }: Props) {
+/** Mini profile (message / view profile) plus grpmemberact / grpmemberadmin / grpmute / grpremoveconfirm as one sheet with steps. */
+export function MemberSheets({ member, isSelf, role, viewerRole, groupId, token, navigation, conversations, onClose, onChanged }: Props) {
   const c = useColors();
   const [step, setStep] = useState<Step>('actions');
   const [mute, setMute] = useState<MuteDuration>('1d');
   const [busy, setBusy] = useState(false);
   const [rightsText, setRightsText] = useState('');
+  const t = useT();
+  const { username: foundUsername, blocked } = useMemberProfile(isSelf ? undefined : member?.userId, member?.name, token);
   useEffect(() => { setStep('actions'); setMute('1d'); }, [member?.userId]);
   useEffect(() => {
     if (member && role === 'ADMIN') void getAdminRights(groupId, member.userId).then(r => setRightsText(rightsSummary(r)));
@@ -44,7 +52,10 @@ export function MemberSheets({ member, role, viewerRole, groupId, token, navigat
   const mutedLabel = muteLabel(getMutedUntil(member.userId));
   const isOwnerViewer = viewerRole === 'OWNER';
   // Admins cannot act on other admins; nobody acts on the owner.
-  const canAct = role !== 'OWNER' && (isOwnerViewer || (viewerRole === 'ADMIN' && role === 'MEMBER'));
+  const canAct = !isSelf && !!role && role !== 'OWNER' && (isOwnerViewer || (viewerRole === 'ADMIN' && role === 'MEMBER'));
+  const username = member.username ?? foundUsername;
+  const showDemote = !isSelf && isOwnerViewer && role === 'ADMIN';
+  const hasAdminRows = canAct || showDemote;
   const live = adminFeaturesLive();
 
   const done = (msg: string, removed?: string) => { Toast.success(msg); onChanged({ removedUserId: removed }); onClose(); };
@@ -89,39 +100,48 @@ export function MemberSheets({ member, role, viewerRole, groupId, token, navigat
     ok ? done(`${name} removed`, member.userId) : Toast.error('Could not remove member');
   };
 
-  const who = (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 22, paddingBottom: 10 }}>
-      <Avatar uri={member.image} name={name} size={44} />
-      <View style={{ flex: 1 }}>
-        <Text style={[type.rowTitle, { color: c.textPrimary }]} numberOfLines={1}>{name}</Text>
-        <Text style={[type.caption, { color: c.textSecondary }]}>{mutedLabel ?? ROLE_LABEL[role]}</Text>
-      </View>
-      <RoleBadge role={role} muted={!!mutedLabel} />
-    </View>
-  );
+  const roleLine = mutedLabel ?? (role ? ROLE_LABEL[role] : null);
 
   return (
     <GroupSheet visible onClose={onClose}>
       {step === 'actions' && (
         <>
-          {who}
+          <View style={{ alignItems: 'center', paddingHorizontal: 22, paddingTop: 6, paddingBottom: 14 }}>
+            <Avatar uri={member.image} name={name} size={84} />
+            <Text style={[type.headline, { color: c.textPrimary, marginTop: 10, textAlign: 'center' }]} numberOfLines={1} accessibilityRole="header">{name}</Text>
+            {username ? <Text style={[type.sub, { color: c.textSecondary }]} numberOfLines={1}>@{username}</Text> : null}
+            {role && role !== 'MEMBER' ? <View style={{ marginTop: 6 }}><RoleBadge role={role} muted={!!mutedLabel} /></View> : null}
+            {mutedLabel ? <Text style={[type.caption, { color: c.textSecondary, marginTop: 4 }]}>{roleLine}</Text> : null}
+          </View>
+          {!isSelf && blocked !== true ? (
+            <Button title={t.member_message} loading={blocked === undefined && !!token} style={{ marginHorizontal: 16, marginBottom: 10 }}
+              onPress={() => {
+                onClose();
+                openDirectChatWith({ userId: member.userId, name, avatarUrl: member.image ?? null, navigation, token, conversations })
+                  .catch(() => Toast.error("Couldn't open the chat. Please try again."));
+              }} />
+          ) : null}
           <Group>
-            <Row first icon={<MessageCircle size={18} color="#fff" />} iconBg={c.primaryStrong} title={`Message ${name}`}
-              onPress={() => { onClose(); showMemberActions({ userId: member.userId, name, avatarUrl: member.image ?? null, navigation, token, conversations }); }} />
-            {canAct && role === 'MEMBER' ? <Row icon={<ShieldCheck size={18} color="#fff" />} iconBg="#0A84FF" title="Make admin" subtitle="Choose what they can do" onPress={promote} /> : null}
-            {isOwnerViewer && role === 'ADMIN' ? (
-              <>
-                {live ? <Row icon={<ShieldCheck size={18} color="#fff" />} iconBg="#0A84FF" title="Edit admin rights" subtitle={rightsText} onPress={() => { onClose(); navigation.navigate('GroupAdminRights', { groupId, userId: member.userId, name }); }} /> : null}
-                <Row icon={<ShieldOff size={18} color="#fff" />} iconBg="#8E8E99" title="Remove as admin" subtitle="Back to a regular member" onPress={demote} />
-              </>
-            ) : null}
-            {canAct && live ? (
-              mutedLabel
-                ? <Row icon={<Bell size={18} color="#fff" />} iconBg="#FF9F0A" title="Unmute in this group" onPress={unmute} />
-                : <Row icon={<BellOff size={18} color="#fff" />} iconBg="#FF9F0A" title="Mute in this group" subtitle="They can read but not send" onPress={() => setStep('mute')} />
-            ) : null}
-            {canAct ? <Row icon={<UserMinus size={18} color="#fff" />} iconBg={c.error} title="Remove from group" destructive chevron={false} onPress={() => setStep('remove')} /> : null}
+            <Row first icon={<User size={18} color="#fff" />} iconBg="#8E8E99" title={t.member_view_profile}
+              onPress={() => { onClose(); openHopenityProfile(member.userId).catch(() => {}); }} />
           </Group>
+          {hasAdminRows ? (
+            <Group style={{ marginTop: 10 }}>
+              {canAct && role === 'MEMBER' ? <Row first icon={<ShieldCheck size={18} color="#fff" />} iconBg="#0A84FF" title="Make admin" subtitle="Choose what they can do" onPress={promote} /> : null}
+              {showDemote ? (
+                <>
+                  {live ? <Row first icon={<ShieldCheck size={18} color="#fff" />} iconBg="#0A84FF" title="Edit admin rights" subtitle={rightsText} onPress={() => { onClose(); navigation.navigate('GroupAdminRights', { groupId, userId: member.userId, name }); }} /> : null}
+                  <Row first={!live} icon={<ShieldOff size={18} color="#fff" />} iconBg="#8E8E99" title="Remove as admin" subtitle="Back to a regular member" onPress={demote} />
+                </>
+              ) : null}
+              {canAct && live ? (
+                mutedLabel
+                  ? <Row first={role !== 'MEMBER' && !showDemote} icon={<Bell size={18} color="#fff" />} iconBg="#FF9F0A" title="Unmute in this group" onPress={unmute} />
+                  : <Row first={role !== 'MEMBER' && !showDemote} icon={<BellOff size={18} color="#fff" />} iconBg="#FF9F0A" title="Mute in this group" subtitle="They can read but not send" onPress={() => setStep('mute')} />
+              ) : null}
+              {canAct ? <Row icon={<UserMinus size={18} color="#fff" />} iconBg={c.error} title="Remove from group" destructive chevron={false} onPress={() => setStep('remove')} /> : null}
+            </Group>
+          ) : null}
           <SheetButtons secondary={{ title: 'Cancel', onPress: onClose }} />
         </>
       )}

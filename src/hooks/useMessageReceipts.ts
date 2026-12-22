@@ -15,7 +15,8 @@ type Options = {
 };
 
 /**
- * Live Delivered / Seen for the open DM. Groups keep what the server's list says.
+ * Live Delivered / Seen for the open DM; groups get live Delivered only.
+ * With read receipts off the server sends no read event, so it stays at Delivered.
  * Returns the id of my newest seen message (null in groups).
  */
 export function useMessageReceipts(o: Options): string | null {
@@ -26,22 +27,26 @@ export function useMessageReceipts(o: Options): string | null {
   const [events, setEvents] = useState(0);
 
   useEffect(() => {
-    if (!conversationId || isGroup || !peerUserId) return undefined;
+    if (!conversationId || (!isGroup && !peerUserId)) return undefined;
+    // In a group any member other than me counts.
+    const fromOther = (id: string) => (isGroup ? !isSameUser(id, me) : isSameUser(id, peerUserId));
     const unsubRead = callSocket.onMessagesRead(({ chatId, readByUserId, readAt }) => {
-      if (chatId !== String(conversationId) || !isSameUser(readByUserId, peerUserId)) return;
+      if (isGroup || chatId !== String(conversationId) || !fromOther(readByUserId)) return;
       readAtRef.current = readAt;
       setEvents(n => n + 1);
     });
     const unsubDelivered = callSocket.onMessageDelivered(({ chatId, messageId, deliveredToUserId }) => {
-      if (chatId !== String(conversationId) || !isSameUser(deliveredToUserId, peerUserId)) return;
+      if (chatId !== String(conversationId) || !fromOther(deliveredToUserId)) return;
       deliveredRef.current.add(messageId);
       setEvents(n => n + 1);
     });
     return () => {
       unsubRead();
       unsubDelivered();
+      readAtRef.current = '';
+      deliveredRef.current = new Set();
     };
-  }, [conversationId, isGroup, peerUserId]);
+  }, [conversationId, isGroup, me, peerUserId]);
 
   useEffect(() => {
     if (!readAtRef.current && deliveredRef.current.size === 0) return;

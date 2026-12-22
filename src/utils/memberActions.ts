@@ -1,19 +1,13 @@
-/**
- * Tapping a person in a group (sender name in the thread, or a row in Group
- * Info) used to jump straight out to the Hopenity app. Ask instead: view their
- * Hopenity profile, or message them here in HopeChat.
- */
+/** Opening (or creating) the 1:1 HopeChat thread with a group member. */
 
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
 import type { RootStackNavigatorParamList } from '../types/navigators';
 import type { ConversationSummary } from '../context/ChatsContext';
 import { getOrCreatePeerChat } from '../services/chatService';
-import { openHopenityProfile } from '../services/hopenityLinking';
 import { normalizeChatUserId } from './chatUserId';
 import { Toast } from '../components/Toast';
 
-import { Dialog } from '../components/AppDialog';
 type Nav = NativeStackNavigationProp<RootStackNavigatorParamList>;
 
 export async function openDirectChatWith(params: {
@@ -56,31 +50,4 @@ export async function openDirectChatWith(params: {
       messages: [],
     },
   });
-}
-
-export function showMemberActions(params: {
-  userId: string;
-  name: string;
-  avatarUrl?: string | null;
-  navigation: Nav;
-  token: string | null;
-  conversations: ConversationSummary[];
-}): void {
-  const { userId, name } = params;
-  if (!userId || userId === 'unknown') return;
-  Dialog.alert(name || 'Member', undefined, [
-    {
-      text: 'View profile',
-      onPress: () => {
-        openHopenityProfile(userId).catch(() => {});
-      },
-    },
-    {
-      text: 'Send message',
-      onPress: () => {
-        openDirectChatWith(params).catch(() => {});
-      },
-    },
-    { text: 'Cancel', style: 'cancel' },
-  ]);
 }

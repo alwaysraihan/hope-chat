@@ -34,6 +34,7 @@ import { themedStyles, colorss } from '../../theme';
 import { getAutoSavePhotos } from '../../services/chatPrefs';
 import { Toast } from '../Toast';
 import BigEmoji from '../expression/BigEmoji';
+import { hasEmoji, splitEmoji, INLINE_EMOJI_SCALE } from '../../utils/emoji';
 import { isBigEmoji, getExpressionPrefs } from '../../services/v2/expression';
 import {
   claimAutoSave,
@@ -229,6 +230,19 @@ function parseTextWithLinks(text: string): Array<{ text: string; isLink: boolean
     parts.push({ text: text.slice(last), isLink: false });
   }
   return parts.length > 0 ? parts : [{ text, isLink: false }];
+}
+
+/** Emoji inside a sentence, a touch larger than the words so they don't look tiny. */
+function withBigInlineEmoji(text: string, key: string): React.ReactNode {
+  return splitEmoji(text).map((run, i) =>
+    run.emoji ? (
+      <Text key={`${key}-e${i}`} style={styles.inlineEmoji}>
+        {run.text}
+      </Text>
+    ) : (
+      run.text
+    ),
+  );
 }
 
 // ─── Download helper ──────────────────────────────────────────────────────────
@@ -1063,11 +1077,16 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
   }
 
   // One to three emoji on their own: shown large, no bubble (when the setting is on).
-  if (!hasReply && !isCallLogText && isBigEmoji(rawText) && getExpressionPrefs().bigEmoji) {
+  if (!isCallLogText && isBigEmoji(rawText) && getExpressionPrefs().bigEmoji) {
     return (
       <Reaction {...reactionProps}>
         <View style={[styles.column, isOwn ? styles.alignRight : leftAlign, runGap]}>
           {SenderHeader}
+          {AvatarBeside}
+          {msg.forwarded ? <ForwardedLabel /> : null}
+          {ReplySnippet ? (
+            <View style={[styles.replyWrap, isOwn ? styles.replyOwn : styles.replyOther]}>{ReplySnippet}</View>
+          ) : null}
           <BigEmoji text={rawText} mine={isOwn} />
         </View>
       </Reaction>
@@ -1116,6 +1135,8 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
                 styles.messageText,
                 // Let the shaper do its job for Bengali & co. — see
                 // hasComplexScript.
+                // Room for the slightly larger inline emoji.
+                hasEmoji(bodyText) ? styles.messageTextEmoji : null,
                 hasComplexScript(rawText) ? styles.messageTextComplex : null,
                 { color: textColor },
                 msg.messageKind === 'call_log' ? styles.callLogText : null,
@@ -1138,11 +1159,11 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
                         {part.text}
                       </Text>
                     ) : (
-                      part.text
+                      withBigInlineEmoji(part.text, `${i}-${j}`)
                     ),
                   )
                 ) : (
-                  seg.text
+                  withBigInlineEmoji(seg.text, String(i))
                 ),
               )}
             </Text>
@@ -1304,6 +1325,8 @@ const styles = themedStyles(() => StyleSheet.create({
    * a fixed 22 is too tight for Bengali's stacked matras once the font's own
    * padding is restored.
    */
+  messageTextEmoji: { lineHeight: 23 },
+  inlineEmoji: { fontSize: 15.5 * INLINE_EMOJI_SCALE },
   messageTextComplex: {
     letterSpacing: 0,
     includeFontPadding: true,

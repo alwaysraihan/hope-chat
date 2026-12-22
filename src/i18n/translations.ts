@@ -178,6 +178,8 @@ const translations = {
     load_failed_title: 'Couldn\'t load',
     load_failed_body:  'Check your connection and try again.',
     try_again:         'Try again',
+    member_message:    'Message',
+    member_view_profile: 'View profile',
   },
 
   bn: {
@@ -355,6 +357,8 @@ const translations = {
     load_failed_title: 'লোড করা যায়নি',
     load_failed_body:  'ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন।',
     try_again:         'আবার চেষ্টা করুন',
+    member_message:    'মেসেজ',
+    member_view_profile: 'প্রোফাইল দেখুন',
   },
 } as const;
 

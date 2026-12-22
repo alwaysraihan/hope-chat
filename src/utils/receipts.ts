@@ -62,3 +62,27 @@ export function latestSeenOwnId(list: ExtendedMessage[], me: string): string | n
   }
   return null;
 }
+
+export type ReceiptIndicator = 'sending' | 'sent' | 'delivered' | 'seen';
+
+/**
+ * Which mark sits under one of my messages (Messenger style): only my newest message shows its
+ * progress; "seen" (their avatar) sits on the newest message they read. Groups stop at delivered,
+ * because the server sends no per-member read positions.
+ */
+export function receiptIndicator(o: {
+  isOwn: boolean;
+  isNewest: boolean;
+  isSeenAnchor: boolean;
+  delivery: 'sent' | 'delivered' | 'read' | undefined;
+  pending?: boolean;
+  failed?: boolean;
+  isGroup?: boolean;
+}): ReceiptIndicator | null {
+  if (!o.isOwn || o.failed) return null;
+  if (o.isSeenAnchor && !o.isGroup) return 'seen';
+  if (!o.isNewest) return null;
+  if (o.pending) return 'sending';
+  if (o.delivery === 'read') return o.isGroup ? 'delivered' : 'seen';
+  return o.delivery === 'delivered' ? 'delivered' : 'sent';
+}

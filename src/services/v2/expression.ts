@@ -1,3 +1,4 @@
+import { emojiOnlyCount } from '../../utils/emoji';
 import { createMMKV, type MMKV } from 'react-native-mmkv';
 import { V2_MOCKS_ENABLED } from './mockFlag';
 import { v2Request } from './v2Http';
@@ -101,21 +102,10 @@ export function searchEmoji(query: string): EmojiItem[] {
 /** What to try when a search misses. */
 export const SEARCH_SUGGESTIONS = ['হাসি', 'ভালোবাসা', 'brishti', 'eid', 'love'];
 
-/**
- * True when the text is only one to three emoji (spaces allowed): shown big with no bubble.
- * Any failure (older engines without Unicode property escapes) falls back to false.
- */
+/** 1–3 when the text is only that many emoji (spaces allowed): shown big with no bubble. Otherwise 0. */
 export function bigEmojiCount(text: string | null | undefined): number {
-  try {
-    const t = (text ?? '').replace(/\s+/g, '');
-    if (!t) return 0;
-    const unit = '(?:\\p{Regional_Indicator}{2}|[#*0-9]\\uFE0F?\\u20E3|\\p{Extended_Pictographic}(?:\\uFE0F|\\p{Emoji_Modifier})?(?:\\u200D\\p{Extended_Pictographic}(?:\\uFE0F|\\p{Emoji_Modifier})?)*)';
-    if (!new RegExp(`^(?:${unit})+$`, 'u').test(t)) return 0;
-    const n = (t.match(new RegExp(unit, 'gu')) ?? []).length;
-    return n >= 1 && n <= 3 ? n : 0;
-  } catch {
-    return 0;
-  }
+  const n = emojiOnlyCount(text);
+  return n <= 3 ? n : 0;
 }
 export const isBigEmoji = (text: string | null | undefined) => bigEmojiCount(text) > 0;
 

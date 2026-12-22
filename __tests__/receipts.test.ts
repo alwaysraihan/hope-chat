@@ -1,4 +1,4 @@
-import { applyDelivered, applyRead, keepDeliveryUpgrades, latestSeenOwnId } from '../src/utils/receipts';
+import { applyDelivered, applyRead, keepDeliveryUpgrades, latestSeenOwnId, receiptIndicator } from '../src/utils/receipts';
 import { mergeFetchedAsc } from '../src/utils/messageMerge';
 import type { ExtendedMessage } from '../src/components/types/chat';
 
@@ -36,5 +36,21 @@ describe('receipts', () => {
     const up = mergeFetchedAsc([msg({ _id: '1', delivery: { state: 'delivered' } })], [msg({ _id: '1', delivery: { state: 'read' } })]);
     expect(up?.[0]!.delivery?.state).toBe('read');
     expect(mergeFetchedAsc([msg({ _id: '1', delivery: { state: 'read' } })], [msg({ _id: '1' })])).toBeNull();
+  });
+
+  it('shows Messenger marks on the newest message and the avatar on the last seen one', () => {
+    const base = { isOwn: true, isNewest: true, isSeenAnchor: false, delivery: undefined };
+    expect(receiptIndicator({ ...base, pending: true })).toBe('sending');
+    expect(receiptIndicator(base)).toBe('sent');
+    expect(receiptIndicator({ ...base, delivery: 'delivered' })).toBe('delivered');
+    expect(receiptIndicator({ ...base, delivery: 'read', isSeenAnchor: true })).toBe('seen');
+    expect(receiptIndicator({ ...base, isNewest: false, delivery: 'delivered' })).toBeNull();
+    expect(receiptIndicator({ ...base, isNewest: false, delivery: 'read', isSeenAnchor: true })).toBe('seen');
+    expect(receiptIndicator({ ...base, failed: true })).toBeNull();
+    expect(receiptIndicator({ ...base, isOwn: false })).toBeNull();
+  });
+
+  it('stops at delivered in groups', () => {
+    expect(receiptIndicator({ isOwn: true, isNewest: true, isSeenAnchor: false, delivery: 'read', isGroup: true })).toBe('delivered');
   });
 });

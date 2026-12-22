@@ -309,7 +309,7 @@ const GroupInfoScreen: React.FC<Props> = ({ navigation, route }) => {
                 title={`${member.name ?? member.userId}${isSelf ? ' (You)' : ''}`}
                 subtitle={mutedL ?? undefined}
                 chevron={false}
-                onPress={isSelf ? undefined : () => setOpenMember(member)}
+                onPress={() => setOpenMember(member)}
                 icon={<Avatar uri={member.image} name={member.name ?? ''} size={32} />}
                 right={<RoleBadge role={roleFor(member)} muted={!!mutedL} />}
               />
@@ -328,6 +328,7 @@ const GroupInfoScreen: React.FC<Props> = ({ navigation, route }) => {
       <MemberSheets
         member={openMember}
         role={openMember ? roleFor(openMember) : 'MEMBER'}
+        isSelf={!!openMember && normalizeChatUserId(openMember.userId) === myUserId}
         viewerRole={myRole}
         groupId={groupId}
         token={token}

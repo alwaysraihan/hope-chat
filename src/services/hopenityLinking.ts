@@ -7,6 +7,7 @@ import {
   APP_STORE_URL,
   APP_STORE_WEB_URL,
 } from '../constants/hopenity';
+import { hopenityProfileUrl } from '../utils/peerProfile';
 
 const ANDROID_LAUNCH_INTENT = `intent://hopenity.com/#Intent;scheme=hopenity;package=${HOPENITY_PACKAGE_ID};end`;
 const ANDROID_HOPENITY_URI = 'hopenity://hopenity.com/';
@@ -144,9 +145,13 @@ export async function openHopenityPost(postId: string | number): Promise<void> {
  * that slot (Hopenity's own share links fall back to the id), so either works.
  */
 export async function openHopenityProfile(usernameOrId: string | number): Promise<void> {
-  const id = String(usernameOrId ?? '').trim();
-  if (!id) { await openHopenityBestEffort(); return; }
-  await openHopenityWeb(`user/${encodeURIComponent(id)}`);
+  const url = hopenityProfileUrl(usernameOrId);
+  if (!url) { await openHopenityBestEffort(); return; }
+  try {
+    await Linking.openURL(url);
+  } catch {
+    /* nothing else to try */
+  }
 }
 
 /** https://hopenity.com/page/{pagename} — a page id is accepted too. */

@@ -29,7 +29,8 @@ import ReactionPicker from '../expression/ReactionPicker';
 import { getMessageActionHandlers } from '../../services/v2/messageActionBus';
 
 import ReactorList from './ReactorList';
-import { Avatar } from '../../ui';
+import ReceiptStatus from './ReceiptStatus';
+import { receiptIndicator } from '../../utils/receipts';
 import MediaPreviewModal from './ImagePreviewModal';
 import { useInboxRowActions } from '../../context/InboxContext';
 import { ExtendedMessage, Anchor } from '../types/chat';
@@ -77,47 +78,16 @@ function formatMessageTime(date: Date | number | string): string {
 interface TimeMetaProps {
   createdAt?: Date | number | string;
   isOwn: boolean;
-  deliveryState?: 'sent' | 'delivered' | 'read';
   edited?: boolean;
-  showSeen?: boolean;
-  /** Still travelling to the server: no ack yet. */
-  pending?: boolean;
-  /** Send failed: the bubble itself says so, so no status word here. */
-  failed?: boolean;
-  /** DMs show the peer's avatar instead of the word "Seen". */
-  seenAsAvatar?: boolean;
+  showTime: boolean;
+  /** Delivery mark at the right edge, after the time. */
+  status?: React.ReactNode;
 }
 
-const MessageTimeMeta: React.FC<TimeMetaProps> = ({
-  createdAt,
-  isOwn,
-  deliveryState,
-  edited,
-  showSeen,
-  pending,
-  failed,
-  seenAsAvatar,
-}) => {
-  const timeString = createdAt ? formatMessageTime(createdAt) : '';
+const MessageTimeMeta: React.FC<TimeMetaProps> = ({ createdAt, isOwn, edited, showTime, status }) => {
+  const timeString = showTime && createdAt ? formatMessageTime(createdAt) : '';
   const colors = useColors();
-  if (!timeString) return null;
-
-  // "Seen" appears once, under the latest outgoing message only.
-  // "Sending…" until the server acks; "Sent" only after; Delivered/Seen only
-  // from real delivery data.
-  const status =
-    isOwn && showSeen && !failed
-      ? pending
-        ? 'Sending…'
-        : deliveryState === 'read'
-        ? seenAsAvatar
-          ? ''
-          : 'Seen'
-        : deliveryState === 'delivered'
-        ? 'Delivered'
-        : 'Sent'
-      : '';
-  const base = edited ? `Edited · ${timeString}` : timeString;
+  if (!timeString && !status) return null;
 
   return (
     <View
@@ -126,9 +96,12 @@ const MessageTimeMeta: React.FC<TimeMetaProps> = ({
         isOwn ? styles.timeMetaRight : styles.timeMetaLeft,
       ]}
     >
-      <Text style={[styles.timeMetaText, { color: colors.textSecondary }]}>
-        {status ? `${base} · ${status}` : base}
-      </Text>
+      {timeString ? (
+        <Text style={[styles.timeMetaText, { color: colors.textSecondary }]}>
+          {edited ? `Edited · ${timeString}` : timeString}
+        </Text>
+      ) : null}
+      {status}
     </View>
   );
 };
@@ -495,12 +468,15 @@ export default function Reaction({
   // wallpaper, so an always-visible action would show behind every bubble.
   const swipeAction = (progress: SharedValue<number>) => <SwipeReplyAction progress={progress} />;
 
-  //  Delivery state for time meta
-  const deliveryState = currentMessage.delivery?.state as
-    | 'sent'
-    | 'delivered'
-    | 'read'
-    | undefined;
+  const receipt = receiptIndicator({
+    isOwn: isRight,
+    isNewest: showSeen,
+    isSeenAnchor: seenMessageId === String(currentMessage._id),
+    delivery: currentMessage.delivery?.state,
+    pending: !!currentMessage.pending,
+    failed: !!currentMessage.failed,
+    isGroup,
+  });
 
   //  Render
   return (
@@ -671,27 +647,17 @@ export default function Reaction({
               </Text>
             </Pressable>
           )}
-          {showMeta || showSeen ? (
           <MessageTimeMeta
-            showSeen={showSeen}
+            showTime={showMeta || showSeen}
             createdAt={currentMessage.createdAt as any}
             isOwn={isRight}
-            deliveryState={deliveryState}
             edited={!!currentMessage.editedAt}
-            pending={!!currentMessage.pending}
-            failed={!!currentMessage.failed}
-            seenAsAvatar={!isGroup}
+            status={
+              receipt ? (
+                <ReceiptStatus status={receipt} peerName={peerName} peerAvatarUrl={peerAvatarUrl} />
+              ) : null
+            }
           />
-          ) : null}
-          {isRight && seenMessageId === String(currentMessage._id) ? (
-            <View
-              style={styles.seenAvatar}
-              accessible
-              accessibilityLabel={peerName ? `Seen by ${peerName}` : 'Seen'}
-            >
-              <Avatar uri={peerAvatarUrl} name={peerName} size={15} />
-            </View>
-          ) : null}
 
         </View>
       </Swipeable>
@@ -835,13 +801,12 @@ const styles = themedStyles(() => StyleSheet.create({
   timeMeta: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 3,
+    gap: 5,
     marginTop: 2,
     marginBottom: 1,
   },
   timeMetaLeft: { alignSelf: 'flex-start', marginLeft: 4 },
   timeMetaRight: { alignSelf: 'flex-end', marginRight: 4 },
-  seenAvatar: { alignSelf: 'flex-end', marginTop: 2 },
   timeMetaText: {
     fontSize: 10,
     color: colorss.textSecondary,

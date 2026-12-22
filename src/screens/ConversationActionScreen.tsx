@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Pressable,
   StyleSheet,
   Text,
   View,
@@ -77,7 +78,10 @@ import {
   removeHiddenConversation,
   clearThreadMessagesCache,
   writeChatDirectoryCache,
+  readThreadMessagesCache,
 } from '../services/offlineCache';
+import { openHopenityPage, openHopenityProfile } from '../services/hopenityLinking';
+import { resolvePeerHopenityId } from '../utils/peerProfile';
 import { useAppSelector as useSel } from '../hooks/redux';
 import { selectHopenityProfile } from '../redux/features/auth/authSlice';
 import { sendReport } from '../services/reportAbuse';
@@ -400,6 +404,20 @@ const ConversationActionScreen: React.FC<Props> = ({ navigation, route }) => {
   const peerUserId = route.params.peerUserId ?? peer?.peerUserId ?? undefined;
   const avatarUrl = (peer as any)?.avatarUrl ?? null;
 
+  // "Profile" and the avatar/name go straight to Hopenity.
+  const openPeerProfile = () => {
+    if (peer?.peerPageId) {
+      openHopenityPage(peer.peerPageId).catch(() => {});
+      return;
+    }
+    const id = resolvePeerHopenityId(peerUserId, readThreadMessagesCache(conversationId) ?? [], profile?.userId);
+    if (!id) {
+      Toast.show("Can't open this profile right now", 'error');
+      return;
+    }
+    openHopenityProfile(id).catch(() => {});
+  };
+
   const tile = (Icon: React.ComponentType<any>, _bg: string) => <Icon size={18} color="#fff" />;
   const run = (id: string, fn: () => void) => () => { if (busy === null) fn(); };
 
@@ -417,7 +435,7 @@ const ConversationActionScreen: React.FC<Props> = ({ navigation, route }) => {
     { id: 'video', label: 'Video', icon: <Video size={22} color={colorss.primary} />, onPress: () => navigation.navigate('VideoCall', callParams) },
     { id: 'profile', label: isGroup ? 'Members' : 'Profile', icon: <User size={22} color={colorss.primary} />, onPress: () => {
         if (isGroup) navigation.navigate('GroupInfo', { groupId: conversationId, conversationId });
-        else navigation.navigate('Profile', { userId: conversationId, peerUserId });
+        else openPeerProfile();
       } },
     { id: 'mute', label: muted ? 'Unmute' : 'Mute', icon: muted ? <Bell size={22} color={colorss.primary} /> : <BellOff size={22} color={colorss.primary} />, onPress: run('mute', handleMute) },
   ];
@@ -464,8 +482,16 @@ const ConversationActionScreen: React.FC<Props> = ({ navigation, route }) => {
       <NavHeader title="" onBack={() => navigation.goBack()} />
       <ScrollView contentContainerStyle={{ paddingBottom: 36 }} showsVerticalScrollIndicator={false}>
         <View style={{ alignItems: 'center', paddingHorizontal: 20 }}>
-          <Avatar uri={avatarUrl} name={conversationName} size={88} />
-          <Text style={styles.name} numberOfLines={1}>{conversationName}</Text>
+          <Pressable
+            onPress={openPeerProfile}
+            disabled={!!isGroup}
+            accessibilityRole={isGroup ? undefined : 'button'}
+            accessibilityLabel={isGroup ? conversationName : `${conversationName}, Profile`}
+            style={{ alignItems: 'center' }}
+          >
+            <Avatar uri={avatarUrl} name={conversationName} size={88} />
+            <Text style={styles.name} numberOfLines={1}>{conversationName}</Text>
+          </Pressable>
           {isGroup ? <Text style={styles.sub}>Group</Text> : null}
           {/* Neutral security line only: no end-to-end promises. */}
           <Text style={styles.sub}>Messages are encrypted</Text>

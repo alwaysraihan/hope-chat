@@ -7,6 +7,7 @@ function bearer(token: string): string {
 export type GroupMember = {
   userId: string;
   name?: string;
+  username?: string;
   image?: string | null;
   isAdmin?: boolean;
   joinedAt?: string;
@@ -31,6 +32,7 @@ function normalizeGroupInfo(raw: Record<string, unknown>): GroupInfo {
   const members: GroupMember[] = rawMembers.map(m => ({
     userId: String(m.userId ?? m.user_id ?? m.id ?? ''),
     name: (m.name ?? m.displayName) as string | undefined,
+    username: typeof m.username === 'string' && m.username ? m.username : undefined,
     image: (m.image ?? m.photo ?? m.avatar ?? null) as string | null | undefined,
     isAdmin: (m.isAdmin ?? (m.role === 'admin')) as boolean | undefined,
     joinedAt: (m.joinedAt ?? m.joined_at) as string | undefined,

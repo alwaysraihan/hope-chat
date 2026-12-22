@@ -55,7 +55,7 @@ const GroupMembersScreen = ({ navigation, route }: any) => {
             return (
               <Group style={{ marginTop: 0, borderRadius: 0, ...(index === 0 ? { borderTopLeftRadius: 18, borderTopRightRadius: 18 } : null), ...(index === rows.length - 1 ? { borderBottomLeftRadius: 18, borderBottomRightRadius: 18 } : null) }}>
                 <Row first={index === 0} icon={<Avatar uri={item.image} name={item.name ?? ''} size={32} />} title={`${item.name ?? item.userId}${self ? ' (You)' : ''}`}
-                  subtitle={mutedL ?? undefined} chevron={!self} onPress={self ? undefined : () => setOpen(item)}
+                  subtitle={mutedL ?? undefined} chevron onPress={() => setOpen(item)}
                   right={<RoleBadge role={role} muted={!!mutedL} />} />
               </Group>
             );
@@ -65,6 +65,7 @@ const GroupMembersScreen = ({ navigation, route }: any) => {
       <MemberSheets
         member={open}
         role={open ? g.roleFor(open) : 'MEMBER'}
+        isSelf={!!open && normalizeChatUserId(open.userId) === g.myId}
         viewerRole={g.myRole}
         groupId={groupId}
         token={g.token}
