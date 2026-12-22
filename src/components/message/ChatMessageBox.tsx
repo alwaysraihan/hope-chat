@@ -1166,7 +1166,9 @@ function areEqual(prev: ChatMessageBoxProps, next: ChatMessageBoxProps): boolean
     sameNeighbor(prev.previousMessage, next.previousMessage) &&
     sameNeighbor(prev.nextMessage, next.nextMessage) &&
     prev.position === next.position &&
-    prev.isGroup === next.isGroup
+    prev.isGroup === next.isGroup &&
+    // Changes only when a group call starts or ends: call cards gain or lose "Join".
+    prev.liveGroupCall === next.liveGroupCall
   );
 }
 
