@@ -355,6 +355,17 @@ export function lockAllSessions(): void {
   sessions.clear();
   emit();
 }
+/** Closes the chats set to "When I leave Chats": called on another tab or when the app goes to the background. */
+export function lockLeaveChatsSessions(): void {
+  const all = locks();
+  let changed = false;
+  for (const key of [...sessions.keys()]) {
+    if (all[key]?.autoLock !== -1) continue;
+    sessions.delete(key);
+    changed = true;
+  }
+  if (changed) emit();
+}
 
 const attemptKey = (id: string | number) => `attempts_${id}`;
 const attemptsMem = new Map<string, Attempts>();

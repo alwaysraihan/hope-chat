@@ -12,6 +12,7 @@ import { BottomTabNavigatorParamList } from '../types/navigators';
 import { useLanguage } from '../context/LanguageContext';
 import { useColors } from '../context/ThemeContext';
 import { useChats } from '../context/ChatsContext';
+import { lockLeaveChatsSessions } from '../services/v2/chatLock';
 
 /** Chats with unread messages, the prototype's badge on the Chats tab. */
 export function useUnreadChatCount(): number {
@@ -44,6 +45,13 @@ const SF: Record<keyof BottomTabNavigatorParamList, [string, string]> = {
   Menu: ['line.3.horizontal', 'line.3.horizontal'],
 };
 
+/** Going to any other tab counts as leaving Chats for locks set to "When I leave Chats". */
+const relockOnOtherTab = ({ route }: { route: { name: string } }) => ({
+  focus: () => {
+    if (route.name !== 'Home') lockLeaveChatsSessions();
+  },
+});
+
 const SCREENS: { name: keyof BottomTabNavigatorParamList; component: React.ComponentType<any> }[] = [
   { name: 'Home', component: HomeScreen },
   { name: 'Booking', component: BookingScreen },
@@ -58,6 +66,7 @@ function IOSTabs() {
   const unread = useUnreadChatCount();
   return (
     <NativeTab.Navigator
+      screenListeners={relockOnOtherTab}
       screenOptions={{
         headerShown: false,
         tabBarActiveTintColor: c.primary,
@@ -89,7 +98,7 @@ function IOSTabs() {
 
 function AndroidTabs() {
   return (
-    <JsTab.Navigator tabBar={props => <CustomTabBar {...props} />} screenOptions={{ headerShown: false }}>
+    <JsTab.Navigator tabBar={props => <CustomTabBar {...props} />} screenListeners={relockOnOtherTab} screenOptions={{ headerShown: false }}>
       {SCREENS.map(({ name, component }) => (
         <JsTab.Screen key={name} name={name} component={component} />
       ))}

@@ -4,7 +4,7 @@ import { useAppSelector } from '../../hooks/redux';
 import { selectHopenityProfile } from '../../redux/features/auth/authSlice';
 import { normalizeChatUserId } from '../../utils/chatUserId';
 import { callSocket } from '../../services/callSocket';
-import { onPrivacyChange, publishRedaction, setLockOwner, syncChatLocks } from '../../services/v2/chatLock';
+import { lockLeaveChatsSessions, onPrivacyChange, publishRedaction, setLockOwner, syncChatLocks } from '../../services/v2/chatLock';
 import { syncNotificationPrivate } from '../../services/notifications/notificationShared';
 import { scrubPrivateReminders } from '../../services/v2/reminderLocal';
 
@@ -29,6 +29,7 @@ export function useChatLockSync(): void {
     const changes = onPrivacyChange(publishPrivateChats);
     const off = callSocket.onChatLockUpdated(() => void syncChatLocks());
     const app = AppState.addEventListener('change', state => {
+      if (state === 'background') lockLeaveChatsSessions();
       if (state !== 'active') return;
       publishPrivateChats(); // retries anything the server missed
       void syncChatLocks();

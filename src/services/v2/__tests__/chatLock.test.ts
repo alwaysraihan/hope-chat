@@ -2,7 +2,7 @@ import {
   __setStoreForTests, attemptUnlock, cooldownRemainingMs, formatCountdown, hashSecret, hideChat, isChatHidden,
   isChatInMainList, isChatLocked, isChatUnlocked, isValidPasscode, isWeakPasscode, matchesSecretCode,
   pauseSecondsForFails, registerFailure, removeChatLock, setChatLock, setSecretCode, triesLeft, unhideChat,
-  clearSecretCodeAndUnhideAll, updateChatLock, verifySecret, NO_ATTEMPTS, type KV,
+  clearSecretCodeAndUnhideAll, lockLeaveChatsSessions, updateChatLock, verifySecret, NO_ATTEMPTS, type KV,
 } from '../chatLock';
 
 jest.mock('react-native-mmkv', () => ({ createMMKV: jest.fn() }));
@@ -67,6 +67,18 @@ describe('locks, hidden chats and secret code', () => {
     expect(isChatUnlocked('c1', now + 32000)).toBe(true);
     removeChatLock('c1');
     expect(isChatLocked('c1')).toBe(false);
+  });
+  it('closes only "When I leave Chats" locks on leaving Chats', () => {
+    setChatLock('c1', '4096');
+    setChatLock('c2', '4097');
+    updateChatLock('c1', { autoLock: -1 });
+    const now = Date.now();
+    expect(attemptUnlock('c1', '4096', now)).toEqual({ ok: true });
+    expect(attemptUnlock('c2', '4097', now)).toEqual({ ok: true });
+    expect(isChatUnlocked('c1', now + 60 * 60000)).toBe(true);
+    lockLeaveChatsSessions();
+    expect(isChatUnlocked('c1', now)).toBe(false);
+    expect(isChatUnlocked('c2', now)).toBe(true);
   });
   it('honours show-in-main-list', () => {
     setChatLock('c1', '4096');
