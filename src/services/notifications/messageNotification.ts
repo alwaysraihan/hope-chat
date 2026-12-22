@@ -6,7 +6,7 @@ import notifee, {
 
 import { decryptNotificationBody } from './decryptNotificationBody';
 import { readableTimerText } from '../disappearing';
-import { hopenityPostIdFromContent } from '../chatMessagePreview';
+import { notificationPreviewText } from './notificationPreviewText';
 import { shouldSilenceNotification } from './notificationShared';
 import { getLockScreenPreviews, PRIVATE_PREVIEW_TEXT } from '../v2/notifPrefs';
 import {
@@ -318,21 +318,21 @@ export async function displayMessagingNotification(
   // "🔒 New message" for an encrypted chat, so without this the banner is
   // permanently useless — while WhatsApp/Telegram show the real message by
   // decrypting locally, which is exactly what this does.
-  const decryptedRaw = isDonationRequest ? null : decryptNotificationBody(data);
+  // Nothing is decrypted while previews are off.
+  const previews = isDonationRequest || getLockScreenPreviews();
+  const decryptedRaw =
+    isDonationRequest || !previews ? null : decryptNotificationBody(data);
   const decrypted = decryptedRaw ? readableTimerText(decryptedRaw) : decryptedRaw;
 
   const rawMessageText = isDonationRequest
     ? pick(data, 'text', 'body', 'message', 'content') ||
       'Someone is interested in your request.'
     : decrypted || serverPreviewText(data);
-  // Hopenity's post-share wire format is JSON — never show that in a banner.
-  const visibleText = hopenityPostIdFromContent(rawMessageText)
-    ? '📝 Shared a post'
-    : rawMessageText;
+  // Media links, locations, polls and shares get a label, never the wire text.
+  const visibleText = notificationPreviewText(rawMessageText);
   // HopeChat 2.0: previews are OFF by default, so a glance at the lock screen
   // shows "New message" instead of the words (Settings > Notifications).
-  const messageText =
-    isDonationRequest || getLockScreenPreviews() ? visibleText : PRIVATE_PREVIEW_TEXT;
+  const messageText = previews ? visibleText : PRIVATE_PREVIEW_TEXT;
 
   /**
    * Collapsed row text. Android shows only title + body when the notification is
