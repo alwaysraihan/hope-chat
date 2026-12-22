@@ -187,6 +187,7 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
     peerName: threadName,
     sealOutgoing,
     liveLocationSupported,
+    refreshMessages,
   } = useInbox();
   const { isDark, colors } = useAppTheme();
   const [showAttach, setShowAttach] = useState(false);
@@ -567,7 +568,12 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
         onSendOnce={text => onSendRef.current?.({ text }, true)}
         onStartLive={
           liveLocationSupported && threadId
-            ? (coords, plan) => startLive({ chatId: String(threadId), coords, plan, seal: sealOutgoing })
+            ? async (coords, plan) => {
+                const r = await startLive({ chatId: String(threadId), coords, plan, seal: sealOutgoing });
+                // The server makes this message, so there is no bubble on screen yet, and our own socket echo is skipped.
+                if (r === 'ok') void refreshMessages();
+                return r;
+              }
             : undefined
         }
       />

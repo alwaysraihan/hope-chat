@@ -193,6 +193,8 @@ interface InboxContextValue {
   sealOutgoing: (plain: string, ownId?: string) => Promise<string | null>;
   /** False on v1 chats, where live location routes do not apply. */
   liveLocationSupported: boolean;
+  /** Fetches the newest page now, for messages the server makes for us (a live location share). */
+  refreshMessages: () => Promise<void>;
   // ── State
   messages: ExtendedMessage[];
   setText: (t: string) => void;
@@ -3501,6 +3503,7 @@ function isVideoAsset(asset: {
       sealOutgoing,
       /** Live location lives on v2 threads only; a v1 chat id could name someone else's thread. */
       liveLocationSupported: useV2Messages,
+      refreshMessages: pollMessagesNow,
       // State
       mentionCandidates,
       messages: messagesForUi,
@@ -3574,6 +3577,7 @@ function isVideoAsset(asset: {
     [
       sealOutgoing,
       useV2Messages,
+      pollMessagesNow,
       messagesForUi,
       setText,
       initialText,
