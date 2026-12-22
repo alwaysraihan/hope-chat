@@ -3070,10 +3070,27 @@ export function InboxProvider({
  * Until a real transcode step exists, refuse oversized clips with a message the
  * user can act on instead of letting them stall.
  */
-const MAX_VIDEO_UPLOAD_BYTES = 100 * 1024 * 1024;
+// Chat videos must be under 50 MB once the phone has compressed them; the
+// server stores them as sent (no server-side compression).
+const MAX_VIDEO_UPLOAD_BYTES = 50 * 1024 * 1024;
 
 function videoTooLarge(sizeBytes?: number | null): boolean {
   return typeof sizeBytes === 'number' && sizeBytes > MAX_VIDEO_UPLOAD_BYTES;
+}
+
+/**
+ * The picker leaves `fileSize` out now and then; read the file itself so a large
+ * clip can't slip past the limit. A file that can't be read is left to the upload.
+ */
+async function videoOverLimit(asset: { uri?: string | null; fileSize?: number | null }): Promise<boolean> {
+  if (typeof asset.fileSize === 'number') return videoTooLarge(asset.fileSize);
+  if (!asset.uri) return false;
+  try {
+    const st = await RNFS.stat(decodeURIComponent(asset.uri.replace(/^file:\/\//, '')));
+    return videoTooLarge(Number(st.size));
+  } catch {
+    return false;
+  }
 }
 
 const VIDEO_EXTENSIONS =
@@ -3123,13 +3140,13 @@ function isVideoAsset(asset: {
         maxWidth: 1600,
         maxHeight: 1600,
       },
-      response => {
+      async response => {
         if (response.didCancel || response.errorCode) return;
         const asset = response.assets?.[0];
         if (!asset?.uri) return;
         const isVideo = isVideoAsset(asset);
-        if (isVideo && videoTooLarge(asset.fileSize)) {
-          Toast.error('That video is too large to send. Try a shorter clip.');
+        if (isVideo && (await videoOverLimit(asset))) {
+          Toast.error('Videos can be up to 50 MB. Try a shorter clip.');
           return;
         }
         setPickedMedia([{ uri: asset.uri, type: isVideo ? 'video' : 'image' }]);
@@ -3150,7 +3167,7 @@ function isVideoAsset(asset: {
         maxWidth: 1600,
         maxHeight: 1600,
       },
-      response => {
+      async response => {
         if (response.didCancel || response.errorCode) return;
         const assets = response.assets ?? [];
         if (assets.length === 0) return;
@@ -3159,7 +3176,7 @@ function isVideoAsset(asset: {
         for (const asset of assets) {
           if (!asset?.uri) continue;
           const isVideo = isVideoAsset(asset);
-          if (isVideo && videoTooLarge(asset.fileSize)) {
+          if (isVideo && (await videoOverLimit(asset))) {
             skipped += 1;
             continue;
           }
@@ -3168,8 +3185,8 @@ function isVideoAsset(asset: {
         if (skipped > 0) {
           Toast.error(
             skipped === 1
-              ? 'One video was too large to send.'
-              : `${skipped} videos were too large to send.`,
+              ? 'One video was over 50 MB, so it was left out.'
+              : `${skipped} videos were over 50 MB, so they were left out.`,
           );
         }
         if (picked.length > 0) setPickedMedia(picked);
