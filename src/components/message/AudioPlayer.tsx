@@ -17,6 +17,7 @@ import { useColors } from '../../context/ThemeContext';
 import { SpeedChip } from '../interactive/VoiceTranscript';
 import { Pause, Play } from 'lucide-react-native';
 import { SEEK_STEP_MS, WAVE_BARS, clampMs, formatClock, seededWaveform, seekRatio } from './voiceMath';
+import { useOpenMessageMenu } from './Reaction';
 
 // Types
 
@@ -54,6 +55,7 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
   seed,
 }) => {
   const c = useColors();
+  const openMenu = useOpenMessageMenu();
   const [speed, setSpeed] = useState(1);
   const [status, setStatus] = useState<'idle' | 'playing' | 'paused'>('idle');
   const isPlaying = status === 'playing';
@@ -366,6 +368,8 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
           accessibilityRole="button"
           accessibilityLabel={isPlaying ? 'Pause voice message' : 'Play voice message'}
           onPress={togglePlayPause}
+          onLongPress={openMenu ?? undefined}
+          delayLongPress={350}
           disabled={isLoading}
           activeOpacity={0.8}
         >

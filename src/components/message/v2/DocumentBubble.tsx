@@ -11,6 +11,7 @@ import FileTypeIcon from './FileTypeIcon';
 import UploadRing from './UploadRing';
 import { Toast } from '../../Toast';
 import DocumentViewer from './DocumentViewer';
+import { useOpenMessageMenu } from '../Reaction';
 
 type Props = {
   meta: Record<string, unknown> | undefined;
@@ -22,6 +23,7 @@ type Props = {
 const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
 
 export default function DocumentBubble({ meta, isOwn, autoDownload, messageId }: Props) {
+  const openMenu = useOpenMessageMenu();
   const c = useColors();
   const t = useT();
   const name = text(meta?.name) || text(meta?.fileName) || text(meta?.filename) || 'File';
@@ -69,6 +71,9 @@ export default function DocumentBubble({ meta, isOwn, autoDownload, messageId }:
     <>
       <Pressable
         onPress={() => void press()}
+        // This card takes the touch, so it also opens the message menu (reply, forward, unsend).
+        onLongPress={openMenu ?? undefined}
+        delayLongPress={350}
         disabled={uploading || (!local && !url)}
         accessibilityRole="button"
         accessibilityLabel={[name, detail, note || (!local && state.status === 'idle' ? t.doc_download : '')].filter(Boolean).join(', ')}
