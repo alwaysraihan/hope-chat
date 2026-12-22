@@ -171,6 +171,9 @@ import { buildDocumentWire, extensionOfName, parseDocumentWire } from '../servic
 import { translations } from '../i18n/translations';
 import { finishUpload, setUploadProgress, startUpload } from '../services/v2/uploadProgress';
 import RNFS from 'react-native-fs';
+import { prepareChatVideo } from '../services/media/chatVideo';
+import { clearOldTrims } from '../services/media/mediaEdit';
+import { MAX_CHAT_VIDEO_MINUTES } from '../services/media/chatVideoPlan';
 import { captionStep, localFileExists, retryPlan, type HeldCaption } from '../utils/messageRetry';
 import { playSentSound } from '../services/uiSounds';
 // Re-export for tests / tooling that imported from this module
@@ -2689,10 +2692,26 @@ export function InboxProvider({
 
       if (_conversationId && token) {
         try {
+          // Videos are compressed on the phone first (the server stores them as
+          // sent): the ring shows compression to 60%, then the upload.
+          let uploadUri = localUri;
+          const videoShare = mediaType === 'video' ? 0.6 : 0;
+          if (mediaType === 'video') {
+            const prepared = await prepareChatVideo(localUri, {
+              signal,
+              onProgress: f => setUploadProgress(uploadId, f * videoShare),
+            });
+            if (prepared.status === 'cancelled' || signal.aborted) return cancelled();
+            if (prepared.status === 'too_large') {
+              Toast.error(`That video is too long to send. Videos can be up to 50 MB, about ${MAX_CHAT_VIDEO_MINUTES} minutes.`);
+              throw new Error('video-too-large');
+            }
+            uploadUri = prepared.uri;
+          }
           const remoteUri = (await ensureRequestAccepted())
-            ? await uploadChatMedia(localUri, mediaType, token, {
+            ? await uploadChatMedia(uploadUri, mediaType, token, {
                 signal,
-                onProgress: f => setUploadProgress(uploadId, f),
+                onProgress: f => setUploadProgress(uploadId, videoShare + f * (1 - videoShare)),
               })
             : null;
           if (signal.aborted) return cancelled();
@@ -3055,44 +3074,15 @@ export function InboxProvider({
   }, []);
 
   const [pickedMedia, setPickedMedia] = useState<PickedMedia[] | null>(null);
+  useEffect(clearOldTrims, []);
 
   // ─── Camera ────────────────────────────────────────────────────────────────
 
 /**
- * Gallery videos are NOT compressed.
- *
- * react-native-image-picker's `quality` / `maxWidth` / `maxHeight` apply to
- * images only, and `videoQuality` only affects what the CAMERA records — a video
- * chosen from the gallery is handed over at its original size. A phone-shot clip
- * is easily 100 MB+, and pushing that through one multipart POST on a mobile
- * uplink is what made "video won't send" look like a silent failure.
- *
- * Until a real transcode step exists, refuse oversized clips with a message the
- * user can act on instead of letting them stall.
+ * The picker hands videos over at their original size (`videoQuality` only
+ * affects camera recording). `sendMediaMessage` compresses them on the phone
+ * with `prepareChatVideo` to fit 50 MB before uploading.
  */
-// Chat videos must be under 50 MB once the phone has compressed them; the
-// server stores them as sent (no server-side compression).
-const MAX_VIDEO_UPLOAD_BYTES = 50 * 1024 * 1024;
-
-function videoTooLarge(sizeBytes?: number | null): boolean {
-  return typeof sizeBytes === 'number' && sizeBytes > MAX_VIDEO_UPLOAD_BYTES;
-}
-
-/**
- * The picker leaves `fileSize` out now and then; read the file itself so a large
- * clip can't slip past the limit. A file that can't be read is left to the upload.
- */
-async function videoOverLimit(asset: { uri?: string | null; fileSize?: number | null }): Promise<boolean> {
-  if (typeof asset.fileSize === 'number') return videoTooLarge(asset.fileSize);
-  if (!asset.uri) return false;
-  try {
-    const st = await RNFS.stat(decodeURIComponent(asset.uri.replace(/^file:\/\//, '')));
-    return videoTooLarge(Number(st.size));
-  } catch {
-    return false;
-  }
-}
-
 const VIDEO_EXTENSIONS =
   /\.(mp4|mov|m4v|3gp|3g2|mkv|webm|avi|wmv|flv|mpeg|mpg|ts|ogv|qt)(\?|$)/i;
 
@@ -3131,7 +3121,7 @@ function isVideoAsset(asset: {
     launchCamera(
       {
         mediaType: 'mixed' as MediaType,
-        // Chat videos go as recorded: no compression on the phone or the server.
+        // Recorded at full quality; prepareChatVideo compresses it once, before upload.
         videoQuality: 'high',
         quality: 0.8,
         // Downscale before upload. Without a cap a 12MP camera photo goes up at
@@ -3145,10 +3135,6 @@ function isVideoAsset(asset: {
         const asset = response.assets?.[0];
         if (!asset?.uri) return;
         const isVideo = isVideoAsset(asset);
-        if (isVideo && (await videoOverLimit(asset))) {
-          Toast.error('Videos can be up to 50 MB. Try a shorter clip.');
-          return;
-        }
         setPickedMedia([{ uri: asset.uri, type: isVideo ? 'video' : 'image' }]);
       },
     );
@@ -3162,7 +3148,7 @@ function isVideoAsset(asset: {
         mediaType: 'mixed' as MediaType,
         selectionLimit: 10,   // up to 10 at once (WhatsApp-style)
         quality: 0.8,
-        videoQuality: 'high', // chat videos go as they are (gallery picks are never re-encoded anyway)
+        videoQuality: 'high', // compressed once by prepareChatVideo before upload
         // Same cap as the camera path — gallery originals are just as large.
         maxWidth: 1600,
         maxHeight: 1600,
@@ -3172,22 +3158,10 @@ function isVideoAsset(asset: {
         const assets = response.assets ?? [];
         if (assets.length === 0) return;
         const picked: PickedMedia[] = [];
-        let skipped = 0;
         for (const asset of assets) {
           if (!asset?.uri) continue;
           const isVideo = isVideoAsset(asset);
-          if (isVideo && (await videoOverLimit(asset))) {
-            skipped += 1;
-            continue;
-          }
           picked.push({ uri: asset.uri, type: isVideo ? 'video' : 'image' });
-        }
-        if (skipped > 0) {
-          Toast.error(
-            skipped === 1
-              ? 'One video was over 50 MB, so it was left out.'
-              : `${skipped} videos were over 50 MB, so they were left out.`,
-          );
         }
         if (picked.length > 0) setPickedMedia(picked);
       },

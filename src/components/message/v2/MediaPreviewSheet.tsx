@@ -13,7 +13,9 @@ import {
 } from 'react-native';
 import Video from 'react-native-video';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Play, Send, Trash2, X } from 'lucide-react-native';
+import { Crop, Pencil, Play, Scissors, Send, Trash2, X } from 'lucide-react-native';
+import { cropPhoto, editPhoto, trimVideo } from '../../../services/media/mediaEdit';
+import { Toast } from '../../Toast';
 
 export type PickedMedia = { uri: string; type: 'image' | 'video' };
 
@@ -33,6 +35,8 @@ export default function MediaPreviewSheet({ items, onCancel, onSend }: Props) {
   const [caption, setCaption] = useState('');
   const pager = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const sent = useRef(false);
+  // One editor at a time: a second tap while one opens would stack them.
+  const [editing, setEditing] = useState(false);
 
   useEffect(() => {
     if (!items) return;
@@ -58,6 +62,22 @@ export default function MediaPreviewSheet({ items, onCancel, onSend }: Props) {
     setList(next);
     goTo(Math.min(current, next.length - 1));
   };
+  /** Opens an editor for the item on screen and swaps in what it returns. */
+  const edit = async (tool: 'edit' | 'crop' | 'trim') => {
+    const item = list[current];
+    if (!item || editing) return;
+    setEditing(true);
+    try {
+      const out =
+        tool === 'trim' ? await trimVideo(item.uri) : tool === 'crop' ? await cropPhoto(item.uri) : await editPhoto(item.uri);
+      if (out) setList(prev => prev.map((m, i) => (i === current ? { ...m, uri: out } : m)));
+    } catch {
+      Toast.error(tool === 'trim' ? "Couldn't open the video trimmer." : "Couldn't open the photo editor.");
+    } finally {
+      setEditing(false);
+    }
+  };
+
   const send = () => {
     // A double tap must not send everything twice.
     if (sent.current || list.length === 0) return;
@@ -73,9 +93,25 @@ export default function MediaPreviewSheet({ items, onCancel, onSend }: Props) {
             <X size={24} color="#fff" />
           </Pressable>
           <Text style={s.count}>{list.length > 1 ? `${current + 1} of ${list.length}` : ''}</Text>
-          <Pressable style={s.iconBtn} onPress={removeCurrent} accessibilityRole="button" accessibilityLabel="Remove this item">
-            <Trash2 size={22} color="#fff" />
-          </Pressable>
+          <View style={s.tools}>
+            {list[current]?.type === 'video' ? (
+              <Pressable style={s.iconBtn} onPress={() => void edit('trim')} disabled={editing} accessibilityRole="button" accessibilityLabel="Trim video">
+                <Scissors size={22} color="#fff" />
+              </Pressable>
+            ) : (
+              <>
+                <Pressable style={s.iconBtn} onPress={() => void edit('crop')} disabled={editing} accessibilityRole="button" accessibilityLabel="Crop photo">
+                  <Crop size={22} color="#fff" />
+                </Pressable>
+                <Pressable style={s.iconBtn} onPress={() => void edit('edit')} disabled={editing} accessibilityRole="button" accessibilityLabel="Edit photo: draw, text, stickers, filters">
+                  <Pencil size={22} color="#fff" />
+                </Pressable>
+              </>
+            )}
+            <Pressable style={s.iconBtn} onPress={removeCurrent} disabled={editing} accessibilityRole="button" accessibilityLabel="Remove this item">
+              <Trash2 size={22} color="#fff" />
+            </Pressable>
+          </View>
         </View>
 
         <ScrollView
@@ -140,6 +176,7 @@ const s = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 8 },
   iconBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   count: { color: '#fff', fontSize: 15, fontWeight: '600' },
+  tools: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   pager: { flex: 1 },
   fill: { width: '100%', height: '100%' },
   strip: { flexGrow: 0 },
