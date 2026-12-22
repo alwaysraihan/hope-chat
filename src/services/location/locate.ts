@@ -2,9 +2,9 @@
 import { Linking, Platform } from 'react-native';
 import Geolocation from '@react-native-community/geolocation';
 import { PERMISSIONS, RESULTS, checkMultiple, requestMultiple, type Permission } from 'react-native-permissions';
-import type { LatLng } from './geo';
+import { locateFailure, type LatLng, type LocateFailure } from './geo';
 
-export type LocateFailure = 'denied' | 'blocked' | 'off' | 'timeout';
+export type { LocateFailure };
 export type LocateResult = { ok: true; coords: LatLng } | { ok: false; reason: LocateFailure };
 
 export const toLatLng = (p: { coords: { latitude: number; longitude: number; accuracy?: number } }): LatLng => ({
@@ -33,8 +33,7 @@ const fix = (enableHighAccuracy: boolean, timeout: number) =>
   new Promise<LocateResult>(resolve => {
     Geolocation.getCurrentPosition(
       p => resolve({ ok: true, coords: toLatLng(p) }),
-      // 1 = refused, 2 = no provider (location services off), 3 = timed out.
-      e => resolve({ ok: false, reason: e?.code === 1 ? (Platform.OS === 'ios' ? 'blocked' : 'denied') : e?.code === 2 ? 'off' : 'timeout' }),
+      e => resolve({ ok: false, reason: locateFailure(e?.code, e?.message, Platform.OS) }),
       { enableHighAccuracy, timeout, maximumAge: 10_000 },
     );
   });

@@ -174,3 +174,16 @@ export function parseMapMessage(data: unknown): MapMessage | null {
   } catch { /* not JSON */ }
   return null;
 }
+
+export type LocateFailure = 'denied' | 'blocked' | 'off' | 'timeout';
+
+/**
+ * Why a position request failed. Codes: 1 refused, 2 no position available, 3 timed out. Code 2 usually only means
+ * there is no fix yet; it means location services are off only when the native message says so (Android has no
+ * provider to ask). iPhone reports services that are off as refused.
+ */
+export function locateFailure(code: number | undefined, message: string | undefined, os: string): LocateFailure {
+  if (code === 1) return os === 'ios' ? 'blocked' : 'denied';
+  const off = /no location provider|FusedLocationProvider\/settings|location services disabled/i;
+  return code === 2 && off.test(message ?? '') ? 'off' : 'timeout';
+}

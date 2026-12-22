@@ -1,6 +1,6 @@
 import {
   HEARTBEAT_MS, MIN_SEND_GAP_MS, distanceMeters, liveEnded, locationText, newShareKey, openPosition,
-  parseLocationText, parseMapMessage, parseTime, sealPosition, shouldSendUpdate, tileLayout,
+  locateFailure, parseLocationText, parseMapMessage, parseTime, sealPosition, shouldSendUpdate, tileLayout,
 } from '../src/services/location/geo';
 import { isMapPage, mapHtml } from '../src/services/location/mapHtml';
 import { mapApiMessageToTimeline } from '../src/services/chatMessagePreview';
@@ -114,5 +114,24 @@ describe('map WebView', () => {
     expect(html).toContain("default-src 'none'");
     expect(html).toContain("img-src https://tile.openstreetmap.org data:; connect-src 'none'");
     expect(html).toContain('© OpenStreetMap contributors');
+  });
+});
+
+describe('why a position request failed', () => {
+  it('a refusal is blocked on iPhone and denied on Android', () => {
+    expect(locateFailure(1, undefined, 'ios')).toBe('blocked');
+    expect(locateFailure(1, undefined, 'android')).toBe('denied');
+  });
+  it('says "off" only when location services are off', () => {
+    expect(locateFailure(2, 'No location provider available.', 'android')).toBe('off');
+    expect(locateFailure(2, 'Location not available (FusedLocationProvider/settings).', 'android')).toBe('off');
+    expect(locateFailure(2, 'Location services disabled.', 'ios')).toBe('off');
+  });
+  it('no fix yet and time-outs are not "off"', () => {
+    expect(locateFailure(2, undefined, 'ios')).toBe('timeout');
+    expect(locateFailure(2, 'Unable to retrieve location due to a network failure', 'ios')).toBe('timeout');
+    expect(locateFailure(2, 'Location not available (FusedLocationProvider/lastLocation).', 'android')).toBe('timeout');
+    expect(locateFailure(3, 'Location request timed out', 'android')).toBe('timeout');
+    expect(locateFailure(undefined, undefined, 'ios')).toBe('timeout');
   });
 });

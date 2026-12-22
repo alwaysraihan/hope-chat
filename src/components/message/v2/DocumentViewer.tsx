@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import RNFS from 'react-native-fs';
 import { WebView } from 'react-native-webview';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { ExternalLink, FolderDown, Share2, X } from 'lucide-react-native';
 import { useColors } from '../../../context/ThemeContext';
 import { useT } from '../../../hooks/useT';
@@ -24,12 +24,12 @@ const TEXT_BYTES = 200 * 1024;
 export default function DocumentViewer({ path, name, mime, size, onClose }: Props) {
   const c = useColors();
   const t = useT();
-  const { top, bottom } = useSafeAreaInsets();
   const ext = extensionOfName(name);
   const isText = ext === 'txt' || ext === 'csv';
   const inWeb = Platform.OS === 'ios' && (ext === 'pdf' || ext === 'docx' || ext === 'xlsx' || ext === 'pptx');
   const [body, setBody] = useState<string | null>(null);
   const [webFailed, setWebFailed] = useState(false);
+  const [webLoaded, setWebLoaded] = useState(false);
   const uri = fileUriOf(path);
 
   useEffect(() => {
@@ -49,8 +49,10 @@ export default function DocumentViewer({ path, name, mime, size, onClose }: Prop
   const share = () => void run(() => shareDocument(path, name, mime));
 
   return (
-    <Modal visible animationType="slide" onRequestClose={onClose}>
-      <View style={{ flex: 1, backgroundColor: c.background, paddingTop: top }}>
+    // A page sheet can also be swiped down on iPhone; onRequestClose covers that and Android's back button.
+    <Modal visible animationType="slide" presentationStyle="pageSheet" allowSwipeDismissal onRequestClose={onClose}>
+      {/* Native insets, measured inside the modal, so the close button is never under the status bar. */}
+      <SafeAreaView style={{ flex: 1, backgroundColor: c.background }}>
         <View style={s.header}>
           <Pressable style={s.iconBtn} onPress={onClose} accessibilityRole="button" accessibilityLabel={t.doc_close}>
             <X size={24} color={c.textPrimary} />
@@ -67,16 +69,24 @@ export default function DocumentViewer({ path, name, mime, size, onClose }: Prop
               {size && size > TEXT_BYTES ? <Text style={[s.trust, { color: c.textSecondary }]}>{t.doc_truncated}</Text> : null}
             </ScrollView>
           ) : inWeb && !webFailed ? (
-            <WebView
-              source={{ uri }}
-              // Everything passes the whitelist so nothing is handed to Linking; the check below refuses it.
-              originWhitelist={['*']}
-              onShouldStartLoadWithRequest={r => r.url.startsWith('file://') && r.url.split('#')[0]!.endsWith(uri.slice(uri.lastIndexOf('/')))}
-              allowingReadAccessToURL={uri}
-              javaScriptEnabled={false}
-              onError={() => setWebFailed(true)}
-              style={{ flex: 1 }}
-            />
+            <>
+              <WebView
+                source={{ uri }}
+                // Everything passes the whitelist so nothing is handed to Linking; the check below refuses it.
+                originWhitelist={['*']}
+                onShouldStartLoadWithRequest={r => r.url.startsWith('file://') && r.url.split('#')[0]!.endsWith(uri.slice(uri.lastIndexOf('/')))}
+                allowingReadAccessToURL={uri}
+                javaScriptEnabled={false}
+                onLoadEnd={() => setWebLoaded(true)}
+                onError={() => setWebFailed(true)}
+                style={{ flex: 1 }}
+              />
+              {webLoaded ? null : (
+                <View pointerEvents="none" style={[StyleSheet.absoluteFill, s.loading, { backgroundColor: c.background }]}>
+                  <ActivityIndicator size="large" color={c.primary} />
+                </View>
+              )}
+            </>
           ) : (
             <View style={s.placeholder}>
               <View style={[s.bigIcon, { backgroundColor: c.surface2 }]}>
@@ -92,7 +102,7 @@ export default function DocumentViewer({ path, name, mime, size, onClose }: Prop
           )}
         </View>
 
-        <View style={[s.bar, { borderTopColor: c.border, paddingBottom: Math.max(bottom, 10) }]}>
+        <View style={[s.bar, { borderTopColor: c.border }]}>
           <Pressable style={s.barBtn} onPress={() => void run(() => saveDocument(path, name, mime))} accessibilityRole="button">
             <FolderDown size={22} color={c.primary} accessible={false} />
             <Text style={[s.barText, { color: c.textPrimary }]}>{t.doc_save}</Text>
@@ -102,7 +112,7 @@ export default function DocumentViewer({ path, name, mime, size, onClose }: Prop
             <Text style={[s.barText, { color: c.textPrimary }]}>{t.doc_share}</Text>
           </Pressable>
         </View>
-      </View>
+      </SafeAreaView>
     </Modal>
   );
 }
@@ -112,12 +122,13 @@ const s = StyleSheet.create({
   iconBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   title: { flex: 1, textAlign: 'center', fontSize: 16, fontWeight: '600' },
   trust: { textAlign: 'center', fontSize: 12, paddingHorizontal: 16, paddingBottom: 8 },
+  loading: { alignItems: 'center', justifyContent: 'center' },
   placeholder: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10, padding: 32 },
   bigIcon: { width: 96, height: 96, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
   name: { fontSize: 17, fontWeight: '600', textAlign: 'center' },
   open: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 22, height: 46, borderRadius: 23, marginTop: 14 },
   openText: { color: '#fff', fontWeight: '700', fontSize: 15.5 },
-  bar: { flexDirection: 'row', borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 10 },
+  bar: { flexDirection: 'row', borderTopWidth: StyleSheet.hairlineWidth, paddingVertical: 10 },
   barBtn: { flex: 1, alignItems: 'center', gap: 4 },
   barText: { fontSize: 12.5, fontWeight: '500' },
 });
