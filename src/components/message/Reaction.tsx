@@ -29,7 +29,7 @@ import ReactionPicker from '../expression/ReactionPicker';
 import { getMessageActionHandlers } from '../../services/v2/messageActionBus';
 
 import ReactorList from './ReactorList';
-import ReceiptStatus from './ReceiptStatus';
+import ReceiptStatus, { SeenByRow } from './ReceiptStatus';
 import { receiptIndicator } from '../../utils/receipts';
 import MediaPreviewModal from './ImagePreviewModal';
 import { useInboxRowActions } from '../../context/InboxContext';
@@ -130,6 +130,8 @@ export default function Reaction({
     reactionEmojiRow,
     conversationId,
     seenMessageId,
+    groupSeen,
+    groupMembers,
     isGroup,
     peerAvatarUrl,
     peerName,
@@ -477,6 +479,7 @@ export default function Reaction({
     failed: !!currentMessage.failed,
     isGroup,
   });
+  const seenBy = groupSeen.get(String(currentMessage._id));
 
   //  Render
   return (
@@ -653,7 +656,8 @@ export default function Reaction({
             isOwn={isRight}
             edited={!!currentMessage.editedAt}
             status={
-              receipt ? (
+              // Seen heads replace the Sent/Delivered mark, as in Messenger.
+              receipt && !seenBy ? (
                 <ReceiptStatus status={receipt} peerName={peerName} peerAvatarUrl={peerAvatarUrl} />
               ) : null
             }
@@ -661,6 +665,7 @@ export default function Reaction({
 
         </View>
       </Swipeable>
+      {seenBy ? <SeenByRow readerIds={seenBy} members={groupMembers} /> : null}
 
       {/* Reactor list modal */}
       <Modal transparent visible={reactorListVisible} animationType="slide">

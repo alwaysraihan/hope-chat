@@ -67,8 +67,8 @@ export type ReceiptIndicator = 'sending' | 'sent' | 'delivered' | 'seen';
 
 /**
  * Which mark sits under one of my messages (Messenger style): only my newest message shows its
- * progress; "seen" (their avatar) sits on the newest message they read. Groups stop at delivered,
- * because the server sends no per-member read positions.
+ * progress; "seen" (their avatar) sits on the newest message they read. In groups the member avatars
+ * (`groupSeenByMessage`) replace the mark; without them (older server) it stops at delivered.
  */
 export function receiptIndicator(o: {
   isOwn: boolean;
@@ -85,4 +85,37 @@ export function receiptIndicator(o: {
   if (o.pending) return 'sending';
   if (o.delivery === 'read') return o.isGroup ? 'delivered' : 'seen';
   return o.delivery === 'delivered' ? 'delivered' : 'sent';
+}
+
+/**
+ * Messenger's group "seen by": each member appears once, under the newest message they have read,
+ * taken from the server's `readByUserIds` or from a live event (`live`: reader -> last read message id).
+ * `list` is oldest first. Returns message id -> readers.
+ */
+export function groupSeenByMessage(
+  list: ExtendedMessage[],
+  me: string,
+  live: ReadonlyMap<string, number> = new Map(),
+): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  const placed = new Set<string>();
+  const add = (messageId: string, reader: string) => {
+    const id = normalizeChatUserId(reader) || reader;
+    if (placed.has(id) || isSameUser(id, me)) return;
+    placed.add(id);
+    const at = out.get(messageId);
+    if (at) at.push(id);
+    else out.set(messageId, [id]);
+  };
+  for (let i = list.length - 1; i >= 0; i--) {
+    const m = list[i]!;
+    if (m.pending || m.failed || m.system || m.threadIntro || m.messageKind === 'system') continue;
+    const numericId = Number(m._id);
+    live.forEach((lastRead, reader) => {
+      // Never under the reader's own message: the event says how far they got, not who wrote what.
+      if (numericId <= lastRead && !isSameUser(m.user?._id, reader)) add(String(m._id), reader);
+    });
+    m.readByUserIds?.forEach(reader => add(String(m._id), reader));
+  }
+  return out;
 }

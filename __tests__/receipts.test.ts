@@ -1,4 +1,4 @@
-import { applyDelivered, applyRead, keepDeliveryUpgrades, latestSeenOwnId, receiptIndicator } from '../src/utils/receipts';
+import { applyDelivered, applyRead, groupSeenByMessage, keepDeliveryUpgrades, latestSeenOwnId, receiptIndicator } from '../src/utils/receipts';
 import { mergeFetchedAsc } from '../src/utils/messageMerge';
 import type { ExtendedMessage } from '../src/components/types/chat';
 
@@ -52,5 +52,26 @@ describe('receipts', () => {
 
   it('stops at delivered in groups', () => {
     expect(receiptIndicator({ isOwn: true, isNewest: true, isSeenAnchor: false, delivery: 'read', isGroup: true })).toBe('delivered');
+  });
+});
+
+describe('group seen-by avatars', () => {
+  const list = [
+    msg({ _id: '1', readByUserIds: ['a', 'b', 'me1'] }),
+    msg({ _id: '2', readByUserIds: ['a'] }),
+    msg({ _id: '3', user: { _id: 'b' }, readByUserIds: [] }),
+  ];
+
+  it('shows each reader once, at their newest read message, never me', () => {
+    expect([...groupSeenByMessage(list, 'me1')]).toEqual([['2', ['a']], ['1', ['b']]]);
+  });
+
+  it('moves a reader with a live event, skipping their own message', () => {
+    expect([...groupSeenByMessage(list, 'me1', new Map([['b', 3]]))]).toEqual([['2', ['b', 'a']]]);
+    expect([...groupSeenByMessage(list, 'me1', new Map([['a', 3]]))]).toEqual([['3', ['a']], ['1', ['b']]]);
+  });
+
+  it('shows nothing for an older server', () => {
+    expect(groupSeenByMessage([msg({ _id: '1' })], 'me1').size).toBe(0);
   });
 });

@@ -93,7 +93,7 @@ import {
   isWithinEditWindow,
 } from '../utils/messageMerge';
 import { keepDeliveryUpgrades } from '../utils/receipts';
-import { useMessageReceipts } from '../hooks/useMessageReceipts';
+import { useGroupSeen, useMessageReceipts } from '../hooks/useMessageReceipts';
 import { buildGroupKeyring } from '../services/e2ee/groupKeyring';
 import { sealTextForChat } from '../services/e2ee/sealForChat';
 import {
@@ -314,6 +314,9 @@ export type InboxRowActions = Pick<
 > & {
   /** DM only: my newest message the peer has seen, shown with their avatar. */
   seenMessageId: string | null;
+  /** Group only: message id -> members whose "seen" avatar sits under it. */
+  groupSeen: ReadonlyMap<string, string[]>;
+  groupMembers: ReadonlyArray<{ userId: string; name: string; avatar?: string | null }>;
   isGroup: boolean;
   peerAvatarUrl: string | null;
   peerName: string;
@@ -700,6 +703,8 @@ export function InboxProvider({
     setMessages: setAllMessages,
     onChange: bumpRefresh,
   });
+
+  const groupSeen = useGroupSeen(_conversationId, localUserIdStr, isGroup, allMessages);
 
   const { setConversations } = useChats();
   const needsAcceptanceRef = useRef(needsAcceptance);
@@ -1122,6 +1127,7 @@ export function InboxProvider({
         bookingCard: parsed.bookingCard,
         storyReply: parsed.storyReply,
         delivery: parsed.delivery,
+        ...(Array.isArray(raw.readByUserIds) ? { readByUserIds: raw.readByUserIds.map(String) } : {}),
         outgoingHint: hint,
         replyTo: replyToMapped,
         pendingCipherText,
@@ -3455,11 +3461,13 @@ function isVideoAsset(asset: {
       reactionEmojiRow,
       conversationId: _conversationId,
       seenMessageId,
+      groupSeen,
+      groupMembers,
       isGroup,
       peerAvatarUrl,
       peerName,
     }),
-    [reactionEmojiRow, _conversationId, seenMessageId, isGroup, peerAvatarUrl, peerName],
+    [reactionEmojiRow, _conversationId, seenMessageId, groupSeen, groupMembers, isGroup, peerAvatarUrl, peerName],
   );
 
   return (

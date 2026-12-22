@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { callSocket } from '../services/callSocket';
-import { applyDelivered, applyRead, isSameUser, latestSeenOwnId } from '../utils/receipts';
+import { applyDelivered, applyRead, groupSeenByMessage, isSameUser, latestSeenOwnId } from '../utils/receipts';
+import { normalizeChatUserId } from '../utils/chatUserId';
 import type { ExtendedMessage } from '../components/types/chat';
 
 type Options = {
@@ -59,3 +60,38 @@ export function useMessageReceipts(o: Options): string | null {
 
   return useMemo(() => (isGroup ? null : latestSeenOwnId(messages, me)), [isGroup, messages, me]);
 }
+
+/** Group "seen by" avatars: message id -> readers, moved live by the group `messages_read` event. */
+export function useGroupSeen(
+  conversationId: string | undefined,
+  me: string,
+  isGroup: boolean,
+  messages: ExtendedMessage[],
+): ReadonlyMap<string, string[]> {
+  const [live, setLive] = useState<{ chatId: string; read: Map<string, number> }>({ chatId: '', read: new Map() });
+
+  useEffect(() => {
+    if (!conversationId || !isGroup) return undefined;
+    const chat = String(conversationId);
+    return callSocket.onMessagesRead(({ chatId, readerUserId, lastReadMessageId }) => {
+      const upTo = Number(lastReadMessageId);
+      if (chatId !== chat || !readerUserId || !Number.isFinite(upTo)) return;
+      const reader = normalizeChatUserId(readerUserId) || readerUserId;
+      setLive(prev => {
+        const read = new Map(prev.chatId === chat ? prev.read : []);
+        if ((read.get(reader) ?? 0) >= upTo) return prev;
+        return { chatId: chat, read: read.set(reader, upTo) };
+      });
+    });
+  }, [conversationId, isGroup]);
+
+  const next = isGroup
+    ? groupSeenByMessage(messages, me, live.chatId === String(conversationId) ? live.read : undefined)
+    : NOBODY;
+  // Same content keeps the same Map, so message rows re-render only when an avatar actually moves.
+  const signature = JSON.stringify([...next]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useMemo(() => next, [signature]);
+}
+
+const NOBODY: ReadonlyMap<string, string[]> = new Map();

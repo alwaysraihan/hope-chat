@@ -75,6 +75,15 @@ type PresenceListener = (data: {
   lastSeenAt?: string | null;
 }) => void;
 
+/** `readerUserId` and `lastReadMessageId` come only for groups, only when both sides share read receipts. */
+export type MessagesReadEvent = {
+  chatId: string;
+  readByUserId: string;
+  readAt: string;
+  readerUserId?: string;
+  lastReadMessageId?: string;
+};
+
 class CallSocketService {
   private socket: any = null;
   private token: string | null = null;
@@ -83,7 +92,7 @@ class CallSocketService {
   private cancelledListeners: Set<CallSocketListener> = new Set();
   private ringingListeners: Set<CallSocketListener> = new Set();
   private messageDeletedListeners: Set<MessageDeletedListener> = new Set();
-  private messagesReadListeners = new Set<(e: { chatId: string; readByUserId: string; readAt: string }) => void>();
+  private messagesReadListeners = new Set<(e: MessagesReadEvent) => void>();
   private messageDeliveredListeners = new Set<(e: { chatId: string; messageId: string; deliveredToUserId: string }) => void>();
   private messageEditedListeners: Set<MessageEditedListener> = new Set();
   private messagePinnedListeners: Set<MessagePinnedListener> = new Set();
@@ -346,7 +355,11 @@ class CallSocketService {
       });
       this.socket.on('messages_read', (data: unknown) => {
         const d = (data ?? {}) as Record<string, unknown>;
-        const e = { chatId: String(d.chatId ?? ''), readByUserId: String(d.readByUserId ?? ''), readAt: String(d.readAt ?? '') };
+        const e: MessagesReadEvent = { chatId: String(d.chatId ?? ''), readByUserId: String(d.readByUserId ?? ''), readAt: String(d.readAt ?? '') };
+        if (d.readerUserId && d.lastReadMessageId) {
+          e.readerUserId = String(d.readerUserId);
+          e.lastReadMessageId = String(d.lastReadMessageId);
+        }
         if (!e.chatId || !e.readByUserId) return;
         this.messagesReadListeners.forEach(l => { try { l(e); } catch { /* */ } });
       });
@@ -495,7 +508,7 @@ class CallSocketService {
     return () => this.presenceListeners.delete(listener);
   }
 
-  onMessagesRead(listener: (e: { chatId: string; readByUserId: string; readAt: string }) => void): () => void {
+  onMessagesRead(listener: (e: MessagesReadEvent) => void): () => void {
     this.messagesReadListeners.add(listener);
     return () => this.messagesReadListeners.delete(listener);
   }

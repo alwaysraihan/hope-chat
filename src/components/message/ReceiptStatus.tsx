@@ -1,8 +1,8 @@
 import React from 'react';
-import { View } from 'react-native';
+import { Text, View } from 'react-native';
 import { Check } from 'lucide-react-native';
 import { Avatar } from '../../ui';
-import type { ReceiptIndicator } from '../../utils/receipts';
+import { isSameUser, type ReceiptIndicator } from '../../utils/receipts';
 
 // Same grey reads well on light and dark chat backgrounds.
 const GREY = '#8E8E93';
@@ -41,6 +41,33 @@ export default function ReceiptStatus({ status, peerName, peerAvatarUrl }: Props
       {status === 'sending' ? null : (
         <Check size={9} strokeWidth={3.5} color={filled ? '#FFFFFF' : GREY} />
       )}
+    </View>
+  );
+}
+
+const HEAD = 15;
+const MAX_HEADS = 5;
+
+type Member = { userId: string; name: string; avatar?: string | null };
+
+/** Messenger's group "seen by": overlapping member avatars, right-aligned under the message. */
+export function SeenByRow({ readerIds, members }: { readerIds: string[]; members: ReadonlyArray<Member> }) {
+  const readers = readerIds.map(id => members.find(m => isSameUser(m.userId, id)));
+  const names = readers.map(m => m?.name).filter(Boolean);
+  const extra = readerIds.length - MAX_HEADS;
+  return (
+    <View
+      accessible
+      accessibilityRole="image"
+      accessibilityLabel={names.length === readerIds.length ? `Seen by ${names.join(', ')}` : `Seen by ${readerIds.length}`}
+      style={{ flexDirection: 'row', alignSelf: 'flex-end', alignItems: 'center', marginTop: 2, marginRight: 12 }}
+    >
+      {readers.slice(0, MAX_HEADS).map((m, i) => (
+        <View key={readerIds[i]} style={{ marginLeft: i ? -4 : 0 }}>
+          <Avatar uri={m?.avatar} name={m?.name} size={HEAD} />
+        </View>
+      ))}
+      {extra > 0 ? <Text style={{ color: GREY, fontSize: 10, marginLeft: 2 }}>+{extra}</Text> : null}
     </View>
   );
 }

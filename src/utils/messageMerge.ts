@@ -103,6 +103,9 @@ export function mergeFetchedAsc(
     const patch: Partial<ExtendedMessage> = {};
     // Sent -> Delivered -> Seen only; a list without receipts never takes one away.
     if (deliveryRank(srv.delivery) > deliveryRank(m.delivery)) patch.delivery = srv.delivery;
+    if (srv.readByUserIds && srv.readByUserIds.join() !== (m.readByUserIds ?? []).join()) {
+      patch.readByUserIds = srv.readByUserIds;
+    }
     if (srv.deleted && !m.deleted) {
       patch.deleted = true;
       patch.text = DELETED_TEXT;

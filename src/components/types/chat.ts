@@ -101,6 +101,8 @@ export interface ExtendedMessage extends Omit<IMessage, 'reactions'> {
     state: 'sent' | 'delivered' | 'read';
     readAt?: string;
   };
+  /** Group messages: members (not the sender) the server says have read this one. */
+  readByUserIds?: string[];
   /** When API provides direction flags (`isOutgoing`, `direction`, …) for bubble alignment. */
   outgoingHint?: boolean;
   media?: MediaPayload;
