@@ -166,9 +166,9 @@ const InboxScreenInner: React.FC<
       gap: 10,
       paddingHorizontal: 14,
       paddingVertical: 10,
-      backgroundColor: `${colorss.success}1A`,
+      backgroundColor: `${colorss.primary}14`,
       borderBottomWidth: StyleSheet.hairlineWidth,
-      borderBottomColor: `${colorss.success}55`,
+      borderBottomColor: `${colorss.primary}40`,
     },
     joinCallText: {
       flex: 1,
@@ -183,7 +183,7 @@ const InboxScreenInner: React.FC<
       fontWeight: '400' as const,
     },
     joinCallBtn: {
-      backgroundColor: colorss.success,
+      backgroundColor: colorss.primary,
       paddingHorizontal: 16,
       paddingVertical: 7,
       borderRadius: 18,
@@ -458,6 +458,11 @@ const InboxScreenInner: React.FC<
     navigation,
     route.params.avatarUrl,
   ]);
+  // Group call cards in the thread show "Join" for the call going on now.
+  const liveGroupCall = useMemo(
+    () => (groupCall?.active ? { startedByName: groupCall.startedByName ?? null, join: () => void joinGroupCall() } : null),
+    [groupCall, joinGroupCall],
+  );
 
   const audioRoom = useMemo(
     () =>
@@ -842,6 +847,7 @@ const InboxScreenInner: React.FC<
           refreshTrigger={refreshTrigger}
           onPressReactions={() => navigation.navigate('Reactions')}
           onCallBack={kind => callActionsRef.current[kind]?.()}
+          liveGroupCall={liveGroupCall}
           onSenderPress={(tappedId, senderName) => {
             // 'unknown' means the sender couldn't be matched; there is no
             // profile or chat to open for it.
@@ -863,6 +869,7 @@ const InboxScreenInner: React.FC<
       hopenityProfile?.userId,
       conversation.peerUserId,
       conversation.isGroup,
+      liveGroupCall,
     ],
   );
 
@@ -1044,6 +1051,8 @@ const InboxScreenInner: React.FC<
         status={headerStatus}
         avatarUri={route.params.avatarUrl ?? conversation.avatarUrl}
         isEncrypted={isEncrypted}
+        onJoinCall={conversation.isGroup && groupCall?.active ? () => void joinGroupCall() : undefined}
+        joinCallKind={groupCall?.callKind === 'video' ? 'video' : 'audio'}
         onProfilePress={() => {
           if (conversation.isGroup) {
             navigation.navigate('GroupInfo', {
@@ -1220,9 +1229,9 @@ const InboxScreenInner: React.FC<
       {conversation.isGroup && groupCall?.active ? (
         <View style={acceptStyles.joinCallBanner}>
           {groupCall.callKind === 'video' ? (
-            <VideoIcon size={18} color={colorss.success} />
+            <VideoIcon size={18} color={colorss.primary} />
           ) : (
-            <PhoneIcon size={18} color={colorss.success} />
+            <PhoneIcon size={18} color={colorss.primary} />
           )}
           <View style={{ flex: 1 }}>
             <Text style={acceptStyles.joinCallText} numberOfLines={1}>

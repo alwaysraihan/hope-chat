@@ -47,6 +47,7 @@ import { useAppTheme } from '../../context/ThemeContext';
 import { splitMentions } from '../../utils/mentions';
 import { splitPreviewIcon } from '../home/previewIcon';
 import { Ban, Phone, PhoneMissed, Video as VideoIcon } from 'lucide-react-native';
+import { groupCallSystemText, parseGroupCallLine } from '../../utils/groupCallLine';
 
 import { Dialog } from '../AppDialog';
 import PollMessage from '../interactive/PollMessage';
@@ -88,6 +89,8 @@ type ChatMessageBoxProps = {
   onSenderPress?: (userId: string, name: string) => void;
   /** "Call back" on a call card; reaches the same handler as the header's call buttons. */
   onCallBack?: (kind: 'audio' | 'video') => void;
+  /** Group with a call going on: who started it, and how to join from its card. */
+  liveGroupCall?: { startedByName?: string | null; join: () => void } | null;
 } & MessageProps<IMessage>;
 
 // ─── Link helpers ─────────────────────────────────────────────────────────────
@@ -328,6 +331,8 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
   const msg = currentMessage as ExtendedMessage;
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [previewType, setPreviewType] = useState<'image' | 'video'>('image');
+  // A sender photo that fails to load shows their initial, never an empty circle.
+  const [avatarFailedUri, setAvatarFailedUri] = useState<string | null>(null);
   const { isDark, colors } = useAppTheme();
   const { lang } = useLanguage();
   // Data saver: photos and videos from others wait for a tap when auto-download is off.
@@ -456,8 +461,12 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
         activeOpacity={onSenderPress ? 0.6 : 1}
         disabled={!onSenderPress}
       >
-        {senderAvatar ? (
-          <FastImage source={{ uri: senderAvatar }} style={styles.senderAvatar} />
+        {senderAvatar && avatarFailedUri !== senderAvatar ? (
+          <FastImage
+            source={{ uri: senderAvatar }}
+            style={styles.senderAvatar}
+            onError={() => setAvatarFailedUri(senderAvatar)}
+          />
         ) : (
           <View style={styles.senderAvatarPlaceholder}>
             <Text style={styles.senderAvatarInitial}>
@@ -528,6 +537,72 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
           {msg.text}
         </Text>
       </View>
+    );
+  }
+
+  // ── Group call events: a card for "started", a centered line for the rest ──
+  const groupCall = isGroup && !msg.deleted ? parseGroupCallLine(normalizeHopenityWireContent(msg.text ?? '')) : null;
+  if (groupCall && groupCall.kind !== 'started') {
+    return (
+      <View style={styles.systemRow}>
+        <Text style={[styles.systemText, { color: isDark ? '#9aa0a6' : '#8e8e93' }]}>
+          {groupCallSystemText(groupCall, isOwn, lang === 'bn' ? 'bn' : 'en')}
+        </Text>
+      </View>
+    );
+  }
+  if (groupCall?.kind === 'started') {
+    const live = props.liveGroupCall;
+    // "Join" only on the card of the call that is going on now (same starter, recent).
+    const ageMs = Date.now() - new Date(msg.createdAt as Date).getTime();
+    const canJoin =
+      !!live &&
+      ageMs < 12 * 60 * 60 * 1000 &&
+      (!live.startedByName || live.startedByName.trim() === groupCall.name);
+    const CardIcon = groupCall.video ? VideoIcon : Phone;
+    const tone = colors.primary;
+    const accent = isDark ? colors.primary : colors.primaryStrong;
+    const title = groupCall.video
+      ? lang === 'bn' ? 'ভিডিও কল' : 'Video call'
+      : lang === 'bn' ? 'ভয়েস কল' : 'Voice call';
+    const subtitle = groupCallSystemText(groupCall, isOwn, lang === 'bn' ? 'bn' : 'en');
+    return (
+      <Reaction {...reactionProps}>
+        <View style={[styles.column, bubbleWidthStyle, isOwn ? styles.alignRight : leftAlign, runGap]}>
+          {SenderHeader}
+          {AvatarBeside}
+          <View style={[styles.callCard, { backgroundColor: colors.cardBg, borderColor: colors.border }]}>
+            <View style={styles.callCardTop} accessible accessibilityLabel={`${title}, ${subtitle}`}>
+              <View style={[styles.callIcon, { backgroundColor: 'rgba(255,78,140,0.14)' }]}>
+                <CardIcon size={20} strokeWidth={2.2} color={tone} accessible={false} />
+              </View>
+              <View style={styles.callCardText}>
+                <Text style={[styles.callTitle, { color: colors.textPrimary }]} maxFontSizeMultiplier={1.3}>
+                  {title}
+                </Text>
+                <Text style={[styles.callSub, { color: colors.textSecondary }]} maxFontSizeMultiplier={1.3} numberOfLines={2}>
+                  {canJoin ? (lang === 'bn' ? `${subtitle} · চলছে` : `${subtitle} · Ongoing`) : subtitle}
+                </Text>
+              </View>
+            </View>
+            {canJoin ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={groupCall.video ? 'Join video call' : 'Join voice call'}
+                onPress={() => live?.join()}
+                style={({ pressed }) => [
+                  styles.callBack,
+                  { borderTopColor: colors.border },
+                  pressed && { backgroundColor: colors.surface2 },
+                ]}
+              >
+                <CardIcon size={17} strokeWidth={2.2} color={accent} accessible={false} />
+                <Text style={[styles.callBackText, { color: accent }]}>{lang === 'bn' ? 'যোগ দিন' : 'Join'}</Text>
+              </Pressable>
+            ) : null}
+          </View>
+        </View>
+      </Reaction>
     );
   }
 

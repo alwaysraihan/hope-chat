@@ -94,6 +94,7 @@ import {
   isWithinEditWindow,
 } from '../utils/messageMerge';
 import { keepDeliveryUpgrades, seenThrough } from '../utils/receipts';
+import { resolveImageUrl } from '../services/story/storyHopenityApi';
 import { useGroupSeen, useMessageReceipts } from '../hooks/useMessageReceipts';
 import { buildGroupKeyring } from '../services/e2ee/groupKeyring';
 import { sealTextForChat } from '../services/e2ee/sealForChat';
@@ -555,12 +556,12 @@ export function InboxProvider({
           setGroupMembers(
             (info?.members ?? [])
               .filter(m => m?.userId && m.name)
-              .map(m => ({ userId: String(m.userId), name: String(m.name), avatar: m.image ?? null })),
+              .map(m => ({ userId: String(m.userId), name: String(m.name), avatar: m.image ? resolveImageUrl(m.image) || null : null })),
           );
         }
         let learned = false;
         for (const m of info?.members ?? []) {
-          if (m?.userId && rememberSenderProfile(String(m.userId), m.name, m.image ?? null)) {
+          if (m?.userId && rememberSenderProfile(String(m.userId), m.name, m.image ? resolveImageUrl(m.image) || null : null)) {
             learned = true;
           }
         }
@@ -801,10 +802,12 @@ export function InboxProvider({
         (senderPage?.name ? String(senderPage.name) : null) ??
         (sender.name ? String(sender.name) : null) ??
         String(raw.senderName ?? raw.sender_name ?? 'Unknown');
+      // `image` is often a stored path ("photos/…", "cdn2:…"), not a link: made absolute here, or
+      // the bubble showed an empty circle while the chat list (which resolves it) had the photo.
       const senderAvatar: string | undefined =
-        (senderPage?.image ? String(senderPage.image) : null) ??
-        (sender.image ? String(sender.image) : null) ??
-        (sender.avatar ? String(sender.avatar) : undefined) ??
+        (senderPage?.image ? resolveImageUrl(String(senderPage.image), Number(senderPage.cdn_no) || null) : null) ||
+        (sender.image ? resolveImageUrl(String(sender.image), Number(sender.cdn_no) || null) : null) ||
+        (sender.avatar ? resolveImageUrl(String(sender.avatar), Number(sender.cdn_no) || null) : null) ||
         undefined;
       const createdAtRaw = raw.createdAt ?? raw.created_at;
       const id = String(raw.id ?? `${_conversationId ?? 'chat'}_${Date.now()}`);

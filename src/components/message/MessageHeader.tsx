@@ -28,6 +28,9 @@ interface MessageHeaderProps {
   isEncrypted?: boolean;
   /** Verified Hopenity account — renders the badge right after the name. */
   isVerified?: boolean;
+  /** A group call is going on: a pink "Join" replaces the audio/video buttons. */
+  onJoinCall?: () => void;
+  joinCallKind?: 'audio' | 'video';
 }
 
 
@@ -42,6 +45,8 @@ const MessageHeader: React.FC<MessageHeaderProps> = ({
   status,
   avatarUri,
   isEncrypted = false,
+  onJoinCall,
+  joinCallKind = 'audio',
 }) => {
   const colors = useColors();
   const styles = useMemo(() => stylesFor(colors), [colors]);
@@ -98,7 +103,19 @@ const MessageHeader: React.FC<MessageHeaderProps> = ({
       </TouchableOpacity>
 
       <View style={styles.actions}>
-        {callActions.map(({ Icon, label, onPress }, index) => (
+        {onJoinCall ? (
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel={joinCallKind === 'video' ? 'Join the video call' : 'Join the voice call'}
+            onPress={onJoinCall}
+            style={styles.joinBtn}
+            activeOpacity={0.85}
+          >
+            {joinCallKind === 'video' ? <LucideVideo size={16} color="#FFFFFF" /> : <Phone size={16} color="#FFFFFF" />}
+            <Text style={styles.joinText}>Join</Text>
+          </TouchableOpacity>
+        ) : null}
+        {(onJoinCall ? [] : callActions).map(({ Icon, label, onPress }, index) => (
           <TouchableOpacity
             key={index}
             accessibilityRole="button"
@@ -176,6 +193,20 @@ const stylesFor = (colors: ReturnType<typeof useColors>) =>
       flexDirection: 'row',
       alignItems: 'center',
       gap: 4,
+    },
+    joinBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      height: 36,
+      paddingHorizontal: 14,
+      borderRadius: 18,
+      backgroundColor: colors.primary,
+    },
+    joinText: {
+      color: '#FFFFFF',
+      fontSize: 14,
+      fontWeight: '700',
     },
     actionBtn: {
       width: 38,
