@@ -25,6 +25,7 @@ import { Toast } from '../components/Toast';
 import { sendRefusalCopy, slowModeWait } from '../services/v2/v2Http';
 import { emitSendBlocked, sendStateFromRefusal } from '../services/v2/groupAdmin';
 import { reportUserFlow } from '../services/reportAbuse';
+import { buildReportMessages } from '../services/reportTranscript';
 import {
   decryptIncoming,
   isV2Envelope,
@@ -2765,6 +2766,18 @@ export function InboxProvider({
     dispatch(resetReplayTo());
   }, [dispatch]);
 
+  // ─── Report ────────────────────────────────────────────────────────────────
+
+  /** What the reporter can see right now, to attach to a report (with consent). */
+  const reportTranscript = useCallback(
+    () =>
+      buildReportMessages(allMessagesRef.current, {
+        timer: disappearingTimer,
+        fallbackName: isGroup ? undefined : threadIntroPeer?.name,
+      }),
+    [disappearingTimer, isGroup, threadIntroPeer],
+  );
+
   // ─── Delete ────────────────────────────────────────────────────────────────
 
   const handleDelete = useCallback(
@@ -2827,6 +2840,7 @@ export function InboxProvider({
               message: { id, text: typeof msg.text === 'string' ? msg.text.slice(0, 500) : null },
               chatId: isGroup ? null : _conversationId,
               useV2: useV2Messages,
+              messages: reportTranscript(),
             }),
         });
       }
@@ -2848,7 +2862,7 @@ export function InboxProvider({
         buttons,
       );
     },
-    [deleteMessage, updateMessage, token, localUserIdStr, useV2Messages, threadIntroPeer, isGroup, peerUserId, _conversationId],
+    [deleteMessage, updateMessage, token, localUserIdStr, useV2Messages, threadIntroPeer, isGroup, peerUserId, _conversationId, reportTranscript],
   );
 
   const handleReport = useCallback(
@@ -2863,9 +2877,10 @@ export function InboxProvider({
         message: { id: String(message._id), text: typeof msg.text === 'string' ? msg.text.slice(0, 500) : null },
         chatId: isGroup ? null : _conversationId,
         useV2: useV2Messages,
+        messages: reportTranscript(),
       });
     },
-    [token, isGroup, peerUserId, localUserIdStr, _conversationId, useV2Messages],
+    [token, isGroup, peerUserId, localUserIdStr, _conversationId, useV2Messages, reportTranscript],
   );
 
   // ─── Edit ──────────────────────────────────────────────────────────────────

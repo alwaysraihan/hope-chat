@@ -77,11 +77,15 @@ import {
   removeHiddenConversation,
   clearThreadMessagesCache,
   writeChatDirectoryCache,
+  readThreadMessagesCache,
 } from '../services/offlineCache';
 import { useAppSelector as useSel } from '../hooks/redux';
 import { selectHopenityProfile } from '../redux/features/auth/authSlice';
 import { sendReport } from '../services/reportAbuse';
 import ReportSheet from '../components/chatinfo/ReportSheet';
+import { buildReportMessages } from '../services/reportTranscript';
+import { effectiveTimer } from '../services/disappearing';
+import { legacyDisappearingTimer } from '../services/chatPrefs';
 import { Toast } from '../components/Toast';
 
 import { Dialog } from '../components/AppDialog';
@@ -343,13 +347,31 @@ const ConversationActionScreen: React.FC<Props> = ({ navigation, route }) => {
     );
   };
 
-  const submitReport = async (reason: string, alsoBlock: boolean) => {
+  // The thread's cached page, already decrypted; read when the sheet opens.
+  const reportMessages = useMemo(
+    () =>
+      reportSheet
+        ? buildReportMessages(readThreadMessagesCache(conversationId) ?? [], {
+            timer: effectiveTimer(conversationId, legacyDisappearingTimer(conversationId)),
+            fallbackName: conversationName,
+          })
+        : [],
+    [reportSheet, conversationId, conversationName],
+  );
+
+  const submitReport = async (reason: string, alsoBlock: boolean, includeMessages: boolean) => {
     if (!token || !peerUserId) {
       Toast.error('Could not send the report. Try again in a moment.');
       return;
     }
     setReporting(true);
-    const ok = await sendReport(token, String(peerUserId), reason, `HopeChat chat ${conversationId}`);
+    const ok = await sendReport(
+      token,
+      String(peerUserId),
+      reason,
+      `HopeChat chat ${conversationId}`,
+      includeMessages ? reportMessages : undefined,
+    );
     if (!ok) {
       setReporting(false);
       Toast.error('Could not send the report. Check your connection and try again.');
@@ -457,6 +479,7 @@ const ConversationActionScreen: React.FC<Props> = ({ navigation, route }) => {
         visible={reportSheet}
         name={conversationName}
         canBlock={!isBlocked}
+        messageCount={reportMessages.length}
         submitting={reporting}
         onClose={() => { if (!reporting) setReportSheet(false); }}
         onSubmit={submitReport}
