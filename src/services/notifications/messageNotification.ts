@@ -12,6 +12,7 @@ import {
   canReplyFromNotification,
   MARK_READ_ACTION_ID,
   MESSAGE_CATEGORY_ID,
+  MUTE_ACTION_ID,
   REPLY_ACTION_ID,
   replyActionLabels,
 } from './notificationReply';
@@ -303,7 +304,7 @@ export async function displayMessagingNotification(
     },
   ].slice(-MAX_HISTORY);
 
-  // Reply (RemoteInput) and Mark as read, like WhatsApp. Not for donation
+  // Reply (RemoteInput), Mark as read and Mute, like WhatsApp. Not for donation
   // requests, the official account, or a locked/hidden chat.
   const replyable = !isDonationRequest && canReplyFromNotification(data);
   const labels = replyActionLabels();
@@ -315,6 +316,7 @@ export async function displayMessagingNotification(
           input: { allowFreeFormInput: true, placeholder: labels.placeholder },
         },
         { title: labels.markRead, pressAction: { id: MARK_READ_ACTION_ID } },
+        { title: labels.mute, pressAction: { id: MUTE_ACTION_ID } },
       ]
     : undefined;
 
@@ -477,7 +479,7 @@ export async function showReplyFailure(
   }
 }
 
-/** iOS: register the category that carries Reply / Mark as read. */
+/** iOS: register the category that carries Reply / Mark as read / Mute. */
 export async function registerMessageNotificationCategory(): Promise<void> {
   try {
     const labels = replyActionLabels();
@@ -491,6 +493,7 @@ export async function registerMessageNotificationCategory(): Promise<void> {
             input: { placeholderText: labels.placeholder, buttonText: labels.reply },
           },
           { id: MARK_READ_ACTION_ID, title: labels.markRead },
+          { id: MUTE_ACTION_ID, title: labels.mute },
         ],
       },
     ]);

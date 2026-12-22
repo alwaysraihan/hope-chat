@@ -22,7 +22,7 @@ type Props = {
   accessibilityLabel?: string;
 };
 
-/** Round 64px glass call control with a 12px label underneath. */
+/** Round glass call control (64px by default) with an optional 12px label underneath. */
 const CallButton: React.FC<Props> = ({
   icon,
   label,
@@ -48,7 +48,7 @@ const CallButton: React.FC<Props> = ({
       ? 'rgba(255,255,255,0.4)'
       : '#FFFFFF';
   return (
-    <View style={styles.item}>
+    <View style={[styles.item, { minWidth: label ? 64 : size }]}>
       <TouchableOpacity
         activeOpacity={0.8}
         onPress={onPress}
@@ -73,7 +73,7 @@ const CallButton: React.FC<Props> = ({
 };
 
 const styles = StyleSheet.create({
-  item: { alignItems: 'center', gap: 8, minWidth: 64 },
+  item: { alignItems: 'center', gap: 8 },
   btn: { justifyContent: 'center', alignItems: 'center' },
   label: { color: 'rgba(255,255,255,0.85)', fontSize: 12, fontWeight: '500' },
 });

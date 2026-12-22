@@ -30,6 +30,7 @@ import {
 } from 'lucide-react-native';
 import { useCallAudio, type AudioOutputKind } from '../hooks/useCallAudio';
 import AudioOutputPickerSheet from '../components/AudioOutputPickerSheet';
+import { acquireCallAudio, releaseCallAudio } from '../components/call/callAudioSession';
 import CallButton, { CALL_RED } from '../components/call/CallButton';
 import CallBackdrop from '../components/call/CallBackdrop';
 import CallHeader from '../components/call/CallHeader';
@@ -49,8 +50,6 @@ import { useAppSelector } from '../hooks/redux';
 import { store } from '../redux/store';
 import { notifyCallEndedByRoom } from '../services/invitePeerToHopeChatCall';
 import {
-  AudioSession,
-  AndroidAudioTypePresets,
   LiveKitRoom,
   useRoomContext,
   useParticipants,
@@ -580,10 +579,8 @@ function AudioStage({
   const isRinging = remotes.length === 0;
   const isGroupCall = remotes.length > 1;
   const { localParticipant, isMicrophoneEnabled } = useLocalParticipant();
-  // Default voice calls to the earpiece — matches phone-call expectation.
-  // The hook also auto-routes to Bluetooth / wired headphones the moment they
-  // connect mid-call.
-  const audio = useCallAudio({ preferred: 'earpiece' });
+  // Earpiece unless Bluetooth / wired is connected (see callAudioRoute).
+  const audio = useCallAudio();
   const [audioPickerOpen, setAudioPickerOpen] = useState(false);
   // Transient in-call banner used as the iOS toast equivalent.
   const [autoSwitchBanner, setAutoSwitchBanner] = useState<string | null>(null);
@@ -602,13 +599,6 @@ function AudioStage({
     safePop,
     beforeLeave: tryEmitOutgoingWithoutConnect,
   });
-
-  // Apply the default route once the audio session is live. The hook will then
-  // keep it up to date as devices are plugged in / paired.
-  useEffect(() => {
-    void audio.select('earpiece');
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   // Show + auto-dismiss the auto-switch banner (the hook fires ToastAndroid for
   // Android; we mirror it inline for iOS and as a stronger affordance).
@@ -853,35 +843,14 @@ const AudioCallScreen: React.FC<Props> = ({ navigation, route }) => {
   );
 
   useEffect(() => {
-    const run = async () => {
-      try {
-        await AudioSession.configureAudio({
-          android: {
-            preferredOutputList: [
-              'speaker',
-              'bluetooth',
-              'headset',
-              'earpiece',
-            ],
-            audioTypeOptions: AndroidAudioTypePresets.communication,
-          },
-          ios: { defaultOutput: 'speaker' },
-        });
-        await AudioSession.startAudioSession();
-      } catch (e) {
-        console.error('[AudioCall] AudioSession', e);
-        Dialog.alert(
-          'Audio',
-          e instanceof Error
-            ? e.message
-            : 'Could not start audio session for this call.',
-        );
-      }
-    };
-    void run();
-    return () => {
-      AudioSession.stopAudioSession().catch(() => undefined);
-    };
+    acquireCallAudio('audio').catch(e => {
+      console.error('[AudioCall] AudioSession', e);
+      Dialog.alert(
+        'Audio',
+        e instanceof Error ? e.message : 'Could not start audio session for this call.',
+      );
+    });
+    return releaseCallAudio;
   }, []);
 
   const calleeName = useMemo(

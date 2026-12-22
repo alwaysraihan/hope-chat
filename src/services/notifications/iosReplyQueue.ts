@@ -1,5 +1,5 @@
 /**
- * iOS: send the replies HopeChatReplyRelay.swift queued.
+ * iOS: carry out the notification actions HopeChatReplyRelay.swift queued.
  *
  * The relay writes one JSON file per Reply / Mark as read into the App Group
  * (`hopechat-reply-queue/<id>.json`) and bumps an NSUserDefaults key. We drain
@@ -22,8 +22,10 @@ import notifee from '@notifee/react-native';
 import { NSE_APP_GROUP } from './notificationShared';
 import {
   MARK_READ_ACTION_ID,
+  MUTE_ACTION_ID,
   REPLY_ACTION_ID,
   markNotificationChatRead,
+  muteNotificationChat,
   replyFailureText,
   sendNotificationReply,
 } from './notificationReply';
@@ -65,6 +67,12 @@ export async function processQueuedAction(item: QueuedAction): Promise<'done' | 
 
   if (item.action === MARK_READ_ACTION_ID) {
     await markNotificationChatRead(data).catch(() => false);
+    await clearChatNotification(chatId);
+    return 'done';
+  }
+  if (item.action === MUTE_ACTION_ID) {
+    // Not retried: a later retry could re-mute a chat the user has unmuted.
+    await muteNotificationChat(data).catch(() => false);
     await clearChatNotification(chatId);
     return 'done';
   }

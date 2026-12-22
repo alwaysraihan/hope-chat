@@ -51,6 +51,7 @@ import { Ban, Phone, PhoneMissed, Video as VideoIcon } from 'lucide-react-native
 import { Dialog } from '../AppDialog';
 import PollMessage from '../interactive/PollMessage';
 import LocationCard from '../interactive/LocationCard';
+import UploadRing from './v2/UploadRing';
 import { ContactBubble, DownloadPlaceholder, FileBubble, ForwardedLabel, StickerBubble } from './TypedBubbles';
 import { useAutoDownload } from '../../services/v2/interactive';
 import { useLanguage } from '../../context/LanguageContext';
@@ -768,6 +769,7 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
             uploading={media.uploading}
             createdAt={msg.createdAt as Date}
             isOwn={isOwn}
+            seed={String(msg._id)}
           />
           )}
         </View>
@@ -817,7 +819,7 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
             />
             {media.uploading && (
               <View style={styles.overlay}>
-                <Text style={styles.overlayText}>Sending…</Text>
+                <UploadRing messageId={String(msg._id)} />
               </View>
             )}
             {media.error && (
@@ -900,7 +902,7 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
             </View>
             {media.uploading && (
               <View style={styles.overlay}>
-                <Text style={styles.overlayText}>Sending…</Text>
+                <UploadRing messageId={String(msg._id)} />
               </View>
             )}
           </TouchableOpacity>

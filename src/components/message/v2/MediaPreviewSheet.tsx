@@ -1,0 +1,172 @@
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  Image,
+  KeyboardAvoidingView,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+  useWindowDimensions,
+} from 'react-native';
+import Video from 'react-native-video';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Play, Send, Trash2, X } from 'lucide-react-native';
+
+export type PickedMedia = { uri: string; type: 'image' | 'video' };
+
+type Props = {
+  /** null hides the sheet. */
+  items: PickedMedia[] | null;
+  onCancel: () => void;
+  onSend: (items: PickedMedia[], caption: string) => void;
+};
+
+/** Review picked photos and videos, add a caption, then send. */
+export default function MediaPreviewSheet({ items, onCancel, onSend }: Props) {
+  const { width } = useWindowDimensions();
+  const { top, bottom } = useSafeAreaInsets();
+  const [list, setList] = useState<PickedMedia[]>([]);
+  const [index, setIndex] = useState(0);
+  const [caption, setCaption] = useState('');
+  const pager = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const sent = useRef(false);
+
+  useEffect(() => {
+    if (!items) return;
+    sent.current = false;
+    setList(items);
+    setIndex(0);
+    setCaption('');
+  }, [items]);
+
+  if (!items) return null;
+  const current = Math.min(index, list.length - 1);
+
+  const goTo = (i: number) => {
+    setIndex(i);
+    pager.current?.scrollTo({ x: i * width, animated: true });
+  };
+  const removeCurrent = () => {
+    const next = list.filter((_, i) => i !== current);
+    if (next.length === 0) {
+      onCancel();
+      return;
+    }
+    setList(next);
+    goTo(Math.min(current, next.length - 1));
+  };
+  const send = () => {
+    // A double tap must not send everything twice.
+    if (sent.current || list.length === 0) return;
+    sent.current = true;
+    onSend(list, caption.trim());
+  };
+
+  return (
+    <Modal visible animationType="slide" onRequestClose={onCancel}>
+      <KeyboardAvoidingView behavior="padding" style={[s.root, { paddingTop: top, paddingBottom: Math.max(bottom, 8) }]}>
+        <View style={s.header}>
+          <Pressable style={s.iconBtn} onPress={onCancel} accessibilityRole="button" accessibilityLabel="Cancel">
+            <X size={24} color="#fff" />
+          </Pressable>
+          <Text style={s.count}>{list.length > 1 ? `${current + 1} of ${list.length}` : ''}</Text>
+          <Pressable style={s.iconBtn} onPress={removeCurrent} accessibilityRole="button" accessibilityLabel="Remove this item">
+            <Trash2 size={22} color="#fff" />
+          </Pressable>
+        </View>
+
+        <ScrollView
+          ref={pager}
+          horizontal
+          pagingEnabled
+          showsHorizontalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          onMomentumScrollEnd={e => setIndex(Math.round(e.nativeEvent.contentOffset.x / width))}
+          style={s.pager}
+        >
+          {list.map((m, i) => (
+            <View key={m.uri} style={{ width, flex: 1 }}>
+              {m.type === 'image' ? (
+                <Image source={{ uri: m.uri }} style={s.fill} resizeMode="contain" accessibilityLabel={`Photo ${i + 1}`} />
+              ) : i === current ? (
+                <Video source={{ uri: m.uri }} style={s.fill} resizeMode="contain" paused controls />
+              ) : null}
+            </View>
+          ))}
+        </ScrollView>
+
+        {list.length > 1 ? (
+          <ScrollView horizontal style={s.strip} contentContainerStyle={s.stripContent} keyboardShouldPersistTaps="handled">
+            {list.map((m, i) => (
+              <Pressable
+                key={m.uri}
+                onPress={() => goTo(i)}
+                accessibilityRole="button"
+                accessibilityLabel={`${m.type === 'video' ? 'Video' : 'Photo'} ${i + 1}`}
+                accessibilityState={{ selected: i === current }}
+                style={[s.thumb, i === current && s.thumbActive]}
+              >
+                {m.type === 'image' ? <Image source={{ uri: m.uri }} style={s.fill} /> : <Play size={20} color="#fff" />}
+              </Pressable>
+            ))}
+          </ScrollView>
+        ) : null}
+
+        <View style={s.composer}>
+          <TextInput
+            value={caption}
+            onChangeText={setCaption}
+            placeholder="Add a caption…"
+            placeholderTextColor="#9A9AA5"
+            style={s.input}
+            multiline
+            maxLength={1000}
+            accessibilityLabel="Caption"
+          />
+          <Pressable style={s.send} onPress={send} accessibilityRole="button" accessibilityLabel="Send">
+            <Send size={20} color="#fff" />
+          </Pressable>
+        </View>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+
+const s = StyleSheet.create({
+  root: { flex: 1, backgroundColor: '#000' },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 8 },
+  iconBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  count: { color: '#fff', fontSize: 15, fontWeight: '600' },
+  pager: { flex: 1 },
+  fill: { width: '100%', height: '100%' },
+  strip: { flexGrow: 0 },
+  stripContent: { gap: 8, paddingHorizontal: 12, paddingVertical: 8 },
+  thumb: {
+    width: 52,
+    height: 52,
+    borderRadius: 10,
+    overflow: 'hidden',
+    backgroundColor: '#22222A',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: 'transparent',
+  },
+  thumbActive: { borderColor: '#FF4E8C' },
+  composer: { flexDirection: 'row', alignItems: 'flex-end', gap: 10, paddingHorizontal: 12, paddingTop: 8 },
+  input: {
+    flex: 1,
+    minHeight: 44,
+    maxHeight: 110,
+    borderRadius: 22,
+    paddingHorizontal: 16,
+    paddingVertical: 11,
+    backgroundColor: '#1C1C23',
+    color: '#fff',
+    fontSize: 15.5,
+  },
+  send: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#FF4E8C', alignItems: 'center', justifyContent: 'center' },
+});

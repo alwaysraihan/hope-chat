@@ -74,6 +74,7 @@ const IncomingCallScreen: React.FC<Props> = ({ navigation, route }) => {
   const RING_TIMEOUT_MS = 60_000;
 
   const decline = useCallback(() => {
+    if (acceptedRef.current) return;
     acceptedRef.current = true;
     // Any late re-delivery of this invite (socket + FCM both fire) must not
     // start the ring again after the user declined.
@@ -99,7 +100,7 @@ const IncomingCallScreen: React.FC<Props> = ({ navigation, route }) => {
     // no conversationId. It previously required one, and a payload without it
     // silently skipped this call entirely — the caller then rang for the full
     // 60s no-answer timeout with no idea they had been declined.
-    if (token && liveKitRoom && !isGroupRing) {
+    if (token && liveKitRoom && !isGroupCall) {
       void notifyCallEndedByRoom({ token, liveKitRoom });
       // notifyCallEndedByRoom alone doesn't reliably trigger the caller's
       // call_cancelled signal — notifyPeerCallRejected is the endpoint built
@@ -121,10 +122,12 @@ const IncomingCallScreen: React.FC<Props> = ({ navigation, route }) => {
     callerId,
     displayName,
     liveKitRoom,
-    isGroupRing,
+    isGroupCall,
   ]);
 
   const accept = useCallback(() => {
+    // A double tap (or a tap after Decline) must not join twice.
+    if (acceptedRef.current) return;
     acceptedRef.current = true;
     stopIncomingCallRingtone();
     Vibration.cancel();
@@ -331,7 +334,7 @@ const IncomingCallScreen: React.FC<Props> = ({ navigation, route }) => {
                   resizeMode={FastImage.resizeMode.cover}
                 />
               ) : (
-                <Icon size={48} color={'#FFFFFF'} />
+                <Icon size={64} color={'#FFFFFF'} />
               )}
             </View>
           </Animated.View>
@@ -405,14 +408,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   avatarRing: {
-    borderRadius: 80,
+    borderRadius: 100,
     padding: 10,
     backgroundColor: 'rgba(255,255,255,0.1)',
   },
   avatarWrap: {
-    width: 120,
-    height: 120,
-    borderRadius: 60,
+    width: 160,
+    height: 160,
+    borderRadius: 80,
     backgroundColor: 'rgba(255,255,255,0.25)',
     alignItems: 'center',
     justifyContent: 'center',

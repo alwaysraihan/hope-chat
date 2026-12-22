@@ -6,27 +6,31 @@ import { useColors } from '../hooks/useColors';
 import { Avatar, Button, EmptyState, ErrorState, Group, NavHeader, type } from '../ui';
 import { Dialog } from '../components/AppDialog';
 import { Toast } from '../components/Toast';
+import { callSocket } from '../services/callSocket';
 import { expiryLabel, fetchPins, scopeLabel, unpinAll, unpinMessage, type Pin } from '../services/v2/pinnedMessages';
 
 /**
  * grppinned, grpdmpinned, grpunpin, grpunpinall, grppinnedempty.
- * Route: PinnedMessages { chatId?: string; kind?: 'DM' | 'GROUP'; canUnpin?: boolean; onJump?: never }
+ * Route: PinnedMessages { chatId?: string; kind?: 'DM' | 'GROUP'; canUnpin?: boolean; isV1Chat?: boolean; peerUserId?: string }
  * Tapping a pin goes back to the thread with `jumpToMessageId` (the thread scrolls to it).
  */
 const PinnedMessagesScreen = ({ navigation, route }: any) => {
   const c = useColors();
-  const { chatId = '', kind = 'DM', canUnpin = true } = route.params ?? {};
+  const { chatId = '', kind = 'DM', canUnpin = true, isV1Chat: v1 = false, peerUserId } = route.params ?? {};
   const [pins, setPins] = useState<Pin[] | null>(null);
   const [failed, setFailed] = useState(false);
-  const load = useCallback(() => fetchPins(chatId).then(r => { if (r.ok) { setPins(r.pins); setFailed(false); } else setFailed(true); }), [chatId]);
-  useFocusEffect(useCallback(() => { void load(); }, [load]));
+  const load = useCallback(() => fetchPins(chatId, peerUserId, v1).then(r => { if (r.ok) { setPins(r.pins); setFailed(false); } else setFailed(true); }), [chatId, peerUserId, v1]);
+  useFocusEffect(useCallback(() => {
+    void load();
+    return callSocket.onMessagePinned(e => { if (e.chatId === chatId && e.v1 === v1) void load(); });
+  }, [load, chatId, v1]));
 
   const unpin = (p: Pin) => Dialog.alert('Unpin this message?', `It stays in the chat and just leaves the pinned list${p.scope === 'SELF' ? '' : ' for everyone'}.`, [
-    { text: 'Unpin', style: 'destructive', onPress: async () => { (await unpinMessage(chatId, p.messageId)) ? void load() : Toast.error('Unpinning is not available yet'); } },
+    { text: 'Unpin', style: 'destructive', onPress: async () => { (await unpinMessage(chatId, p.messageId, v1)) ? void load() : Toast.error("Couldn't unpin. Try again"); } },
     { text: 'Cancel', style: 'cancel' },
   ]);
   const clear = () => Dialog.alert(pins?.length === 1 ? 'Unpin this message?' : `Unpin all ${pins?.length} messages?`, `The messages stay in the chat. Only the pins are removed${kind === 'GROUP' ? ' for everyone' : ''}.`, [
-    { text: 'Unpin all', style: 'destructive', onPress: async () => { (await unpinAll(chatId)) ? void load() : Toast.error('Unpinning is not available yet'); } },
+    { text: 'Unpin all', style: 'destructive', onPress: async () => { (await unpinAll(chatId, v1)) ? void load() : Toast.error("Couldn't unpin. Try again"); } },
     { text: 'Cancel', style: 'cancel' },
   ]);
   const jump = (p: Pin) => navigation.navigate({ name: 'Inbox', merge: true, params: { jumpToMessageId: p.messageId } });

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { View, Text, StyleSheet, Switch } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -7,7 +7,7 @@ import { useColors } from '../hooks/useColors';
 import BackHeader from '../components/BackHeader';
 import { RootStackNavigatorParamList } from '../types/navigators';
 import { getReadReceipts, setReadReceipts } from '../services/chatPrefs';
-import { patchUserSettings } from '../services/userSettingsService';
+import { fetchPrivacyToggles, patchPrivacyToggles } from '../services/userSettingsService';
 import { useAppSelector } from '../hooks/redux';
 import { selectAuthToken } from '../redux/features/auth/authSlice';
 
@@ -17,6 +17,20 @@ const ReadReceiptsScreen: React.FC<Props> = ({ navigation }) => {
   const colorss = useColors();
   const token = useAppSelector(selectAuthToken);
   const [enabled, setEnabled] = useState(() => getReadReceipts());
+
+  // The account's value wins over this phone's copy.
+  useEffect(() => {
+    if (!token) return undefined;
+    let cancelled = false;
+    void fetchPrivacyToggles(token).then(v => {
+      if (cancelled || !v) return;
+      setEnabled(v.readReceipts);
+      setReadReceipts(v.readReceipts);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [token]);
 
   const styles = useMemo(() => StyleSheet.create({
     safeArea: { flex: 1, backgroundColor: colorss.background },
@@ -32,7 +46,12 @@ const ReadReceiptsScreen: React.FC<Props> = ({ navigation }) => {
   const handleToggle = (value: boolean) => {
     setEnabled(value);
     setReadReceipts(value);
-    if (token) patchUserSettings({ readReceipts: value }, token);
+    if (!token) return;
+    void patchPrivacyToggles(token, { readReceipts: value }).then(ok => {
+      if (ok) return;
+      setEnabled(!value);
+      setReadReceipts(!value);
+    });
   };
 
   return (
@@ -51,8 +70,8 @@ const ReadReceiptsScreen: React.FC<Props> = ({ navigation }) => {
         </View>
         <Text style={styles.desc}>
           {enabled
-            ? 'Read receipts are on. Other users can see when you have read their messages.'
-            : 'Your choice is saved to your account. For now the app still tells the server when you open a chat (this keeps your unread count right), so others may still see that you read their messages.'}
+            ? 'Read receipts are on. People can see when you have read their messages, and you can see when they have read yours.'
+            : 'Read receipts are off. People in your direct chats will not see when you read their messages, and you will not see when they read yours.'}
         </Text>
       </View>
     </SafeAreaView>

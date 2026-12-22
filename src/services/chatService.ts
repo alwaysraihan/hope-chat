@@ -1185,8 +1185,9 @@ export async function uploadChatMedia(
   localUri: string,
   mediaType: 'image' | 'video' | 'voice',
   token?: string | null,
+  opts: { onProgress?: (fraction: number) => void; signal?: AbortSignal } = {},
 ): Promise<string | null> {
-  if (!localUri || !token) return null;
+  if (!localUri || !token || opts.signal?.aborted) return null;
 
   const url = `${API_BASE_URL}/api/v1/upload`;
   const fileName = getUploadFileName(localUri, mediaType);
@@ -1210,34 +1211,41 @@ export async function uploadChatMedia(
   // to retry. Video gets a longer budget than a photo because it is legitimately
   // bigger, not because it is expected to be slow.
   const timeoutMs = mediaType === 'video' ? 180_000 : 60_000;
-  const abort = new AbortController();
-  const timer = setTimeout(() => abort.abort(), timeoutMs);
+  // XHR rather than fetch: fetch cannot report upload progress in React Native.
+  const response = await new Promise<{ status: number; body: string } | null>(resolve => {
+    const xhr = new XMLHttpRequest();
+    const onAbort = () => xhr.abort();
+    const done = (value: { status: number; body: string } | null, why?: string) => {
+      opts.signal?.removeEventListener('abort', onAbort);
+      if (why) console.warn(`[upload] ${mediaType} ${why}`);
+      resolve(value);
+    };
+    xhr.open('POST', url);
+    Object.entries(headers).forEach(([k, v]) => xhr.setRequestHeader(k, v));
+    xhr.timeout = timeoutMs;
+    xhr.onload = () => done({ status: xhr.status, body: xhr.responseText });
+    xhr.onerror = () => done(null, 'network error');
+    xhr.ontimeout = () => done(null, `timed out after ${timeoutMs}ms`);
+    xhr.onabort = () => done(null);
+    if (xhr.upload && opts.onProgress) {
+      xhr.upload.onprogress = e => {
+        if (e.lengthComputable && e.total > 0) opts.onProgress!(e.loaded / e.total);
+      };
+    }
+    opts.signal?.addEventListener('abort', onAbort);
+    xhr.send(formData);
+  });
+  if (!response) return null;
 
-  let response: Response;
+  let json: any = null;
   try {
-    response = await fetch(url, {
-      method: 'POST',
-      headers,
-      body: formData,
-      signal: abort.signal,
-    });
-  } catch (e) {
-    const aborted = (e as Error)?.name === 'AbortError';
-    console.warn(
-      `[upload] ${mediaType} ${aborted ? `timed out after ${timeoutMs}ms` : 'network error'}`,
-      aborted ? '' : e,
-    );
-    return null;
-  } finally {
-    clearTimeout(timer);
-  }
-
-  const json = await response.json().catch(() => null);
+    json = JSON.parse(response.body);
+  } catch {}
 
   // Every failure used to collapse into `null`, indistinguishable from success —
   // so a rejected upload (415 wrong type, 413 too large, 401 stale token) looked
   // to the user like the message simply never sent, with nothing logged anywhere.
-  if (!response.ok) {
+  if (response.status < 200 || response.status >= 300) {
     console.warn(
       `[upload] ${mediaType} failed HTTP ${response.status}:`,
       String(json?.message ?? '').slice(0, 200),

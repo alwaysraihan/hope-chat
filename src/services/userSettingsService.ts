@@ -57,11 +57,15 @@ export async function patchUserSettings(
   }
 }
 
-/** PATCH disappearing-messages for a single conversation. */
+/**
+ * PATCH disappearing-messages for a single conversation. `timerMessageId` is the
+ * timer message just sent, which the server must not expire.
+ */
 export async function patchConversationDisappearing(
   conversationId: string,
   seconds: number,
   token: string,
+  timerMessageId?: string | number | null,
 ): Promise<boolean> {
   if (!token) return false;
   try {
@@ -73,7 +77,7 @@ export async function patchConversationDisappearing(
           'Content-Type': 'application/json',
           Authorization: bearer(token),
         },
-        body: JSON.stringify({ seconds }),
+        body: JSON.stringify({ seconds, ...(timerMessageId ? { timerMessageId } : {}) }),
       },
     );
     return res.ok;
@@ -132,16 +136,20 @@ export async function patchConversationArchive(
   }
 }
 
-/** Mute or unmute a conversation. */
+/**
+ * Mute or unmute a conversation. `useV2` targets a v2 thread: the v1 route
+ * does not store mutes for v2 one-to-one chats.
+ */
 export async function patchConversationMute(
   conversationId: string,
   muted: boolean,
   token: string,
+  useV2 = false,
 ): Promise<boolean> {
   if (!token) return false;
   try {
     const res = await fetch(
-      `${API_BASE_URL}/api/v1/chats/${encodeURIComponent(conversationId)}/mute`,
+      `${API_BASE_URL}/api/${useV2 ? 'v2' : 'v1'}/chats/${encodeURIComponent(conversationId)}/mute`,
       {
         method: 'PATCH',
         headers: {
@@ -397,6 +405,45 @@ export async function patchAllowCalls(
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json', Authorization: bearer(token) },
       body: JSON.stringify({ allow_calls: allowCalls }),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+export type PrivacyToggles = { readReceipts: boolean; showActiveStatus: boolean };
+
+/** Read receipts and Active status as the server has them; null when it could not be read. */
+export async function fetchPrivacyToggles(token: string): Promise<PrivacyToggles | null> {
+  if (!token) return null;
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/v2/hopechat/settings`, {
+      headers: { Authorization: bearer(token) },
+    });
+    if (!res.ok) return null;
+    const data = (await res.json())?.responseObject;
+    if (!data) return null;
+    return {
+      readReceipts: data.readReceipts !== false,
+      showActiveStatus: data.showActiveStatus !== false,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** No v1 fallback: the old privacy endpoint ignores these fields but still answers OK. */
+export async function patchPrivacyToggles(
+  token: string,
+  patch: Partial<PrivacyToggles>,
+): Promise<boolean> {
+  if (!token) return false;
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/v2/hopechat/settings`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Authorization: bearer(token) },
+      body: JSON.stringify(patch),
     });
     return res.ok;
   } catch {

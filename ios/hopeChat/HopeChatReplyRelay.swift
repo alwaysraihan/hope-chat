@@ -2,7 +2,7 @@ import Foundation
 import UIKit
 import UserNotifications
 
-/// Catches Reply / Mark as read on message notifications, and nothing else.
+/// Catches Reply / Mark as read / Mute on message notifications, and nothing else.
 ///
 /// Why this exists: React Native Firebase and notifee both install themselves
 /// as the notification-center delegate and chain to whichever was there
@@ -12,7 +12,7 @@ import UserNotifications
 /// (started by SceneDelegate) does not run at all.
 ///
 /// So this relay is installed FIRST, in `didFinishLaunching`; both libraries
-/// then wrap it and forward to it. It only acts on "hc_reply" / "hc_read":
+/// then wrap it and forward to it. It only acts on "hc_reply" / "hc_read" / "hc_mute":
 /// it writes the action to a queue file in the App Group and pokes
 /// NSUserDefaults, which JS watches (`Settings.watchKeys`). JS seals and sends
 /// the reply through the same code as an in-app send, then deletes the file.
@@ -30,6 +30,9 @@ import UserNotifications
   static let queueFolder = "hopechat-reply-queue"
   static let replyAction = "hc_reply"
   static let readAction = "hc_read"
+  static let muteAction = "hc_mute"
+  /// The notification extension's shared file (see notificationShared.ts).
+  static let sharedFile = "hopechat-nse-v1.json"
   /// NSUserDefaults key JS watches; its value only changes, it carries no data.
   static let tickKey = "hc_reply_queue_tick"
 
@@ -45,7 +48,7 @@ import UserNotifications
     withCompletionHandler completionHandler: @escaping () -> Void
   ) {
     let action = response.actionIdentifier
-    guard action == Self.replyAction || action == Self.readAction else {
+    guard action == Self.replyAction || action == Self.readAction || action == Self.muteAction else {
       completionHandler()
       return
     }
@@ -68,6 +71,8 @@ import UserNotifications
       }
     }
     let chatId = data["chatId"] ?? data["chat_id"] ?? ""
+    // Silence the next pushes now: JS may not run until the app is opened.
+    if action == Self.muteAction { Self.silence(chatId: chatId) }
     let item: [String: Any] = [
       "v": 1,
       "id": UUID().uuidString.lowercased(),
@@ -120,6 +125,27 @@ import UserNotifications
       return true
     } catch {
       return false
+    }
+  }
+
+  /// Add the chat to the extension's `muted` list. JS rewrites the file from
+  /// its own list once it has processed the queued action.
+  static func silence(chatId: String) {
+    guard
+      !chatId.isEmpty,
+      let root = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup)
+    else { return }
+    let url = root.appendingPathComponent(sharedFile)
+    guard
+      let data = try? Data(contentsOf: url),
+      var obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+    else { return }
+    var muted = obj["muted"] as? [String] ?? []
+    if muted.contains(chatId) { return }
+    muted.append(chatId)
+    obj["muted"] = muted
+    if let out = try? JSONSerialization.data(withJSONObject: obj) {
+      try? out.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
     }
   }
 

@@ -18,6 +18,8 @@ type CallSocketListener = (data: Record<string, string>) => void;
 
 type MessageDeletedListener = (data: { messageId: number; chatId: number }) => void;
 type MessageEditedListener = (data: { chatId: string; message: Record<string, unknown> }) => void;
+/** `v1` tells a v1 chat apart from the v2 thread with the same id. */
+type MessagePinnedListener = (data: { chatId: string; messageId: string; pinned: boolean; v1: boolean }) => void;
 type MessageReactionListener = (data: {
   chatId: string;
   messageId: string;
@@ -81,7 +83,10 @@ class CallSocketService {
   private cancelledListeners: Set<CallSocketListener> = new Set();
   private ringingListeners: Set<CallSocketListener> = new Set();
   private messageDeletedListeners: Set<MessageDeletedListener> = new Set();
+  private messagesReadListeners = new Set<(e: { chatId: string; readByUserId: string; readAt: string }) => void>();
+  private messageDeliveredListeners = new Set<(e: { chatId: string; messageId: string; deliveredToUserId: string }) => void>();
   private messageEditedListeners: Set<MessageEditedListener> = new Set();
+  private messagePinnedListeners: Set<MessagePinnedListener> = new Set();
   private messageReactionListeners: Set<MessageReactionListener> = new Set();
   private newMessageListeners: Set<NewMessageListener> = new Set();
   /** "chatId:messageId" → first-seen time, for deduping the double new_message fan-out. */
@@ -214,6 +219,14 @@ class CallSocketService {
         if (!chatId) return;
         this.messageEditedListeners.forEach(l => { try { l({ chatId, message: d }); } catch { /* */ } });
       });
+      this.socket.on('message:pinned', (data: unknown) => {
+        if (!data || typeof data !== 'object') return;
+        const d = data as Record<string, unknown>;
+        const chatId = String(d.chatId ?? '');
+        if (!chatId) return;
+        const payload = { chatId, messageId: String(d.messageId ?? ''), pinned: d.pinned === true, v1: d.chatScope === 'v1' };
+        this.messagePinnedListeners.forEach(l => { try { l(payload); } catch { /* */ } });
+      });
       this.socket.on('message_reaction', (data: unknown) => {
         if (!data || typeof data !== 'object') return;
         const d = data as Record<string, unknown>;
@@ -330,6 +343,18 @@ class CallSocketService {
         this.chatThemeUpdatedListeners.forEach(l => {
           try { l({ chatId, theme }); } catch { /* */ }
         });
+      });
+      this.socket.on('messages_read', (data: unknown) => {
+        const d = (data ?? {}) as Record<string, unknown>;
+        const e = { chatId: String(d.chatId ?? ''), readByUserId: String(d.readByUserId ?? ''), readAt: String(d.readAt ?? '') };
+        if (!e.chatId || !e.readByUserId) return;
+        this.messagesReadListeners.forEach(l => { try { l(e); } catch { /* */ } });
+      });
+      this.socket.on('message_delivered', (data: unknown) => {
+        const d = (data ?? {}) as Record<string, unknown>;
+        const e = { chatId: String(d.chatId ?? ''), messageId: String(d.messageId ?? ''), deliveredToUserId: String(d.deliveredToUserId ?? '') };
+        if (!e.chatId || !e.messageId) return;
+        this.messageDeliveredListeners.forEach(l => { try { l(e); } catch { /* */ } });
       });
       this.socket.on('presence_changed', (data: unknown) => {
         if (!data || typeof data !== 'object') return;
@@ -470,6 +495,16 @@ class CallSocketService {
     return () => this.presenceListeners.delete(listener);
   }
 
+  onMessagesRead(listener: (e: { chatId: string; readByUserId: string; readAt: string }) => void): () => void {
+    this.messagesReadListeners.add(listener);
+    return () => this.messagesReadListeners.delete(listener);
+  }
+
+  onMessageDelivered(listener: (e: { chatId: string; messageId: string; deliveredToUserId: string }) => void): () => void {
+    this.messageDeliveredListeners.add(listener);
+    return () => this.messageDeliveredListeners.delete(listener);
+  }
+
   onMessageDeleted(listener: MessageDeletedListener): () => void {
     this.messageDeletedListeners.add(listener);
     return () => this.messageDeletedListeners.delete(listener);
@@ -478,6 +513,11 @@ class CallSocketService {
   onMessageEdited(listener: MessageEditedListener): () => void {
     this.messageEditedListeners.add(listener);
     return () => this.messageEditedListeners.delete(listener);
+  }
+
+  onMessagePinned(listener: MessagePinnedListener): () => void {
+    this.messagePinnedListeners.add(listener);
+    return () => this.messagePinnedListeners.delete(listener);
   }
 
   onMessageReaction(listener: MessageReactionListener): () => void {

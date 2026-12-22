@@ -11,7 +11,6 @@ import {
   Text,
   StyleSheet,
   TouchableOpacity,
-  Pressable,
   ScrollView,
   ActivityIndicator,
   Platform,
@@ -40,6 +39,7 @@ import {
 } from 'lucide-react-native';
 import { useCallAudio, type AudioOutputKind } from '../hooks/useCallAudio';
 import AudioOutputPickerSheet from '../components/AudioOutputPickerSheet';
+import { acquireCallAudio, releaseCallAudio } from '../components/call/callAudioSession';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { activateKeepAwake, deactivateKeepAwake } from '../utils/keepAwake';
 import { StackActions } from '@react-navigation/native';
@@ -47,8 +47,6 @@ import { useAppSelector } from '../hooks/redux';
 import { store } from '../redux/store';
 import { notifyCallEndedByRoom } from '../services/invitePeerToHopeChatCall';
 import {
-  AudioSession,
-  AndroidAudioTypePresets,
   LiveKitRoom,
   VideoTrack,
   useTracks,
@@ -72,6 +70,8 @@ import FastImage from '@d11/react-native-fast-image';
 import CallButton, { CALL_RED } from '../components/call/CallButton';
 import CallHeader from '../components/call/CallHeader';
 import CallControlsBar from '../components/call/CallControlsBar';
+import VideoControlsBar from '../components/call/VideoControlsBar';
+import DraggablePip from '../components/call/DraggablePip';
 import ShopCallShowing from '../components/shop/ShopCallShowing';
 import ReconnectingPill from '../components/call/ReconnectingPill';
 import CallFailedView from '../components/call/CallFailedView';
@@ -155,6 +155,21 @@ const videoCallConnectOptions =
   Platform.OS === 'android' && !liveKitAndroidPublishVideoEnabled()
     ? { ...liveKitRoomConnectOptions, autoSubscribe: false }
     : liveKitRoomConnectOptions;
+
+const audioRouteIcon = (route: AudioOutputKind | null) => (color: string, size: number) => {
+  const Icon =
+    route === 'bluetooth'
+      ? Bluetooth
+      : route === 'wired'
+      ? Headphones
+      : route === 'earpiece'
+      ? Phone
+      : Volume2;
+  return <Icon size={size} color={color} />;
+};
+
+const micIcon = (enabled: boolean) => (color: string, size: number) =>
+  enabled ? <Mic size={size} color={color} /> : <MicOff size={size} color={color} />;
 
 /** Avoid mounting track/camera hooks until LiveKit is connected (reduces startup crashes). */
 function VideoCallGate({
@@ -589,8 +604,8 @@ function VideoCallGate({
         <View style={styles.connectingEnd}>
           <CallControlsBar>
             <CallButton
-              icon={c => <PhoneOff size={26} color={c} />}
-              label="End"
+              size={56}
+              icon={c => <PhoneOff size={24} color={c} />}
               tone="end"
               accessibilityLabel="End call"
               onPress={() => {
@@ -661,9 +676,8 @@ function AndroidConnectedCallStage({
 }) {
   const room = useRoomContext();
   const { localParticipant, isMicrophoneEnabled } = useLocalParticipant();
-  // Video calls default to loud-speaker; the hook auto-routes to Bluetooth /
-  // wired headphones whenever one is connected.
-  const audio = useCallAudio({ preferred: 'speaker' });
+  // Speaker unless Bluetooth / wired is connected (see callAudioRoute).
+  const audio = useCallAudio();
   const [audioPickerOpen, setAudioPickerOpen] = useState(false);
   const [autoSwitchBanner, setAutoSwitchBanner] = useState<string | null>(null);
   const { hint, detail } = useLiveKitConnectionHints(room);
@@ -729,16 +743,6 @@ function AndroidConnectedCallStage({
   );
 
   const activeKind = audio.activeId;
-  const activeAudioIcon =
-    activeKind === 'bluetooth' ? (
-      <Bluetooth size={22} color={'white'} />
-    ) : activeKind === 'wired' ? (
-      <Headphones size={22} color={'white'} />
-    ) : activeKind === 'earpiece' ? (
-      <Phone size={22} color={'white'} />
-    ) : (
-      <Volume2 size={22} color={'white'} />
-    );
 
   const showAndroidVideoNotice = useCallback(() => {
     Dialog.alert(
@@ -756,7 +760,7 @@ function AndroidConnectedCallStage({
             accessibilityRole="button"
             accessibilityLabel="Go to chat list"
           >
-            <ChevronLeft size={28} color={'white'} />
+            <ChevronLeft size={24} color={'white'} />
           </TouchableOpacity>
         ) : (
           <View style={{ width: 28 }} />
@@ -807,62 +811,53 @@ function AndroidConnectedCallStage({
         </View>
       ) : null}
 
-      <View style={styles.controlsRow}>
-        <TouchableOpacity
-          style={[
-            styles.ctrlBtn,
-            activeKind === 'earpiece' ? styles.ctrlBtnDim : null,
-          ]}
-          onPress={openAudioPicker}
-          accessibilityRole="button"
-          accessibilityLabel="Choose audio output"
-        >
-          {activeAudioIcon}
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[
-            styles.ctrlBtn,
-            !isMicrophoneEnabled ? styles.ctrlBtnDim : null,
-          ]}
-          onPress={toggleMic}
-        >
-          {isMicrophoneEnabled ? (
-            <Mic size={22} color={'white'} />
-          ) : (
-            <MicOff size={22} color={'white'} />
-          )}
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={styles.ctrlBtn}
-          onPress={onSwitchToAudio}
-          accessibilityRole="button"
-          accessibilityLabel="Switch to voice call"
-        >
-          <Phone size={22} color={'white'} />
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.ctrlBtn, styles.ctrlBtnDim]}
-          onPress={showAndroidVideoNotice}
-        >
-          <VideoOff size={22} color={'white'} />
-        </TouchableOpacity>
-      </View>
-
-      <View style={styles.bottomBar}>
-        {onAddPeople && (
-          <TouchableOpacity
-            style={styles.addPeopleBtn}
-            onPress={onAddPeople}
-            accessibilityRole="button"
-            accessibilityLabel="Add people to call"
-          >
-            <UserPlus size={22} color={'white'} />
-          </TouchableOpacity>
-        )}
-        <TouchableOpacity style={styles.endBtn} onPress={onEnd}>
-          <PhoneOff size={26} color={'white'} />
-        </TouchableOpacity>
-      </View>
+      <VideoControlsBar
+        controls={[
+          {
+            key: 'audio',
+            icon: audioRouteIcon(activeKind),
+            accessibilityLabel: 'Choose audio output',
+            active: activeKind !== null && activeKind !== 'earpiece',
+            onPress: openAudioPicker,
+          },
+          {
+            key: 'mic',
+            icon: micIcon(isMicrophoneEnabled),
+            accessibilityLabel: 'Mute microphone',
+            active: !isMicrophoneEnabled,
+            onPress: toggleMic,
+          },
+          {
+            key: 'camera',
+            icon: (c, size) => <VideoOff size={size} color={c} />,
+            accessibilityLabel: 'Camera',
+            onPress: showAndroidVideoNotice,
+          },
+          {
+            key: 'voice',
+            icon: (c, size) => <Phone size={size} color={c} />,
+            accessibilityLabel: 'Switch to voice call',
+            onPress: onSwitchToAudio,
+          },
+          ...(onAddPeople
+            ? [
+                {
+                  key: 'add',
+                  icon: (c: string, size: number) => <UserPlus size={size} color={c} />,
+                  accessibilityLabel: 'Add people to call',
+                  onPress: onAddPeople,
+                },
+              ]
+            : []),
+          {
+            key: 'end',
+            icon: (c, size) => <PhoneOff size={size} color={c} />,
+            accessibilityLabel: 'End call',
+            tone: 'end',
+            onPress: onEnd,
+          },
+        ]}
+      />
 
       <AudioOutputPickerSheet
         visible={audioPickerOpen}
@@ -956,7 +951,7 @@ function VideoStage({
       item.publication?.track,
   );
 
-  const audio = useCallAudio({ preferred: 'speaker' });
+  const audio = useCallAudio();
   const [audioPickerOpen, setAudioPickerOpen] = useState(false);
   const [autoSwitchBanner, setAutoSwitchBanner] = useState<string | null>(null);
   const { hint, detail } = useLiveKitConnectionHints(room);
@@ -968,13 +963,6 @@ function VideoStage({
     safePop,
     beforeLeave: tryEmitOutgoingWithoutConnect,
   });
-
-  // Default video calls to loud-speaker. The hook keeps re-routing whenever a
-  // Bluetooth / wired device pairs mid-call.
-  useEffect(() => {
-    void audio.select('speaker');
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   useEffect(() => {
     if (!audio.autoSwitchMessage) return;
@@ -1054,16 +1042,6 @@ function VideoStage({
     [audio],
   );
   const videoActiveKind = audio.activeId;
-  const videoActiveAudioIcon = (c: string) =>
-    videoActiveKind === 'bluetooth' ? (
-      <Bluetooth size={26} color={c} />
-    ) : videoActiveKind === 'wired' ? (
-      <Headphones size={26} color={c} />
-    ) : videoActiveKind === 'earpiece' ? (
-      <Phone size={26} color={c} />
-    ) : (
-      <Volume2 size={26} color={c} />
-    );
 
   const [mainIsLocal, setMainIsLocal] = useState(false);
   const [facingUser, setFacingUser] = useState(true);
@@ -1412,7 +1390,7 @@ function VideoStage({
               accessibilityRole="button"
               accessibilityLabel="Go to chat list"
             >
-              <ChevronLeft size={28} color={'white'} />
+              <ChevronLeft size={24} color={'white'} />
             </TouchableOpacity>
           ) : (
             <View style={{ width: 28 }} />
@@ -1443,6 +1421,36 @@ function VideoStage({
               <Text style={styles.timerText}>{videoTimer}</Text>
             ) : null}
           </View>
+          {isCameraEnabled &&
+          (Platform.OS === 'ios' ||
+            (Platform.OS === 'android' && liveKitAndroidPublishVideoEnabled())) ? (
+            <TouchableOpacity
+              onPress={() => {
+                flipCamera().catch(() => undefined);
+              }}
+              style={styles.addPeopleTopBtn}
+              accessibilityRole="button"
+              accessibilityLabel="Switch camera"
+            >
+              <SwitchCamera size={22} color={'white'} />
+            </TouchableOpacity>
+          ) : null}
+          {showTorch ? (
+            <TouchableOpacity
+              onPress={() => {
+                toggleTorch().catch(() => undefined);
+              }}
+              style={styles.addPeopleTopBtn}
+              accessibilityRole="button"
+              accessibilityLabel={torchOn ? 'Turn off flashlight' : 'Turn on flashlight'}
+            >
+              {torchOn ? (
+                <Flashlight size={22} color={'white'} />
+              ) : (
+                <FlashlightOff size={22} color={'white'} />
+              )}
+            </TouchableOpacity>
+          ) : null}
           {/* + Add people button (top right, WhatsApp style) */}
           {onAddPeople ? (
             <TouchableOpacity
@@ -1459,15 +1467,9 @@ function VideoStage({
         </View>
 
         {!isGroupMode && showPip ? (
-          <Pressable
-            style={[styles.pipWrap, { top: pipTop }]}
-            onPress={() => setMainIsLocal(v => !v)}
-            accessibilityRole="button"
-            accessibilityLabel="Swap main and picture-in-picture video"
-            collapsable={false}
-          >
+          <DraggablePip top={pipTop} onPress={() => setMainIsLocal(v => !v)}>
             {renderPipLayer()}
-          </Pressable>
+          </DraggablePip>
         ) : null}
 
         <View style={styles.bottomStackAbs}>
@@ -1484,100 +1486,61 @@ function VideoStage({
               </Text>
             </View>
           ) : null}
-          <View style={styles.controlsRow}>
-            <CallButton
-              icon={videoActiveAudioIcon}
-              label="Audio"
-              active={videoActiveKind !== 'earpiece'}
-              onPress={openAudioPicker}
-              accessibilityLabel="Choose audio output"
-            />
-            <CallButton
-              icon={c =>
-                isMicrophoneEnabled ? (
-                  <Mic size={26} color={c} />
-                ) : (
-                  <MicOff size={26} color={c} />
-                )
-              }
-              label="Mute"
-              active={!isMicrophoneEnabled}
-              onPress={toggleMic}
-              accessibilityLabel="Mute microphone"
-            />
-            <CallButton
-              icon={c =>
-                isCameraEnabled ? (
-                  <Video size={26} color={c} />
-                ) : (
-                  <VideoOff size={26} color={c} />
-                )
-              }
-              label="Camera"
-              active={!isCameraEnabled}
-              onPress={toggleCam}
-              accessibilityLabel="Camera"
-            />
-            <CallButton
-              icon={c => <Phone size={26} color={c} />}
-              label="Voice"
-              onPress={onSwitchToAudio}
-              accessibilityLabel="Switch to voice call"
-            />
-            {isCameraEnabled &&
-            (Platform.OS === 'ios' ||
-              (Platform.OS === 'android' &&
-                liveKitAndroidPublishVideoEnabled())) ? (
-              <CallButton
-                icon={c => <SwitchCamera size={26} color={c} />}
-                label="Flip"
-                onPress={() => {
-                  flipCamera().catch(() => undefined);
-                }}
-                accessibilityLabel="Switch camera"
-              />
-            ) : null}
-            {showTorch ? (
-              <CallButton
-                icon={c =>
-                  torchOn ? (
-                    <Flashlight size={26} color={c} />
-                  ) : (
-                    <FlashlightOff size={26} color={c} />
-                  )
-                }
-                label="Torch"
-                active={torchOn}
-                onPress={() => {
-                  toggleTorch().catch(() => undefined);
-                }}
-                accessibilityLabel={torchOn ? 'Turn off flashlight' : 'Turn on flashlight'}
-              />
-            ) : null}
-            {SCREEN_SHARE_SUPPORTED ? (
-              <CallButton
-                icon={c => <MonitorUp size={26} color={c} />}
-                label="Share"
-                active={isScreenShareEnabled}
-                onPress={toggleScreenShare}
-                accessibilityLabel={isScreenShareEnabled ? 'Stop sharing screen' : 'Share screen'}
-              />
-            ) : null}
-            {Platform.OS === 'ios' && SCREEN_SHARE_SUPPORTED ? (
-              <View style={styles.hiddenPicker} pointerEvents="none">
-                <ScreenCapturePickerView ref={screenCapturePickerRef} />
-              </View>
-            ) : null}
-          </View>
-
-          <View style={styles.bottomBar}>
-            <CallButton
-              icon={c => <PhoneOff size={26} color={c} />}
-              label="End"
-              tone="end"
-              onPress={onEnd}
-            />
-          </View>
+          <VideoControlsBar
+            controls={[
+              {
+                key: 'audio',
+                icon: audioRouteIcon(videoActiveKind),
+                accessibilityLabel: 'Choose audio output',
+                active: videoActiveKind !== null && videoActiveKind !== 'earpiece',
+                onPress: openAudioPicker,
+              },
+              {
+                key: 'mic',
+                icon: micIcon(isMicrophoneEnabled),
+                accessibilityLabel: 'Mute microphone',
+                active: !isMicrophoneEnabled,
+                onPress: toggleMic,
+              },
+              {
+                key: 'camera',
+                icon: (c, size) =>
+                  isCameraEnabled ? <Video size={size} color={c} /> : <VideoOff size={size} color={c} />,
+                accessibilityLabel: 'Camera',
+                active: !isCameraEnabled,
+                onPress: toggleCam,
+              },
+              {
+                key: 'voice',
+                icon: (c, size) => <Phone size={size} color={c} />,
+                accessibilityLabel: 'Switch to voice call',
+                onPress: onSwitchToAudio,
+              },
+              ...(SCREEN_SHARE_SUPPORTED
+                ? [
+                    {
+                      key: 'share',
+                      icon: (c: string, size: number) => <MonitorUp size={size} color={c} />,
+                      accessibilityLabel: isScreenShareEnabled ? 'Stop sharing screen' : 'Share screen',
+                      active: isScreenShareEnabled,
+                      onPress: toggleScreenShare,
+                    },
+                  ]
+                : []),
+              {
+                key: 'end',
+                icon: (c, size) => <PhoneOff size={size} color={c} />,
+                accessibilityLabel: 'End call',
+                tone: 'end',
+                onPress: onEnd,
+              },
+            ]}
+          />
+          {Platform.OS === 'ios' && SCREEN_SHARE_SUPPORTED ? (
+            <View style={styles.hiddenPicker} pointerEvents="none">
+              <ScreenCapturePickerView ref={screenCapturePickerRef} />
+            </View>
+          ) : null}
         </View>
       </View>
 
@@ -1635,35 +1598,14 @@ const VideoCallScreen: React.FC<Props> = ({ navigation, route }) => {
   );
 
   useEffect(() => {
-    const run = async () => {
-      try {
-        await AudioSession.configureAudio({
-          android: {
-            preferredOutputList: [
-              'speaker',
-              'bluetooth',
-              'headset',
-              'earpiece',
-            ],
-            audioTypeOptions: AndroidAudioTypePresets.communication,
-          },
-          ios: { defaultOutput: 'speaker' },
-        });
-        await AudioSession.startAudioSession();
-      } catch (e) {
-        console.error('[VideoCall] AudioSession', e);
-        Dialog.alert(
-          'Audio',
-          e instanceof Error
-            ? e.message
-            : 'Could not start audio session for this call.',
-        );
-      }
-    };
-    void run();
-    return () => {
-      AudioSession.stopAudioSession().catch(() => undefined);
-    };
+    acquireCallAudio('video').catch(e => {
+      console.error('[VideoCall] AudioSession', e);
+      Dialog.alert(
+        'Audio',
+        e instanceof Error ? e.message : 'Could not start audio session for this call.',
+      );
+    });
+    return releaseCallAudio;
   }, []);
 
   const calleeName = useMemo(
@@ -1708,7 +1650,7 @@ const VideoCallScreen: React.FC<Props> = ({ navigation, route }) => {
             accessibilityRole="button"
             accessibilityLabel="End call"
           >
-            <PhoneOff size={26} color={'white'} />
+            <PhoneOff size={24} color={'white'} />
           </TouchableOpacity>
         </View>
       ) : typeof serverUrl === 'string' &&
@@ -1882,21 +1824,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '600',
   },
-  pipWrap: {
-    position: 'absolute',
-    right: 12,
-    width: 108,
-    height: 160,
-    borderRadius: 20,
-    overflow: 'hidden',
-    backgroundColor: '#000',
-    zIndex: 20,
-    shadowColor: '#000',
-    shadowOpacity: 0.4,
-    shadowRadius: 15,
-    shadowOffset: { width: 0, height: 10 },
-    elevation: 10,
-  },
   pipVideo: {
     width: '100%',
     height: '100%',
@@ -1971,31 +1898,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontVariant: ['tabular-nums'],
   },
-  controlsRow: {
-    flexDirection: 'row',
-    // Too many buttons for a narrow phone wrap onto a second, centered row
-    // instead of running off both edges.
-    flexWrap: 'wrap',
-    justifyContent: 'center',
-    columnGap: 12,
-    rowGap: 14,
-    paddingVertical: 10,
-    paddingHorizontal: 8,
-  },
-  ctrlBtn: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: 'rgba(255,255,255,0.18)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  ctrlBtnDim: {
-    backgroundColor: 'rgba(255,255,255,0.32)',
-  },
-  ctrlHighlight: {
-    backgroundColor: 'rgba(59,130,246,0.75)',
-  },
   // iOS broadcast picker: only its button is tapped programmatically.
   hiddenPicker: {
     position: 'absolute',
@@ -2011,25 +1913,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  bottomBar: {
-    paddingVertical: 24,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 20,
-  },
-  addPeopleBtn: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    backgroundColor: 'rgba(255,255,255,0.2)',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
   endBtn: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
+    width: 56,
+    height: 56,
+    borderRadius: 28,
     backgroundColor: CALL_RED,
     alignItems: 'center',
     justifyContent: 'center',

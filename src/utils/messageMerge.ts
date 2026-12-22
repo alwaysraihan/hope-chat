@@ -3,6 +3,7 @@
  * echo matching). Kept free of React / native modules so they are unit-testable.
  */
 import { normalizeChatUserId } from './chatUserId';
+import { deliveryRank } from './receipts';
 import type { ExtendedMessage } from '../components/types/chat';
 import type { ThreadIntroPeer } from '../context/InboxContext';
 
@@ -100,6 +101,8 @@ export function mergeFetchedAsc(
     const srv = serverById.get(String(m._id));
     if (!srv) return m;
     const patch: Partial<ExtendedMessage> = {};
+    // Sent -> Delivered -> Seen only; a list without receipts never takes one away.
+    if (deliveryRank(srv.delivery) > deliveryRank(m.delivery)) patch.delivery = srv.delivery;
     if (srv.deleted && !m.deleted) {
       patch.deleted = true;
       patch.text = DELETED_TEXT;

@@ -197,7 +197,7 @@ const ConversationActionScreen: React.FC<Props> = ({ navigation, route }) => {
     setConversations(prev =>
       prev.map(c => c.id === conversationId ? { ...c, isMuted: next } : c),
     );
-    const ok = await patchConversationMute(conversationId, next, token);
+    const ok = await patchConversationMute(conversationId, next, token, useV2Block);
     setBusy(null);
     if (!ok) {
       // Rollback on failure
@@ -484,7 +484,7 @@ const ConversationActionScreen: React.FC<Props> = ({ navigation, route }) => {
         <SectionLabel>In this chat</SectionLabel>
         <Group>
           <Row first icon={tile(ImageIcon, '')} iconBg={colorss.success} title="Photos, files and links" onPress={() => navigation.navigate('MediaTab', { screen: 'Media' })} />
-          <Row icon={tile(Pin, '')} iconBg="#0A84FF" title="Pinned messages" onPress={() => navigation.navigate('PinnedMessages', { chatId: String(conversationId), kind: isGroup ? 'GROUP' : 'DM', canUnpin: true })} />
+          <Row icon={tile(Pin, '')} iconBg="#0A84FF" title="Pinned messages" onPress={() => navigation.navigate('PinnedMessages', { chatId: String(conversationId), kind: isGroup ? 'GROUP' : 'DM', canUnpin: true, isV1Chat: !isGroup && !!isV1Chat, peerUserId: peerUserId ? String(peerUserId) : undefined })} />
           <Row icon={tile(Search, '')} iconBg="#8E8E99" title="Search in chat" onPress={() => navigation.navigate('ChatSearch', { chatId: String(conversationId), chatName: conversationName })} />
           <Row icon={tile(Lock, '')} iconBg="#1FB37A" title="Lock chat" onPress={() => isChatLocked(String(conversationId)) ? navigation.navigate('ChatLockSettings', { chatId: String(conversationId), chatName: conversationName }) : navigation.navigate('ChatLockIntro', { chatId: String(conversationId), chatName: conversationName })} />
           <Row icon={tile(EyeOff, '')} iconBg="#636366" title="Hide chat" onPress={() => navigation.navigate('HiddenChatsIntro', { chatId: String(conversationId), chatName: conversationName })} />

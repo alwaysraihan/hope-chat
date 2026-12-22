@@ -92,6 +92,8 @@ import {
   stripIntro,
   isWithinEditWindow,
 } from '../utils/messageMerge';
+import { keepDeliveryUpgrades } from '../utils/receipts';
+import { useMessageReceipts } from '../hooks/useMessageReceipts';
 import { buildGroupKeyring } from '../services/e2ee/groupKeyring';
 import { sealTextForChat } from '../services/e2ee/sealForChat';
 import {
@@ -160,6 +162,8 @@ import { acceptRelayedEffect, effectForText } from '../services/wordEffectMatch'
 import { CHAT_SCREEN_WIDTH } from '../data/chatTemplates';
 
 import { Dialog } from '../components/AppDialog';
+import MediaPreviewSheet, { type PickedMedia } from '../components/message/v2/MediaPreviewSheet';
+import { finishUpload, setUploadProgress, startUpload } from '../services/v2/uploadProgress';
 // Re-export for tests / tooling that imported from this module
 export { DEFAULT_MESSAGES } from '../data/chatTemplates';
 
@@ -304,7 +308,13 @@ export type InboxRowActions = Pick<
   | 'discardMessage'
   | 'reactionEmojiRow'
   | 'conversationId'
->;
+> & {
+  /** DM only: my newest message the peer has seen, shown with their avatar. */
+  seenMessageId: string | null;
+  isGroup: boolean;
+  peerAvatarUrl: string | null;
+  peerName: string;
+};
 
 const InboxRowActionsContext = createContext<InboxRowActions | null>(null);
 
@@ -337,6 +347,9 @@ interface InboxProviderProps {
   threadIntroPeer?: ThreadIntroPeer;
   /** 1:1 other participant user id — required for E2EE key agreement. */
   peerUserId?: string | null;
+  /** DM peer's photo and name, for the "seen" circle. */
+  peerAvatarUrl?: string | null;
+  peerName?: string;
   /** Group / multi-participant chats skip symmetric DM crypto. */
   isGroup?: boolean;
   /** True for chats that originated from the v1 API (have conversationKey). v2-native chats need v2 endpoints. */
@@ -369,6 +382,8 @@ export function InboxProvider({
   conversationId: _conversationId,
   threadIntroPeer,
   peerUserId = null,
+  peerAvatarUrl = null,
+  peerName = '',
   isGroup = false,
   isV1Chat = false,
   remoteReactionPalette = null,
@@ -663,6 +678,15 @@ export function InboxProvider({
   // ── Refresh trigger — forces ChatMessageBox re-render after reactions / replies
   const [refreshTrigger, setRefreshTrigger] = useState(0);
   const bumpRefresh = useCallback(() => setRefreshTrigger(n => n + 1), []);
+  const seenMessageId = useMessageReceipts({
+    conversationId: _conversationId,
+    me: localUserIdStr,
+    peerUserId,
+    isGroup,
+    messages: allMessages,
+    setMessages: setAllMessages,
+    onChange: bumpRefresh,
+  });
 
   const { setConversations } = useChats();
   const needsAcceptanceRef = useRef(needsAcceptance);
@@ -1143,17 +1167,15 @@ export function InboxProvider({
       ? m.createdAt.getTime()
       : new Date(m.createdAt as string | number | Date).getTime();
 
-  // Newest timer message in the thread -> the timer for this chat, on both phones.
+  // Timer messages in the thread -> the timer for this chat, on both phones.
+  // The chat list may have applied a change first, so re-read on every new load.
   useEffect(() => {
     if (!_conversationId) return;
-    let newest: ExtendedMessage | null = null;
     for (const m of messages) {
       if (m.timerSeconds == null || m.pending || m.failed) continue;
-      if (!newest || sentAtOf(m) > sentAtOf(newest)) newest = m;
+      applyTimerMessage(String(_conversationId), m.timerSeconds, sentAtOf(m));
     }
-    if (newest && applyTimerMessage(String(_conversationId), newest.timerSeconds!, sentAtOf(newest))) {
-      setTimerVersion(v => v + 1);
-    }
+    setTimerVersion(v => v + 1);
   }, [messages, _conversationId]);
 
   const messagesForUi = useMemo(() => {
@@ -1320,8 +1342,9 @@ export function InboxProvider({
         setAllMessages(prev => {
           const serverIds = new Set(mergedAsc.map(m => String(m._id)));
           const pendingToKeep = prev.filter(m => keepPending(m, serverIds));
-          if (pendingToKeep.length === 0) return mergedAsc;
-          const combined = [...mergedAsc, ...pendingToKeep];
+          const fresh = keepDeliveryUpgrades(prev, mergedAsc);
+          if (pendingToKeep.length === 0) return fresh;
+          const combined = [...fresh, ...pendingToKeep];
           combined.sort((a, b) => createdAtMs(a.createdAt) - createdAtMs(b.createdAt));
           return combined;
         });
@@ -2562,7 +2585,11 @@ export function InboxProvider({
   // ─── Send media (image / video) ────────────────────────────────────────────
 
   const sendMediaMessage = useCallback(
-    async (localUri: string, mediaType: 'image' | 'video', thumbnail?: string) => {
+    async (
+      localUri: string,
+      mediaType: 'image' | 'video',
+      thumbnail?: string,
+    ): Promise<'sent' | 'failed' | 'cancelled'> => {
       const msg: ExtendedMessage = {
         _id: `media_${Date.now()}`,
         text: '',
@@ -2573,24 +2600,39 @@ export function InboxProvider({
       };
 
       appendMessage(msg);
-      updateConversationPreview(
-        formatChatListPreview(
-          {
-            content:
-              mediaType === 'image'
-                ? 'https://x/p.jpg'
-                : 'https://x/v.mp4',
-            senderId: localUserIdStr,
-          },
-          localUserIdStr,
-        ),
-        msg.createdAt ?? new Date(),
-      );
+      const uploadId = String(msg._id);
+      const signal = startUpload(uploadId);
+      // The chat list only changes once the upload is through, so a cancelled send leaves no trace.
+      const previewSent = () =>
+        updateConversationPreview(
+          formatChatListPreview(
+            {
+              content:
+                mediaType === 'image'
+                  ? 'https://x/p.jpg'
+                  : 'https://x/v.mp4',
+              senderId: localUserIdStr,
+            },
+            localUserIdStr,
+          ),
+          msg.createdAt ?? new Date(),
+        );
 
       if (_conversationId && token) {
         try {
-          const remoteUri = (await ensureRequestAccepted()) ? await uploadChatMedia(localUri, mediaType, token) : null;
+          const remoteUri = (await ensureRequestAccepted())
+            ? await uploadChatMedia(localUri, mediaType, token, {
+                signal,
+                onProgress: f => setUploadProgress(uploadId, f),
+              })
+            : null;
+          if (signal.aborted) {
+            deleteMessage(msg._id);
+            return 'cancelled';
+          }
+          finishUpload(uploadId);
           if (remoteUri) {
+            previewSent();
             // Stay `pending` until the server ack so the thread poll can still
             // recognise this bubble as the echo of the sent message.
             updateMessage(msg._id, {
@@ -2658,24 +2700,31 @@ export function InboxProvider({
             } else {
               updateMessage(msg._id, { pending: false });
             }
-            return;
+            return 'sent';
           }
         } catch (err) {
           console.error('[InboxProvider] media upload error:', err);
         }
       }
 
+      if (signal.aborted) {
+        deleteMessage(msg._id);
+        return 'cancelled';
+      }
+      finishUpload(uploadId);
       updateMessage(msg._id, {
         media: { ...msg.media!, uploading: false, error: true },
         pending: false,
         failed: true,
       });
+      return 'failed';
     },
     [
       user._id,
       user.name,
       appendMessage,
       updateMessage,
+      deleteMessage,
       confirmMessage,
       updateConversationPreview,
       _conversationId,
@@ -2921,6 +2970,8 @@ export function InboxProvider({
     scrollToMessageFnRef.current?.(messageId);
   }, []);
 
+  const [pickedMedia, setPickedMedia] = useState<PickedMedia[] | null>(null);
+
   // ─── Camera ────────────────────────────────────────────────────────────────
 
 /**
@@ -2996,10 +3047,10 @@ function isVideoAsset(asset: {
           Toast.error('That video is too large to send. Try a shorter clip.');
           return;
         }
-        void sendMediaMessage(asset.uri, isVideo ? 'video' : 'image');
+        setPickedMedia([{ uri: asset.uri, type: isVideo ? 'video' : 'image' }]);
       },
     );
-  }, [sendMediaMessage]);
+  }, []);
 
   // ─── Gallery ───────────────────────────────────────────────────────────────
 
@@ -3018,33 +3069,76 @@ function isVideoAsset(asset: {
         if (response.didCancel || response.errorCode) return;
         const assets = response.assets ?? [];
         if (assets.length === 0) return;
-        // Genuinely sequential. `assets.forEach(sendMediaMessage)` fired all ten
-        // uploads at once despite the comment claiming otherwise: on a mobile
-        // uplink that makes every one of them slower, and a burst of parallel
-        // multipart POSTs is what tips a large batch into timeouts. One at a
-        // time is faster end-to-end and actually preserves order.
-        void (async () => {
-          let skipped = 0;
-          for (const asset of assets) {
-            if (!asset?.uri) continue;
-            const isVideo = isVideoAsset(asset);
-            if (isVideo && videoTooLarge(asset.fileSize)) {
-              skipped += 1;
-              continue;
-            }
-            await sendMediaMessage(asset.uri, isVideo ? 'video' : 'image');
+        const picked: PickedMedia[] = [];
+        let skipped = 0;
+        for (const asset of assets) {
+          if (!asset?.uri) continue;
+          const isVideo = isVideoAsset(asset);
+          if (isVideo && videoTooLarge(asset.fileSize)) {
+            skipped += 1;
+            continue;
           }
-          if (skipped > 0) {
-            Toast.error(
-              skipped === 1
-                ? 'One video was too large to send.'
-                : `${skipped} videos were too large to send.`,
-            );
-          }
-        })();
+          picked.push({ uri: asset.uri, type: isVideo ? 'video' : 'image' });
+        }
+        if (skipped > 0) {
+          Toast.error(
+            skipped === 1
+              ? 'One video was too large to send.'
+              : `${skipped} videos were too large to send.`,
+          );
+        }
+        if (picked.length > 0) setPickedMedia(picked);
       },
     );
-  }, [sendMediaMessage]);
+  }, []);
+
+  // ─── Preview, then send ────────────────────────────────────────────────────
+
+  const cancelPickedMedia = useCallback(() => setPickedMedia(null), []);
+
+  const sendPickedMedia = useCallback(
+    async (items: PickedMedia[], caption: string) => {
+      setPickedMedia(null);
+      // Sequential on purpose: ten parallel multipart POSTs on a mobile uplink
+      // slow each other into timeouts, and one at a time keeps the order.
+      const results: string[] = [];
+      for (const item of items) {
+        results.push(await sendMediaMessage(item.uri, item.type));
+      }
+      if (!caption) return;
+      if (!results.includes('sent')) {
+        // Nothing went out: give the words back instead of dropping them.
+        if (results.includes('failed')) setInitialText(caption);
+        return;
+      }
+      // The caption goes as an ordinary text message after the media, so the
+      // upload and message payloads stay what older app versions understand.
+      const msg: ExtendedMessage = {
+        _id: `caption_${Date.now()}`,
+        text: caption,
+        createdAt: new Date(),
+        user: { _id: user._id, name: typeof user.name === 'string' ? user.name : 'You' },
+        pending: true,
+      };
+      appendMessage(msg);
+      updateConversationPreview(
+        formatChatListPreview({ content: caption, senderId: localUserIdStr }, localUserIdStr),
+        msg.createdAt as Date,
+      );
+      if (_conversationId && token) deliverMessage(msg, null);
+    },
+    [
+      sendMediaMessage,
+      user._id,
+      user.name,
+      appendMessage,
+      updateConversationPreview,
+      localUserIdStr,
+      _conversationId,
+      token,
+      deliverMessage,
+    ],
+  );
 
   // ─── Seller product share sheet ────────────────────────────────────────────
 
@@ -3248,8 +3342,12 @@ function isVideoAsset(asset: {
       discardMessage: (...a) => latestValueRef.current.discardMessage(...a),
       reactionEmojiRow,
       conversationId: _conversationId,
+      seenMessageId,
+      isGroup,
+      peerAvatarUrl,
+      peerName,
     }),
-    [reactionEmojiRow, _conversationId],
+    [reactionEmojiRow, _conversationId, seenMessageId, isGroup, peerAvatarUrl, peerName],
   );
 
   return (
@@ -3257,6 +3355,7 @@ function isVideoAsset(asset: {
       <InboxRowActionsContext.Provider value={rowActions}>
         {children}
       </InboxRowActionsContext.Provider>
+      <MediaPreviewSheet items={pickedMedia} onCancel={cancelPickedMedia} onSend={sendPickedMedia} />
     </InboxContext.Provider>
   );
 }

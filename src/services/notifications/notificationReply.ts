@@ -1,5 +1,5 @@
 /**
- * Reply and Mark as read, straight from a message notification.
+ * Reply, Mark as read and Mute, straight from a message notification.
  *
  * Runs wherever the notification action lands: the foreground app, or (on
  * Android) a headless JS task when the app was in the background or killed.
@@ -21,7 +21,8 @@ import { store } from '../../redux/store';
 import { setHopenitySession } from '../../redux/features/auth/authSlice';
 import { readPersistedHopenityUser } from '../hopenitySharedAuth';
 import { normalizeHopenityPersistedBlob } from '../hopenitySessionNormalize';
-import { getAppLanguage, isAutoLoginAcked } from '../chatPrefs';
+import { getAppLanguage, isAutoLoginAcked, setMutedConversation } from '../chatPrefs';
+import { patchConversationMute } from '../userSettingsService';
 import { readChatDirectoryCache } from '../offlineCache';
 import { markHopenityChatRead, sendHopenityChatMessageResult } from '../chatService';
 import { sealTextForChat } from '../e2ee/sealForChat';
@@ -30,7 +31,8 @@ import { isChatHidden, isChatLocked } from '../v2/chatLock';
 
 export const REPLY_ACTION_ID = 'hc_reply';
 export const MARK_READ_ACTION_ID = 'hc_read';
-/** iOS notification category carrying the Reply / Mark as read actions. */
+export const MUTE_ACTION_ID = 'hc_mute';
+/** iOS notification category carrying the Reply / Mark as read / Mute actions. */
 export const MESSAGE_CATEGORY_ID = 'hc_message';
 
 /** Same event name ChatsContext listens on; kept literal to avoid importing React context here. */
@@ -222,6 +224,31 @@ export async function markNotificationChatRead(
   return ok;
 }
 
+/**
+ * Mute the chat behind a notification, until unmuted (the only duration the
+ * chat settings and the server offer). The phone's own list is written first,
+ * so banners go quiet even if the server cannot be reached. Returns false only
+ * when the server should have been told and was not.
+ */
+export async function muteNotificationChat(data: Record<string, string>): Promise<boolean> {
+  const chatId = pick(data, 'chatId', 'chat_id', 'conversationId');
+  if (!chatId) return true;
+  setMutedConversation(chatId, true);
+  DeviceEventEmitter.emit(RELOAD_CHAT_LIST_EVENT);
+  const session = currentSession();
+  if (!session) return false;
+  let directory: DirectoryRow[] | null = null;
+  try {
+    directory = readChatDirectoryCache(session.userId) as DirectoryRow[] | null;
+  } catch {
+    directory = null;
+  }
+  const target = resolveReplyTarget(data, directory);
+  // Unknown generation: do not guess, a v1 and a v2 chat can share this id.
+  if (!target) return true;
+  return patchConversationMute(target.chatId, true, session.token, target.useV2).catch(() => false);
+}
+
 /** Text for a failed reply, shown back in the notification. */
 export function replyFailureText(outcome: ReplyOutcome): string {
   if (outcome.ok) return '';
@@ -239,7 +266,7 @@ export function replyFailureText(outcome: ReplyOutcome): string {
   }
 }
 
-export function replyActionLabels(): { reply: string; markRead: string; placeholder: string } {
+export function replyActionLabels(): { reply: string; markRead: string; mute: string; placeholder: string } {
   let bn = false;
   try {
     bn = getAppLanguage() === 'bn';
@@ -247,8 +274,8 @@ export function replyActionLabels(): { reply: string; markRead: string; placehol
     bn = false;
   }
   return bn
-    ? { reply: 'উত্তর দিন', markRead: 'পড়া হয়েছে', placeholder: 'মেসেজ লিখুন…' }
-    : { reply: 'Reply', markRead: 'Mark as read', placeholder: 'Message…' };
+    ? { reply: 'উত্তর দিন', markRead: 'পড়া হয়েছে', mute: 'মিউট করুন', placeholder: 'মেসেজ লিখুন…' }
+    : { reply: 'Reply', markRead: 'Mark as read', mute: 'Mute', placeholder: 'Message…' };
 }
 
 /**
@@ -260,12 +287,18 @@ export async function handleMessageNotificationAction(
   data: Record<string, string> | undefined,
   input: string | undefined,
 ): Promise<boolean> {
-  if (!data || (actionId !== REPLY_ACTION_ID && actionId !== MARK_READ_ACTION_ID)) return false;
+  const ours = actionId === REPLY_ACTION_ID || actionId === MARK_READ_ACTION_ID || actionId === MUTE_ACTION_ID;
+  if (!data || !ours) return false;
   // Lazy: messageNotification imports this module.
   const { clearChatNotification, showReplyFailure } = require('./messageNotification') as typeof import('./messageNotification');
   const chatId = String(data.chatId ?? data.chat_id ?? data.conversationId ?? '');
   if (actionId === MARK_READ_ACTION_ID) {
     await markNotificationChatRead(data).catch(() => false);
+    await clearChatNotification(chatId);
+    return true;
+  }
+  if (actionId === MUTE_ACTION_ID) {
+    await muteNotificationChat(data).catch(() => false);
     await clearChatNotification(chatId);
     return true;
   }

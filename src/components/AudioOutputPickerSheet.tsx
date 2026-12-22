@@ -1,21 +1,7 @@
-import React, { useMemo } from 'react';
-import {
-  Modal,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
-import {
-  Bluetooth,
-  Check,
-  Headphones,
-  Phone,
-  Speaker,
-  Volume2,
-  X,
-} from 'lucide-react-native';
-import { themedStyles, colorss } from '../theme';
+import React from 'react';
+import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Bluetooth, Cast, Check, Headphones, Phone, Volume2 } from 'lucide-react-native';
 import type { AudioOutputDevice, AudioOutputKind } from '../hooks/useCallAudio';
 
 type Props = {
@@ -25,171 +11,67 @@ type Props = {
   onClose: () => void;
 };
 
-const ICONS: Record<AudioOutputKind, (color: string, size: number) => React.ReactNode> = {
-  earpiece: (color, size) => <Phone size={size} color={color} />,
-  speaker: (color, size) => <Volume2 size={size} color={color} />,
-  wired: (color, size) => <Headphones size={size} color={color} />,
-  bluetooth: (color, size) => <Bluetooth size={size} color={color} />,
-  route_picker: (color, size) => <Speaker size={size} color={color} />,
+const ICONS: Record<AudioOutputKind, typeof Phone> = {
+  earpiece: Phone,
+  speaker: Volume2,
+  wired: Headphones,
+  bluetooth: Bluetooth,
+  route_picker: Cast,
 };
 
-/**
- * Bottom-sheet picker shown from the in-call "speaker" button. Lists every
- * audio output the device reports (earpiece, loud-speaker, wired headphones,
- * each connected Bluetooth device) plus — on iOS — an "Other devices…" row
- * that opens the native AVRoutePickerView for AirPlay / Hearing Aid choices
- * that LiveKit cannot enumerate by name.
- */
-export const AudioOutputPickerSheet: React.FC<Props> = ({
-  visible,
-  outputs,
-  onSelect,
-  onClose,
-}) => {
-  const items = useMemo(
-    () => outputs.filter(o => o.id && o.label),
-    [outputs],
-  );
-
+/** iOS action-sheet style list of the call's audio outputs. */
+export const AudioOutputPickerSheet: React.FC<Props> = ({ visible, outputs, onSelect, onClose }) => {
+  const insets = useSafeAreaInsets();
   return (
-    <Modal
-      visible={visible}
-      transparent
-      animationType="fade"
-      onRequestClose={onClose}
-    >
-      <Pressable style={styles.backdrop} onPress={onClose}>
-        <Pressable
-          // Stop press-through so tapping a row doesn't dismiss the sheet.
-          onPress={evt => evt.stopPropagation?.()}
-          style={styles.sheet}
-        >
-          <View style={styles.header}>
-            <Text style={styles.headerTitle}>Audio output</Text>
-            <Pressable
-              onPress={onClose}
-              hitSlop={12}
-              accessibilityRole="button"
-              accessibilityLabel="Close audio output picker"
-            >
-              <X size={22} color="rgba(255,255,255,0.75)" />
-            </Pressable>
-          </View>
-
-          {items.length === 0 ? (
-            <Text style={styles.emptyText}>
-              No audio outputs detected yet. Connect a Bluetooth or wired device
-              and try again.
-            </Text>
-          ) : (
-            items.map(item => {
-              const renderIcon = ICONS[item.id];
-              const iconColor = item.isActive ? colorss.primary : '#FFFFFF';
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+      <View style={styles.root}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close audio output picker" />
+        <View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 10) }]}>
+          <View style={styles.group}>
+            {outputs.map((item, index) => {
+              const Icon = ICONS[item.id];
               return (
                 <Pressable
                   key={item.id}
                   onPress={() => onSelect(item)}
                   accessibilityRole="button"
                   accessibilityState={{ selected: item.isActive }}
-                  accessibilityLabel={`${item.label}${
-                    item.isActive ? ', currently active' : ''
-                  }`}
-                  style={({ pressed }) => [
-                    styles.row,
-                    pressed ? styles.rowPressed : null,
-                    item.isActive ? styles.rowActive : null,
-                  ]}
+                  accessibilityLabel={item.label}
+                  style={({ pressed }) => [styles.row, index > 0 && styles.divider, pressed && styles.pressed]}
                 >
-                  <View style={styles.iconWrap}>
-                    {renderIcon ? renderIcon(iconColor, 22) : null}
-                  </View>
-                  <Text
-                    style={[
-                      styles.rowLabel,
-                      item.isActive ? styles.rowLabelActive : null,
-                    ]}
-                  >
+                  <Icon size={22} color="#FFFFFF" />
+                  <Text style={styles.label} numberOfLines={1}>
                     {item.label}
                   </Text>
-                  {item.isActive ? (
-                    <Check size={20} color={colorss.primary} />
-                  ) : (
-                    <View style={styles.checkPlaceholder} />
-                  )}
+                  {item.isActive ? <Check size={20} color="#FF4E8C" /> : null}
                 </Pressable>
               );
-            })
-          )}
-        </Pressable>
-      </Pressable>
+            })}
+          </View>
+          <Pressable
+            onPress={onClose}
+            accessibilityRole="button"
+            style={({ pressed }) => [styles.group, styles.cancel, pressed && styles.pressed]}
+          >
+            <Text style={styles.cancelText}>Cancel</Text>
+          </Pressable>
+        </View>
+      </View>
     </Modal>
   );
 };
 
-const styles = themedStyles(() => StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.55)',
-    justifyContent: 'flex-end',
-  },
-  sheet: {
-    backgroundColor: '#181826',
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    paddingHorizontal: 16,
-    paddingTop: 14,
-    paddingBottom: 28,
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 12,
-  },
-  headerTitle: {
-    color: '#FFFFFF',
-    fontSize: 17,
-    fontWeight: '700',
-  },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 14,
-    paddingHorizontal: 8,
-    borderRadius: 12,
-  },
-  rowPressed: {
-    backgroundColor: 'rgba(255,255,255,0.08)',
-  },
-  rowActive: {
-    backgroundColor: 'rgba(255,78,140,0.12)',
-  },
-  iconWrap: {
-    width: 32,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 14,
-  },
-  rowLabel: {
-    flex: 1,
-    color: '#FFFFFF',
-    fontSize: 16,
-    fontWeight: '500',
-  },
-  rowLabelActive: {
-    color: colorss.primary,
-    fontWeight: '700',
-  },
-  checkPlaceholder: {
-    width: 20,
-    height: 20,
-  },
-  emptyText: {
-    color: 'rgba(255,255,255,0.7)',
-    fontSize: 14,
-    paddingVertical: 12,
-    textAlign: 'center',
-  },
-}));
+// Call screens are dark in both themes, so the sheet is too.
+const styles = StyleSheet.create({
+  root: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.4)' },
+  sheet: { paddingHorizontal: 10, gap: 8 },
+  group: { borderRadius: 14, backgroundColor: '#242428', overflow: 'hidden' },
+  row: { height: 52, flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 16 },
+  divider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(255,255,255,0.18)' },
+  pressed: { backgroundColor: 'rgba(255,255,255,0.1)' },
+  label: { flex: 1, color: '#FFFFFF', fontSize: 17 },
+  cancel: { height: 52, alignItems: 'center', justifyContent: 'center' },
+  cancelText: { color: '#FFFFFF', fontSize: 17, fontWeight: '600' },
+});
 
 export default AudioOutputPickerSheet;

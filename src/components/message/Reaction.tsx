@@ -29,6 +29,7 @@ import ReactionPicker from '../expression/ReactionPicker';
 import { getMessageActionHandlers } from '../../services/v2/messageActionBus';
 
 import ReactorList from './ReactorList';
+import { Avatar } from '../../ui';
 import MediaPreviewModal from './ImagePreviewModal';
 import { useInboxRowActions } from '../../context/InboxContext';
 import { ExtendedMessage, Anchor } from '../types/chat';
@@ -83,6 +84,8 @@ interface TimeMetaProps {
   pending?: boolean;
   /** Send failed: the bubble itself says so, so no status word here. */
   failed?: boolean;
+  /** DMs show the peer's avatar instead of the word "Seen". */
+  seenAsAvatar?: boolean;
 }
 
 const MessageTimeMeta: React.FC<TimeMetaProps> = ({
@@ -93,6 +96,7 @@ const MessageTimeMeta: React.FC<TimeMetaProps> = ({
   showSeen,
   pending,
   failed,
+  seenAsAvatar,
 }) => {
   const timeString = createdAt ? formatMessageTime(createdAt) : '';
   const colors = useColors();
@@ -106,7 +110,9 @@ const MessageTimeMeta: React.FC<TimeMetaProps> = ({
       ? pending
         ? 'Sending…'
         : deliveryState === 'read'
-        ? 'Seen'
+        ? seenAsAvatar
+          ? ''
+          : 'Seen'
         : deliveryState === 'delivered'
         ? 'Delivered'
         : 'Sent'
@@ -150,6 +156,10 @@ export default function Reaction({
     handleEdit,
     reactionEmojiRow,
     conversationId,
+    seenMessageId,
+    isGroup,
+    peerAvatarUrl,
+    peerName,
   } = useInboxRowActions();
 
   const isRight = position === 'right';
@@ -670,7 +680,17 @@ export default function Reaction({
             edited={!!currentMessage.editedAt}
             pending={!!currentMessage.pending}
             failed={!!currentMessage.failed}
+            seenAsAvatar={!isGroup}
           />
+          ) : null}
+          {isRight && seenMessageId === String(currentMessage._id) ? (
+            <View
+              style={styles.seenAvatar}
+              accessible
+              accessibilityLabel={peerName ? `Seen by ${peerName}` : 'Seen'}
+            >
+              <Avatar uri={peerAvatarUrl} name={peerName} size={15} />
+            </View>
           ) : null}
 
         </View>
@@ -821,6 +841,7 @@ const styles = themedStyles(() => StyleSheet.create({
   },
   timeMetaLeft: { alignSelf: 'flex-start', marginLeft: 4 },
   timeMetaRight: { alignSelf: 'flex-end', marginRight: 4 },
+  seenAvatar: { alignSelf: 'flex-end', marginTop: 2 },
   timeMetaText: {
     fontSize: 10,
     color: colorss.textSecondary,

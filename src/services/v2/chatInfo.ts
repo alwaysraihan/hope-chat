@@ -33,7 +33,6 @@ export function getThemePreviews(): ThemePreview[] {
 /* ───────── Shared media / files / links ───────── */
 
 export type SharedPhoto = { id: string; uri: string | null; month: string };
-export type SharedFile = { id: string; name: string; type: string; sizeLabel: string; date: string };
 export type SharedLink = { id: string; title: string; url: string; date: string };
 
 // MOCK(backend): GET /v2/chats/:id/media?kind=photo|video&cursor= -> { items:[{id,url,thumbUrl,createdAt}] },
@@ -41,15 +40,6 @@ export type SharedLink = { id: string; title: string; url: string; date: string 
 export function getSharedPhotos(_chatId?: string): SharedPhoto[] {
   if (!V2_MOCKS_ENABLED) return [];
   return Array.from({ length: 12 }).map((_, i) => ({ id: `p${i}`, uri: null, month: i < 9 ? 'December' : 'November' }));
-}
-
-// MOCK(backend): GET /v2/chats/:id/media?kind=file -> { items:[{id,name,mime,size,createdAt,url}] }
-export function getSharedFiles(_chatId?: string): SharedFile[] {
-  if (!V2_MOCKS_ENABLED) return [];
-  return [
-    { id: 'f1', name: 'Result sheet.pdf', type: 'PDF', sizeLabel: '1.2 MB', date: 'Dec 12' },
-    { id: 'f2', name: 'Trip budget.xlsx', type: 'XLSX', sizeLabel: '86 KB', date: 'Dec 3' },
-  ];
 }
 
 // MOCK(backend): GET /v2/chats/:id/media?kind=link -> { items:[{id,url,title,createdAt}] } (title from link preview)

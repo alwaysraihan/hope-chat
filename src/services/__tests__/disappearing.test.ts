@@ -52,7 +52,21 @@ describe('sync between phones', () => {
     expect(applyTimerMessage('c1', 7 * DAY, 500)).toBe(false); // older history
     expect(readChatTimer('c1')).toEqual({ seconds: DAY, since: 1000 });
     expect(applyTimerMessage('c1', 0, 2000)).toBe(true); // turned off later
-    expect(effectiveTimer('c1', { seconds: DAY, since: 0 })).toBeNull(); // synced off wins over local
+    expect(effectiveTimer('c1', { seconds: DAY, since: 0 })?.seconds).toBe(0); // synced off wins over local
+  });
+  it('a message keeps the timer it was sent under when the timer changes', () => {
+    applyTimerMessage('c3', 60, 10_000);
+    applyTimerMessage('c3', 0, 200_000); // turned off
+    applyTimerMessage('c3', 3600, 300_000);
+    const t = effectiveTimer('c3', null);
+    expect(isExpired(20_000, t, 1e12)).toBe(true); // does not come back
+    expect(isExpired(250_000, t, 1e12)).toBe(false); // sent while off
+    expect(isExpired(5_000, t, 1e12)).toBe(false); // before any timer
+    expect(nextExpiryInMs([310_000], t, 310_000)).toBe(3_600_000);
+  });
+  it('a chat whose timer was only ever off has none', () => {
+    applyTimerMessage('c4', 0, 10_000);
+    expect(effectiveTimer('c4', { seconds: DAY, since: 0 })).toBeNull();
   });
   it('falls back to the phone setting when the chat has no timer message', () => {
     expect(effectiveTimer('c-none', { seconds: DAY, since: 5 })).toEqual({ seconds: DAY, since: 5 });

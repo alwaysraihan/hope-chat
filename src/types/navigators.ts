@@ -89,7 +89,7 @@ type RootStackNavigatorParamList = AuthNavigatorParamList & {
   EditSearchHistory: undefined;
   Archive: undefined;
   NotificationsSounds: { conversationId?: string } | undefined;
-  PinnedMessages: { chatId?: string; kind?: 'DM' | 'GROUP'; canUnpin?: boolean } | undefined;
+  PinnedMessages: { chatId?: string; kind?: 'DM' | 'GROUP'; canUnpin?: boolean; isV1Chat?: boolean; peerUserId?: string } | undefined;
   WordEffects: undefined;
   AutoSavePhotos: undefined;
   Nicknames: { conversationId: string } | undefined;

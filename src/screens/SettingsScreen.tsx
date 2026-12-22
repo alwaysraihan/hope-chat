@@ -4,6 +4,8 @@ import {
   Archive,
   Ban,
   Bell,
+  CheckCheck,
+  CircleDot,
   KeyRound,
   FileText,
   Image as ImageIcon,
@@ -22,7 +24,12 @@ import {
   selectHopenityProfile,
 } from '../redux/features/auth/authSlice';
 import { fetchPageAllowCalls, setPageAllowCalls } from '../services/pageService';
-import { fetchAllowCalls, patchAllowCalls } from '../services/userSettingsService';
+import {
+  fetchAllowCalls,
+  fetchPrivacyToggles,
+  patchAllowCalls,
+  patchPrivacyToggles,
+} from '../services/userSettingsService';
 import { useT } from '../hooks/useT';
 import { performLogout } from '../services/logout';
 import LogoutSheet from '../components/LogoutSheet';
@@ -70,6 +77,21 @@ const SettingsScreen: React.FC<Props> = ({ navigation }) => {
       cancelled = true;
     };
   }, [activePage?.id, authToken]);
+  // Personal only. Hidden until the server answers, so the switch never shows a guess.
+  const [activeStatus, setActiveStatus] = React.useState<boolean | null>(null);
+  React.useEffect(() => {
+    if (!authToken || activePage) {
+      setActiveStatus(null);
+      return;
+    }
+    let cancelled = false;
+    void fetchPrivacyToggles(authToken).then(v => {
+      if (!cancelled) setActiveStatus(v ? v.showActiveStatus : null);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [authToken, activePage]);
   const colors = useColors();
 
   const [logoutSheetVisible, setLogoutSheetVisible] = React.useState(false);
@@ -90,6 +112,14 @@ const SettingsScreen: React.FC<Props> = ({ navigation }) => {
     setAllowCalls(v); // optimistic
     void patchAllowCalls(authToken, v).then(ok => {
       if (!ok) setAllowCalls(previous ?? true);
+    });
+  };
+
+  const onActiveStatus = (v: boolean) => {
+    if (!authToken) return;
+    setActiveStatus(v); // optimistic
+    void patchPrivacyToggles(authToken, { showActiveStatus: v }).then(ok => {
+      if (!ok) setActiveStatus(!v);
     });
   };
 
@@ -187,7 +217,26 @@ const SettingsScreen: React.FC<Props> = ({ navigation }) => {
               onPress={() => navigation.navigate('Devices')}
             />
           ) : null}
-          {/* Read receipts, Typing indicator, Who can message me, Chat lock,
+          {!activePage ? (
+            <Row
+              {...tile('#0A84FF', <CheckCheck {...ic} />)}
+              title="Read receipts"
+              onPress={() => navigation.navigate('ReadReceipts')}
+            />
+          ) : null}
+          {!activePage && activeStatus !== null ? (
+            <Row
+              {...tile('#1FB37A', <CircleDot {...ic} />)}
+              title="Active status"
+              subtitle={
+                activeStatus
+                  ? 'People you chat with can see when you are online'
+                  : 'Your online and last seen are hidden'
+              }
+              toggle={{ value: activeStatus, onChange: onActiveStatus }}
+            />
+          ) : null}
+          {/* Typing indicator, Who can message me, Chat lock,
               Hidden chats: hidden until the backend ships them / later phases. */}
           {/* Personal-only: the blocked list belongs to the operator's own
               account, so it is hidden while acting as a page. */}

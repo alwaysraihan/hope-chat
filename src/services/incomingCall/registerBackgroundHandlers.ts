@@ -176,7 +176,8 @@ notifee.onBackgroundEvent(async ({ type, detail }) => {
         // is indistinguishable from the Decline button doing nothing.
         const room = String(notifData.liveKitRoom ?? notifData.room ?? '').trim();
         const token = store.getState().auth.token;
-        if (room && token) {
+        // Declining a group ring only dismisses it here: others can still answer.
+        if (room && token && notifData.isGroupCall !== 'true') {
           try {
             await notifyCallEndedByRoom({ token, liveKitRoom: room });
             if (__DEV__) console.log('[HopeChat DEBUG][bg] REJECT notifyCallEndedByRoom OK');

@@ -103,7 +103,7 @@ const DisappearingMessagesScreen: React.FC<Props> = ({ navigation, route }) => {
       DeviceEventEmitter.emit(DISAPPEARING_CHANGED_EVENT, conversationId);
       // Keep the server's copy of the setting in step (v2 chats only; the
       // v1 route does not exist and v1/v2 ids collide).
-      if (useV2) void patchConversationDisappearing(conversationId, sec, token);
+      if (useV2) void patchConversationDisappearing(conversationId, sec, token, res.message.id);
     } catch {
       setSelected(previous);
       Toast.error("Couldn't change the timer. Check your connection and try again.");

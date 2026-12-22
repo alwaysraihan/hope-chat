@@ -861,10 +861,31 @@ const InboxScreenInner: React.FC<
 
   // ── HopeChat 2.0: pins, message "More", scheduled sends, search index, jump ──
   const chatId = String(conversation.id);
+  const pinsV1 = !conversation.isGroup && !!conversation.isV1Chat;
+  const pinsRoute = {
+    chatId,
+    kind: conversation.isGroup ? ('GROUP' as const) : ('DM' as const),
+    canUnpin: true,
+    isV1Chat: pinsV1,
+    peerUserId: conversation.peerUserId ? String(conversation.peerUserId) : undefined,
+  };
   const [pins, setPins] = useState<Pin[]>([]);
   const loadPins = useCallback(() => {
-    getPins(chatId, conversation.peerUserId ?? undefined).then(setPins).catch(() => setPins([]));
-  }, [chatId, conversation.peerUserId]);
+    getPins(chatId, conversation.peerUserId ?? undefined, pinsV1).then(setPins).catch(() => setPins([]));
+  }, [chatId, conversation.peerUserId, pinsV1]);
+  // Refresh the banner when someone else pins or unpins, or a message is deleted.
+  useEffect(() => {
+    const offPinned = callSocket.onMessagePinned(e => {
+      if (e.chatId === chatId && e.v1 === pinsV1) loadPins();
+    });
+    const offDeleted = callSocket.onMessageDeleted(e => {
+      if (String(e.chatId) === chatId) loadPins();
+    });
+    return () => {
+      offPinned();
+      offDeleted();
+    };
+  }, [chatId, pinsV1, loadPins]);
   useFocusEffect(
     useCallback(() => {
       loadPins();
@@ -1132,7 +1153,7 @@ const InboxScreenInner: React.FC<
         pins={pins}
         onJump={jumpToMessage}
         onOpenList={() =>
-          navigation.navigate('PinnedMessages', { chatId, kind: conversation.isGroup ? 'GROUP' : 'DM', canUnpin: true })
+          navigation.navigate('PinnedMessages', pinsRoute)
         }
       />
 
@@ -1363,11 +1384,13 @@ const InboxScreenInner: React.FC<
         chatId={chatId}
         isGroup={!!conversation.isGroup}
         peerName={peerName}
+        v1={pinsV1}
+        peerUserId={pinsRoute.peerUserId}
         message={pinTarget}
         onClose={() => setPinTarget(null)}
         onPinned={loadPins}
         onManage={() =>
-          navigation.navigate('PinnedMessages', { chatId, kind: conversation.isGroup ? 'GROUP' : 'DM', canUnpin: true })
+          navigation.navigate('PinnedMessages', pinsRoute)
         }
       />
       <MessageMoreSheet
@@ -1585,6 +1608,8 @@ const InboxGate: React.FC<Props> = props => {
       seedMessages={conv.messages}
       threadIntroPeer={threadIntroPeer}
       peerUserId={conv.peerUserId ?? null}
+      peerAvatarUrl={props.route.params.avatarUrl ?? conv.avatarUrl ?? null}
+      peerName={conv.name}
       isGroup={!!conv.isGroup}
       isV1Chat={!!conv.isV1Chat}
       remoteReactionPalette={conv.remoteReactionPalette ?? null}

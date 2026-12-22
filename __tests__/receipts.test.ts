@@ -1,0 +1,40 @@
+import { applyDelivered, applyRead, keepDeliveryUpgrades, latestSeenOwnId } from '../src/utils/receipts';
+import { mergeFetchedAsc } from '../src/utils/messageMerge';
+import type { ExtendedMessage } from '../src/components/types/chat';
+
+const msg = (o: Partial<ExtendedMessage> & { _id: string }): ExtendedMessage =>
+  ({
+    text: 'hi',
+    createdAt: new Date('2026-01-01T10:00:00Z'),
+    user: { _id: 'me1' },
+    ...o,
+  }) as ExtendedMessage;
+
+const later = new Date('2026-01-01T11:00:00Z');
+
+describe('receipts', () => {
+  it('marks only my sent messages up to the read time as seen', () => {
+    const list = [msg({ _id: '1' }), msg({ _id: '2', user: { _id: 'peer' } }), msg({ _id: '3', createdAt: later }), msg({ _id: '4', pending: true })];
+    const out = applyRead(list, 'me1', '2026-01-01T10:30:00Z');
+    expect(out.map(m => m.delivery?.state)).toEqual(['read', undefined, undefined, undefined]);
+    expect(latestSeenOwnId(out, 'me1')).toBe('1');
+    expect(applyRead(out, 'me1', '2026-01-01T10:30:00Z')).toBe(out);
+  });
+
+  it('never downgrades seen to delivered', () => {
+    const list = [msg({ _id: '1', delivery: { state: 'read' } }), msg({ _id: '2' })];
+    const out = applyDelivered(list, 'me1', new Set(['1', '2']));
+    expect(out.map(m => m.delivery?.state)).toEqual(['read', 'delivered']);
+  });
+
+  it('keeps live upgrades when the server list has none', () => {
+    const out = keepDeliveryUpgrades([msg({ _id: '1', delivery: { state: 'delivered' } })], [msg({ _id: '1' })]);
+    expect(out[0]!.delivery?.state).toBe('delivered');
+  });
+
+  it('lets a poll upgrade delivery but not downgrade it', () => {
+    const up = mergeFetchedAsc([msg({ _id: '1', delivery: { state: 'delivered' } })], [msg({ _id: '1', delivery: { state: 'read' } })]);
+    expect(up?.[0]!.delivery?.state).toBe('read');
+    expect(mergeFetchedAsc([msg({ _id: '1', delivery: { state: 'read' } })], [msg({ _id: '1' })])).toBeNull();
+  });
+});

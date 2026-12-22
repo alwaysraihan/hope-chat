@@ -22,7 +22,7 @@ import { RootStackNavigatorParamList } from '../types/navigators';
 import { useAppSelector } from '../hooks/redux';
 import { selectAuthToken, selectHopenityProfile } from '../redux/features/auth/authSlice';
 import { addGroupMember } from '../services/groupService';
-import { useChats } from '../context/ChatsContext';
+import { useFriendContacts } from '../hooks/useFriendContacts';
 import { appendGroupSystemMessage } from '../services/offlineCache';
 import { normalizeChatUserId } from '../utils/chatUserId';
 
@@ -36,7 +36,7 @@ const AddGroupMembersScreen: React.FC<Props> = ({ navigation, route }) => {
   const colorss = useColors();
   const styles = useMemo(() => stylesFunc(colorss), [colorss]);
   const { groupId, conversationId, existingMemberIds } = route.params;
-  const { conversations } = useChats();
+  const { friends, loading, failed: loadFailed, reload } = useFriendContacts();
   const token = useAppSelector(selectAuthToken);
   const myProfile = useAppSelector(selectHopenityProfile);
 
@@ -49,15 +49,10 @@ const AddGroupMembersScreen: React.FC<Props> = ({ navigation, route }) => {
     [existingMemberIds],
   );
 
-  // Accepted 1:1 contacts not already in the group
+  // Friends who are not already in the group
   const contacts = useMemo(
-    () =>
-      conversations.filter(c => {
-        if (c.isGroup || c.needsAcceptance || !c.peerUserId) return false;
-        const normalized = normalizeChatUserId(c.peerUserId) || c.peerUserId;
-        return !normalizedExisting.has(normalized);
-      }),
-    [conversations, normalizedExisting],
+    () => friends.filter(f => !normalizedExisting.has(normalizeChatUserId(f.userId) || f.userId)),
+    [friends, normalizedExisting],
   );
 
   const filtered = useMemo(
@@ -88,10 +83,7 @@ const AddGroupMembersScreen: React.FC<Props> = ({ navigation, route }) => {
 
     const addedIds = selectedIds.filter((_, i) => results[i]);
     if (succeeded > 0) {
-      const addedNames = addedIds.map(uid => {
-        const match = conversations.find(c => c.peerUserId === uid);
-        return match?.name ?? uid;
-      });
+      const addedNames = addedIds.map(uid => friends.find(f => f.userId === uid)?.name ?? uid);
       const label = addedNames.length <= 2
         ? addedNames.join(' and ')
         : `${addedNames.slice(0, 2).join(', ')} and ${addedNames.length - 2} more`;
@@ -111,7 +103,7 @@ const AddGroupMembersScreen: React.FC<Props> = ({ navigation, route }) => {
       // Pass the newly added members back so GroupInfoScreen can show them immediately
       // without waiting for the next API re-fetch.
       const newMembers = addedIds.map(uid => {
-        const match = conversations.find(c => c.peerUserId === uid);
+        const match = friends.find(f => f.userId === uid);
         return { userId: uid, name: match?.name, image: match?.avatarUrl ?? null };
       });
       navigation.navigate('GroupInfo', { groupId, conversationId, newMembers });
@@ -136,18 +128,37 @@ const AddGroupMembersScreen: React.FC<Props> = ({ navigation, route }) => {
           />
         </View>
 
-        {contacts.length === 0 ? (
+        <View style={styles.hint}>
+          <Text style={styles.hintText}>
+            Only friends can be added here. Others can join with the invite link.
+          </Text>
+          <TouchableOpacity
+            onPress={() => navigation.navigate('GroupInvite', { groupId, conversationId })}
+            accessibilityRole="button"
+            hitSlop={8}
+          >
+            <Text style={styles.hintLink}>Share invite link</Text>
+          </TouchableOpacity>
+        </View>
+
+        {loading ? (
+          <ActivityIndicator color={colorss.accent} style={styles.loader} />
+        ) : loadFailed ? (
+          <Text style={styles.emptyText} onPress={reload}>
+            Couldn't load your friends. Tap to try again.
+          </Text>
+        ) : contacts.length === 0 ? (
           <Text style={styles.emptyText}>
-            Everyone in your accepted chats is already in this group.
+            {friends.length === 0 ? 'No friends yet.' : 'All your friends are already in this group.'}
           </Text>
         ) : filtered.length === 0 ? (
-          <Text style={styles.emptyText}>No contacts match your search.</Text>
+          <Text style={styles.emptyText}>No friends match your search.</Text>
         ) : (
           filtered.map(item => (
             <TouchableOpacity
-              key={item.peerUserId}
+              key={item.userId}
               style={styles.row}
-              onPress={() => toggleSelect(item.peerUserId!)}
+              onPress={() => toggleSelect(item.userId)}
             >
               <FastImage
                 source={
@@ -162,12 +173,12 @@ const AddGroupMembersScreen: React.FC<Props> = ({ navigation, route }) => {
               <View
                 style={[
                   styles.radio,
-                  selectedIds.includes(item.peerUserId!)
+                  selectedIds.includes(item.userId)
                     ? styles.radioSelected
                     : null,
                 ]}
               >
-                {selectedIds.includes(item.peerUserId!) && (
+                {selectedIds.includes(item.userId) && (
                   <Text style={styles.radioCheck}>✓</Text>
                 )}
               </View>
@@ -262,6 +273,10 @@ const stylesFunc = (colorss: AppColors) => StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
   },
+  hint: { marginBottom: 8, gap: 6 },
+  hintText: { color: colorss.textSecondary, fontSize: 13, lineHeight: 19 },
+  hintLink: { color: colorss.accent, fontSize: 14, fontWeight: '600' },
+  loader: { marginTop: 40 },
   emptyText: {
     color: colorss.textSecondary,
     textAlign: 'center',

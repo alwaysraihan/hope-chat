@@ -9,8 +9,10 @@
  * its readable text ("⏱ Disappearing messages: 24 hours").
  *
  * A timer applies only to messages sent AFTER it was set (`since`), as the
- * settings screen promises. Messages are hidden on the phones; the server still
- * keeps its encrypted copy — the copy in the app must not claim otherwise.
+ * settings screen promises, and a message keeps the timer it was sent under:
+ * changing or turning off the timer does not bring earlier ones back. The phones
+ * hide them; the server also deletes messages in newer (v2) chats, but not in
+ * older ones — the copy in the app must not claim more than that.
  */
 import { createMMKV, type MMKV } from 'react-native-mmkv';
 
@@ -64,7 +66,10 @@ export function timerSystemLine(seconds: number, byMe: boolean, name: string, la
     : `${who} set disappearing messages to ${timerLabel(seconds)}`;
 }
 
-export type ChatTimer = { seconds: number; since: number };
+type TimerChange = { seconds: number; since: number };
+/** `history` = every change seen (oldest first), when there has been more than one. */
+export type ChatTimer = TimerChange & { history?: TimerChange[] };
+const MAX_HISTORY = 50;
 
 let _store: MMKV | null = null;
 function store(): MMKV {
@@ -90,17 +95,36 @@ export function readChatTimer(chatId: string | null | undefined): ChatTimer | nu
   }
 }
 
+function readTimerHistory(chatId: string): TimerChange[] {
+  try {
+    const raw = store().getString(`h:${chatId}`);
+    const v = raw ? (JSON.parse(raw) as TimerChange[]) : null;
+    if (Array.isArray(v) && v.length > 0) return v;
+  } catch {
+    /* fall back to the current timer */
+  }
+  const cur = readChatTimer(chatId);
+  return cur ? [cur] : [];
+}
+
 /**
  * Record a timer message. Only a NEWER one replaces what we have, so loading
  * old history (or the two phones seeing messages in a different order) cannot
- * roll the setting back. Returns true if the stored timer changed.
+ * roll the setting back. Older ones are still remembered, for the messages sent
+ * while they were in force. Returns true if the current timer changed.
  */
 export function applyTimerMessage(chatId: string, seconds: number, sentAt: number): boolean {
   if (!chatId || !Number.isFinite(sentAt)) return false;
   const cur = readChatTimer(chatId);
-  if (cur && cur.since >= sentAt) return false;
+  const next = { seconds: Math.max(0, seconds), since: sentAt };
   try {
-    store().set(`t:${chatId}`, JSON.stringify({ seconds: Math.max(0, seconds), since: sentAt }));
+    const history = readTimerHistory(chatId);
+    if (!history.some(h => h.since === sentAt)) {
+      const all = [...history, next].sort((a, b) => a.since - b.since).slice(-MAX_HISTORY);
+      store().set(`h:${chatId}`, JSON.stringify(all));
+    }
+    if (cur && cur.since >= sentAt) return false;
+    store().set(`t:${chatId}`, JSON.stringify(next));
   } catch {
     return false;
   }
@@ -109,31 +133,48 @@ export function applyTimerMessage(chatId: string, seconds: number, sentAt: numbe
 
 /**
  * The timer in force for a chat. The synced per-chat timer wins; with none, an
- * older per-chat local setting or the global default (local to this phone).
+ * older per-chat local setting or the global default (local to this phone). A
+ * timer that is now off is still returned (seconds 0) while earlier messages
+ * are covered by it.
  */
 export function effectiveTimer(
   chatId: string | null | undefined,
   legacy: { seconds: number; since: number } | null,
 ): ChatTimer | null {
   const synced = readChatTimer(chatId);
-  if (synced) return synced.seconds > 0 ? synced : null;
+  if (synced) {
+    const history = readTimerHistory(String(chatId));
+    if (!history.some(h => h.seconds > 0)) return null;
+    return history.length > 1 ? { ...synced, history } : synced;
+  }
   return legacy && legacy.seconds > 0 ? legacy : null;
+}
+
+/** Lifetime in seconds of a message sent at `sentAt`; 0 = it stays. */
+function lifetimeOf(sentAt: number, timer: ChatTimer): number {
+  const changes = timer.history ?? [timer];
+  for (let i = changes.length - 1; i >= 0; i--) {
+    if (sentAt >= changes[i]!.since) return Math.max(0, changes[i]!.seconds);
+  }
+  return 0; // sent before the first timer
 }
 
 /** Whether a message sent at `sentAt` has disappeared under `timer`. */
 export function isExpired(sentAt: number, timer: ChatTimer | null, now: number = Date.now()): boolean {
-  if (!timer || timer.seconds <= 0 || !Number.isFinite(sentAt)) return false;
-  if (sentAt < timer.since) return false; // sent before the timer: stays
-  return now - sentAt > timer.seconds * 1000;
+  if (!timer || !Number.isFinite(sentAt)) return false;
+  const seconds = lifetimeOf(sentAt, timer);
+  return seconds > 0 && now - sentAt > seconds * 1000;
 }
 
 /** When the next message under `timer` will expire (ms from now), for one wake-up timer. */
 export function nextExpiryInMs(sentTimes: number[], timer: ChatTimer | null, now: number = Date.now()): number | null {
-  if (!timer || timer.seconds <= 0) return null;
+  if (!timer) return null;
   let soonest: number | null = null;
   for (const t of sentTimes) {
-    if (!Number.isFinite(t) || t < timer.since) continue;
-    const left = t + timer.seconds * 1000 - now;
+    if (!Number.isFinite(t)) continue;
+    const seconds = lifetimeOf(t, timer);
+    if (seconds <= 0) continue;
+    const left = t + seconds * 1000 - now;
     if (left > 0 && (soonest == null || left < soonest)) soonest = left;
   }
   return soonest;

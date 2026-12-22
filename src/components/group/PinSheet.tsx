@@ -6,7 +6,7 @@ import { Group, Row, SectionLabel, type } from '../../ui';
 import { Toast } from '../Toast';
 import { RadioMark } from './Choice';
 import { GroupSheet, SheetButtons, SheetTitle } from './GroupSheet';
-import { PIN_DURATIONS, getPins, pinMessage, type PinDuration, type PinScope } from '../../services/v2/pinnedMessages';
+import { PIN_DURATIONS, getPins, pinFailureCopy, pinMessage, type PinDuration, type PinScope } from '../../services/v2/pinnedMessages';
 
 export type PinTarget = { messageId: string; text: string; senderName: string };
 type Props = {
@@ -19,6 +19,9 @@ type Props = {
   /** Names the admins to ask, e.g. "Ask Rafi or Sadia". */
   adminNames?: string[];
   peerName?: string;
+  /** v1 1:1 chat (`?scope=v1`). */
+  v1?: boolean;
+  peerUserId?: string;
   message: PinTarget | null;
   onClose: () => void;
   /** Called after a successful pin so the thread refreshes its banner. */
@@ -27,7 +30,7 @@ type Props = {
 };
 
 /** grppin, grppingroup, grppindenied, grppinlimit in one sheet. */
-export function PinSheet({ visible, chatId, isGroup, canPin = true, adminNames = [], peerName, message, onClose, onPinned, onManage }: Props) {
+export function PinSheet({ visible, chatId, isGroup, canPin = true, adminNames = [], peerName, v1, peerUserId, message, onClose, onPinned, onManage }: Props) {
   const c = useColors();
   const [scope, setScope] = useState<PinScope>('EVERYONE');
   const [duration, setDuration] = useState<PinDuration>('7d');
@@ -38,27 +41,26 @@ export function PinSheet({ visible, chatId, isGroup, canPin = true, adminNames =
   useEffect(() => {
     if (!limit) { setOldest(null); return; }
     let live = true;
-    getPins(chatId).then(ps => {
+    getPins(chatId, peerUserId, v1).then(ps => {
       if (!live || !ps.length) return;
       const o = [...ps].sort((a, b) => a.createdAt - b.createdAt)[0];
       if (o.text) setOldest(o.text);
     }).catch(() => {});
     return () => { live = false; };
-  }, [limit, chatId]);
+  }, [limit, chatId, peerUserId, v1]);
   if (!message) return null;
   const close = () => { setLimit(false); onClose(); };
 
   const submit = async (replaceOldest = false) => {
     setBusy(true);
-    const r = await pinMessage(chatId, message, { scope: isGroup ? 'EVERYONE' : scope, duration, replaceOldest, canPin });
+    const r = await pinMessage(chatId, message, { scope: isGroup ? 'EVERYONE' : scope, duration, replaceOldest, canPin, v1 });
     setBusy(false);
     if (r.ok) {
       Toast.success(`Pinned ${scope === 'SELF' && !isGroup ? 'for you' : 'for everyone'} · ${PIN_DURATIONS.find(d => d.id === duration)?.label}`);
       onPinned?.();
       close();
     } else if (r.reason === 'limit') setLimit(true);
-    else if (r.reason === 'denied') Toast.error('Only admins can pin here');
-    else Toast.error('Pinning is not available yet');
+    else Toast.error(pinFailureCopy(r.reason));
   };
 
   if (!canPin) {

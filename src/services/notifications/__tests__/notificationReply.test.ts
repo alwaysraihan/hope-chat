@@ -6,7 +6,16 @@ jest.mock('../../../redux/store', () => ({
 jest.mock('../../../redux/features/auth/authSlice', () => ({ setHopenitySession: jest.fn() }));
 jest.mock('../../hopenitySharedAuth', () => ({ readPersistedHopenityUser: () => null }));
 jest.mock('../../hopenitySessionNormalize', () => ({ normalizeHopenityPersistedBlob: () => null }));
-jest.mock('../../chatPrefs', () => ({ isAutoLoginAcked: () => true, getAppLanguage: () => 'en' }));
+const mockSetMuted = jest.fn();
+const mockPatchMute = jest.fn();
+jest.mock('../../chatPrefs', () => ({
+  isAutoLoginAcked: () => true,
+  getAppLanguage: () => 'en',
+  setMutedConversation: (...a: any[]) => mockSetMuted(...a),
+}));
+jest.mock('../../userSettingsService', () => ({
+  patchConversationMute: (...a: any[]) => mockPatchMute(...a),
+}));
 const mockDirectory: any[] = [];
 jest.mock('../../offlineCache', () => ({ readChatDirectoryCache: () => mockDirectory }));
 const mockSend = jest.fn();
@@ -34,6 +43,7 @@ import {
   canReplyFromNotification,
   handleMessageNotificationAction,
   MARK_READ_ACTION_ID,
+  MUTE_ACTION_ID,
   REPLY_ACTION_ID,
   resolveReplyTarget,
   sendNotificationReply,
@@ -55,6 +65,8 @@ beforeEach(() => {
   mockSeal.mockReset().mockResolvedValue('HC1:sealed');
   mockClear.mockReset();
   mockFail.mockReset();
+  mockSetMuted.mockReset();
+  mockPatchMute.mockReset().mockResolvedValue(true);
   mockState.auth = { token: 'tok', profile: { userId: '10' } };
 });
 
@@ -160,5 +172,30 @@ describe('handleMessageNotificationAction', () => {
 
   it('ignores other actions', async () => {
     expect(await handleMessageNotificationAction('accept', dm(), undefined)).toBe(false);
+  });
+});
+
+describe('Mute from the notification', () => {
+  it('mutes a group on the phone and the server, then dismisses', async () => {
+    const data = dm({ group_name: 'Trip', is_group: 'true' });
+    expect(await handleMessageNotificationAction(MUTE_ACTION_ID, data, undefined)).toBe(true);
+    expect(mockSetMuted).toHaveBeenCalledWith('55', true);
+    expect(mockPatchMute).toHaveBeenCalledWith('55', true, 'tok', true);
+    expect(mockClear).toHaveBeenCalledWith('55');
+    expect(mockSend).not.toHaveBeenCalled();
+  });
+
+  it('uses the server route of the chat generation', async () => {
+    await handleMessageNotificationAction(MUTE_ACTION_ID, dm({ chat_scope: 'v1' }), undefined);
+    expect(mockPatchMute).toHaveBeenLastCalledWith('55', true, 'tok', false);
+    await handleMessageNotificationAction(MUTE_ACTION_ID, dm({ chat_scope: 'v2' }), undefined);
+    expect(mockPatchMute).toHaveBeenLastCalledWith('55', true, 'tok', true);
+  });
+
+  it('mutes on the phone only when the generation is unknown', async () => {
+    await handleMessageNotificationAction(MUTE_ACTION_ID, dm(), undefined);
+    expect(mockSetMuted).toHaveBeenCalledWith('55', true);
+    expect(mockPatchMute).not.toHaveBeenCalled();
+    expect(mockClear).toHaveBeenCalledWith('55');
   });
 });

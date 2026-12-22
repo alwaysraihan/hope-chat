@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import {
   View,
   Text,
@@ -7,13 +7,16 @@ import {
   Animated,
   Platform,
   ActivityIndicator,
+  Easing,
 } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import AudioRecorderPlayer from 'react-native-nitro-sound';
 import RNFS from 'react-native-fs';
 import { themedStyles, colorss } from '../../theme';
 import { useColors } from '../../context/ThemeContext';
 import { SpeedChip } from '../interactive/VoiceTranscript';
 import { Pause, Play } from 'lucide-react-native';
+import { SEEK_STEP_MS, WAVE_BARS, clampMs, formatClock, seededWaveform, seekRatio } from './voiceMath';
 
 // Types
 
@@ -24,11 +27,20 @@ interface AudioPlayerProps {
   uploading?: boolean;
   createdAt?: Date | number;
   isOwn?: boolean;
+  /** Stable message id: seeds the waveform so it never changes between renders. */
+  seed?: string;
 }
 
-//  Constants
+/**
+ * The native player is one shared instance. Whoever is using it registers a
+ * release callback, so starting a second voice note resets the first one's UI
+ * instead of leaving it showing "playing".
+ */
+let activePlayer: { key: object; release: () => void } | null = null;
 
-const BARS = 28;
+const TICK_MS = 100;
+const BAR_WIDTH = 3;
+const BAR_GAP = 2;
 
 //  Component
 
@@ -39,11 +51,16 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
   uploading = false,
   createdAt,
   isOwn = false,
+  seed,
 }) => {
   const c = useColors();
   const [speed, setSpeed] = useState(1);
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [currentTime, setCurrentTime] = useState(0);
+  const [status, setStatus] = useState<'idle' | 'playing' | 'paused'>('idle');
+  const isPlaying = status === 'playing';
+  const [positionMs, setPositionMs] = useState(0);
+  const [playerDurationMs, setPlayerDurationMs] = useState(0);
+  const [scrub, setScrub] = useState<number | null>(null);
+  const [waveWidth, setWaveWidth] = useState(WAVE_BARS * (BAR_WIDTH + BAR_GAP) - BAR_GAP);
   const [isLoading, setIsLoading] = useState(false);
   const [audioUrl, setAudioUrl] = useState('');
   const [hasError, setHasError] = useState(false);
@@ -52,10 +69,23 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
   const audioRecorderPlayer = useRef(AudioRecorderPlayer);
   const progressAnimation = useRef(new Animated.Value(0)).current;
   const scaleAnim = useRef(new Animated.Value(1)).current;
+  const owner = useRef({}).current;
+  const positionRef = useRef(0);
+  const scrubbingRef = useRef(false);
 
-  const waveHeights = useRef<number[]>(
-    Array.from({ length: BARS }, () => 0.2 + Math.random() * 0.8),
-  ).current;
+  const durationMs = duration > 0 ? duration * 1000 : playerDurationMs;
+
+  const waveHeights = useMemo(
+    () => seededWaveform(seed || audioPath || remoteUri || String(duration)),
+    // A sent message swaps its local path for a URL; the seed (id) keeps the shape.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [seed],
+  );
+
+  const moveTo = useCallback((ms: number) => {
+    positionRef.current = ms;
+    setPositionMs(ms);
+  }, []);
 
   //  Validate audio path
   const isValidAudioPath = useCallback((path: string): boolean => {
@@ -138,18 +168,53 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
     };
   }, [remoteUri, audioPath]);
 
-  //  Stop on unmount
+  //  Stop on unmount — only if this bubble owns the player, never someone else's.
   useEffect(
     () => () => {
-      stopAudio();
+      if (activePlayer?.key !== owner) return;
+      activePlayer = null;
+      try {
+        audioRecorderPlayer.current.removePlayBackListener();
+        void audioRecorderPlayer.current.stopPlayer().catch(() => {});
+      } catch {}
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [],
+    [owner],
   );
 
+  //  Progress glides between player ticks instead of jumping.
+  const shownRatio = scrub ?? (durationMs > 0 ? Math.min(positionMs / durationMs, 1) : 0);
+  useEffect(() => {
+    Animated.timing(progressAnimation, {
+      toValue: shownRatio,
+      duration: isPlaying && scrub === null ? TICK_MS : 0,
+      easing: Easing.linear,
+      useNativeDriver: false,
+    }).start();
+  }, [shownRatio, isPlaying, scrub, progressAnimation]);
+
   //  Playback
+  const finish = () => {
+    if (activePlayer?.key === owner) activePlayer = null;
+    try {
+      audioRecorderPlayer.current.removePlayBackListener();
+      void audioRecorderPlayer.current.stopPlayer().catch(() => {});
+    } catch {}
+    setStatus('idle');
+    moveTo(0);
+  };
+
   const startAudio = async () => {
-    if (hasError || isPlaying) return;
+    if (hasError) return;
+    const player = audioRecorderPlayer.current;
+    if (status === 'paused' && activePlayer?.key === owner) {
+      try {
+        await player.resumePlayer();
+        setStatus('playing');
+      } catch {
+        finish();
+      }
+      return;
+    }
     const fileToPlay = localFilePath || audioUrl;
     if (!(await checkFileExists(fileToPlay))) {
       setHasError(true);
@@ -158,19 +223,23 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
 
     setIsLoading(true);
     try {
-      await audioRecorderPlayer.current.startPlayer(fileToPlay);
-      audioRecorderPlayer.current.addPlayBackListener(e => {
-        setCurrentTime(e.currentPosition / 1000);
-        const progress = duration > 0 ? e.currentPosition / 1000 / duration : 0;
-        Animated.timing(progressAnimation, {
-          toValue: Math.min(progress, 1),
-          duration: 100,
-          useNativeDriver: false,
-        }).start();
-        if (e.currentPosition >= e.duration) stopAudio();
+      activePlayer?.release();
+      activePlayer = { key: owner, release: () => { setStatus('idle'); } };
+      try {
+        player.removePlayBackListener();
+        await player.stopPlayer();
+      } catch {}
+      player.setSubscriptionDuration(TICK_MS);
+      const resumeFrom = positionRef.current;
+      await player.startPlayer(fileToPlay);
+      if (resumeFrom > 0) await player.seekToPlayer(resumeFrom).catch(() => {});
+      player.addPlayBackListener(e => {
+        if (e.duration > 0) setPlayerDurationMs(e.duration);
+        if (!scrubbingRef.current) moveTo(e.currentPosition);
+        if (e.duration > 0 && e.currentPosition >= e.duration) finish();
       });
-      setIsPlaying(true);
-      if (speed !== 1) await audioRecorderPlayer.current.setPlaybackSpeed(speed).catch(() => {});
+      setStatus('playing');
+      if (speed !== 1) await player.setPlaybackSpeed(speed).catch(() => {});
     } catch {
       setHasError(true);
     } finally {
@@ -178,18 +247,23 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
     }
   };
 
-  const stopAudio = async () => {
+  const pauseAudio = async () => {
     try {
-      await audioRecorderPlayer.current.stopPlayer();
-      audioRecorderPlayer.current.removePlayBackListener();
-    } catch {}
-    setIsPlaying(false);
-    setCurrentTime(0);
-    Animated.timing(progressAnimation, {
-      toValue: 0,
-      duration: 200,
-      useNativeDriver: false,
-    }).start();
+      await audioRecorderPlayer.current.pausePlayer();
+      setStatus('paused');
+    } catch {
+      finish();
+    }
+  };
+
+  const seekTo = (ms: number) => {
+    if (durationMs <= 0) return;
+    const target = clampMs(ms, durationMs);
+    moveTo(target);
+    // Not loaded yet: the position is applied when playback starts.
+    if (activePlayer?.key === owner && status !== 'idle') {
+      void audioRecorderPlayer.current.seekToPlayer(target).catch(() => {});
+    }
   };
 
   const changeSpeed = (next: number) => {
@@ -207,16 +281,34 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
       }),
       Animated.spring(scaleAnim, { toValue: 1, useNativeDriver: true }),
     ]).start();
-    isPlaying ? stopAudio() : startAudio();
+    isPlaying ? pauseAudio() : startAudio();
   };
+
+  // Tap to seek, drag to scrub. These are gesture-handler gestures (not a JS
+  // PanResponder) because the row's swipe-to-reply is native and would steal the
+  // drag; a smaller activation distance lets the waveform win.
+  const scrubTo = (x: number) => setScrub(seekRatio(x, waveWidth));
+  const pan = Gesture.Pan()
+    .runOnJS(true)
+    .activeOffsetX([-4, 4])
+    .failOffsetY([-10, 10])
+    .onStart(e => {
+      scrubbingRef.current = true;
+      scrubTo(e.x);
+    })
+    .onUpdate(e => scrubTo(e.x))
+    .onEnd(e => seekTo(seekRatio(e.x, waveWidth) * durationMs))
+    .onFinalize(() => {
+      scrubbingRef.current = false;
+      setScrub(null);
+    });
+  const tap = Gesture.Tap()
+    .runOnJS(true)
+    .onEnd((e, success) => {
+      if (success) seekTo(seekRatio(e.x, waveWidth) * durationMs);
+    });
 
   //  Formatters
-  const formatTime = (seconds: number): string => {
-    const mins = Math.floor(seconds / 60);
-    const secs = Math.floor(seconds % 60);
-    return `${mins}:${secs.toString().padStart(2, '0')}`;
-  };
-
   const formatMessageTime = (date: Date | number): string => {
     const d = new Date(date);
     const diffH = (Date.now() - d.getTime()) / 3_600_000;
@@ -235,9 +327,12 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
     ? { bg: c.bubbleOut, bar: 'rgba(255,255,255,0.45)', barPlayed: '#FFFFFF', time: '#FFFFFF', btn: '#FFFFFF', icon: c.bubbleOut }
     : { bg: c.surface2, bar: c.textTertiary, barPlayed: c.primary, time: c.textSecondary, btn: c.primaryStrong, icon: '#FFFFFF' };
 
-  const playedBars = Math.floor(
-    (duration > 0 ? currentTime / duration : 0) * BARS,
-  );
+  const bars = (color: string) =>
+    waveHeights.map((h, i) => (
+      <View key={i} style={[styles.bar, { height: 4 + h * 24, backgroundColor: color }]} />
+    ));
+  const elapsed = formatClock(scrub !== null ? scrub * durationMs : positionMs);
+  const total = formatClock(durationMs);
 
   //  Uploading state
   if (uploading) {
@@ -269,7 +364,7 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
         <TouchableOpacity
           style={[styles.playBtn, { backgroundColor: colors.btn }]}
           accessibilityRole="button"
-          accessibilityLabel={isPlaying ? 'Stop voice message' : 'Play voice message'}
+          accessibilityLabel={isPlaying ? 'Pause voice message' : 'Play voice message'}
           onPress={togglePlayPause}
           disabled={isLoading}
           activeOpacity={0.8}
@@ -285,24 +380,36 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
       </Animated.View>
 
       <View style={styles.waveformContainer}>
-        <View style={styles.waveform}>
-          {waveHeights.map((h, i) => (
-            <View
-              key={i}
+        <GestureDetector gesture={Gesture.Race(pan, tap)}>
+          <View
+            style={styles.waveformHit}
+            collapsable={false}
+            onLayout={e => setWaveWidth(e.nativeEvent.layout.width)}
+            accessible
+            accessibilityRole="adjustable"
+            accessibilityLabel="Voice message position"
+            accessibilityValue={{ text: `${elapsed} of ${total}` }}
+            accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+            onAccessibilityAction={e => {
+              const step = e.nativeEvent.actionName === 'increment' ? SEEK_STEP_MS : -SEEK_STEP_MS;
+              seekTo(positionRef.current + step);
+            }}
+          >
+            <View style={styles.waveform}>{bars(colors.bar)}</View>
+            <Animated.View
+              pointerEvents="none"
               style={[
-                styles.bar,
-                {
-                  height: 4 + h * 24,
-                  backgroundColor:
-                    i < playedBars ? colors.barPlayed : colors.bar,
-                },
+                styles.played,
+                { width: progressAnimation.interpolate({ inputRange: [0, 1], outputRange: [0, waveWidth] }) },
               ]}
-            />
-          ))}
-        </View>
+            >
+              <View style={[styles.waveform, { width: waveWidth }]}>{bars(colors.barPlayed)}</View>
+            </Animated.View>
+          </View>
+        </GestureDetector>
         <View style={styles.metaRow}>
           <Text style={[styles.durationText, { color: colors.time }]}>
-            {formatTime(isPlaying ? currentTime : duration)}
+            {`${elapsed} / ${total}`}
           </Text>
           {createdAt && (
             <Text style={[styles.timeText, { color: colors.time }]}>
@@ -332,9 +439,9 @@ const styles = themedStyles(() => StyleSheet.create({
     gap: 10,
   },
   playBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -351,10 +458,21 @@ const styles = themedStyles(() => StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     height: 32,
-    gap: 2,
+    gap: BAR_GAP,
+  },
+  waveformHit: {
+    alignSelf: 'flex-start',
+    height: 44,
+    justifyContent: 'center',
+  },
+  played: {
+    position: 'absolute',
+    left: 0,
+    top: 6,
+    overflow: 'hidden',
   },
   bar: {
-    width: 3,
+    width: BAR_WIDTH,
     borderRadius: 2,
   },
   metaRow: {
