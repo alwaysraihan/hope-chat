@@ -62,7 +62,7 @@ import {
 import { useAppDispatch, useAppSelector } from '../hooks/redux';
 import { resetReplayTo, setReplayTo } from '../redux/features/inbox/inboxSlice';
 import { ExtendedMessage } from '../components/types/chat';
-import { RELOAD_CHAT_LIST_EVENT, useChats } from './ChatsContext';
+import { RELOAD_CHAT_LIST_EVENT, useChatsActions } from './ChatsContext';
 import {
   deleteHopenityChatMessage,
   editHopenityChatMessage,
@@ -728,7 +728,7 @@ export function InboxProvider({
 
   const groupSeen = useGroupSeen(_conversationId, localUserIdStr, isGroup, allMessages);
 
-  const { setConversations } = useChats();
+  const { setConversations } = useChatsActions();
   const needsAcceptanceRef = useRef(needsAcceptance);
   needsAcceptanceRef.current = needsAcceptance;
   const onRequestAcceptedRef = useRef(onRequestAccepted);

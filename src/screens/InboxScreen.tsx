@@ -40,7 +40,7 @@ import { useAppTheme } from '../context/ThemeContext';
 import { getWallpaperSettings, DEFAULT_WALLPAPER } from '../services/v2/expression';
 import { RootStackNavigatorParamList } from '../types/navigators';
 import type { ConversationSummary } from '../context/ChatsContext';
-import { mapChatItemToSummary, useChats } from '../context/ChatsContext';
+import { mapChatItemToSummary, useChats, useChatsActions } from '../context/ChatsContext';
 import type { ExtendedMessage } from '../components/types/chat';
 import { acceptHopenityChatRequest, fetchChatRequests, fetchHopenityChatDirectory, markHopenityChatRead } from '../services/chatService';
 import {
@@ -197,9 +197,7 @@ const InboxScreenInner: React.FC<
   const token = useAppSelector(selectAuthToken);
   const hopenityProfile = useAppSelector(selectHopenityProfile);
   const activePage = useAppSelector(selectActivePage);
-  const { conversations: allConversations, setConversations, reloadConversations } = useChats();
-  const conversationsRef = useRef(allConversations);
-  conversationsRef.current = allConversations;
+  const { reloadConversations, conversationsRef } = useChatsActions();
   const [tappedSender, setTappedSender] = useState<{ userId: string; name: string } | null>(null);
   const [acceptBusy, setAcceptBusy] = useState(false);
   // Window-y of the chat body. The keyboard offset was a fixed `insets.top + 60`
@@ -1453,7 +1451,7 @@ const InboxScreenInner: React.FC<
         myUserId={user?._id}
         token={token}
         navigation={navigation}
-        conversations={conversationsRef.current}
+        conversations={conversationsRef.current ?? []}
         onClose={() => setTappedSender(null)}
       />
       <PinSheet
@@ -1707,6 +1705,31 @@ const InboxGate: React.FC<Props> = props => {
     props.route.params.displayName,
   ]);
 
+  // The list context changes for any chat; this element only changes with what
+  // the thread actually shows, so React skips the whole thread otherwise.
+  const thread = useMemo(
+    () =>
+      conv ? (
+        <InboxProvider
+          key={conv.id}
+          conversationId={conv.id}
+          seedMessages={conv.messages}
+          threadIntroPeer={threadIntroPeer}
+          peerUserId={conv.peerUserId ?? null}
+          peerAvatarUrl={props.route.params.avatarUrl ?? conv.avatarUrl ?? null}
+          peerName={conv.name}
+          isGroup={!!conv.isGroup}
+          isV1Chat={!!conv.isV1Chat}
+          remoteReactionPalette={conv.remoteReactionPalette ?? null}
+          needsAcceptance={!!conv.needsAcceptance}
+          onRequestAccepted={onRequestAccepted}
+        >
+          <InboxScreenInner {...props} conversation={conv} onAcceptRequest={acceptRequest} />
+        </InboxProvider>
+      ) : null,
+    [conv, threadIntroPeer, onRequestAccepted, acceptRequest, props],
+  );
+
   // A locked chat opens through the unlock screen; it then returns here.
   // A stub built from a notification doesn't know v1 from v2: then both locks apply.
   const lockKey = conv ? lockKeyOf(conv) : String(id);
@@ -1750,24 +1773,7 @@ const InboxGate: React.FC<Props> = props => {
     );
   }
 
-  return (
-    <InboxProvider
-      key={conv.id}
-      conversationId={conv.id}
-      seedMessages={conv.messages}
-      threadIntroPeer={threadIntroPeer}
-      peerUserId={conv.peerUserId ?? null}
-      peerAvatarUrl={props.route.params.avatarUrl ?? conv.avatarUrl ?? null}
-      peerName={conv.name}
-      isGroup={!!conv.isGroup}
-      isV1Chat={!!conv.isV1Chat}
-      remoteReactionPalette={conv.remoteReactionPalette ?? null}
-      needsAcceptance={!!conv.needsAcceptance}
-      onRequestAccepted={onRequestAccepted}
-    >
-      <InboxScreenInner {...props} conversation={conv} onAcceptRequest={acceptRequest} />
-    </InboxProvider>
-  );
+  return thread;
 };
 
 const InboxScreen: React.FC<Props> = p => <InboxGate {...p} />;

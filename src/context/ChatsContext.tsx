@@ -185,6 +185,26 @@ type ChatsContextValue = {
 
 const ChatsContext = createContext<ChatsContextValue | null>(null);
 
+/**
+ * The parts of the chat list that never change identity. The open thread uses
+ * these: with `useChats` it re-rendered on every poll, presence flip or message
+ * in any OTHER chat.
+ */
+type ChatsActions = Pick<ChatsContextValue, 'setConversations' | 'reloadConversations'> & {
+  /** Latest list, for reading inside handlers. */
+  conversationsRef: React.RefObject<ConversationSummary[]>;
+};
+
+const ChatsActionsContext = createContext<ChatsActions | null>(null);
+
+export function useChatsActions(): ChatsActions {
+  const ctx = useContext(ChatsActionsContext);
+  if (!ctx) {
+    throw new Error('useChatsActions must be used within ChatsProvider');
+  }
+  return ctx;
+}
+
 export function useChats(): ChatsContextValue {
   const ctx = useContext(ChatsContext);
   if (!ctx) {
@@ -1843,7 +1863,16 @@ export function ChatsProvider({ children }: { children: React.ReactNode }) {
     ],
   );
 
+  const shownConversationsRef = useRef(shownConversations);
+  shownConversationsRef.current = shownConversations;
+  const actions = useMemo<ChatsActions>(
+    () => ({ setConversations, reloadConversations, conversationsRef: shownConversationsRef }),
+    [reloadConversations],
+  );
+
   return (
-    <ChatsContext.Provider value={value}>{children}</ChatsContext.Provider>
+    <ChatsActionsContext.Provider value={actions}>
+      <ChatsContext.Provider value={value}>{children}</ChatsContext.Provider>
+    </ChatsActionsContext.Provider>
   );
 }

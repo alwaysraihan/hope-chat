@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
-import { useInbox } from '../../context/InboxContext';
+import { useInboxRowActions } from '../../context/InboxContext';
 import { useColors } from '../../context/ThemeContext';
 import { Toast } from '../Toast';
 import { closePoll, getPollForMessage, votePoll, type PollData } from '../../services/v2/interactive';
@@ -14,7 +14,7 @@ import { isMockGroupId, mockPollData } from '../../services/v2/mockGroup';
  * answers, the options show without counts, never invented numbers.
  */
 export default function PollMessage({ pollId, question, options, width }: { pollId: string; question: string; options: string[]; width?: number }) {
-  const { conversationId } = useInbox();
+  const { conversationId } = useInboxRowActions();
   const c = useColors();
   const [data, setData] = useState<PollData | null>(null);
   const chatId = String(conversationId ?? '');

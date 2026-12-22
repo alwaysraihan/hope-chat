@@ -1148,11 +1148,23 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
  * them would defeat the memoization entirely without ever meaning something
  * behaviorally different.
  */
+/**
+ * A row reads only run grouping and `_id` from its neighbours. At the ends of the
+ * thread GiftedChat passes a new `{}` on every render, and the intro card is
+ * rebuilt whenever the thread changes; neither is a change for the row.
+ */
+function sameNeighbor(a?: IMessage, b?: IMessage): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  if ((a as ExtendedMessage).threadIntro && (b as ExtendedMessage).threadIntro) return true;
+  return a._id == null && b._id == null;
+}
+
 function areEqual(prev: ChatMessageBoxProps, next: ChatMessageBoxProps): boolean {
   return (
     prev.currentMessage === next.currentMessage &&
-    prev.previousMessage === next.previousMessage &&
-    prev.nextMessage === next.nextMessage &&
+    sameNeighbor(prev.previousMessage, next.previousMessage) &&
+    sameNeighbor(prev.nextMessage, next.nextMessage) &&
     prev.position === next.position &&
     prev.isGroup === next.isGroup
   );
