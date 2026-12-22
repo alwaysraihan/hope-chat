@@ -9,6 +9,7 @@ PODS:
     - ReactNativeDependencies
   - FBLazyVector (0.89.0):
     - React-Core-prebuilt
+  - ffmpeg-mobile-min (6.0.6)
   - fmt (12.1.0):
     - ReactNativeDependencies
   - glog (0.3.5):
@@ -1687,6 +1688,30 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
+  - react-native-compressor (2.0.6):
+    - hermes-engine
+    - NitroModules
+    - RCTRequired
+    - RCTTypeSafety
+    - React-bridging
+    - React-Core
+    - React-Core-prebuilt
+    - React-cxxstableapi
+    - React-debug
+    - React-Fabric
+    - React-featureflags
+    - React-graphics
+    - React-ImageManager
+    - React-jsi
+    - React-NativeModulesApple
+    - React-RCTFabric
+    - React-renderercss
+    - React-rendererdebug
+    - React-utils
+    - ReactCodegen
+    - ReactCommon/turbomodule/core
+    - ReactNativeDependencies
+    - Yoga
   - react-native-document-picker (12.1.0):
     - hermes-engine
     - RCTRequired
@@ -1851,6 +1876,15 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
+  - react-native-photo-editor (1.1.6):
+    - React-Core
+    - react-native-photo-editor/ZLImageEditor (= 1.1.6)
+    - SDWebImage (>= 5.19.1)
+    - SDWebImageWebPCoder (~> 0.14)
+  - react-native-photo-editor/ZLImageEditor (1.1.6):
+    - React-Core
+    - SDWebImage (>= 5.19.1)
+    - SDWebImageWebPCoder (~> 0.14)
   - react-native-safe-area-context (5.11.1):
     - hermes-engine
     - RCTRequired
@@ -2642,6 +2676,57 @@ PODS:
     - ReactNativeDependencies
     - RNWorklets (>= 0.8.0)
     - Yoga
+  - RNImageCropPicker (0.52.0):
+    - hermes-engine
+    - RCTRequired
+    - RCTTypeSafety
+    - React-bridging
+    - React-Core
+    - React-Core-prebuilt
+    - React-cxxstableapi
+    - React-debug
+    - React-Fabric
+    - React-featureflags
+    - React-graphics
+    - React-ImageManager
+    - React-jsi
+    - React-NativeModulesApple
+    - React-RCTFabric
+    - React-RCTImage
+    - React-renderercss
+    - React-rendererdebug
+    - React-utils
+    - ReactCodegen
+    - ReactCommon/turbomodule/core
+    - ReactNativeDependencies
+    - RNImageCropPicker/QBImagePickerController (= 0.52.0)
+    - TOCropViewController (~> 2.8.0)
+    - Yoga
+  - RNImageCropPicker/QBImagePickerController (0.52.0):
+    - hermes-engine
+    - RCTRequired
+    - RCTTypeSafety
+    - React-bridging
+    - React-Core
+    - React-Core-prebuilt
+    - React-cxxstableapi
+    - React-debug
+    - React-Fabric
+    - React-featureflags
+    - React-graphics
+    - React-ImageManager
+    - React-jsi
+    - React-NativeModulesApple
+    - React-RCTFabric
+    - React-RCTImage
+    - React-renderercss
+    - React-rendererdebug
+    - React-utils
+    - ReactCodegen
+    - ReactCommon/turbomodule/core
+    - ReactNativeDependencies
+    - TOCropViewController (~> 2.8.0)
+    - Yoga
   - RNKeychain (11.0.0):
     - hermes-engine
     - RCTRequired
@@ -3029,6 +3114,31 @@ PODS:
     - ReactNativeDependencies
     - SPAlert (= 4.2.0)
     - Yoga
+  - TOCropViewController (2.8.0)
+  - VideoTrim (8.3.5):
+    - ffmpeg-mobile-min (~> 6.0.6)
+    - hermes-engine
+    - RCTRequired
+    - RCTTypeSafety
+    - React-bridging
+    - React-Core
+    - React-Core-prebuilt
+    - React-cxxstableapi
+    - React-debug
+    - React-Fabric
+    - React-featureflags
+    - React-graphics
+    - React-ImageManager
+    - React-jsi
+    - React-NativeModulesApple
+    - React-RCTFabric
+    - React-renderercss
+    - React-rendererdebug
+    - React-utils
+    - ReactCodegen
+    - ReactCommon/turbomodule/core
+    - ReactNativeDependencies
+    - Yoga
   - Yoga (0.0.0):
     - React-Core-prebuilt
 
@@ -3088,6 +3198,7 @@ DEPENDENCIES:
   - React-microtasksnativemodule (from `../node_modules/react-native/ReactCommon/react/nativemodule/microtasks`)
   - React-mutationobservernativemodule (from `../node_modules/react-native/ReactCommon/react/nativemodule/mutationobserver`)
   - "react-native-cameraroll (from `../node_modules/@react-native-camera-roll/camera-roll`)"
+  - react-native-compressor (from `../node_modules/react-native-compressor`)
   - "react-native-document-picker (from `../node_modules/@react-native-documents/picker`)"
   - "react-native-geolocation (from `../node_modules/@react-native-community/geolocation`)"
   - react-native-get-random-values (from `../node_modules/react-native-get-random-values`)
@@ -3095,6 +3206,7 @@ DEPENDENCIES:
   - react-native-keep-awake (from `../node_modules/react-native-keep-awake`)
   - react-native-keyboard-controller (from `../node_modules/react-native-keyboard-controller`)
   - "react-native-netinfo (from `../node_modules/@react-native-community/netinfo`)"
+  - "react-native-photo-editor (from `../node_modules/@baronha/react-native-photo-editor`)"
   - react-native-safe-area-context (from `../node_modules/react-native-safe-area-context`)
   - react-native-shake (from `../node_modules/react-native-shake`)
   - react-native-video (from `../node_modules/react-native-video`)
@@ -3144,6 +3256,7 @@ DEPENDENCIES:
   - "RNFBMessaging (from `../node_modules/@react-native-firebase/messaging`)"
   - RNFS (from `../node_modules/react-native-fs`)
   - RNGestureHandler (from `../node_modules/react-native-gesture-handler`)
+  - RNImageCropPicker (from `../node_modules/react-native-image-crop-picker`)
   - RNKeychain (from `../node_modules/react-native-keychain`)
   - "RNNotifee (from `../node_modules/@notifee/react-native`)"
   - RNPermissions (from `../node_modules/react-native-permissions`)
@@ -3155,12 +3268,14 @@ DEPENDENCIES:
   - RNWorklets (from `../node_modules/react-native-worklets`)
   - SocketRocket (from `build/rndeps-facades/SocketRocket`)
   - "Ting (from `../node_modules/@baronha/ting`)"
+  - VideoTrim (from `../node_modules/react-native-video-trim`)
   - Yoga (from `build/rncore-facades/Yoga`)
 
 SPEC REPOS:
   https://github.com/livekit/podspecs.git:
     - LiveKitWebRTC
   trunk:
+    - ffmpeg-mobile-min
     - libavif
     - libdav1d
     - libwebp
@@ -3170,6 +3285,7 @@ SPEC REPOS:
     - SDWebImageSVGCoder
     - SDWebImageWebPCoder
     - SPAlert
+    - TOCropViewController
 
 EXTERNAL SOURCES:
   boost:
@@ -3281,6 +3397,8 @@ EXTERNAL SOURCES:
     :path: "../node_modules/react-native/ReactCommon/react/nativemodule/mutationobserver"
   react-native-cameraroll:
     :path: "../node_modules/@react-native-camera-roll/camera-roll"
+  react-native-compressor:
+    :path: "../node_modules/react-native-compressor"
   react-native-document-picker:
     :path: "../node_modules/@react-native-documents/picker"
   react-native-geolocation:
@@ -3295,6 +3413,8 @@ EXTERNAL SOURCES:
     :path: "../node_modules/react-native-keyboard-controller"
   react-native-netinfo:
     :path: "../node_modules/@react-native-community/netinfo"
+  react-native-photo-editor:
+    :path: "../node_modules/@baronha/react-native-photo-editor"
   react-native-safe-area-context:
     :path: "../node_modules/react-native-safe-area-context"
   react-native-shake:
@@ -3393,6 +3513,8 @@ EXTERNAL SOURCES:
     :path: "../node_modules/react-native-fs"
   RNGestureHandler:
     :path: "../node_modules/react-native-gesture-handler"
+  RNImageCropPicker:
+    :path: "../node_modules/react-native-image-crop-picker"
   RNKeychain:
     :path: "../node_modules/react-native-keychain"
   RNNotifee:
@@ -3415,6 +3537,8 @@ EXTERNAL SOURCES:
     :path: build/rndeps-facades/SocketRocket
   Ting:
     :path: "../node_modules/@baronha/ting"
+  VideoTrim:
+    :path: "../node_modules/react-native-video-trim"
   Yoga:
     :path: build/rncore-facades/Yoga
 
@@ -3424,6 +3548,7 @@ SPEC CHECKSUMS:
   DoubleConversion: e85e4faac763226bfd1cc4c6a98d8355149b27a5
   fast_float: 908e5ee35999f3d91af4b962ac951acac591866c
   FBLazyVector: 633d043e3228a253dc46c33b51d01ec6931afeb5
+  ffmpeg-mobile-min: 9538b45c977da90be8e3b37f79cd0480d9c13eea
   fmt: c7776a2a4b1d7ce88b809a1e4d1f7add0f2369df
   glog: b4427c3119645da795ff09985ba9da909c940c96
   hermes-engine: 319297c29f3f1ae72ab9c015de2a23b212be4cc2
@@ -3478,6 +3603,7 @@ SPEC CHECKSUMS:
   React-microtasksnativemodule: 80a9cf9684df702eb2db6d16d98987105f5f7747
   React-mutationobservernativemodule: 7f043c1faaa65f948dce65f80de4db0cc3aa7f41
   react-native-cameraroll: 135d906f6b1b4cff93680835c3bbc94007fba5a6
+  react-native-compressor: 4d33907946daad58b1c013874ffd71ad9535b8cc
   react-native-document-picker: cf26cceaaf440bfb5b0f06b123027ea83df12f4f
   react-native-geolocation: 4d68997ce2460c68da0132afbb09500517f35d08
   react-native-get-random-values: 5dc8c460d79bf1db54a5936f2c96d157de46ed8f
@@ -3485,6 +3611,7 @@ SPEC CHECKSUMS:
   react-native-keep-awake: afad8a51dfef9fe9655a6344771be32c8596d774
   react-native-keyboard-controller: 5b25f103dc14f2f816b1cb8b779334c4b11649a1
   react-native-netinfo: c8bd935771212e3c868b913808a532e9fd927f5d
+  react-native-photo-editor: aa7e0c00f644a881ff0fdad88b9829c04a280933
   react-native-safe-area-context: 63c77180cfada37115c0d4173f4e585b4a60ec4b
   react-native-shake: defd629d16c2e5d96b3ffa853021a999f53d717d
   react-native-video: 09a38967706acedb849b20661b985d9477b216eb
@@ -3534,6 +3661,7 @@ SPEC CHECKSUMS:
   RNFBMessaging: 392850ce3910af6ac5fe1e373f81af6e038a24a2
   RNFS: 4ac0f0ea233904cb798630b3c077808c06931688
   RNGestureHandler: ed7b965a59ce971c21a7c928e7eb527ed258f5c5
+  RNImageCropPicker: bd73a8b89fc4df5c97a176abc11155f09e0e25b5
   RNKeychain: d95e07a177ea45d0f8d070b7b2667f2fd8aa67c4
   RNNotifee: 4a6ee5c7deaf00e005050052d73ee6315dff7ec9
   RNPermissions: d0f7051982b94af6c2077a1223a1d11d856bc740
@@ -3550,8 +3678,10 @@ SPEC CHECKSUMS:
   SocketRocket: d57b1af80c029e12a75cd9b218287c67381e4593
   SPAlert: 735da1f16a887e294719217572ce1f936d8c8782
   Ting: 7c2bd8f814e5888a3567a7296f6e97ba359ce2d0
+  TOCropViewController: 797deaf39c90e6e9ddd848d88817f6b9a8a09888
+  VideoTrim: bbe1157006d9b2b69a6515aae3803ac1b600ba66
   Yoga: 58b502c52b14ad3c4468805d461fc37d275c2a42
 
-PODFILE CHECKSUM: d85f3f1bd2c8958a321b65005122285dd05bcf1c
+PODFILE CHECKSUM: a8873d4f0f91c21ba09fbf050f28136b3fe6e92e
 
 COCOAPODS: 1.16.2

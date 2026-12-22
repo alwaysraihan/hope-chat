@@ -1,0 +1,72 @@
+diff --git a/node_modules/react-native-image-crop-picker/android/src/main/AndroidManifest.xml b/node_modules/react-native-image-crop-picker/android/src/main/AndroidManifest.xml
+index 19bb690..d6a6565 100644
+--- a/node_modules/react-native-image-crop-picker/android/src/main/AndroidManifest.xml
++++ b/node_modules/react-native-image-crop-picker/android/src/main/AndroidManifest.xml
+@@ -14,7 +14,7 @@
+ 
+         <provider
+             android:name=".IvpusicImagePickerFileProvider"
+-            android:authorities="${applicationId}.provider"
++            android:authorities="${applicationId}.imagepicker-provider"
+             android:exported="false"
+             android:grantUriPermissions="true">
+             <meta-data
+diff --git a/node_modules/react-native-image-crop-picker/android/src/main/java/com/reactnative/ivpusic/imagepicker/ImageCropPicker.java b/node_modules/react-native-image-crop-picker/android/src/main/java/com/reactnative/ivpusic/imagepicker/ImageCropPicker.java
+index f739d17..0ba5b2c 100644
+--- a/node_modules/react-native-image-crop-picker/android/src/main/java/com/reactnative/ivpusic/imagepicker/ImageCropPicker.java
++++ b/node_modules/react-native-image-crop-picker/android/src/main/java/com/reactnative/ivpusic/imagepicker/ImageCropPicker.java
+@@ -332,7 +332,7 @@ class ImageCropPicker implements ActivityEventListener {
+             Intent cameraIntent = new Intent(intent);
+ 
+             mCameraCaptureURI = FileProvider.getUriForFile(activity,
+-                    activity.getApplicationContext().getPackageName() + ".provider",
++                    activity.getApplicationContext().getPackageName() + ".imagepicker-provider",
+                     dataFile);
+ 
+             cameraIntent.putExtra(MediaStore.EXTRA_OUTPUT, mCameraCaptureURI);
+diff --git a/node_modules/react-native-image-crop-picker/ios/src/ImageCropPicker.h b/node_modules/react-native-image-crop-picker/ios/src/ImageCropPicker.h
+index 90ba26f..78b7561 100644
+--- a/node_modules/react-native-image-crop-picker/ios/src/ImageCropPicker.h
++++ b/node_modules/react-native-image-crop-picker/ios/src/ImageCropPicker.h
+@@ -15,9 +15,9 @@
+ #import <React/RCTImageURLLoader.h>
+ #import <React/RCTImageLoaderProtocol.h>
+ #else
+-#import "RCTBridgeModule.h"
+-#import "RCTImageURLLoader.h"
+-#import "RCTImageLoaderProtocol.h"
++#import <React/RCTBridgeModule.h>
++#import <React/RCTImageURLLoader.h>
++#import <React/RCTImageLoaderProtocol.h>
+ #endif
+ 
+ #ifdef RCT_NEW_ARCH_ENABLED
+diff --git a/node_modules/react-native-image-crop-picker/ios/src/ImageCropPicker.mm b/node_modules/react-native-image-crop-picker/ios/src/ImageCropPicker.mm
+index f437ba3..5498fb7 100644
+--- a/node_modules/react-native-image-crop-picker/ios/src/ImageCropPicker.mm
++++ b/node_modules/react-native-image-crop-picker/ios/src/ImageCropPicker.mm
+@@ -8,6 +8,7 @@
+ #import <MobileCoreServices/MobileCoreServices.h>
+ 
+ #import "ImageCropPicker.h"
++#import <React/RCTUtils.h>
+ #ifdef RCT_NEW_ARCH_ENABLED
+ #import <RNCImageCropPickerSpec/RNCImageCropPickerSpec.h>
+ #endif
+@@ -128,13 +129,9 @@ - (void) setConfiguration:(NSDictionary *)options
+ }
+ 
+ - (UIViewController*) getRootVC {
+-    UIViewController *root = [[[[UIApplication sharedApplication] delegate] window] rootViewController];
+-    while (root.presentedViewController != nil &&
+-           !root.presentedViewController.isBeingDismissed) {
+-        root = root.presentedViewController;
+-    }
+-    
+-    return root;
++    // Scene-based apps have no AppDelegate window (asking for it throws), so
++    // React Native's helper finds the key window's top controller instead.
++    return RCTPresentedViewController();
+ }
+ 
+ RCT_EXPORT_METHOD(openCamera:(NSDictionary *)options

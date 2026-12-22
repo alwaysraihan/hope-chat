@@ -59,9 +59,9 @@ target 'hopeChat' do
     end
 
     installer.pods_project.targets.each do |target|
-      # Linked dynamically, react-native-image-picker needs the UTType frameworks
-      # its podspec doesn't declare (statically they came from the app target).
-      if target.name == 'react-native-image-picker'
+      # Linked dynamically, react-native-image-picker and the crop picker need the
+      # UTType frameworks their podspecs don't declare (statically they came from the app target).
+      if ['react-native-image-picker', 'RNImageCropPicker'].include?(target.name)
         target.build_configurations.each do |bc|
           flags = bc.build_settings['OTHER_LDFLAGS'] || ['$(inherited)']
           flags = [flags] if flags.is_a?(String)

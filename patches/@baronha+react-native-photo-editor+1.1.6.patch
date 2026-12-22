@@ -1,0 +1,102 @@
+diff --git a/node_modules/@baronha/react-native-photo-editor/android/build.gradle b/node_modules/@baronha/react-native-photo-editor/android/build.gradle
+index cbe6fd3..db788be 100644
+--- a/node_modules/@baronha/react-native-photo-editor/android/build.gradle
++++ b/node_modules/@baronha/react-native-photo-editor/android/build.gradle
+@@ -4,7 +4,7 @@ buildscript {
+ 
+   repositories {
+     google()
+-    jcenter()
++    mavenCentral()
+   }
+ 
+   dependencies {
+@@ -26,6 +26,7 @@ def getExtOrIntegerDefault(name) {
+ }
+ 
+ android {
++  namespace 'com.reactnativephotoeditor'
+   compileSdkVersion getExtOrIntegerDefault('compileSdkVersion')
+   buildToolsVersion getExtOrDefault('buildToolsVersion')
+   defaultConfig {
+@@ -52,7 +53,6 @@ android {
+ 
+ repositories {
+   mavenCentral()
+-  jcenter()
+   google()
+ 
+   def found = false
+diff --git a/node_modules/@baronha/react-native-photo-editor/android/src/main/java/com/reactnativephotoeditor/PhotoEditorModule.kt b/node_modules/@baronha/react-native-photo-editor/android/src/main/java/com/reactnativephotoeditor/PhotoEditorModule.kt
+index c1f46c9..8ae5b7d 100644
+--- a/node_modules/@baronha/react-native-photo-editor/android/src/main/java/com/reactnativephotoeditor/PhotoEditorModule.kt
++++ b/node_modules/@baronha/react-native-photo-editor/android/src/main/java/com/reactnativephotoeditor/PhotoEditorModule.kt
+@@ -21,7 +21,7 @@ class PhotoEditorModule(reactContext: ReactApplicationContext) : ReactContextBas
+   @ReactMethod
+   fun open(options: ReadableMap?, promise: Promise): Unit {
+     this.promise = promise
+-    val activity = currentActivity
++    val activity = reactApplicationContext.currentActivity
+     if (activity == null) {
+       promise.reject("ACTIVITY_DOES_NOT_EXIST", "Activity doesn't exist");
+       return;
+diff --git a/node_modules/@baronha/react-native-photo-editor/android/src/main/java/com/reactnativephotoeditor/activity/PhotoEditorActivity.kt b/node_modules/@baronha/react-native-photo-editor/android/src/main/java/com/reactnativephotoeditor/activity/PhotoEditorActivity.kt
+index 2f10101..c3f2f33 100644
+--- a/node_modules/@baronha/react-native-photo-editor/android/src/main/java/com/reactnativephotoeditor/activity/PhotoEditorActivity.kt
++++ b/node_modules/@baronha/react-native-photo-editor/android/src/main/java/com/reactnativephotoeditor/activity/PhotoEditorActivity.kt
+@@ -28,6 +28,8 @@ import androidx.constraintlayout.widget.ConstraintLayout
+ import androidx.constraintlayout.widget.ConstraintSet
+ import androidx.core.app.ActivityCompat
+ import androidx.core.content.ContextCompat
++import androidx.core.view.ViewCompat
++import androidx.core.view.WindowInsetsCompat
+ import androidx.recyclerview.widget.LinearLayoutManager
+ import androidx.recyclerview.widget.RecyclerView
+ import androidx.transition.ChangeBounds
+@@ -78,6 +80,16 @@ open class PhotoEditorActivity : AppCompatActivity(), OnPhotoEditorListener, Vie
+     super.onCreate(savedInstanceState)
+     makeFullScreen()
+     setContentView(R.layout.photo_editor_view)
++    // Android 15 draws every screen edge to edge: keep the editor's tools clear of the status bar, the notch and
++    // the navigation bar (they used to sit under the system buttons).
++    findViewById<View>(R.id.rootView)?.let { root ->
++      ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
++        val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
++        v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
++        insets
++      }
++      ViewCompat.requestApplyInsets(root)
++    }
+     initViews()
+ 
+     //intern
+diff --git a/node_modules/@baronha/react-native-photo-editor/ios/PhotoEditor.swift b/node_modules/@baronha/react-native-photo-editor/ios/PhotoEditor.swift
+index 0c1e923..ce8944d 100644
+--- a/node_modules/@baronha/react-native-photo-editor/ios/PhotoEditor.swift
++++ b/node_modules/@baronha/react-native-photo-editor/ios/PhotoEditor.swift
+@@ -58,7 +58,9 @@ class PhotoEditor: NSObject, ZLEditImageControllerDelegate {
+         
+         
+         //Config
+-        ZLImageEditorConfiguration.default().editDoneBtnBgColor = UIColor(red:255/255.0, green:238/255.0, blue:101/255.0, alpha:1.0)
++        // HopeChat primary (#FF4E8C) with white text.
++        ZLImageEditorConfiguration.default().editDoneBtnBgColor = UIColor(red:255/255.0, green:78/255.0, blue:140/255.0, alpha:1.0)
++        ZLImageEditorConfiguration.default().editDoneTitleColor = .white
+ 
+         ZLImageEditorConfiguration.default().editImageTools = [.draw, .clip, .filter, .imageSticker, .textSticker]
+         
+diff --git a/node_modules/@baronha/react-native-photo-editor/react-native-photo-editor.podspec b/node_modules/@baronha/react-native-photo-editor/react-native-photo-editor.podspec
+index 61bc5bc..bb4d86e 100644
+--- a/node_modules/@baronha/react-native-photo-editor/react-native-photo-editor.podspec
++++ b/node_modules/@baronha/react-native-photo-editor/react-native-photo-editor.podspec
+@@ -17,8 +17,8 @@ Pod::Spec.new do |s|
+   s.source_files = "ios/**/*.{h,m,mm,swift}"
+   
+   s.dependency "React-Core"
+-  s.dependency "SDWebImage", "~> 5.11.1"
+-  s.dependency 'SDWebImageWebPCoder', '~> 0.8.4'
++  s.dependency "SDWebImage", ">= 5.19.1"
++  s.dependency 'SDWebImageWebPCoder', '~> 0.14'
+ 
+   s.subspec 'ZLImageEditor' do |zl|
+     zl.name             = "ZLImageEditor"
