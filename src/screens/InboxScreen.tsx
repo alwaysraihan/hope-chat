@@ -76,7 +76,7 @@ import { PinBanner } from '../components/group/PinBanner';
 import { PinSheet, type PinTarget } from '../components/group/PinSheet';
 import MessageMoreSheet from '../components/interactive/MessageMoreSheet';
 import ReminderSheet from '../components/interactive/ReminderSheet';
-import { getPins, type Pin } from '../services/v2/pinnedMessages';
+import { getPins, unpinMessage, type Pin } from '../services/v2/pinnedMessages';
 import { setMessageActionHandlers, type MessageTarget } from '../services/v2/messageActionBus';
 import {
   addReminder,
@@ -891,10 +891,17 @@ const InboxScreenInner: React.FC<
   useEffect(() => {
     setMessageActionHandlers({
       onPin: m => setPinTarget({ messageId: m.messageId, text: m.text, senderName: m.senderName || (m.isOwn ? 'You' : peerName) }),
+      onUnpin: m => {
+        setPins(prev => prev.filter(p => p.messageId !== m.messageId));
+        unpinMessage(chatId, m.messageId, pinsV1)
+          .then(ok => { if (!ok) loadPins(); })
+          .catch(() => loadPins());
+      },
+      isPinned: id => pins.some(p => p.messageId === id),
       onMore: m => setMoreTarget(m),
     });
     return () => setMessageActionHandlers(null);
-  }, [peerName]);
+  }, [peerName, pins, chatId, pinsV1, loadPins]);
 
   const jumpToMessage = useCallback(
     (targetId: string) => {

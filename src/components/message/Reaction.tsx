@@ -381,9 +381,14 @@ export default function Reaction({
       ? [
           {
             id: 'pin',
-            label: 'Pin',
+            label: getMessageActionHandlers().isPinned?.(target.messageId) ? 'Unpin' : 'Pin',
             icon: <Pin size={19} color={colors.textPrimary} />,
-            onPress: () => closeTray(() => getMessageActionHandlers().onPin?.(target)),
+            onPress: () =>
+              closeTray(() => {
+                const h = getMessageActionHandlers();
+                if (h.isPinned?.(target.messageId) && h.onUnpin) h.onUnpin(target);
+                else h.onPin?.(target);
+              }),
           },
           {
             id: 'more',
