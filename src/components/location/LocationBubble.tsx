@@ -10,6 +10,7 @@ import { Dialog } from '../AppDialog';
 import { Toast } from '../Toast';
 import LocationViewer from './LocationViewer';
 import StaticMap from './StaticMap';
+import { useOpenMessageMenu } from '../message/Reaction';
 
 const W = 250;
 const H = 140;
@@ -21,9 +22,11 @@ function Card({ coords, title, lines, live, isOwn, onPress, onLongPress, onStop 
 }) {
   const c = useColors();
   const t = useT();
+  // The card takes the touch, so it opens the message menu itself (forward, unsend).
+  const openMenu = useOpenMessageMenu();
   return (
     <View style={{ width: W, borderRadius: 18, overflow: 'hidden', backgroundColor: c.cardBg, alignSelf: isOwn ? 'flex-end' : 'flex-start', borderWidth: 1, borderColor: c.hairline }}>
-      <Pressable onPress={onPress} onLongPress={onLongPress} disabled={!coords} accessibilityRole="button" accessibilityLabel={[title, ...lines, t.loc_tap_open].join('. ')}>
+      <Pressable onPress={onPress} onLongPress={onLongPress ?? openMenu ?? undefined} delayLongPress={350} disabled={!coords} accessibilityRole="button" accessibilityLabel={[title, ...lines, t.loc_tap_open].join('. ')}>
         {coords ? <StaticMap coords={coords} width={W} height={H} /> : null}
         <View style={{ paddingHorizontal: 12, paddingVertical: 10, gap: 2 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
