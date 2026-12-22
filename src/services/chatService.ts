@@ -162,6 +162,8 @@ export type HopenityChatListEnvelope = {
   counts?: HopenityChatDirectoryCounts;
   /** Present when this envelope was built from an HTTP response (e.g. 401 handling). */
   httpStatus?: number;
+  /** The server refused the request because the account is suspended (403). */
+  suspended?: boolean;
   /**
    * True when the main request failed or its body was not a chat list, so the
    * envelope says nothing about which chats exist. Callers
@@ -290,6 +292,10 @@ export async function fetchHopenityChatDirectory(
   }
   if (!response.ok || !bodyIsList) {
     base = { ...base, incomplete: true };
+  }
+  // A suspended Hopenity account is refused everywhere with this 403.
+  if (httpStatus === 403 && /suspend/i.test(String(json?.message ?? ''))) {
+    base = { ...base, suspended: true };
   }
 
   // Merge v1 chats when fetching inbox (first page only).

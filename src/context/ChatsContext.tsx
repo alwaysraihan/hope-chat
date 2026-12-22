@@ -11,6 +11,7 @@ import React, {
   useState,
 } from 'react';
 import { AppState, DeviceEventEmitter } from 'react-native';
+import { Dialog } from '../components/AppDialog';
 
 import { CHAT_READ_LOCALLY_EVENT, isChatOpen } from '../services/openChat';
 
@@ -1027,7 +1028,7 @@ export function ChatsProvider({ children }: { children: React.ReactNode }) {
 
     setListLoading(true);
     try {
-      const { chats, counts, httpStatus, incomplete, v1Missing } = await fetchHopenityChatDirectory(token, {
+      const { chats, counts, httpStatus, incomplete, v1Missing, suspended } = await fetchHopenityChatDirectory(token, {
         status: 'inbox',
         limit: CHAT_PAGE_SIZE,
         offset: 0,
@@ -1037,6 +1038,18 @@ export function ChatsProvider({ children }: { children: React.ReactNode }) {
       });
 
       if (httpStatus === 401) {
+        dispatch(clearAuth());
+        setConversations([]);
+        setPendingRequestCount(0);
+        return;
+      }
+      // Suspended by Hopenity's admins: the server refuses every request, so
+      // say why and sign out instead of leaving a chat list that silently fails.
+      if (suspended) {
+        Dialog.alert(
+          'Account suspended',
+          'Your Hopenity account has been suspended, so HopeChat is not available. Please contact Hopenity support.',
+        );
         dispatch(clearAuth());
         setConversations([]);
         setPendingRequestCount(0);
