@@ -5,6 +5,7 @@
  *
  * All components read colors from useColors() so they follow dark mode.
  */
+import FastImage from '@d11/react-native-fast-image';
 import React from 'react';
 import {
   ActivityIndicator,
@@ -393,8 +394,12 @@ export function Avatar({
   const initial = (name ?? '?').trim().charAt(0).toUpperCase() || '?';
   const bg = color ?? INITIAL_COLORS[(name ?? '').length % INITIAL_COLORS.length];
   const img = source ?? (uri ? { uri } : undefined);
-  const inner = img ? (
-    <Image source={img} style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: c.surface }} />
+  const imgStyle = { width: size, height: size, borderRadius: size / 2, backgroundColor: c.surface };
+  const inner = !source && uri && /^https?:/i.test(uri) ? (
+    // Remote photos come from the disk cache at once, without a fade or flicker.
+    <FastImage source={{ uri }} style={imgStyle} />
+  ) : img ? (
+    <Image source={img} style={imgStyle} />
   ) : (
     <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: bg, alignItems: 'center', justifyContent: 'center' }}>
       <Text style={{ color: '#fff', fontWeight: '700', fontSize: size * 0.4 }}>{initial}</Text>

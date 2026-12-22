@@ -955,6 +955,24 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
     },
   }), [colorss]);
 
+  // StoryItem only repaints when what it shows changes, so its handlers look up
+  // the newest tile at press time instead of keeping the first one.
+  const stripRef = useRef(combinedStripItems);
+  stripRef.current = combinedStripItems;
+  const renderStoryItem = useCallback(
+    ({ item }: { item: (typeof combinedStripItems)[number] }) => {
+      const latest = () => stripRef.current.find(x => x.id === item.id) ?? item;
+      return (
+        <StoryItem
+          item={item}
+          onPress={() => latest().onPress()}
+          onBadgePress={item.onBadgePress ? () => latest().onBadgePress?.() : undefined}
+        />
+      );
+    },
+    [],
+  );
+
   // An element, not a component: FlatList mounts a component prop as its own
   // type, so a new function after every poll, message or presence change
   // remounted the whole story strip (avatars reloaded, strip scrolled back,
@@ -967,13 +985,7 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
             <View style={styles.storyStripRow}>
               <FlatList
                 data={combinedStripItems}
-                renderItem={({ item }) => (
-                  <StoryItem
-                    item={item}
-                    onPress={item.onPress}
-                    onBadgePress={item.onBadgePress}
-                  />
-                )}
+                renderItem={renderStoryItem}
                 keyExtractor={item => item.id}
                 horizontal
                 showsHorizontalScrollIndicator={false}
