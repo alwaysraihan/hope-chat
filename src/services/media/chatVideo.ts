@@ -3,6 +3,9 @@ import RNFS from 'react-native-fs';
 import { Video, getVideoMetaData } from 'react-native-compressor';
 import { CHAT_VIDEO_LIMIT_BYTES, planChatVideo, smallerPass, type VideoProbe } from './chatVideoPlan';
 
+/** Share of a video's send ring that is compression; the upload fills the rest. */
+export const CHAT_VIDEO_COMPRESS_SHARE = 0.6;
+
 export type PreparedChatVideo =
   | { status: 'ready'; uri: string; compressed: boolean }
   | { status: 'too_large' }

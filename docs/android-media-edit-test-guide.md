@@ -74,6 +74,7 @@ Use a test chat and unsend everything afterwards.
 | 11 | Send `long-fits-15min.mp4` | Sent as it is. |
 | 12 | Send `long-big-15min.mp4` | "That video is too long to send. Videos can be up to 50 MB, about 13 minutes." |
 | 13 | Pick photo + video + caption, send | All bubbles appear at once, each with a ring and X; they upload in order, caption after. |
+| 13a | Send 3 videos at once and watch the rings | While the first uploads, the second's ring already moves (compressing); the third stays at 0% until the first is done. |
 | 13b | While several upload, tap X on one still waiting | That bubble disappears at once; the rest carry on. |
 | 13c | Look at an uploading video bubble | Only the ring and X show (no play button under it); play appears after upload. |
 | 13d | Preview: tap the caption field | Caption bar sits right above the keyboard, header stays visible, nothing under the gesture bar or status bar. |

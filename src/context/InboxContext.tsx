@@ -171,7 +171,7 @@ import { buildDocumentWire, extensionOfName, parseDocumentWire } from '../servic
 import { translations } from '../i18n/translations';
 import { finishUpload, getUploadSignal, setUploadProgress, startUpload } from '../services/v2/uploadProgress';
 import RNFS from 'react-native-fs';
-import { prepareChatVideo } from '../services/media/chatVideo';
+import { CHAT_VIDEO_COMPRESS_SHARE, prepareChatVideo, type PreparedChatVideo } from '../services/media/chatVideo';
 import { clearOldTrims } from '../services/media/mediaEdit';
 import { MAX_CHAT_VIDEO_MINUTES } from '../services/media/chatVideoPlan';
 import { captionStep, localFileExists, retryPlan, type HeldCaption } from '../utils/messageRetry';
@@ -2665,6 +2665,12 @@ export function InboxProvider({
       onFailed?: (id: string) => void,
       /** A bubble queueMedia already put in the thread (multi-send): use it instead of adding one. */
       queued?: ExtendedMessage,
+      /**
+       * Multi-send: `prepared` is this video's compression, started while the item
+       * before it uploaded; `onCompressed` fires once this item is ready to upload,
+       * so the next video can start compressing during this upload.
+       */
+      pipeline?: { prepared?: Promise<PreparedChatVideo | null>; onCompressed?: () => void },
     ): Promise<'sent' | 'failed' | 'cancelled'> => {
       const msg: ExtendedMessage = queued ?? (retryOf ? restartedUpload(retryOf) : newMediaMessage(localUri, mediaType, thumbnail));
 
@@ -2705,12 +2711,14 @@ export function InboxProvider({
           // Videos are compressed on the phone first (the server stores them as
           // sent): the ring shows compression to 60%, then the upload.
           let uploadUri = localUri;
-          const videoShare = mediaType === 'video' ? 0.6 : 0;
+          const videoShare = mediaType === 'video' ? CHAT_VIDEO_COMPRESS_SHARE : 0;
           if (mediaType === 'video') {
-            const prepared = await prepareChatVideo(localUri, {
-              signal,
-              onProgress: f => setUploadProgress(uploadId, f * videoShare),
-            });
+            const prepared =
+              (await pipeline?.prepared) ??
+              (await prepareChatVideo(localUri, {
+                signal,
+                onProgress: f => setUploadProgress(uploadId, f * videoShare),
+              }));
             if (prepared.status === 'cancelled' || signal.aborted) return cancelled();
             if (prepared.status === 'too_large') {
               // Retrying can't help, so no "Not sent" bubble: it goes, like a cancel.
@@ -2720,6 +2728,7 @@ export function InboxProvider({
             }
             uploadUri = prepared.uri;
           }
+          pipeline?.onCompressed?.();
           const remoteUri = (await ensureRequestAccepted())
             ? await uploadChatMedia(uploadUri, mediaType, token, {
                 signal,
@@ -3230,10 +3239,33 @@ function isVideoAsset(asset: {
         });
         return { item, msg, start: () => (started = true) };
       });
+      // While one item uploads, the next video in line is compressed (one ahead,
+      // so only one encode runs at a time — the phone has one hardware encoder
+      // and low-end Android can't take two). Its ring shows the compression.
+      const prepared = new Map<number, Promise<PreparedChatVideo | null>>();
+      const compressAhead = (after: number) => {
+        const j = queue.findIndex((q, k) => k > after && q.item.type === 'video');
+        if (j < 0 || prepared.has(j)) return;
+        const id = String(queue[j].msg._id);
+        const signal = getUploadSignal(id);
+        if (!signal) return; // cancelled while waiting
+        prepared.set(
+          j,
+          prepareChatVideo(queue[j].item.uri, {
+            signal,
+            onProgress: f => setUploadProgress(id, f * CHAT_VIDEO_COMPRESS_SHARE),
+          }).catch(() => null), // its own turn compresses again
+        );
+      };
       const results: string[] = [];
-      for (const { item, msg, start } of queue) {
+      for (const [i, { item, msg, start }] of queue.entries()) {
         start();
-        results.push(await sendMediaMessage(item.uri, item.type, undefined, undefined, hold, msg));
+        results.push(
+          await sendMediaMessage(item.uri, item.type, undefined, undefined, hold, msg, {
+            prepared: prepared.get(i),
+            onCompressed: () => compressAhead(i),
+          }),
+        );
       }
       // If nothing went out the caption waits on the failed bubble and follows its retry.
       if (held && !held.messageId && results.includes('sent')) sendCaption(held);
