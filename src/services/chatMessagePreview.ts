@@ -174,6 +174,38 @@ function typedKindPreview(last: ApiLastMessageLike, senderIsLocal: boolean): { t
 }
 
 /**
+ * The server writes live-location endings as system lines with the sharer's
+ * name ("Raihan Sarkar stopped sharing live location"). The list gets them
+ * without a message type, so they were shown as "You: Raihan Sarkar stopped…".
+ */
+const LIVE_STOPPED = /^(.+) stopped sharing live location$/;
+const LIVE_ENDED = /^(.+)'s live location ended$/;
+
+function appLanguage(): 'en' | 'bn' {
+  try {
+    return require('./chatPrefs').getAppLanguage() === 'bn' ? 'bn' : 'en';
+  } catch {
+    return 'en';
+  }
+}
+
+export function liveLocationSystemPreview(content: unknown, own: boolean, lang: 'en' | 'bn' = appLanguage()): string | null {
+  if (typeof content !== 'string') return null;
+  const text = content.trim();
+  const stopped = LIVE_STOPPED.exec(text);
+  if (stopped) {
+    if (lang === 'bn') return own ? 'আপনি লাইভ লোকেশন শেয়ার করা বন্ধ করেছেন' : `${stopped[1]} লাইভ লোকেশন শেয়ার করা বন্ধ করেছেন`;
+    return own ? 'You stopped sharing live location' : text;
+  }
+  const ended = LIVE_ENDED.exec(text);
+  if (ended) {
+    if (lang === 'bn') return own ? 'আপনার লাইভ লোকেশন শেষ হয়েছে' : `${ended[1]}-এর লাইভ লোকেশন শেষ হয়েছে`;
+    return own ? 'Your live location ended' : text;
+  }
+  return null;
+}
+
+/**
  * Chat-list subtitle. In a group, someone else's message gets their first name
  * ("Raihan: 📷 Sent a photo") and your own gets "You: ". System lines and
  * deleted-message tombstones never get a name.
@@ -186,6 +218,8 @@ export function formatChatListPreview(
   const local0 = normalizeChatUserId(localUserId) || String(localUserId ?? '');
   const sender0 = last.senderId ?? (last as { sender_id?: string }).sender_id;
   const own = !!sender0 && normalizeChatUserId(sender0) === local0;
+  const live = liveLocationSystemPreview(last.content, own);
+  if (live) return live;
   const typed = typedKindPreview(last, own);
   if (typed) {
     if (typed.noPrefix) return typed.text;
