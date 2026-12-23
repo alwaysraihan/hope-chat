@@ -1,9 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, Dimensions, Easing, StyleSheet, Text } from 'react-native';
+import { AccessibilityInfo, Animated, Dimensions, Easing, StyleSheet } from 'react-native';
 
 const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get('window');
 const PARTICLE_COUNT = 14;
-const DURATION_MS = 2200;
+const DURATION_MS = 2600;
+/** How far past the top and bottom edges a piece travels, so it enters and leaves unseen. */
+const EDGE = 60;
 
 type Particle = {
   key: string;
@@ -26,7 +28,7 @@ function buildParticles(seed: string): Particle[] {
   }));
 }
 
-function Particle({ emoji, particle }: { emoji: string; particle: Particle }) {
+function Particle({ emoji, particle, height }: { emoji: string; particle: Particle; height: number }) {
   const progress = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
@@ -41,7 +43,8 @@ function Particle({ emoji, particle }: { emoji: string; particle: Particle }) {
 
   const translateY = progress.interpolate({
     inputRange: [0, 1],
-    outputRange: [SCREEN_H * 0.55, -80],
+    // Each piece sits on the bottom edge: start just below it, leave past the top.
+    outputRange: [EDGE, -(height + EDGE)],
   });
   const translateX = progress.interpolate({
     inputRange: [0, 1],
@@ -52,7 +55,7 @@ function Particle({ emoji, particle }: { emoji: string; particle: Particle }) {
     outputRange: ['0deg', `${particle.rotate}deg`],
   });
   const opacity = progress.interpolate({
-    inputRange: [0, 0.12, 0.75, 1],
+    inputRange: [0, 0.06, 0.85, 1],
     outputRange: [0, 1, 1, 0],
   });
   const scale = progress.interpolate({
@@ -126,12 +129,15 @@ const WordEffectOverlay = ({
   );
 
   const reduceMotion = useReduceMotion();
+  // The overlay's own height: on Android it shrinks when the keyboard is open.
+  const [height, setHeight] = useState(0);
 
   if (!emoji) return null;
 
   return (
     <Animated.View
       pointerEvents="none"
+      onLayout={e => setHeight(e.nativeEvent.layout.height)}
       style={styles.overlay}
       // Decoration only: screen readers skip it.
       accessibilityElementsHidden
@@ -140,7 +146,8 @@ const WordEffectOverlay = ({
       {reduceMotion ? (
         <StillEmoji key={burstId} emoji={emoji} />
       ) : (
-        particles.map(p => <Particle key={p.key} emoji={emoji} particle={p} />)
+        height > 0 &&
+        particles.map(p => <Particle key={p.key} emoji={emoji} particle={p} height={height} />)
       )}
     </Animated.View>
   );
