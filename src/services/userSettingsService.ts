@@ -291,8 +291,8 @@ export async function saveChatTheme(
   theme: string | null,
   token: string,
   v2?: boolean,
-): Promise<boolean> {
-  if (!token) return false;
+): Promise<'ok' | 'denied' | 'failed'> {
+  if (!token) return 'failed';
   try {
     const res = await fetch(
       `${API_BASE_URL}/api/v1/chats/${encodeURIComponent(conversationId)}/theme${sharedPrefScope(v2)}`,
@@ -305,9 +305,9 @@ export async function saveChatTheme(
         body: JSON.stringify({ theme }),
       },
     );
-    return res.ok;
+    return res.ok ? 'ok' : res.status === 403 ? 'denied' : 'failed';
   } catch {
-    return false;
+    return 'failed';
   }
 }
 

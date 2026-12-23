@@ -7,7 +7,7 @@ import { getWhyThisAd, type Ad, type AdWhy } from '../../services/v2/ads';
 import { AdSheet } from './AdBits';
 
 /**
- * Honest explanation: only what the adapter reports (what the shop chose, what matched you).
+ * Honest explanation: only what the adapter reports (what the advertiser chose and, when known, what matched you).
  * The fixed line says message content is not an input; nothing else is promised.
  */
 export default function WhyThisAdSheet({ ad, visible, onClose, onHide, onPrefs }: { ad: Ad; visible: boolean; onClose: () => void; onHide: () => void; onPrefs: () => void }) {
@@ -34,8 +34,8 @@ export default function WhyThisAdSheet({ ad, visible, onClose, onHide, onPrefs }
               </View>
             ))}
           </View>
-          <Text style={label}>What matched you</Text>
-          {why.matched.length ? why.matched.map(t => <Text key={t} style={line}>{t}</Text>) : <Text style={line}>Nothing personal. This ad was shown broadly.</Text>}
+          {why.matched ? <Text style={label}>What matched you</Text> : null}
+          {!why.matched ? null : why.matched.length ? why.matched.map(t => <Text key={t} style={line}>{t}</Text>) : <Text style={line}>Nothing personal. This ad was shown broadly.</Text>}
         </>
       ) : null}
       <View style={{ flexDirection: 'row', gap: 10, marginHorizontal: 16, marginVertical: 14, padding: 12, borderRadius: 14, backgroundColor: c.cardBg }}>

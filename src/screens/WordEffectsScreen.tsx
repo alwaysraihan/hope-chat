@@ -72,7 +72,7 @@ const WordEffectsScreen: React.FC<Props> = ({ navigation }) => {
                   const on = !prefs.wordEffectsOff.includes(p.id);
                   return (
                     <View key={p.id} style={{ flexDirection: 'row', alignItems: 'center', minHeight: 64, paddingLeft: 14, borderTopWidth: i ? 0.5 : 0, borderTopColor: c.hairline, opacity: prefs.wordEffectsEnabled ? 1 : 0.5 }}>
-                      <Pressable onPress={() => setPlaying(p)} accessibilityRole="button" accessibilityLabel={`Preview ${p.title}. ${p.blurb}`} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 64 }}>
+                      <Pressable onPress={() => setPlaying(p)} accessibilityRole="button" accessibilityLabel={`Preview ${p.title}. ${p.blurb}`} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 64, paddingVertical: 10 }}>
                         <Text style={{ fontSize: 26, width: 36, textAlign: 'center' }}>{p.emoji}</Text>
                         <View style={{ flex: 1 }}>
                           <Text style={{ color: c.textPrimary, fontSize: 15.5, fontWeight: '500' }}>{p.title}</Text>

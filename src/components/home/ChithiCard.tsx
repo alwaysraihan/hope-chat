@@ -22,7 +22,9 @@ export default function ChithiCard({ note, onPress }: { note: Chirkut; onPress: 
       item={{
         id: `chithi_${note.id}`,
         name,
-        preview: bn ? 'চিঠি · খুলতে ট্যাপ করো' : 'Chithi · tap to open',
+        preview: note.replyTo
+          ? bn ? 'তোমার চিঠির উত্তর দিয়েছে · খুলতে ট্যাপ করো' : 'Replied to your Chithi · tap to open'
+          : bn ? 'চিঠি · খুলতে ট্যাপ করো' : 'Chithi · tap to open',
         time: formatChatTime(note.createdAt),
         unreadCount: 1,
       }}

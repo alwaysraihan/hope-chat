@@ -40,7 +40,8 @@ function Particle({ i, effect, play, h, w }: { i: number; effect: ScreenEffect; 
     transform: [
       { translateY: cfg.rise ? h * (1 - p.value) : -40 + (h + 40) * p.value },
       { translateX: drift * Math.sin(p.value * 6) },
-      { rotate: `${p.value * 360 * (i % 2 ? 1 : -1)}deg` },
+      // Balloons and hearts sway upright; falling pieces tumble.
+      { rotate: `${(cfg.rise ? 12 * Math.sin(p.value * 8) : p.value * 360) * (i % 2 ? 1 : -1)}deg` },
     ],
   }));
   const glyph = cfg.glyphs?.[i % cfg.glyphs.length];

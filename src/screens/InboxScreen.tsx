@@ -7,7 +7,8 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   StyleSheet,
-  ImageBackground,
+  Image,
+  StatusBar,
   Platform,
   DeviceEventEmitter,
 } from 'react-native';
@@ -24,7 +25,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Lock as LockIcon, Phone as PhoneIcon, TriangleAlert, Video as VideoIcon } from 'lucide-react-native';
 import { looksLikeSpam } from '../utils/spamCheck';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect, useIsFocused } from '@react-navigation/native';
 
 import { InboxProvider, useInbox } from '../context/InboxContext';
 import { RequestCard, SentRequestNote, REQUEST_MESSAGE_LIMIT, confirmDeleteRequest } from '../components/message/RequestCard';
@@ -37,8 +38,8 @@ import ForwardModal from '../components/message/ForwardModal';
 import MessageHeader from '../components/message/MessageHeader';
 import CustomInputToolbar from '../components/message/CustomInputToolbar';
 import { useColors } from '../hooks/useColors';
-import { useAppTheme } from '../context/ThemeContext';
-import { getWallpaperSettings, DEFAULT_WALLPAPER } from '../services/v2/expression';
+import { ChatPaletteProvider, chatPalette, useAppTheme } from '../context/ThemeContext';
+import { getChatBackdrop } from '../services/v2/wallpapers';
 import { RootStackNavigatorParamList } from '../types/navigators';
 import type { ConversationSummary } from '../context/ChatsContext';
 import { mapChatItemToSummary, useChats, useChatsActions } from '../context/ChatsContext';
@@ -74,11 +75,11 @@ import {
 } from '../services/groupService';
 import { callSocket } from '../services/callSocket';
 import { fetchChatReadReceipts, fetchChatTheme } from '../services/userSettingsService';
-import { getEffectiveAppearance, getConvAppearance, setConvAppearance, areChatReceiptsOn, setChatReceiptsOn } from '../services/chatPrefs';
+import { applyRemoteLook } from '../services/chatLook';
+import { getEffectiveAppearance, areChatReceiptsOn, setChatReceiptsOn } from '../services/chatPrefs';
 import { withoutSeen } from '../services/chatReceipts';
 import { Toast } from '../components/Toast';
 import { threadIndexRows } from '../services/search/threadRows';
-import { THEME_1, THEME_2, THEME_3, THEME_4, THEME_5 } from '../assets';
 import { formatLastSeenLine } from '../utils/formatLastSeen';
 import { selectActivePage } from '../redux/features/auth/authSlice';
 import { ThreadMemberSheet } from '../components/group/ThreadMemberSheet';
@@ -109,10 +110,7 @@ import ThreadCatchUp from '../components/interactive/ThreadCatchUp';
 import { isShopChat } from '../services/v2/shopChat';
 import { isChatLocked, isChatUnlocked, lockKeyOf } from '../services/v2/chatLock';
 import { getMySendState, onSendBlocked, sendStateCopy, type SendState } from '../services/v2/groupAdmin';
-const PRESET_IMAGES: Record<number, number> = {
-  1: THEME_1, 2: THEME_2, 3: THEME_3, 4: THEME_4, 5: THEME_5,
-};
-
+const BACKDROP_IMAGE = { position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' } as const;
 const CHAT_HOST_STYLE = { flex: 1 } as const;
 
 // Stable identity, and taps on the list must not be swallowed by the keyboard.
@@ -133,8 +131,17 @@ type Props = NativeStackScreenProps<RootStackNavigatorParamList, 'Inbox'>;
 const InboxScreenInner: React.FC<
   Props & { conversation: ConversationSummary; onAcceptRequest: () => Promise<void> }
 > = ({ navigation, route, conversation, onAcceptRequest }) => {
-  const colorss = useColors();
-  const { isDark: wpIsDark } = useAppTheme();
+  const { isDark: appDark, colors: appColors } = useAppTheme();
+  // What is behind this chat. Read on every render: it is a local value, and focus or a live change re-renders.
+  const backdrop = getChatBackdrop(conversation.id, appDark, conversation.remoteWallpaperUrl, conversation.remoteThemePresetId);
+  const hasBackdrop = !!backdrop;
+  const chatDark = backdrop?.dark ?? appDark;
+  const bubbleOut = backdrop?.bubbleOut ?? null;
+  const colorss = useMemo(
+    () => chatPalette(appColors, hasBackdrop ? { dark: chatDark, bubbleOut } : null),
+    [appColors, hasBackdrop, chatDark, bubbleOut],
+  );
+  const focused = useIsFocused();
   const t = useT();
   const acceptStyles = useMemo(() => StyleSheet.create({
     banner: {
@@ -520,7 +527,7 @@ const InboxScreenInner: React.FC<
 
   // Re-read local appearance whenever the screen comes into focus (e.g. after
   // the user changes their theme or reactions in ThemeScreen / ReactionsScreen).
-  const [localAppearance, setLocalAppearance] = useState(
+  const [, setLocalAppearance] = useState(
     () => getEffectiveAppearance(conversation.id),
   );
   const convIdRef = useRef(conversation.id);
@@ -539,10 +546,7 @@ const InboxScreenInner: React.FC<
     let cancelled = false;
     fetchChatTheme(conversation.id, token, themeIsV2)
       .then(remote => {
-        const presetId = Number(remote);
-        if (cancelled || !Number.isFinite(presetId) || presetId <= 0) return;
-        if (getConvAppearance(conversation.id).themePresetId === presetId) return;
-        setConvAppearance(conversation.id, { themePresetId: presetId });
+        if (cancelled || !applyRemoteLook(conversation.id, remote)) return;
         setLocalAppearance(getEffectiveAppearance(conversation.id));
       })
       .catch(() => {});
@@ -577,44 +581,10 @@ const InboxScreenInner: React.FC<
   useEffect(() => {
     return callSocket.onChatThemeUpdated(({ chatId, theme }) => {
       if (String(chatId) !== String(convIdRef.current)) return;
-      const presetId = Number(theme);
-      if (!Number.isFinite(presetId) || presetId <= 0) return;
-      setConvAppearance(convIdRef.current, { themePresetId: presetId });
+      applyRemoteLook(convIdRef.current, theme);
       setLocalAppearance(getEffectiveAppearance(convIdRef.current));
     });
   }, []);
-
-  // Chat background priority:
-  //   1. Per-conversation custom wallpaper URI (explicitly set for THIS chat)
-  //   2. Per-conversation theme preset (picked in ThemeScreen, or synced from
-  //      the peer) — preset 1 ("Light") explicitly means no image
-  //   3. Server-provided wallpaper / preset from the chat list row
-  //
-  // The server wallpaper used to come FIRST, so in any chat that had one, every
-  // theme the user picked was saved but never shown — "theme change does not
-  // work". An explicit choice for this chat now wins.
-  //
-  // Global theme/wallpaper is intentionally NOT used here — it would bleed into
-  // every chat. Global appearance affects the app chrome (dark mode, accent), not
-  // individual chat backgrounds.
-  const chatWallpaperSource: { uri: string } | number | null = (() => {
-    const convPrefs = getConvAppearance(conversation.id);
-    if (convPrefs.wallpaperUri) {
-      return { uri: convPrefs.wallpaperUri };
-    }
-    const preset = convPrefs.themePresetId;
-    if (preset != null) {
-      return preset > 1 && PRESET_IMAGES[preset] ? PRESET_IMAGES[preset] : null;
-    }
-    if (conversation.remoteWallpaperUrl) {
-      return { uri: conversation.remoteWallpaperUrl };
-    }
-    const remotePreset = conversation.remoteThemePresetId;
-    if (remotePreset && remotePreset > 1 && PRESET_IMAGES[remotePreset]) {
-      return PRESET_IMAGES[remotePreset];
-    }
-    return null;
-  })();
 
   // A post handed over from Hopenity's share sheet. Held as state so dismissing
   // it (or sending it) clears the bar without needing a navigation param change.
@@ -779,7 +749,7 @@ const InboxScreenInner: React.FC<
         }}
       />
     );
-  }, []);
+  }, [colorss.textSecondary]);
 
   // The header's call handlers, so a call card's "Call back" places the
   // exact same call (same checks, same permissions) without re-rendering rows.
@@ -1067,16 +1037,27 @@ const InboxScreenInner: React.FC<
   }, [chatId]);
 
   return (
+    <ChatPaletteProvider colors={colorss} isDark={chatDark} overPicture={hasBackdrop}>
+    {focused && chatDark !== appDark ? <StatusBar barStyle={chatDark ? 'light-content' : 'dark-content'} /> : null}
     <View
       style={{
         flex: 1,
-        backgroundColor: colorss.cardBg,
-        paddingTop: insets.top,
+        backgroundColor: backdrop?.color ?? colorss.cardBg,
         paddingLeft: insets.left,
         paddingRight: insets.right,
       }}
     >
+      {backdrop ? (
+        <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+          {backdrop.source != null ? (
+            <Image source={backdrop.source} style={BACKDROP_IMAGE} resizeMode="cover" blurRadius={backdrop.blur} accessible={false} />
+          ) : null}
+          {backdrop.dim > 0 ? <View style={[StyleSheet.absoluteFill, { backgroundColor: `rgba(0,0,0,${backdrop.dim / 100})` }]} /> : null}
+        </View>
+      ) : null}
       <MessageHeader
+        topInset={insets.top}
+        glass={hasBackdrop}
         name={peerName}
         isVerified={!conversation.isGroup && !!conversation.peerIsVerified}
         status={headerStatus}
@@ -1439,41 +1420,8 @@ const InboxScreenInner: React.FC<
           </View>
         );
 
-        // Saved by Theme > Wallpaper (colour / blur / dim): the thread must match its preview.
-        const wp = getWallpaperSettings(conversation.id);
-        const wpCustom =
-          !!wp.color || wp.blur !== DEFAULT_WALLPAPER.blur || wp.dim !== DEFAULT_WALLPAPER.dim ||
-          wp.darkDim !== DEFAULT_WALLPAPER.darkDim;
-        const wpDimPct = Math.min(90, wp.dim + (wpIsDark ? wp.darkDim : 0));
-        const wpDim = wpCustom && wpDimPct > 0 ? (
-          <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: `rgba(0,0,0,${wpDimPct / 100})` }} />
-        ) : null;
-        if (wp.color && !chatWallpaperSource) {
-          return (
-            <View style={{ flex: 1, backgroundColor: wp.color }}>
-              {wpDim}
-              {messagingRestrictedBanner}
-              {chatHost}
-            </View>
-          );
-        }
-        return chatWallpaperSource ? (
-          <ImageBackground
-            source={chatWallpaperSource}
-            style={{ flex: 1, backgroundColor: wp.color ?? colorss.cardBg }}
-            imageStyle={{ opacity: wpCustom ? 1 : 0.4 }}
-            blurRadius={wpCustom ? wp.blur : 0}
-          >
-            {wpDim}
-            <View
-              style={{ flex: 1, backgroundColor: 'rgba(255,255,255,0.02)' }}
-            >
-              {messagingRestrictedBanner}
-              {chatHost}
-            </View>
-          </ImageBackground>
-        ) : (
-          <View style={{ flex: 1, backgroundColor: colorss.cardBg }}>
+        return (
+          <View style={{ flex: 1 }}>
             {messagingRestrictedBanner}
             {chatHost}
           </View>
@@ -1557,6 +1505,7 @@ const InboxScreenInner: React.FC<
         }}
       />
     </View>
+    </ChatPaletteProvider>
   );
 };
 

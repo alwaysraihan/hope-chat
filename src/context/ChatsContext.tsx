@@ -89,7 +89,8 @@ import {
 import { persistCallOutcomeChatMessage } from '../services/callLogPersist';
 import { normalizeChatUserId } from '../utils/chatUserId';
 import { getLocalNickname, setLocalNickname } from '../services/nicknameCache';
-import { getPinnedConversationIds, getMutedConversationIds, setConvAppearance } from '../services/chatPrefs';
+import { getPinnedConversationIds, getMutedConversationIds } from '../services/chatPrefs';
+import { applyRemoteLook } from '../services/chatLook';
 
 /**
  * Pinned first, then real activity (sortAt). Used by EVERY path that produces a
@@ -833,7 +834,7 @@ export function mapChatItemToSummary(
       if (uid && p.name) groupMemberNames[uid] = p.name;
     }
   }
-  let preview = formatChatListPreview(lastForPreview, localId, { isGroup, senderName: lastSenderName });
+  let preview = formatChatListPreview(lastForPreview, localId, { isGroup, senderName: lastSenderName, peerName: name });
   if (isGroup) {
     preview = settleGroupPreview(
       String(chat.id ?? ''),
@@ -1516,9 +1517,7 @@ export function ChatsProvider({ children }: { children: React.ReactNode }) {
     });
 
     const unsubTheme = callSocket.onChatThemeUpdated(({ chatId, theme }) => {
-      const presetId = Number(theme);
-      if (!Number.isFinite(presetId) || presetId <= 0) return;
-      setConvAppearance(String(chatId), { themePresetId: presetId });
+      applyRemoteLook(String(chatId), theme);
     });
 
     return () => {
@@ -1597,7 +1596,7 @@ export function ChatsProvider({ children }: { children: React.ReactNode }) {
         const senderName =
           (raw as { sender?: { name?: string } }).sender?.name ??
           (senderId ? target.groupMemberNames?.[normalizeChatUserId(senderId) || senderId] : undefined);
-        let preview = formatChatListPreview(decrypted, localId, { isGroup: !!target.isGroup, senderName });
+        let preview = formatChatListPreview(decrypted, localId, { isGroup: !!target.isGroup, senderName, peerName: target.name });
         if (target.isGroup) {
           preview = settleGroupPreview(
             id,

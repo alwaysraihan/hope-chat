@@ -43,3 +43,21 @@ describe('isLowEndDevice', () => {
     expect(isLowEndDevice('ios', '17.0')).toBe(false);
   });
 });
+
+describe('sent Chithi', () => {
+  const { fetchSentChirkut, sentTo } = require('../chirkutService');
+  const answer = (status: number, body: any) => {
+    (globalThis as any).fetch = jest.fn().mockResolvedValue({ status, ok: status < 300, json: async () => body });
+    return fetchSentChirkut('tok', 5);
+  };
+  it('reads a page, and tells an older server from a failure', async () => {
+    expect(await answer(200, { responseObject: { items: [{ id: 1 }], nextCursor: 1 } })).toEqual({ ok: true, items: [{ id: 1 }], nextCursor: 1 });
+    expect((globalThis as any).fetch.mock.calls[0][0]).toContain('/sent?limit=20&cursor=5');
+    expect(await answer(404, {})).toEqual({ ok: false, unavailable: true });
+    expect(await answer(500, {})).toEqual({ ok: false, unavailable: false });
+  });
+  it('never guesses who an anonymous Chithi came from', () => {
+    expect(sentTo({ to: { name: 'Karim' }, replyTo: null }, 'en')).toBe('To Karim');
+    expect(sentTo({ to: null, replyTo: { id: 1, excerpt: '' } }, 'en')).toBe('Reply to Someone');
+  });
+});

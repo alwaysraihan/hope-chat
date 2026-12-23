@@ -40,6 +40,7 @@ import {
 } from '../services/e2ee/groupSenderKeys';
 import { cachePlaintext, readPlaintext } from '../services/e2ee/sessionStore';
 import { getLocalNickname } from '../services/nicknameCache';
+import { chatInfoLine } from '../services/chatInfoLineText';
 import { isSenderKeyEnvelope, senderKeyCacheId } from '../services/e2ee/senderKey';
 import {
   countTransientDecrypts,
@@ -1132,6 +1133,16 @@ export function InboxProvider({
       if (timerSeconds != null) {
         const byMe = idSame(resolvedUid, normalizeChatUserId(localUserIdStr) || localUserIdStr);
         parsed.text = timerSystemLine(timerSeconds, byMe, String(displayName ?? ''), getAppLanguage());
+        parsed.messageKind = 'system';
+      }
+      const infoLine = chatInfoLine(
+        parsed.text,
+        idSame(resolvedUid, normalizeChatUserId(localUserIdStr) || localUserIdStr),
+        displayName,
+        getAppLanguage(),
+      );
+      if (infoLine) {
+        parsed.text = infoLine;
         parsed.messageKind = 'system';
       }
 

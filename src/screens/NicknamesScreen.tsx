@@ -25,6 +25,7 @@ import { useAppSelector } from '../hooks/redux';
 import { selectHopenityProfile, selectAuthToken } from '../redux/features/auth/authSlice';
 import { fetchNicknames, saveNickname } from '../services/userSettingsService';
 import { getLocalNickname, setLocalNickname } from '../services/nicknameCache';
+import { nicknameLineText, sendChatInfoLine } from '../services/chatInfoLines';
 import { callSocket } from '../services/callSocket';
 import { fetchGroupInfo } from '../services/groupService';
 import { Toast } from '../components/Toast';
@@ -69,6 +70,7 @@ const NicknamesScreen: React.FC<Props> = ({ navigation, route }) => {
   const profile = useAppSelector(selectHopenityProfile);
   const token = useAppSelector(selectAuthToken);
   const myUserId = profile?.userId ?? '';
+  const asPage = !!useAppSelector(s => s.auth.activePage);
   const { conversations, setConversations } = useChats();
   const conv = conversations.find(c => c.id === conversationId);
   const isGroup = !!conv?.isGroup;
@@ -197,6 +199,7 @@ const NicknamesScreen: React.FC<Props> = ({ navigation, route }) => {
   const handleSave = useCallback(async () => {
     if (!editing) return;
     const nick = draft.trim();
+    const changed = nick !== (nicknames[editing.userId] ?? '');
     setSaving(true);
 
     // Optimistic local update
@@ -220,9 +223,14 @@ const NicknamesScreen: React.FC<Props> = ({ navigation, route }) => {
     if (token) {
       const ok = await saveNickname(conversationId, editing.userId, nick, token, isV2).catch(() => false);
       if (!ok) Toast.error('Could not save nickname. Please try again.');
+      else if (changed && !asPage) {
+        // As a page, the line would come from the person's own account.
+        const target = editing.userId === myUserId ? 'me' : isGroup ? { name: editing.name } : 'peer';
+        void sendChatInfoLine(conv, nicknameLineText(target, nick), token, myUserId);
+      }
     }
     setSaving(false);
-  }, [editing, draft, conversationId, token, setConversations, isV2]);
+  }, [editing, draft, nicknames, conv, asPage, isGroup, myUserId, conversationId, token, setConversations, isV2]);
 
   const handleCancel = useCallback(() => {
     Keyboard.dismiss();

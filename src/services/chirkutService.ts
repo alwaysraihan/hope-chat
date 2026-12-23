@@ -30,6 +30,14 @@ export type Chirkut = {
   replyTo?: { id: number; excerpt: string } | null;
 };
 
+/** A Chithi you sent, as you see it. */
+export type SentChirkut = Chirkut & {
+  /** Who it went to; null when you answered someone who hid their name. */
+  to: { name: string; username: string | null; image: string | null; verified: boolean; isPage: boolean } | null;
+  /** The newest answer to it, in your own inbox. */
+  reply: { id: number; read: boolean } | null;
+};
+
 export type ChirkutGiftStatus = 'AWAITING_ACCEPT' | 'ACCEPTED' | 'SHIPPED' | 'DELIVERED' | 'DECLINED' | 'EXPIRED' | 'CANCELLED' | string;
 export type ChirkutGift = {
   ref: string;
@@ -55,6 +63,27 @@ async function call<T>(url: string, token: string, init: RequestInit = {}): Prom
 export const fetchChirkutInbox = (token: string, opts: { pageId?: string | number | null; cursor?: number | null; limit?: number } = {}) => {
   const q = [pageQs(opts.pageId), opts.cursor ? `cursor=${opts.cursor}` : '', `limit=${opts.limit ?? 20}`].filter(Boolean).join('&');
   return call<{ items: Chirkut[]; nextCursor: number | null; unread: number }>(`${BASE}/inbox?${q}`, token);
+};
+/** Chithi you sent. Never throws; `unavailable` = the server does not have this list yet. */
+export async function fetchSentChirkut(
+  token: string,
+  cursor: number | null,
+): Promise<{ ok: true; items: SentChirkut[]; nextCursor: number | null } | { ok: false; unavailable: boolean }> {
+  try {
+    const res = await fetch(`${BASE}/sent?limit=20${cursor ? `&cursor=${cursor}` : ''}`, { headers: headers(token) });
+    const box = (await res.json().catch(() => null))?.responseObject;
+    if (!res.ok || !Array.isArray(box?.items)) return { ok: false, unavailable: res.status === 404 };
+    return { ok: true, items: box.items, nextCursor: box.nextCursor ?? null };
+  } catch {
+    return { ok: false, unavailable: false };
+  }
+}
+
+/** "To Karim", or that you answered someone who hid their name. */
+export const sentTo = (n: SentChirkut, lang: 'bn' | 'en'): string => {
+  if (n.to) return lang === 'en' ? `${n.replyTo ? 'Reply to' : 'To'} ${n.to.name}` : `${n.to.name}-কে${n.replyTo ? ' উত্তর' : ''}`;
+  if (n.replyTo) return lang === 'en' ? 'Reply to Someone' : 'অচেনা মানুষকে উত্তর';
+  return lang === 'en' ? 'Sent' : 'পাঠানো';
 };
 export const openChirkut = (token: string, id: number) => call<Chirkut>(`${BASE}/${id}`, token);
 export const deleteChirkut = (token: string, id: number) => call<{ id: number }>(`${BASE}/${id}`, token, { method: 'DELETE' });

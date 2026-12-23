@@ -333,7 +333,9 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
   const [previewType, setPreviewType] = useState<'image' | 'video'>('image');
   // A sender photo that fails to load shows their initial, never an empty circle.
   const [avatarFailedUri, setAvatarFailedUri] = useState<string | null>(null);
-  const { isDark, colors } = useAppTheme();
+  const { isDark, colors, overPicture } = useAppTheme();
+  // Loose text over a wallpaper sits on a soft pill, so it reads on any picture.
+  const pill = overPicture ? { backgroundColor: colors.glass, borderRadius: 10, overflow: 'hidden' as const } : null;
   const { lang } = useLanguage();
   // Data saver: photos and videos from others wait for a tap when auto-download is off.
   const autoPhoto = useAutoDownload('photo');
@@ -445,7 +447,7 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
         activeOpacity={onSenderPress ? 0.6 : 1}
         disabled={!onSenderPress}
       >
-        <Text style={[styles.senderName, { color: colors.textSecondary }]} numberOfLines={1}>
+        <Text style={[styles.senderName, { color: colors.textSecondary }, pill, pill && { paddingHorizontal: 7 }]} numberOfLines={1}>
           {senderName}
         </Text>
       </TouchableOpacity>
@@ -532,8 +534,8 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
 
   if (msg.messageKind === 'system') {
     return (
-      <View style={styles.systemRow}>
-        <Text style={[styles.systemText, { color: isDark ? '#9aa0a6' : '#8e8e93' }]}>
+      <View style={[styles.systemRow, pill, pill && { paddingVertical: 3 }]}>
+        <Text style={[styles.systemText, { color: overPicture ? colors.textSecondary : isDark ? '#9aa0a6' : '#8e8e93' }]}>
           {msg.text}
         </Text>
       </View>
@@ -544,8 +546,8 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
   const groupCall = isGroup && !msg.deleted ? parseGroupCallLine(normalizeHopenityWireContent(msg.text ?? '')) : null;
   if (groupCall && groupCall.kind !== 'started') {
     return (
-      <View style={styles.systemRow}>
-        <Text style={[styles.systemText, { color: isDark ? '#9aa0a6' : '#8e8e93' }]}>
+      <View style={[styles.systemRow, pill, pill && { paddingVertical: 3 }]}>
+        <Text style={[styles.systemText, { color: overPicture ? colors.textSecondary : isDark ? '#9aa0a6' : '#8e8e93' }]}>
           {groupCallSystemText(groupCall, isOwn, lang === 'bn' ? 'bn' : 'en')}
         </Text>
       </View>

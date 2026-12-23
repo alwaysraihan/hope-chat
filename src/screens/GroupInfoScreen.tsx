@@ -25,6 +25,7 @@ import {
   Image as ImageIcon,
   Link,
   LogOut,
+  Palette,
   Users,
   Phone,
   Pin,
@@ -290,6 +291,7 @@ const GroupInfoScreen: React.FC<Props> = ({ navigation, route }) => {
         <Group>
           <Row first icon={<ImageIcon size={18} color="#fff" />} iconBg={colorss.success} title="Photos, files and links" onPress={() => navigation.navigate('MediaTab', { screen: 'Media' })} />
           <Row icon={<Pin size={18} color="#fff" />} iconBg="#0A84FF" title="Pinned messages" onPress={() => nav.navigate('PinnedMessages', { chatId: String(conversationId), kind: 'GROUP', canUnpin: isAdmin })} />
+          {isAdmin ? <Row icon={<Palette size={18} color="#fff" />} iconBg={colorss.primary} title="Theme and wallpaper" subtitle="Everyone in the group sees it" onPress={() => nav.navigate('Theme', { conversationId: String(conversationId) })} /> : null}
         </Group>
 
         <SectionLabel>Privacy & safety</SectionLabel>

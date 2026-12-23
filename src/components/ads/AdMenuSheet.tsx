@@ -28,7 +28,7 @@ export default function AdMenuSheet({ ad, visible, onClose, onHide, onWhy, onRep
           ))}
         </Group>
         <Text style={{ fontSize: 13.5, color: c.textSecondary, marginHorizontal: 20, marginVertical: 12 }}>
-          We hide this ad now and the HopeChat team reviews it. The shop is not told who reported.
+          We hide this ad now and the Hopenity team reviews it. The advertiser is not told who reported.
         </Text>
         <View style={{ paddingHorizontal: 16 }}>
           <Button title="Report and hide" onPress={() => onReport(reason)} />

@@ -26,7 +26,7 @@ import {
 } from 'react-native-gifted-chat';
 import FastImage from '@d11/react-native-fast-image';
 
-import VoiceRecorder from './VoiceRecorder';
+import VoiceRecorder, { useHoldToRecord } from './VoiceRecorder';
 import ExpressionTray from '../expression/ExpressionTray';
 import QuickRepliesBar from '../interactive/QuickRepliesBar';
 import BanglishToggle from '../interactive/BanglishToggle';
@@ -189,7 +189,7 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
     liveLocationSupported,
     refreshMessages,
   } = useInbox();
-  const { isDark, colors } = useAppTheme();
+  const { isDark, colors, overPicture: glass } = useAppTheme();
   const [showAttach, setShowAttach] = useState(false);
   const [showPoll, setShowPoll] = useState(false);
   const [showLocation, setShowLocation] = useState(false);
@@ -297,20 +297,12 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
     }).start();
   }, [previewTarget, replyHeight]);
 
+  const voice = useHoldToRecord({ isRecording, start: handleVoiceRecordingStart, cancel: handleVoiceRecordingCancel });
+
   const handleCancelEdit = () => {
     cancelEdit();
     props.textInputProps?.onChangeText?.('');
   };
-
-  // ── Voice recording UI
-  if (isRecording) {
-    return (
-      <VoiceRecorder
-        onCancel={handleVoiceRecordingCancel}
-        onRecordingComplete={handleVoiceRecordingComplete}
-      />
-    );
-  }
 
   // props.text comes from GiftedChat's internal composer state. It can be
   // undefined depending on how the toolbar is rendered, and when it was the ONLY
@@ -326,7 +318,7 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
         styles.container,
         {
           paddingBottom: Math.max(10, bottomPadding),
-          backgroundColor: colors.cardBg,
+          backgroundColor: glass ? colors.glass : colors.cardBg,
           borderTopWidth: StyleSheet.hairlineWidth,
           borderTopColor: colors.hairline,
         },
@@ -386,8 +378,9 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
         </View>
       )}
 
-      {/* Input Row */}
-      <View style={styles.inputRow}>
+      {/* Input Row. It stays mounted while recording: the finger is still on its mic button. */}
+      <View style={isRecording && voice.locked ? styles.recordingLocked : null}>
+      <View style={[styles.inputRow, isRecording && { opacity: 0 }]} accessibilityElementsHidden={isRecording} importantForAccessibility={isRecording ? 'no-hide-descendants' : 'auto'}>
         <Pressable
           onPress={() => setShowAttach(true)}
           style={styles.plusBtn}
@@ -412,7 +405,7 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
           style={[
             styles.inputWrapper,
             {
-              backgroundColor: colors.surface,
+              backgroundColor: glass ? (isDark ? 'rgba(255,255,255,0.1)' : 'rgba(14,15,20,0.06)') : colors.surface,
               minHeight: Math.max(42, composerHeight + 6),
               alignItems: 'center',
             },
@@ -512,16 +505,31 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
                 <Text style={styles.quickReactionEmoji}>{quickReaction}</Text>
               )}
             </TouchableOpacity>
-            <TouchableOpacity
+            <View
+              {...voice.handlers}
               style={styles.iconBtn}
-              onPress={handleVoiceRecordingStart}
+              hitSlop={{ top: 8, bottom: 8, left: 4, right: 8 }}
+              accessible
               accessibilityRole="button"
               accessibilityLabel="Record voice message"
+              accessibilityHint="Double tap to start. Touch and hold to record, then let go to send."
+              onAccessibilityTap={voice.startHandsFree}
             >
               <Mic size={23} color={colors.textPrimary} />
-            </TouchableOpacity>
+            </View>
           </>
         )}
+      </View>
+      {isRecording ? (
+        <VoiceRecorder
+          ref={voice.recorder}
+          locked={voice.locked}
+          dx={voice.dx}
+          dy={voice.dy}
+          onCancel={handleVoiceRecordingCancel}
+          onRecordingComplete={handleVoiceRecordingComplete}
+        />
+      ) : null}
       </View>
 
       {showEmojiPicker ? (
@@ -548,7 +556,7 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
         onPhotos={handleGalleryPress}
         onDocument={handleDocumentPress}
         onCamera={handleCameraPress}
-        onVoice={handleVoiceRecordingStart}
+        onVoice={voice.startHandsFree}
         onProduct={openSellerSheet}
         onProducts={isShop ? () => setShowProducts(true) : undefined}
         onCart={isShop ? () => navigation.navigate('ShopCart', { shopId: props.shopId }) : undefined}
@@ -642,6 +650,7 @@ const styles = themedStyles(() => StyleSheet.create({
   replyThumb: { width: 38, height: 38, borderRadius: 6 },
   replyVoiceEmoji: { fontSize: 22 },
   replyClose: { width: 44, height: 44, marginRight: -10, alignItems: 'center', justifyContent: 'center' },
+  recordingLocked: { minHeight: 112, justifyContent: 'flex-end' },
   inputRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   leftIcons: { flexDirection: 'row', alignItems: 'center' },
   iconBtn: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center' },

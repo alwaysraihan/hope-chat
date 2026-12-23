@@ -8,7 +8,7 @@
  */
 import { CameraRoll } from '@react-native-camera-roll/camera-roll';
 import FastImage from '@d11/react-native-fast-image';
-import { Download, Flag, Gift, ImagePlus, MoreVertical, Reply, Share2, Trash2, UserX, X } from 'lucide-react-native';
+import { ArrowDownToLine, CircleFadingPlus, Flag, Gift, MoreVertical, Reply, Share2, Trash2, UserX, X } from 'lucide-react-native';
 import { NavHeader, IconButton, Button } from '../ui';
 import React, { useEffect, useRef, useState } from 'react';
 import {
@@ -38,8 +38,9 @@ import ChithiEnvelope from '../components/chirkut/ChithiEnvelope';
 import { LIGHT_FADE_MS, useLightMotion } from '../components/chirkut/useLightMotion';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { Toast } from '../components/Toast';
+import { useKeyboardUp } from '../hooks/useKeyboardUp';
 import { CHITHI_CHANGED_EVENT } from '../services/chithiEvents';
-import { useAppTheme } from '../context/ThemeContext';
+import { useAppTheme, useColors } from '../context/ThemeContext';
 import { useChithiLang, type ChithiLang } from '../services/chithiLang';
 import { useAppSelector } from '../hooks/redux';
 import {
@@ -49,7 +50,9 @@ import {
   deleteChirkut,
   openChirkut,
   reportChirkut,
+  sentTo,
   type Chirkut,
+  type SentChirkut,
   type ChirkutAddress,
   type ChirkutGift,
 } from '../services/chirkutService';
@@ -67,7 +70,7 @@ const giftState = (g: ChirkutGift, lang: ChithiLang = 'bn'): { text: string; ton
   switch (g.status) {
     case 'AWAITING_ACCEPT': {
       const d = daysLeft(g.acceptBy);
-      return { text: d != null ? L(`Tap Accept to take it · ${d} days left`, `নিতে চাইলে Accept করো · ${d} দিন বাকি`) : L('Tap Accept to take it', 'নিতে চাইলে Accept করো'), tone: 'action' };
+      return { text: d != null ? L(`Accept to receive it · ${d} days left`, `নিতে চাইলে “নেবো” চাপো · ${d} দিন বাকি`) : L('Accept to receive it', 'নিতে চাইলে “নেবো” চাপো'), tone: 'action' };
     }
     case 'ACCEPTED':
       return { text: L('Accepted · packing it for you', 'নেওয়া হয়েছে · প্যাক করা হচ্ছে'), tone: 'good' };
@@ -102,6 +105,7 @@ const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const { isDark } = useAppTheme();
+  const colors = useColors();
   const { lang, setLang } = useChithiLang();
   const L = (en: string, bn: string) => (lang === 'en' ? en : bn);
   const someone = L('Someone', 'একজন অচেনা মানুষ');
@@ -110,7 +114,17 @@ const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
   const link: string | null = route?.params?.link ?? null;
   const shortLink = link ? link.replace(/^https?:\/\/(www\.)?/, '') : 'hopenity.com';
 
+  const myName = useAppSelector((s: any) => s.auth.profile?.displayName) as string | undefined;
   const [note, setNote] = useState<Chirkut | null>(route?.params?.note ?? null);
+  /** Set when this is one you sent: no reply, report or block, and it says who it went to. */
+  const sent = route?.params?.sent === true ? (note as SentChirkut | null) : null;
+  const fromName = note?.sender ? note.sender.name : sent && !sent.anonymous && myName ? myName : someone;
+  const openReply = () => {
+    if (!sent?.reply) return;
+    if (!sent.reply.read) DeviceEventEmitter.emit(CHITHI_CHANGED_EVENT, { id: sent.reply.id, opened: true });
+    setNote({ ...sent, reply: { ...sent.reply, read: true } } as Chirkut);
+    navigation.push('ChirkutNote', { id: sent.reply.id, link });
+  };
   // An unread চিঠি arrives sealed in its cover and opens like a real letter.
   // Reduced motion / older phones: no envelope and no unfolding, just a short fade to the open letter.
   const { light } = useLightMotion();
@@ -125,6 +139,7 @@ const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
   const [busy, setBusy] = useState(false);
   const [addressing, setAddressing] = useState<boolean>(!!route?.params?.accept);
   const [addr, setAddr] = useState<ChirkutAddress>(lastAddress ?? EMPTY_ADDRESS);
+  const kbUp = useKeyboardUp();
   const [giftBusy, setGiftBusy] = useState(false);
   const cardRef = useRef<View>(null);
 
@@ -182,7 +197,7 @@ const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
 
   const decline = () => {
     if (!token || !note) return;
-    Dialog.alert(L("Don't want the gift?", 'উপহারটা নেবে না?'), L(`The sender gets their money back. They won't be told who you are, and your ${label} stays.`, 'পাঠানো মানুষ টাকা ফেরত পাবে। তুমি কে তা জানানো হবে না, আর চিঠিটা থাকবে।'), [
+    Dialog.alert(L("Don't want the gift?", 'উপহারটা নেবে না?'), L(`The sender gets their money back. Your ${label} stays.`, 'পাঠানো মানুষ টাকা ফেরত পাবে। চিঠিটা তোমার কাছেই থাকবে।'), [
       { text: L('Cancel', 'বাতিল'), style: 'cancel' },
       {
         text: L('Decline', 'নেবো না'),
@@ -191,7 +206,7 @@ const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
           try {
             const r = await declineChirkutGift(token, note.id);
             setGiftStatus(r?.status || 'DECLINED');
-            Toast.success('Declined');
+            Toast.success(L('Gift declined. The sender gets a refund.', 'উপহার ফেরত দেওয়া হলো। পাঠানো মানুষ টাকা ফেরত পাবে।'));
           } catch (e: any) {
             Toast.error(e?.message || 'Could not do that right now');
           }
@@ -274,9 +289,12 @@ const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
     ]);
   };
 
+  const quoteHead = sent ? L('You answered', 'যে চিঠির উত্তর দিয়েছ') : L('Replied to your Chithi', 'তোমার চিঠির উত্তর');
   const bg = isDark ? '#16130F' : '#FBF7F2';
   const ink = isDark ? '#F5F0E8' : '#1F2937';
   const sub = isDark ? '#A8A29E' : '#6B7280';
+  /** Small text on the desk: darker than `sub` so it reads on the tan. */
+  const quiet = isDark ? '#C7C0B8' : '#57504A';
   const cardW = Math.min(width - 24, 460);
   const paper = () =>
     note ? (
@@ -286,7 +304,7 @@ const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
         font={note.font}
         text={note.body}
         greeting={note.greeting ?? ''}
-        from={note.sender ? note.sender.name : someone}
+        from={fromName}
         lang={lang}
         fromImage={note.sender?.image ?? null}
         date={note.createdAt ? letterDate(lang, new Date(note.createdAt)) : null}
@@ -321,7 +339,7 @@ const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
             </Pressable>
           ))}
         </View>
-            <IconButton icon={<MoreVertical size={22} color={ink} />} onPress={() => setMenu((m) => !m)} label="More" />
+            {sent ? null : <IconButton icon={<MoreVertical size={22} color={ink} />} onPress={() => setMenu((m) => !m)} label="More" />}
           </>
         }
       />
@@ -364,14 +382,23 @@ const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
             renderPaper={paper}
           />
 
-          {note.replyTo ? (
-            <View style={[s.quote, { width: cardW, backgroundColor: isDark ? '#1F1B17' : '#FFFFFF', borderLeftColor: PINK }]} accessible accessibilityLabel={`${L('Reply to your Chithi', 'তোমার চিঠির উত্তর')}: ${note.replyTo.excerpt}`}>
-              <Text style={[s.quoteHead, { color: sub }]}>{L('Reply to your Chithi', 'তোমার চিঠির উত্তর')}</Text>
+          {note.replyTo?.excerpt || (note.replyTo && !sent) ? (
+            <View style={[s.quote, { width: cardW, backgroundColor: isDark ? '#1F1B17' : '#FFFFFF', borderLeftColor: PINK }]} accessible accessibilityLabel={`${quoteHead}: ${note.replyTo.excerpt}`}>
+              <Text style={[s.quoteHead, { color: sub }]}>{quoteHead}</Text>
               <Text style={[s.quoteText, { color: ink }]} numberOfLines={2}>{note.replyTo.excerpt}</Text>
             </View>
           ) : null}
 
-          {note.sender ? (
+          {sent ? (
+            <View style={{ alignItems: 'center', gap: 4 }}>
+              <View style={s.senderRow}>
+                {sent.to?.image ? <FastImage source={{ uri: sent.to.image }} style={s.senderImg} /> : null}
+                <Text style={[s.senderName, { color: ink }]}>{sentTo(sent, lang)}</Text>
+              </View>
+              <Text style={{ fontSize: 13, color: quiet }}>{sent.anonymous ? L('You hid your name', 'তুমি নাম গোপন রেখেছ') : L('Sent with your name', 'তোমার নামসহ পাঠানো')}</Text>
+              {sent.reply ? <Button title={L('Read the reply', 'উত্তর পড়ো')} size="md" icon={<Reply size={18} color="#FFFFFF" />} onPress={openReply} style={{ marginTop: 14 }} /> : null}
+            </View>
+          ) : note.sender ? (
             <View style={s.senderRow}>
               {note.sender.image ? <FastImage source={{ uri: note.sender.image }} style={s.senderImg} /> : null}
               <Text style={[s.senderName, { color: ink }]}>
@@ -380,7 +407,7 @@ const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
               </Text>
             </View>
           ) : (
-            <Text style={[s.anon, { color: sub }]}>{L('Sent anonymously', 'নাম গোপন রেখে পাঠানো')}</Text>
+            <Text style={[s.anon, { color: quiet }]}>{L('Sent anonymously', 'নাম গোপন রেখে পাঠানো')}</Text>
           )}
 
           {note.gift ? (
@@ -393,13 +420,13 @@ const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
                 </View>
               )}
               <View style={{ flex: 1, marginLeft: 12 }}>
-                <Text style={[s.giftTitle, { color: ink }]} numberOfLines={1}>{L(`With a gift: ${giftName(note.gift, lang)}`, `সাথে একটা উপহার: ${giftName(note.gift, lang)}`)}</Text>
+                <Text style={[s.giftTitle, { color: ink }]} numberOfLines={2}>{L(`A gift for you: ${giftName(note.gift, lang)}`, `তোমার জন্য উপহার: ${giftName(note.gift, lang)}`)}</Text>
                 <Text
                   style={[
                     s.giftState,
                     { color: sub },
                     giftState(note.gift, lang).tone === 'good' && { color: '#059669' },
-                    giftState(note.gift, lang).tone === 'action' && { color: '#C2306A' },
+                    giftState(note.gift, lang).tone === 'action' && { color: ink },
                   ]}
                 >
                   {giftState(note.gift, lang).text}
@@ -407,10 +434,10 @@ const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
                 {note.gift.status === 'AWAITING_ACCEPT' ? (
                   <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
                     <Pressable onPress={() => setAddressing(true)} style={s.giftAccept} accessibilityRole="button" testID="chirkut-gift-accept">
-                      <Text style={s.giftAcceptText}>Accept</Text>
+                      <Text style={s.giftAcceptText}>{L('Accept', 'নেবো')}</Text>
                     </Pressable>
                     <Pressable onPress={decline} style={[s.giftDecline, isDark && { backgroundColor: '#2B2622' }]} accessibilityRole="button">
-                      <Text style={[s.giftDeclineText, { color: sub }]}>Decline</Text>
+                      <Text style={[s.giftDeclineText, { color: sub }]}>{L('Decline', 'নেবো না')}</Text>
                     </Pressable>
                   </View>
                 ) : null}
@@ -418,14 +445,16 @@ const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
             </View>
           ) : null}
           {/* Reply / Report / Block sender sit under the letter, not in a menu. */}
-          {!unfolding && note ? (
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, justifyContent: 'center', paddingTop: 18 }}>
+          {!unfolding && note && !sent ? (
+            <View style={{ alignItems: 'center', gap: 12, paddingTop: 20 }}>
               {/* Only when the server says this note can be answered (sent from the app by a signed-in person). */}
               {note.canReply === true ? (
-                <Button title={L('Reply', 'উত্তর দাও')} size="md" icon={<Reply size={18} color="#FFFFFF" />} onPress={() => navigation.navigate('ChithiReply', { id: note.id })} />
+                <Button title={L('Reply', 'উত্তর দাও')} variant="dark" icon={<Reply size={20} color={colors.white} />} onPress={() => navigation.navigate('ChithiReply', { id: note.id, anonymous: note.anonymous })} style={{ minWidth: 200 }} />
               ) : null}
-              <Button title="Report" size="md" variant="secondary" icon={<Flag size={18} color={ink} />} onPress={() => act('report')} style={{ backgroundColor: isDark ? '#2A241D' : '#FFFFFF' }} />
-              <Button title="Block sender" size="md" variant="secondary" icon={<UserX size={18} color="#FF3B4E" />} onPress={() => act('block')} style={{ backgroundColor: isDark ? '#2A241D' : '#FFFFFF' }} />
+              <View style={{ flexDirection: 'row', gap: 10 }}>
+                <QuietAction icon={<Flag size={17} color={quiet} />} text={L('Report', 'রিপোর্ট')} color={quiet} onPress={() => act('report')} />
+                <QuietAction icon={<UserX size={17} color={quiet} />} text={L('Block sender', 'ব্লক করো')} color={quiet} onPress={() => act('block')} />
+              </View>
             </View>
           ) : null}
         </Animated.ScrollView>
@@ -475,7 +504,7 @@ const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
               font={note.font}
               text={note.body}
               greeting={note.greeting ?? ''}
-              from={note.sender ? note.sender.name : someone}
+              from={fromName}
               lang={lang}
               fromImage={note.sender?.image ?? null}
               width={SHARE_W - 44}
@@ -490,18 +519,13 @@ const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
       ) : null}
 
       {note ? (
-        <View style={[s.bar, { paddingBottom: insets.bottom + 10, backgroundColor: bg, borderTopColor: isDark ? '#2B2622' : '#EFE7DC' }]}>
-          <Pressable onPress={() => void download()} disabled={busy} style={[s.barBtn, s.barGhost, { borderColor: isDark ? '#3A332C' : '#E7DCCF' }]} accessibilityRole="button" accessibilityLabel={L('Save to gallery', 'গ্যালারিতে সেভ করো')}>
-            <Download size={18} color={ink} />
-            <Text style={[s.barGhostText, { color: ink }]}>{lang === 'bn' ? 'সেভ' : 'Save'}</Text>
-          </Pressable>
-          <Pressable onPress={() => void shareToStory()} disabled={busy} style={[s.barBtn, s.barGhost, s.barStory, { borderColor: isDark ? '#3A332C' : '#E7DCCF' }]} accessibilityRole="button" accessibilityLabel={L('Share to story', 'স্টোরিতে দাও')} testID="chithi-share-story">
-            <ImagePlus size={18} color={ink} />
-            <Text style={[s.barGhostText, { color: ink }]} numberOfLines={1} adjustsFontSizeToFit>{L('Share to story', 'স্টোরিতে দাও')}</Text>
-          </Pressable>
-          <Pressable onPress={() => void share()} disabled={busy} style={[s.barBtn, s.barPrimary]} accessibilityRole="button" accessibilityLabel={L('Share', 'শেয়ার করো')}>
-            {busy ? <ActivityIndicator color="#FFFFFF" /> : <Share2 size={18} color="#FFFFFF" />}
-            <Text style={s.barPrimaryText}>{lang === 'bn' ? 'শেয়ার করো' : 'Share'}</Text>
+        // One floating dock, like the tab bar: two quiet actions and the pink one.
+        <View style={[s.dock, { bottom: Math.max(insets.bottom, 12), backgroundColor: isDark ? '#26211C' : '#FFFFFF', borderColor: isDark ? 'rgba(255,255,255,0.10)' : 'rgba(60,40,20,0.08)' }]}>
+          <DockItem icon={<ArrowDownToLine size={22} color={ink} strokeWidth={2} />} text={L('Save', 'সেভ')} label={L('Save to gallery', 'গ্যালারিতে সেভ করো')} ink={ink} disabled={busy} onPress={() => void download()} />
+          <DockItem icon={<CircleFadingPlus size={22} color={ink} strokeWidth={2} />} text={L('Story', 'স্টোরি')} label={L('Share to story', 'স্টোরিতে দাও')} ink={ink} disabled={busy} onPress={() => void shareToStory()} testID="chithi-share-story" />
+          <Pressable onPress={() => void share()} disabled={busy} style={({ pressed }) => [s.dockShare, pressed && { opacity: 0.85, transform: [{ scale: 0.98 }] }]} accessibilityRole="button" accessibilityLabel={L('Share', 'শেয়ার করো')}>
+            {busy ? <ActivityIndicator color="#FFFFFF" /> : <Share2 size={20} color="#FFFFFF" strokeWidth={2.2} />}
+            <Text style={s.dockShareText}>{L('Share', 'শেয়ার করো')}</Text>
           </Pressable>
         </View>
       ) : null}
@@ -531,7 +555,8 @@ const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={s.sheetBackdrop}>
           <Pressable style={StyleSheet.absoluteFill} onPress={() => setAddressing(false)} />
           {note?.gift ? (
-            <View style={[s.sheet, { paddingBottom: insets.bottom + 16, backgroundColor: isDark ? '#1F1B17' : '#FFFFFF' }]}>
+            <View style={[s.sheet, { maxHeight: '88%', paddingBottom: kbUp ? 12 : insets.bottom + 16, backgroundColor: isDark ? '#1F1B17' : '#FFFFFF' }]}>
+              <View style={s.grab} />
               <View style={s.sheetHead}>
                 <Text style={[s.sheetTitle, { color: ink }]}>{L('Where should we send it?', 'কোথায় পাঠাবো?')}</Text>
                 <Pressable onPress={() => setAddressing(false)} hitSlop={10} accessibilityRole="button" accessibilityLabel="Close">
@@ -547,20 +572,20 @@ const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
                   </Text>
                 </View>
               </View>
-              <ScrollView keyboardShouldPersistTaps="handled" style={{ maxHeight: 360 }}>
-                <Field label={L('Full name', 'পুরো নাম')} value={addr.name} onChange={(v) => setAddr({ ...addr, name: v })} auto="name" />
-                <Field label={L('Phone', 'ফোন')} value={addr.phone} onChange={(v) => setAddr({ ...addr, phone: v })} keyboard="phone-pad" auto="tel" bad={!!addr.phone.trim() && !phoneOk} />
-                <Field label={L('House, road, building', 'বাসা, রাস্তা, বিল্ডিং')} value={addr.address} onChange={(v) => setAddr({ ...addr, address: v })} multiline auto="street-address" />
+              <ScrollView keyboardShouldPersistTaps="handled" style={{ flexShrink: 1 }}>
+                <Field label={L('Full name', 'পুরো নাম')} value={addr.name} onChange={(v) => setAddr(a => ({ ...a, name: v }))} auto="name" />
+                <Field label={L('Phone', 'ফোন')} value={addr.phone} onChange={(v) => setAddr(a => ({ ...a, phone: v }))} keyboard="phone-pad" auto="tel" bad={!!addr.phone.trim() && !phoneOk} />
+                <Field label={L('House, road, building', 'বাসা, রাস্তা, বিল্ডিং')} value={addr.address} onChange={(v) => setAddr(a => ({ ...a, address: v }))} multiline auto="street-address" />
                 <View style={{ flexDirection: 'row', gap: 10 }}>
                   <View style={{ flex: 1 }}>
-                    <Field label={L('Area / thana', 'এলাকা / থানা')} value={addr.area} onChange={(v) => setAddr({ ...addr, area: v })} />
+                    <Field label={L('Area / thana', 'এলাকা / থানা')} value={addr.area} onChange={(v) => setAddr(a => ({ ...a, area: v }))} />
                   </View>
                   <View style={{ flex: 1 }}>
-                    <Field label={L('City / district', 'শহর / জেলা')} value={addr.city} onChange={(v) => setAddr({ ...addr, city: v })} />
+                    <Field label={L('City / district', 'শহর / জেলা')} value={addr.city} onChange={(v) => setAddr(a => ({ ...a, city: v }))} />
                   </View>
                 </View>
-                <Field label={L('Postcode (optional)', 'পোস্টকোড (ঐচ্ছিক)')} value={addr.postcode ?? ''} onChange={(v) => setAddr({ ...addr, postcode: v })} keyboard="number-pad" auto="postal-code" />
-                <Field label={L('Note for the rider (optional)', 'ডেলিভারি ম্যানের জন্য নোট (ঐচ্ছিক)')} value={addr.note ?? ''} onChange={(v) => setAddr({ ...addr, note: v })} />
+                <Field label={L('Postcode (optional)', 'পোস্টকোড (ঐচ্ছিক)')} value={addr.postcode ?? ''} onChange={(v) => setAddr(a => ({ ...a, postcode: v }))} keyboard="number-pad" auto="postal-code" />
+                <Field label={L('Note for the rider (optional)', 'ডেলিভারি ম্যানের জন্য নোট (ঐচ্ছিক)')} value={addr.note ?? ''} onChange={(v) => setAddr(a => ({ ...a, note: v }))} />
               </ScrollView>
               <Pressable
                 onPress={() => void submitAccept()}
@@ -569,7 +594,7 @@ const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
                 accessibilityRole="button"
                 testID="chirkut-gift-confirm"
               >
-                {giftBusy ? <ActivityIndicator color="#FFFFFF" /> : <Text style={s.acceptBtnText}>{L("I'll take the gift", 'উপহারটা নেবো')}</Text>}
+                {giftBusy ? <ActivityIndicator color="#FFFFFF" /> : <Text style={s.acceptBtnText}>{L('Send it to me', 'উপহারটা নেবো')}</Text>}
               </Pressable>
             </View>
           ) : null}
@@ -578,6 +603,21 @@ const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
     </View>
   );
 };
+
+/** Always in reach, but never louder than reading or answering the letter. */
+const QuietAction = ({ icon, text, color, onPress }: { icon: React.ReactNode; text: string; color: string; onPress: () => void }) => (
+  <Pressable onPress={onPress} accessibilityRole="button" style={({ pressed }) => [s.quiet, pressed && { opacity: 0.6 }]}>
+    {icon}
+    <Text style={{ color, fontSize: 14.5, fontWeight: '600' }}>{text}</Text>
+  </Pressable>
+);
+
+const DockItem = ({ icon, text, label, ink, disabled, onPress, testID }: { icon: React.ReactNode; text: string; label: string; ink: string; disabled: boolean; onPress: () => void; testID?: string }) => (
+  <Pressable onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={label} testID={testID} style={({ pressed }) => [s.dockItem, pressed && { backgroundColor: 'rgba(127,110,90,0.14)' }]}>
+    {icon}
+    <Text style={[s.dockText, { color: ink }]} numberOfLines={1}>{text}</Text>
+  </Pressable>
+);
 
 const Field = ({
   label,
@@ -595,9 +635,12 @@ const Field = ({
   multiline?: boolean;
   auto?: any;
   bad?: boolean;
-}) => (
-  <View style={{ marginTop: 10 }}>
-    <Text style={s.fieldLabel}>{label}</Text>
+}) => {
+  const c = useColors();
+  const { isDark } = useAppTheme();
+  return (
+  <View style={{ marginTop: 14 }}>
+    <Text style={[s.fieldLabel, { color: c.textSecondary }]}>{label}</Text>
     <TextInput
       value={value}
       onChangeText={onChange}
@@ -605,11 +648,13 @@ const Field = ({
       multiline={multiline}
       autoComplete={auto}
       maxLength={multiline ? 240 : 80}
-      style={[s.field, multiline && { height: 70, textAlignVertical: 'top', paddingTop: 10 }, bad && { borderColor: '#F87171' }]}
-      placeholderTextColor="#9CA3AF"
+      autoCorrect={false}
+      accessibilityLabel={label}
+      style={[s.field, { backgroundColor: isDark ? '#2E2822' : c.background, color: c.textPrimary }, multiline && { height: 76, textAlignVertical: 'top', paddingTop: 12 }, bad && { borderColor: c.error }]}
     />
   </View>
-);
+  );
+};
 
 export default ChirkutNoteScreen;
 
@@ -641,35 +686,35 @@ const s = StyleSheet.create({
   anon: { marginTop: 14, fontSize: 13 },
   giftCard: { flexDirection: 'row', alignItems: 'center', borderRadius: 16, padding: 12, marginTop: 16 },
   giftImg: { width: 58, height: 58, borderRadius: 12, backgroundColor: '#F3F4F6' },
-  giftTitle: { fontFamily: 'Galada-Regular', fontSize: 17 },
-  giftState: { fontSize: 12.5, marginTop: 1, fontWeight: '600' },
-  giftAccept: { backgroundColor: PINK, borderRadius: 16, paddingHorizontal: 18, height: 34, justifyContent: 'center' },
-  giftAcceptText: { color: '#FFFFFF', fontWeight: '800', fontSize: 14 },
-  giftDecline: { backgroundColor: '#F3F4F6', borderRadius: 16, paddingHorizontal: 14, height: 34, justifyContent: 'center' },
-  giftDeclineText: { fontWeight: '700', fontSize: 14 },
+  giftTitle: { fontSize: 16, fontWeight: '700' },
+  giftState: { fontSize: 13.5, marginTop: 2, fontWeight: '500' },
+  giftAccept: { backgroundColor: PINK, borderRadius: 22, paddingHorizontal: 24, height: 44, justifyContent: 'center' },
+  giftAcceptText: { color: '#FFFFFF', fontWeight: '700', fontSize: 15 },
+  giftDecline: { backgroundColor: '#F1ECE5', borderRadius: 22, paddingHorizontal: 20, height: 44, justifyContent: 'center' },
+  giftDeclineText: { fontWeight: '700', fontSize: 15 },
   menu: { position: 'absolute', right: 12, borderRadius: 14, paddingVertical: 4, minWidth: 200, zIndex: 10, elevation: 8, shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 10, shadowOffset: { width: 0, height: 4 } },
   menuRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 12 },
   menuText: { fontSize: 15, fontWeight: '600' },
-  bar: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', gap: 10, paddingHorizontal: 16, paddingTop: 10, borderTopWidth: StyleSheet.hairlineWidth },
-  barBtn: { height: 50, borderRadius: 25, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
-  barGhost: { flex: 1, borderWidth: 1.5 },
-  barStory: { flex: 1.6, paddingHorizontal: 8 },
+  quiet: { minHeight: 44, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 7 },
+  dock: { position: 'absolute', left: 14, right: 14, height: 64, borderRadius: 32, borderWidth: StyleSheet.hairlineWidth, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 7, shadowColor: '#2B1A08', shadowOpacity: 0.16, shadowRadius: 18, shadowOffset: { width: 0, height: 8 }, elevation: 10 },
+  dockItem: { flex: 1, height: 50, borderRadius: 25, alignItems: 'center', justifyContent: 'center', gap: 3 },
+  dockText: { fontSize: 12, fontWeight: '600' },
+  dockShare: { flex: 1.7, height: 50, borderRadius: 25, backgroundColor: PINK, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  dockShareText: { color: '#FFFFFF', fontSize: 16, fontWeight: '700' },
   quote: { marginTop: 16, borderRadius: 12, borderLeftWidth: 4, paddingVertical: 10, paddingHorizontal: 14 },
   quoteHead: { fontSize: 12, fontWeight: '700', marginBottom: 3 },
   quoteText: { fontSize: 14.5, fontStyle: 'italic', lineHeight: 20 },
-  barGhostText: { fontSize: 15.5, fontWeight: '700' },
-  barPrimary: { flex: 1.5, backgroundColor: PINK, shadowColor: PINK, shadowOpacity: 0.35, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 4 },
-  barPrimaryText: { color: '#FFFFFF', fontSize: 15.5, fontWeight: '800' },
   sheetBackdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(17,17,24,0.55)' },
-  sheet: { borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 18 },
+  sheet: { borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: 18 },
   sheetHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  sheetTitle: { fontFamily: 'Galada-Regular', fontSize: 24 },
-  sheetGift: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#FFF5F9', borderRadius: 14, padding: 10, marginTop: 8 },
+  sheetTitle: { fontSize: 20, fontWeight: '800' },
+  grab: { alignSelf: 'center', width: 36, height: 5, borderRadius: 3, backgroundColor: 'rgba(127,120,110,0.35)', marginTop: -8, marginBottom: 12 },
+  sheetGift: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#FFF5F9', borderRadius: 18, padding: 12, marginTop: 10 },
   sheetGiftImg: { width: 48, height: 48, borderRadius: 10 },
   sheetGiftName: { fontSize: 15, fontWeight: '800' },
-  sheetGiftSub: { fontSize: 12, marginTop: 2 },
-  fieldLabel: { fontSize: 12.5, color: '#4B5563', fontWeight: '700', marginBottom: 4 },
-  field: { borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 10, paddingHorizontal: 12, height: 44, fontSize: 15, color: '#111827', backgroundColor: '#FAFAFA' },
-  acceptBtn: { marginTop: 16, backgroundColor: PINK, borderRadius: 22, height: 48, alignItems: 'center', justifyContent: 'center' },
-  acceptBtnText: { color: '#FFFFFF', fontFamily: 'Galada-Regular', fontSize: 20 },
+  sheetGiftSub: { fontSize: 13, lineHeight: 18, marginTop: 2 },
+  fieldLabel: { fontSize: 13.5, fontWeight: '600', marginBottom: 6 },
+  field: { borderWidth: 1, borderColor: 'transparent', borderRadius: 14, paddingHorizontal: 14, height: 48, fontSize: 16 },
+  acceptBtn: { marginTop: 16, backgroundColor: PINK, borderRadius: 25, height: 50, alignItems: 'center', justifyContent: 'center' },
+  acceptBtnText: { color: '#FFFFFF', fontSize: 16, fontWeight: '700' },
 });

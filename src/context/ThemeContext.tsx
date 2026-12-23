@@ -3,6 +3,7 @@ import React, {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useState,
 } from 'react';
 import { Appearance, Platform } from 'react-native';
@@ -135,6 +136,8 @@ type ThemeContextValue = {
   isDark: boolean;
   colors: AppColors;
   toggleDarkMode: () => void;
+  /** Inside a chat with a wallpaper or theme: bars are see-through there. */
+  overPicture?: boolean;
   /** Increments on every theme switch — use as key/dep to force re-computation of module-level StyleSheets. */
   themeVersion: number;
 };
@@ -199,6 +202,24 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       {children}
     </ThemeContext.Provider>
   );
+}
+
+/**
+ * Colours for a chat with a wallpaper or theme: bubbles, times and the message box follow what is
+ * behind them, not only the app's light or dark mode. `null` leaves the app's colours alone.
+ */
+export function chatPalette(app: AppColors, backdrop: { dark: boolean; bubbleOut: string | null } | null): AppColors {
+  if (!backdrop) return app;
+  const extra = backdrop.dark
+    ? { surface: '#23232C', surface2: '#2C2C37', textSecondary: '#C9CBD6', textTertiary: '#A3A6B2', glass: 'rgba(18,18,24,0.72)' }
+    : { surface: '#FFFFFF', surface2: '#FFFFFF', textSecondary: '#454957', textTertiary: '#5D6170', glass: 'rgba(255,255,255,0.78)' };
+  const base = backdrop.dark ? darkColors : lightColors;
+  return { ...base, ...extra, bubbleOut: backdrop.bubbleOut ?? base.bubbleOut };
+}
+export function ChatPaletteProvider({ colors, isDark, overPicture, children }: { colors: AppColors; isDark: boolean; overPicture: boolean; children: React.ReactNode }) {
+  const parent = useContext(ThemeContext);
+  const value = useMemo(() => ({ ...parent, colors, isDark, overPicture }), [parent, colors, isDark, overPicture]);
+  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
 
 export function useAppTheme(): ThemeContextValue {

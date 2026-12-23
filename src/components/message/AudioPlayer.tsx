@@ -231,15 +231,16 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
         player.removePlayBackListener();
         await player.stopPlayer();
       } catch {}
-      player.setSubscriptionDuration(TICK_MS);
+      player.setSubscriptionDuration(TICK_MS / 1000); // the library takes seconds
       const resumeFrom = positionRef.current;
-      await player.startPlayer(fileToPlay);
-      if (resumeFrom > 0) await player.seekToPlayer(resumeFrom).catch(() => {});
+      // Added first: a tick that finds no listener stops the updates for good.
       player.addPlayBackListener(e => {
         if (e.duration > 0) setPlayerDurationMs(e.duration);
         if (!scrubbingRef.current) moveTo(e.currentPosition);
         if (e.duration > 0 && e.currentPosition >= e.duration) finish();
       });
+      await player.startPlayer(fileToPlay);
+      if (resumeFrom > 0) await player.seekToPlayer(resumeFrom).catch(() => {});
       setStatus('playing');
       if (speed !== 1) await player.setPlaybackSpeed(speed).catch(() => {});
     } catch {
@@ -413,7 +414,7 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
         </GestureDetector>
         <View style={styles.metaRow}>
           <Text style={[styles.durationText, { color: colors.time }]}>
-            {`${elapsed} / ${total}`}
+            {durationMs > 0 ? `${elapsed} / ${total}` : elapsed}
           </Text>
           {createdAt && (
             <Text style={[styles.timeText, { color: colors.time }]}>
@@ -454,8 +455,10 @@ const styles = themedStyles(() => StyleSheet.create({
     fontSize: 15,
     marginLeft: 2,
   },
+  // Never shrinks: the bubble grows when the speed button shows, so nothing overlaps.
   waveformContainer: {
-    flex: 1,
+    flexGrow: 1,
+    flexShrink: 0,
     gap: 4,
   },
   waveform: {

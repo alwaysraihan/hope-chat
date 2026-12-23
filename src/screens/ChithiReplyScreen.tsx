@@ -12,6 +12,7 @@ import { NavHeader } from '../ui';
 import { Toast } from '../components/Toast';
 import { useAppTheme } from '../context/ThemeContext';
 import { useAppSelector } from '../hooks/redux';
+import { useKeyboardUp } from '../hooks/useKeyboardUp';
 import { useChithiLang } from '../services/chithiLang';
 import { replyToChirkut, type ChirkutReplyFailure } from '../services/chirkutService';
 
@@ -42,8 +43,10 @@ const ChithiReplyScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
   const token = useAppSelector((s: any) => s.auth.token) as string | null;
   const id = Number(route?.params?.id);
 
+  const kbUp = useKeyboardUp();
+  // Starts like the Chithi it answers: anonymous for an anonymous one, with your name for a named one.
   const [text, setText] = useState('');
-  const [anonymous, setAnonymous] = useState(true);
+  const [anonymous, setAnonymous] = useState(route?.params?.anonymous !== false);
   const [busy, setBusy] = useState(false);
 
   const bg = isDark ? '#16130F' : '#FBF7F2';
@@ -120,7 +123,7 @@ const ChithiReplyScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
             />
           </View>
         </ScrollView>
-        <View style={[s.bar, { paddingBottom: insets.bottom + 10, backgroundColor: bg, borderTopColor: isDark ? '#2B2622' : '#EFE7DC' }]}>
+        <View style={[s.bar, { paddingBottom: kbUp ? 10 : insets.bottom + 10, backgroundColor: bg, borderTopColor: isDark ? '#2B2622' : '#EFE7DC' }]}>
           <Pressable
             onPress={() => void send()}
             disabled={!canSend}
@@ -141,7 +144,7 @@ export default ChithiReplyScreen;
 
 const s = StyleSheet.create({
   root: { flex: 1 },
-  input: { minHeight: 180, borderRadius: 14, borderWidth: 1, padding: 14, fontSize: 17, lineHeight: 24, textAlignVertical: 'top' },
+  input: { minHeight: 130, borderRadius: 14, borderWidth: 1, padding: 14, fontSize: 17, lineHeight: 24, textAlignVertical: 'top' },
   count: { alignSelf: 'flex-end', fontSize: 12, marginTop: 6 },
   option: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 14, borderWidth: 1.5, padding: 14 },
   radio: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },

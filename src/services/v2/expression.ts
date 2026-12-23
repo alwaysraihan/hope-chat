@@ -248,39 +248,39 @@ export function matchWordPreset(text: string, prefs: Pick<ExpressionPrefs, 'word
 
 /* ───────── Themes ───────── */
 
-export type ThemeGroup = 'Local' | 'Animated' | 'Classic';
-export type ThemeEntry = ThemePreview & { group: ThemeGroup; animated: boolean; description: string };
+export type ThemeGroup = 'Bangla' | 'Animated' | 'Classic';
+/** `wallpaper` is a built-in wallpaper id (see wallpapers.ts); the default theme has none. */
+export type ThemeEntry = ThemePreview & { group: ThemeGroup; animated: boolean; description: string; wallpaper?: string };
 
-const entry = (t: ThemePreview, group: ThemeGroup, description: string, animated = false): ThemeEntry => ({ ...t, group, animated, description });
+const local = (id: number, name: string, wallpaper: string, bg: string, outgoing: string, description: string, dark = false): ThemeEntry => ({
+  id, name, wallpaper, bg: [bg], outgoing, outgoingText: '#FFFFFF', description, group: 'Bangla', animated: false,
+  incoming: dark ? '#23232C' : '#FFFFFF', incomingText: dark ? '#F4F4F6' : '#0E0F14',
+});
 
 /**
- * Gallery list. Ids 1-5 are the presets the thread can already render.
- * MOCK(backend): GET /api/v1/chat-themes -> [{ id, name, bg, incoming, outgoing, wallpaperUrl?, animated, version }].
- * Ids 6+ are shown only with mocks on, until the thread and server know them (an old app falls back to flat colour).
+ * Gallery list. The server stores the id as text and shares it with everyone in the chat; an app that
+ * does not know an id shows the plain background. Every outgoing colour carries white text.
  */
 export function getThemeGallery(): ThemeEntry[] {
-  const base = getThemePreviews();
-  const desc: Record<number, [ThemeGroup, string, boolean?]> = {
-    1: ['Classic', 'The HopeChat pink. Follows light and dark.'],
-    2: ['Classic', 'True dark with a violet accent.'],
-    3: ['Classic', 'Cool and calm.'],
-    4: ['Classic', 'Light and quiet.'],
-    5: ['Classic', 'Warm peach to rose.'],
+  const info: Record<number, [string, string | undefined]> = {
+    1: ['The HopeChat pink. Follows light and dark.', undefined],
+    2: ['Soft aurora on a dark sky, violet bubbles.', 'aurora-night'],
+    3: ['A sailboat on a calm Padma morning.', 'padma'],
+    4: ['Fresh, light and quiet.', 'mint'],
+    5: ['Warm peach to rose at the end of the day.', 'sunset'],
   };
-  const list = base.map(t => entry(t, desc[t.id]?.[0] ?? 'Classic', desc[t.id]?.[1] ?? '', !!desc[t.id]?.[2]));
-  if (!V2_MOCKS_ENABLED) return list;
-  const extra: ThemeEntry[] = [
-    entry({ id: 6, name: 'Boishakh', bg: ['#FFF0DC'], incoming: '#FFFFFF', outgoing: '#B3142D', outgoingText: '#FFFFFF', incomingText: '#2A1B1B' }, 'Local', 'Red and white, like a Pohela Boishakh panjabi.'),
-    entry({ id: 7, name: 'Eid', bg: ['#0B3B35'], incoming: '#1E5A51', outgoing: '#E3BC5E', outgoingText: '#1F1700', incomingText: '#F7F3E6' }, 'Local', 'Deep green night with gold bubbles.'),
-    entry({ id: 8, name: 'Shapla', bg: ['#DDEFE8'], incoming: '#FFFFFF', outgoing: '#0F766E', outgoingText: '#FFFFFF', incomingText: '#143028' }, 'Local', 'Water-lily white over pond green.'),
-    entry({ id: 9, name: 'Falgun', bg: ['#FFE08A'], incoming: '#FFFFFF', outgoing: '#92400E', outgoingText: '#FFFFFF', incomingText: '#3B2A00' }, 'Local', 'Marigold yellow for spring.'),
-    entry({ id: 10, name: 'Monsoon', bg: ['#34475A'], incoming: '#4A6075', outgoing: '#1B5D79', outgoingText: '#FFFFFF', incomingText: '#FFFFFF' }, 'Animated', 'Soft rain on a grey-blue sky.', true),
-    entry({ id: 11, name: 'Shiuli', bg: ['#FFE7ED'], incoming: '#FFFFFF', outgoing: '#A8124F', outgoingText: '#FFFFFF', incomingText: '#33202A' }, 'Animated', 'Autumn flowers drift down slowly.', true),
+  return [
+    ...getThemePreviews().map((t): ThemeEntry => ({ ...t, group: 'Classic', animated: false, description: info[t.id]?.[0] ?? '', wallpaper: info[t.id]?.[1] })),
+    local(6, 'Boishakh', 'alpona', '#FFF1DF', '#B3142D', 'Alpona in red and white for Pohela Boishakh.'),
+    local(7, 'Eid', 'eid', '#0F4A42', '#8A6414', 'Crescent, lanterns and a deep green night.', true),
+    local(8, 'Shapla', 'shapla', '#CDE8DD', '#0F766E', 'Water lilies on a still pond.'),
+    local(9, 'Falgun', 'falgun', '#FFEBB0', '#92400E', 'Marigold garlands for spring.'),
+    local(10, 'Monsoon', 'monsoon', '#40566B', '#1B6A8C', 'Soft rain over dark hills.', true),
+    local(11, 'Shiuli', 'shiuli', '#FFE0E9', '#A8124F', 'Autumn shiuli scattered on pink.'),
   ];
-  return [...extra.filter(t => t.group === 'Local'), ...list, ...extra.filter(t => t.group === 'Animated')];
 }
 
-export const THEME_FILTERS: Array<'All' | ThemeGroup> = ['All', 'Local', 'Animated', 'Classic'];
+export const THEME_FILTERS: Array<'All' | ThemeGroup> = ['All', 'Bangla', 'Animated', 'Classic'];
 export function filterThemes(list: ThemeEntry[], group: 'All' | ThemeGroup): ThemeEntry[] {
   return group === 'All' ? list : list.filter(t => t.group === group);
 }
@@ -291,7 +291,7 @@ export type WallpaperSettings = { color: string | null; blur: number; dim: numbe
 export const DEFAULT_WALLPAPER: WallpaperSettings = { color: null, blur: 0, dim: 10, darkDim: 30 };
 export const WALLPAPER_COLORS = ['#FFE3C8', '#C9E6E1', '#D9F0FF', '#FFD6E4', '#E6DDFB', '#12121A', '#0B3B35', '#FFF3B0'];
 
-// MOCK(backend): wallpaper is local only (backend guide section 14). The thread must read these to apply colour, blur and dim.
+// Kept on this phone. The chat reads them through wallpapers.ts.
 export function getWallpaperSettings(chatId?: string): WallpaperSettings {
   try {
     const raw = store().getString(`wp:${chatId ?? 'global'}`);

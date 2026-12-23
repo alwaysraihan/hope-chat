@@ -31,6 +31,10 @@ interface MessageHeaderProps {
   /** A group call is going on: a pink "Join" replaces the audio/video buttons. */
   onJoinCall?: () => void;
   joinCallKind?: 'audio' | 'video';
+  /** Safe area above the bar: the header paints behind the status bar. */
+  topInset?: number;
+  /** See-through, for a chat with a wallpaper. */
+  glass?: boolean;
 }
 
 
@@ -47,6 +51,8 @@ const MessageHeader: React.FC<MessageHeaderProps> = ({
   isEncrypted = false,
   onJoinCall,
   joinCallKind = 'audio',
+  topInset = 0,
+  glass = false,
 }) => {
   const colors = useColors();
   const styles = useMemo(() => stylesFor(colors), [colors]);
@@ -62,12 +68,12 @@ const MessageHeader: React.FC<MessageHeaderProps> = ({
   ];
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { paddingTop: topInset + 6, backgroundColor: glass ? colors.glass : colors.cardBg }]}>
       <TouchableOpacity
         onPress={onBackPress}
         accessibilityRole="button"
         accessibilityLabel="Back"
-        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+        style={styles.actionBtn}
       >
         <ChevronLeft color={colors.primary} size={26} />
       </TouchableOpacity>
@@ -123,12 +129,12 @@ const MessageHeader: React.FC<MessageHeaderProps> = ({
             onPress={onPress}
             style={styles.actionBtn}
           >
-            <Icon size={19} color={colors.textPrimary} />
+            <Icon size={22} color={colors.textPrimary} />
           </TouchableOpacity>
         ))}
         {onMorePress && (
           <TouchableOpacity accessibilityRole="button" accessibilityLabel="More options" onPress={onMorePress} style={styles.actionBtn}>
-            <MoreVertical size={18} color={colors.textPrimary} />
+            <MoreVertical size={21} color={colors.textPrimary} />
           </TouchableOpacity>
         )}
       </View>
@@ -141,14 +147,13 @@ export default React.memo(MessageHeader);
 const stylesFor = (colors: ReturnType<typeof useColors>) =>
   StyleSheet.create({
     container: {
-      backgroundColor: colors.cardBg,
       borderBottomWidth: StyleSheet.hairlineWidth,
       borderBottomColor: colors.hairline,
-      paddingVertical: 10,
-      paddingHorizontal: 14,
+      paddingBottom: 6,
+      paddingHorizontal: 6,
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 10,
+      gap: 2,
     },
     profile: {
       flex: 1,
@@ -192,7 +197,6 @@ const stylesFor = (colors: ReturnType<typeof useColors>) =>
     actions: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 4,
     },
     joinBtn: {
       flexDirection: 'row',
@@ -209,11 +213,9 @@ const stylesFor = (colors: ReturnType<typeof useColors>) =>
       fontWeight: '700',
     },
     actionBtn: {
-      width: 38,
-      height: 38,
+      width: 44,
+      height: 44,
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: colors.surface,
-      borderRadius: 19,
     },
   });

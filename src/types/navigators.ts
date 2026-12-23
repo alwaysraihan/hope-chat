@@ -140,9 +140,10 @@ type RootStackNavigatorParamList = AuthNavigatorParamList & {
   /** চিরকুট inbox: personal, or a page's (pageId); `id` opens that note. */
   Chirkut: { id?: string | number; pageId?: string | number } | undefined;
   /** One চিঠি on its own screen: pass the note (from the list) or its id (from a notification). */
-  ChithiReply: { id: number };
+  /** `anonymous`: whether the Chithi being answered was; the reply starts with the same choice. */
+  ChithiReply: { id: number; anonymous?: boolean };
   HopeAI: undefined;
-  ChirkutNote: { note?: import('../services/chirkutService').Chirkut; id?: string | number; link?: string | null; accept?: boolean; sealed?: boolean };
+  ChirkutNote: { note?: import('../services/chirkutService').Chirkut; id?: string | number; link?: string | null; accept?: boolean; sealed?: boolean; /** One you sent (from the Sent list). */ sent?: boolean };
   TypingIndicator: undefined;
   BlockedUser: {
     /** Opened from a message request: close the request too. */

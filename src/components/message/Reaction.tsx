@@ -38,7 +38,7 @@ import { copyableText } from '../../utils/copyableText';
 import { useInboxRowActions } from '../../context/InboxContext';
 import { ExtendedMessage, Anchor } from '../types/chat';
 import { themedStyles, colorss } from '../../theme';
-import { useColors } from '../../context/ThemeContext';
+import { useAppTheme, useColors } from '../../context/ThemeContext';
 
 //  Types
 
@@ -98,7 +98,7 @@ interface TimeMetaProps {
 
 const MessageTimeMeta: React.FC<TimeMetaProps> = ({ createdAt, isOwn, edited, showTime, status }) => {
   const timeString = showTime && createdAt ? formatMessageTime(createdAt) : '';
-  const colors = useColors();
+  const { colors, overPicture } = useAppTheme();
   if (!timeString && !status) return null;
 
   return (
@@ -106,6 +106,7 @@ const MessageTimeMeta: React.FC<TimeMetaProps> = ({ createdAt, isOwn, edited, sh
       style={[
         styles.timeMeta,
         isOwn ? styles.timeMetaRight : styles.timeMetaLeft,
+        overPicture && { backgroundColor: colors.glass, borderRadius: 10, paddingHorizontal: 7, paddingVertical: 2 },
       ]}
     >
       {timeString ? (

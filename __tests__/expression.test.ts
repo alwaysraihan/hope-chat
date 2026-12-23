@@ -47,8 +47,8 @@ describe('helpers', () => {
     expect(matchWordPreset('eid mubarak', { ...on, wordEffectsEnabled: false })).toBeNull();
   });
   it('filters themes and clamps', () => {
-    const l = [{ group: 'Local' }, { group: 'Classic' }] as any;
-    expect(filterThemes(l, 'Local')).toHaveLength(1);
+    const l = [{ group: 'Bangla' }, { group: 'Classic' }] as any;
+    expect(filterThemes(l, 'Bangla')).toHaveLength(1);
     expect(filterThemes(l, 'All')).toHaveLength(2);
     expect(clampPct(70, 60)).toBe(60);
     expect(clampPct(-3)).toBe(0);
@@ -62,6 +62,7 @@ describe('adapters with mocks off', () => {
     const m = require('../src/services/v2/expression');
     expect(m.getStickerPacks()).toEqual([]);
     expect(m.searchGifs('')).toEqual([]);
-    expect(m.getThemeGallery().every((t: { id: number }) => t.id <= 5)).toBe(true);
+    // Themes are drawn by the app itself, so they do not depend on sample data.
+    expect(m.getThemeGallery()).toHaveLength(11);
   });
 });

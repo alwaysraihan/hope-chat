@@ -2,12 +2,11 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Linking, Pressable, ScrollView, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { BellOff, Bell, Info, Lock, Megaphone } from 'lucide-react-native';
+import { BellOff, Bell, Info, Lock } from 'lucide-react-native';
 import { useColors } from '../context/ThemeContext';
 import { IconButton, NavHeader, type } from '../ui';
 import { OfficialAvatar, OfficialBadge } from '../components/official/OfficialAvatar';
 import { clearChatNotification } from '../services/notifications/messageNotification';
-import { V2_MOCKS_ENABLED } from '../services/v2/mockFlag';
 import MediaPreviewModal from '../components/message/ImagePreviewModal';
 import { officialTarget } from '../services/v2/officialLinks';
 import { Toast } from '../components/Toast';
@@ -87,16 +86,6 @@ export default function OfficialChatScreen() {
           </View>
           <Text style={{ fontSize: 13, color: c.textSecondary }}>{account.tagline}</Text>
         </View>
-        {/* Ads are not live yet: no row that opens an empty page. */}
-        {V2_MOCKS_ENABLED ? (
-        <Pressable onPress={() => nav.navigate('BusinessOffers')} accessibilityRole="button" accessibilityLabel="Business offers, sponsored and read-only" style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, paddingHorizontal: 14, borderRadius: 16, backgroundColor: c.surface }}>
-          <Megaphone size={20} color={c.textPrimary} />
-          <View style={{ flex: 1 }}>
-            <Text style={[type.rowTitle, { color: c.textPrimary }]}>Business offers</Text>
-            <Text style={[type.caption, { color: c.textSecondary }]}>Sponsored · read-only</Text>
-          </View>
-        </Pressable>
-        ) : null}
         {updates.map(u => {
           const showDay = u.day !== lastDay;
           lastDay = u.day;

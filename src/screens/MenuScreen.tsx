@@ -47,7 +47,6 @@ import {
   setActivePage,
 } from '../redux/features/auth/authSlice';
 import { useLanguage } from '../context/LanguageContext';
-import { V2_MOCKS_ENABLED } from '../services/v2/mockFlag';
 import { openHopenityBestEffort } from '../services/hopenityLinking';
 import { useT } from '../hooks/useT';
 import { performLogout } from '../services/logout';
@@ -371,29 +370,13 @@ const MenuScreen: React.FC<Props> = ({ navigation }) => {
             title="Sticker store"
             onPress={() => navigation.navigate('StickerStore')}
           />
-          {/* Ads are not live yet, so release builds do not list their settings. */}
-          {V2_MOCKS_ENABLED ? (
-            <Row
-              iconBg="#FF453A"
-              icon={<Megaphone {...ic} />}
-              title="Ad preferences"
-              onPress={() => navigation.navigate('AdPreferences')}
-            />
-          ) : null}
+          <Row
+            iconBg="#FF453A"
+            icon={<Megaphone {...ic} />}
+            title="Ad preferences"
+            onPress={() => navigation.navigate('AdPreferences')}
+          />
         </Group>
-
-        {/* Shop tools have no server yet, so release builds do not list them. */}
-        {V2_MOCKS_ENABLED ? (
-          <>
-            <SectionLabel>Your shop (sample)</SectionLabel>
-            <Group>
-              <Row first iconBg="#1FB37A" icon={<MessageCircleMore {...ic} />} title="Shop inbox" onPress={() => navigation.navigate('SellerInbox')} />
-              <Row iconBg="#FF9F0A" icon={<Megaphone {...ic} />} title="Advertise your shop" subtitle="Click-to-chat ads" onPress={() => navigation.navigate('ShopCampaigns')} />
-              <Row iconBg="#636366" icon={<Clock {...ic} />} title="Away message and hours" onPress={() => navigation.navigate('ShopAwayHours')} />
-              <Row iconBg="#FF4E8C" icon={<Zap {...ic} />} title="Chat with a shop" subtitle="See it as a customer" onPress={() => navigation.navigate('ShopChatSample', { as: 'customer' })} />
-            </Group>
-          </>
-        ) : null}
 
         <SectionLabel>More from Hopenity</SectionLabel>
         <View style={styles.family}>

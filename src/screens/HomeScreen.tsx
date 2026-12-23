@@ -93,6 +93,7 @@ const TABS: ChatTab[] = [
 ];
 
 /** A sealed Chithi letter placed among the chats by time. */
+const AD_VIEWABILITY = { itemVisiblePercentThreshold: 60, minimumViewTime: 1000 };
 type ListRow = ConversationSummary | { chithi: Chirkut } | { ad: Ad } | { official: true };
 
 const rowAt = (r: ListRow): number =>
@@ -169,11 +170,19 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [allConversations, privacyVersion],
   );
+  const activePage = useAppSelector(state => state.auth.activePage);
   const sp = useSponsoredAd({
-    onOpen: ad => navigation.navigate('ClickToChatAd', { ad }),
+    enabled: !activePage,
     onPrefs: () => navigation.navigate('AdPreferences'),
   });
-  const activePage = useAppSelector(state => state.auth.activePage);
+  // An ad counts as seen only after most of its row was on screen for a second.
+  const onAdSeen = sp.onSeen;
+  const onListViewable = useCallback(
+    ({ viewableItems }: { viewableItems: Array<{ item: ListRow }> }) => {
+      if (viewableItems.some(v => 'ad' in v.item)) onAdSeen();
+    },
+    [onAdSeen],
+  );
   // Sealed Chithi letters sit in the list as ordinary rows (opened with a tap).
   const { letters: sealedLetters, link: chithiLink } = useSealedChithi(token, activePage ? activePage.id : null);
   // চিরকুট is its own tab now; keep its badge fresh whenever the chat list shows.
@@ -1116,6 +1125,8 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
             ListHeaderComponent={listHeader}
             showsVerticalScrollIndicator={false}
             contentContainerStyle={styles.listContent}
+            onViewableItemsChanged={onListViewable}
+            viewabilityConfig={AD_VIEWABILITY}
             onEndReached={() => void loadMoreConversations()}
             onEndReachedThreshold={0.5}
             refreshControl={

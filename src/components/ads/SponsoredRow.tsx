@@ -35,7 +35,7 @@ export default function SponsoredRow({
         <View style={{ flex: 1 }}>
           <Text style={{ fontSize: 15, fontWeight: '700', color: c.textPrimary }}>{hidden ? 'Ad hidden' : 'Reported and hidden'}</Text>
           <Text style={{ fontSize: 13.5, color: c.textSecondary }}>
-            {hidden ? `You won’t see ${ad.advertiser.name} ads again.` : 'We’ll review it. You’ll get a note here when we decide.'}
+            {hidden ? `You won’t see ${ad.advertiser.name} ads again.` : 'The Hopenity team will review it.'}
           </Text>
         </View>
         {hidden && onUndo ? (
@@ -52,7 +52,7 @@ export default function SponsoredRow({
       onLongPress={onMenu}
       accessibilityRole="button"
       accessibilityLabel={`Sponsored. ${ad.advertiser.name}. ${ad.headline}. ${ad.cta}.`}
-      accessibilityHint="Opens a chat with this business. Press and hold for ad options."
+      accessibilityHint={`${ad.linkUrl ? 'Opens the advertiser’s link' : 'Opens the post in Hopenity'}. Press and hold for ad options.`}
       accessibilityActions={[{ name: 'more', label: 'Ad options' }]}
       onAccessibilityAction={() => onMenu()}
       style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 16, paddingRight: 4, minHeight: 72, backgroundColor: pressed ? c.surface2 : 'transparent' })}

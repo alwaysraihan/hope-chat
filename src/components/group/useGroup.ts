@@ -28,7 +28,7 @@ export function useGroup(groupId: string): GroupCtx {
   const [loading, setLoading] = useState(true);
 
   const reload = useCallback(async () => {
-    if (!token) return;
+    if (!token || !groupId) return;
     const next = await fetchGroupInfo(groupId, token);
     // A failed refresh keeps what is already on screen; a failed first load leaves info null (screens show an error).
     setInfo(prev => next ?? prev);

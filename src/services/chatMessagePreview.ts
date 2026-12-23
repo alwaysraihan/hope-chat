@@ -1,4 +1,5 @@
 import { decodePollText } from './v2/pollWire';
+import { chatInfoLine } from './chatInfoLineText';
 import { parseLocationText } from './location/geo';
 import type {
   BookingCardPayload,
@@ -122,6 +123,8 @@ export type ChatListPreviewContext = {
   isGroup?: boolean;
   /** Display name of whoever sent the last message (group chats only). */
   senderName?: string | null;
+  /** The other person in a one-to-one chat, for lines such as "Raihan changed the theme". */
+  peerName?: string | null;
 };
 
 /** First name only, capped so "Raihan: Photo" stays readable on one line. */
@@ -234,6 +237,8 @@ export function formatChatListPreview(
   if (live) return live;
   const line = serverLinePreview(last.content, own);
   if (line) return line;
+  const info = chatInfoLine(last.content, own, ctx?.senderName ? previewSenderFirstName(ctx.senderName) : ctx?.peerName, appLanguage());
+  if (info) return info;
   const typed = typedKindPreview(last, own);
   if (typed) {
     if (typed.noPrefix) return typed.text;

@@ -5,7 +5,7 @@
  * A note can come with a real gift: Accept (give a delivery address) or Decline, from the tile or the open note.
  * Not accepted in 7 days, or declined: the sender is refunded. The sender's contact is never shown here.
  */
-import { Check, Link as LinkIcon } from 'lucide-react-native';
+import { Check, Link as LinkIcon, Reply } from 'lucide-react-native';
 import FastImage from '@d11/react-native-fast-image';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -31,6 +31,7 @@ import { LargeTitleHeader, NavHeader, SectionLabel, Button, EmptyState, ErrorSta
 import { useChithiLang, type ChithiLang } from '../services/chithiLang';
 import { paperLook, chirkutFont, chirkutFontSize } from '../components/chirkut/ChirkutPaper';
 import SealedChithiTile from '../components/chirkut/SealedChithiTile';
+import SentChithiList from '../components/chirkut/SentChithiList';
 import WaxSeal from '../components/chirkut/WaxSeal';
 import { SvgXml } from 'react-native-svg';
 import { decorSvg, templateMeta } from '../components/chirkut/chithiTemplates';
@@ -65,7 +66,7 @@ const giftState = (g: ChirkutGift, lang: ChithiLang = 'bn'): { text: string; ton
   switch (g.status) {
     case 'AWAITING_ACCEPT': {
       const d = daysLeft(g.acceptBy);
-      return { text: d != null ? L(`Tap Accept to take it · ${d} days left`, `নিতে চাইলে Accept করো · ${d} দিন বাকি`) : L('Tap Accept to take it', 'নিতে চাইলে Accept করো'), tone: 'action' };
+      return { text: d != null ? L(`Accept to receive it · ${d} days left`, `নিতে চাইলে “নেবো” চাপো · ${d} দিন বাকি`) : L('Accept to receive it', 'নিতে চাইলে “নেবো” চাপো'), tone: 'action' };
     }
     case 'ACCEPTED':
       return { text: L('Accepted · packing it for you', 'নেওয়া হয়েছে · প্যাক করা হচ্ছে'), tone: 'good' };
@@ -124,6 +125,9 @@ const ChirkutScreen: React.FC<{ navigation: any; route: any; asTab?: boolean }> 
     return () => clearInterval(t);
   }, []);
   const [unread, setUnread] = useState(0);
+  // Sent Chithi belong to the person, so a page's inbox has no Sent list.
+  const [box, setBox] = useState<'inbox' | 'sent'>('inbox');
+  const showSent = box === 'sent' && !pageId && !!token;
   const [link, setLink] = useState<string | null>(null);
 
   const load = useCallback(
@@ -228,6 +232,7 @@ const ChirkutScreen: React.FC<{ navigation: any; route: any; asTab?: boolean }> 
             from={item.sender ? item.sender.name : someone}
             time={ago(item.createdAt, lang)}
             hasGift={Boolean(item.gift)}
+            isReply={Boolean(item.replyTo)}
             lang={lang}
           />
         </Pressable>
@@ -264,22 +269,29 @@ const ChirkutScreen: React.FC<{ navigation: any; route: any; asTab?: boolean }> 
         {!item.read ? <View style={st.dot} /> : null}
         <Text
           style={{ color: t.ink, fontFamily: tileFont, fontSize: tileSize, lineHeight: Math.round(tileSize * 1.6) }}
-          numberOfLines={item.gift ? 3 : 4}
+          numberOfLines={item.gift || item.replyTo ? 3 : 4}
         >
           {item.body}
         </Text>
         <Text style={[st.tileFrom, { color: t.ink + 'AA' }]} numberOfLines={1}>
           {item.sender ? `— ${item.sender.name}` : `— ${someone}`}
         </Text>
-        <Text style={[st.tileTime, { color: t.ink + '80' }]} numberOfLines={1}>
-          {ago(item.createdAt, lang)}
-        </Text>
+        {item.replyTo ? (
+          <View style={st.tileReply}>
+            <Reply size={13} color={t.ink} />
+            <Text style={[st.tileReplyText, { color: t.ink }]} numberOfLines={1}>{L('Replied to your Chithi', 'তোমার চিঠির উত্তর')}</Text>
+          </View>
+        ) : (
+          <Text style={[st.tileTime, { color: t.ink + '80' }]} numberOfLines={1}>
+            {ago(item.createdAt, lang)}
+          </Text>
+        )}
         {item.gift ? (
           <View style={st.tileGift}>
             <Text style={st.tileGiftName} numberOfLines={1}>{`🎁 ${giftName(item.gift, lang)}`}</Text>
             {item.gift.status === 'AWAITING_ACCEPT' ? (
-              <Pressable onPress={() => startAccept(item)} style={st.tileAccept} hitSlop={6} accessibilityRole="button" accessibilityLabel="Accept the gift">
-                <Text style={st.tileAcceptText}>Accept</Text>
+              <Pressable onPress={() => startAccept(item)} style={st.tileAccept} hitSlop={12} accessibilityRole="button" accessibilityLabel={L('Accept the gift', 'উপহারটা নাও')}>
+                <Text style={st.tileAcceptText}>{L('Accept', 'নেবো')}</Text>
               </Pressable>
             ) : (
               <Text style={st.tileGiftState} numberOfLines={1}>{giftState(item.gift, lang).tone === 'good' ? '✓' : ''}</Text>
@@ -350,7 +362,19 @@ const ChirkutScreen: React.FC<{ navigation: any; route: any; asTab?: boolean }> 
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
       {headerEl}
 
-      {loading ? (
+      {!pageId ? (
+        <View style={st.boxes} accessibilityRole="tablist">
+          {(['inbox', 'sent'] as const).map(b => (
+            <Pressable key={b} onPress={() => setBox(b)} style={[st.box, { backgroundColor: box === b ? colors.textPrimary : colors.cardBg }]} accessibilityRole="tab" accessibilityState={{ selected: box === b }} testID={`chithi-box-${b}`}>
+              <Text style={{ fontSize: 15, fontWeight: '700', color: box === b ? colors.background : colors.textPrimary }}>{b === 'inbox' ? L('Received', 'পেয়েছি') : L('Sent', 'পাঠিয়েছি')}</Text>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
+
+      {showSent ? (
+        <SentChithiList token={token!} lang={lang} ago={iso => ago(iso, lang)} onOpen={n => navigation.navigate('ChirkutNote', { note: n, link, sent: true })} />
+      ) : loading ? (
         <View style={st.center}>
           <ActivityIndicator color={PINK} />
         </View>
@@ -421,12 +445,16 @@ const st = StyleSheet.create({
   copyLinkDone: { backgroundColor: '#22A06B', borderColor: '#22A06B' },
   shareLink: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: PINK, borderRadius: 18, paddingHorizontal: 12, height: 34 },
   shareLinkText: { color: '#FFFFFF', fontWeight: '700', fontSize: 13 },
+  boxes: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingTop: 10, paddingBottom: 6 },
+  box: { height: 40, paddingHorizontal: 18, borderRadius: 20, justifyContent: 'center' },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   // Same height for every card so a long note never pushes into its neighbours; the body is cut with an ellipsis.
   tile: { borderRadius: 6, padding: 14, paddingTop: 20, height: 196, overflow: 'visible', shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 6, shadowOffset: { width: 0, height: 3 }, elevation: 3 },
   tape: { position: 'absolute', top: -6, alignSelf: 'center', width: 54, height: 14, borderRadius: 2, transform: [{ rotate: '-3deg' }] },
   dot: { position: 'absolute', top: 8, right: 8, width: 10, height: 10, borderRadius: 5, backgroundColor: PINK },
   tileFrom: { fontSize: 11.5, marginTop: 'auto', paddingTop: 8 },
+  tileReply: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 1 },
+  tileReplyText: { fontSize: 11.5, fontWeight: '700', flexShrink: 1 },
   tileTime: { fontSize: 11, marginTop: 1 },
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32 },
   emptyTitle: { fontFamily: 'Galada-Regular', fontSize: 24, color: '#1F2937', marginTop: 10 },
@@ -460,7 +488,7 @@ const st = StyleSheet.create({
   tileGift: { flexDirection: 'row', alignItems: 'center', marginTop: 8, paddingTop: 8, borderTopWidth: 1, borderTopColor: 'rgba(0,0,0,0.08)', gap: 6 },
   tileGiftName: { flex: 1, fontSize: 12, fontWeight: '700', color: '#7A2E10' },
   tileGiftState: { fontSize: 12, color: '#059669', fontWeight: '800' },
-  tileAccept: { backgroundColor: PINK, borderRadius: 12, paddingHorizontal: 10, height: 24, justifyContent: 'center' },
+  tileAccept: { backgroundColor: PINK, borderRadius: 14, paddingHorizontal: 9, height: 28, justifyContent: 'center' },
   tileAcceptText: { color: '#FFFFFF', fontSize: 11.5, fontWeight: '800' },
   giftCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#FFFFFF', borderRadius: 16, padding: 12, marginTop: 14, width: '100%', maxWidth: 444 },
   giftImg: { width: 58, height: 58, borderRadius: 12, backgroundColor: '#F3F4F6' },

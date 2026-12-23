@@ -1,12 +1,12 @@
 import { createMMKV } from 'react-native-mmkv';
 import { V2_MOCKS_ENABLED } from './mockFlag';
+import { v2Request } from './v2Http';
 
 /**
- * Adapter for HopeChat 2.0 ads (backend guide section 17). All of it is New on the backend,
- * so every call is MOCK(backend) and returns empty / "not available" when mocks are off.
- * Hiding an advertiser, the limit-ads switch and interests persist on this phone in the
- * 'hc-ads' MMKV instance. Ads never use message content: the only targeting inputs here are
- * the ones in AdWhy.criteria / matched, which the server (or mock) supplies.
+ * HopeChat ads. The sponsored row in the chat list is real: campaigns made in Hopenity's ad manager with the
+ * HopeChat placement. Hidden advertisers and the limit-ads switch are kept on this phone ('hc-ads' MMKV).
+ * Click-to-chat ads, business offers and the shop's own ad tools below are still MOCK(backend) and are not
+ * linked from anywhere. Message content is never an input.
  */
 
 export type Ad = {
@@ -16,8 +16,13 @@ export type Ad = {
   body: string;
   cta: string;
   whyToken: string;
+  /** The promoted Hopenity post, opened when the campaign has no link of its own. */
+  postId: string;
+  linkUrl: string | null;
+  /** Who the advertiser chose to reach, when the server says so. */
+  reach?: string[];
 };
-export type AdWhy = { criteria: string[]; matched: string[] };
+export type AdWhy = { criteria: string[]; matched?: string[] };
 export type AdPrefs = { limitAds: boolean; interests: string[] };
 export type HiddenAdvertiser = { advertiserId: string; name: string; hiddenAt: number };
 export type ReportReason = 'scam' | 'impersonation' | 'misleading' | 'unsafe' | 'other';
@@ -113,27 +118,70 @@ const SAMPLE_AD: Ad = {
   adId: 'ad-sample-1',
   advertiser: { id: 'adv-taza', name: 'Taza Bazar', logo: null, verified: false },
   headline: 'Fresh sagor kola, ৳ 120 a dozen',
-  body: 'Delivered in an hour. Ask us anything on HopeChat.',
-  cta: 'Message',
+  body: 'Delivered in an hour.',
+  cta: 'See the post',
   whyToken: 'sample',
+  postId: '',
+  linkUrl: null,
+  reach: ['Dhaka', '18-45'],
 };
 
-// MOCK(backend): GET /api/v2/ads/hopechat/slot -> Ad | null (null when limitAds, minor, or no eligible ad)
+/** The server's ad as the app shows it, or null when a part it needs is missing. */
+export function mapServerAd(d: any): Ad | null {
+  const id = String(d?.advertiser?.id ?? '');
+  if (!d?.campaignId || !d?.postId || !id) return null;
+  const linkUrl = typeof d.linkUrl === 'string' && /^https?:\/\//i.test(d.linkUrl) ? d.linkUrl : null;
+  return {
+    adId: String(d.campaignId),
+    advertiser: { id, name: String(d.advertiser.name || 'Sponsored'), logo: d.advertiser.logo || null, verified: !!d.advertiser.verified },
+    headline: String(d.headline || 'See the post'),
+    body: String(d.body || ''),
+    // The advertiser's button text only fits the advertiser's own link.
+    cta: linkUrl ? String(d.ctaLabel || 'Open link') : 'See the post',
+    whyToken: '',
+    postId: String(d.postId),
+    linkUrl,
+    reach: String(d.targetSummary || '').split('·').map(t => t.trim()).filter(Boolean),
+  };
+}
+
+// GET /api/v1/ads/hopechat?hide= -> one ad placed on HopeChat, or 204. Nothing is asked for when ads are limited.
 export async function getChatListAd(): Promise<Ad | null> {
-  if (!V2_MOCKS_ENABLED) return null;
-  if (getAdPreferences().limitAds || isAdvertiserHidden(SAMPLE_AD.advertiser.id)) return null;
-  return SAMPLE_AD;
+  if (getAdPreferences().limitAds) return null;
+  const hide = getHiddenAdvertisers().map(h => h.advertiserId).filter(id => /^\d+$/.test(id)).slice(0, 50).join(',');
+  const r = await v2Request('GET', `/api/v1/ads/hopechat${hide ? `?hide=${hide}` : ''}`);
+  if (V2_MOCKS_ENABLED && r.unavailable) return isAdvertiserHidden(SAMPLE_AD.advertiser.id) ? null : SAMPLE_AD;
+  const ad = r.ok ? mapServerAd(r.data) : null;
+  return ad && !isAdvertiserHidden(ad.advertiser.id) ? ad : null;
 }
 
-// MOCK(backend): GET /api/v2/ads/:adId/why -> { criteria, matchedSignals }. Never message content.
-export async function getWhyThisAd(_ad: Ad): Promise<AdWhy | null> {
-  if (!V2_MOCKS_ENABLED) return null;
-  return { criteria: ['Ages 18–44', 'Within 5 km of Dhanmondi', 'Groceries'], matched: ['You are usually near Dhanmondi', 'You shop for groceries on Hoppi'] };
+/** Tells the server the ad was really seen or tapped. Best effort: it only affects the advertiser's numbers. */
+export async function trackAd(ad: Ad, types: Array<'impression' | 'click'>): Promise<void> {
+  if (!ad.postId || types.length === 0) return;
+  const now = Date.now();
+  const events = types.map(type => ({
+    campaignId: ad.adId,
+    postId: ad.postId,
+    type,
+    surface: 'hopechat',
+    eventId: `hc-${ad.adId}-${type}-${now}-${Math.random().toString(36).slice(2, 8)}`,
+    occurredAt: new Date(now).toISOString(),
+  }));
+  await v2Request('POST', '/api/v1/ads/events', { events });
 }
 
-// MOCK(backend): POST /api/v2/ads/:adId/report { reason } (the ad is hidden at the same time)
-export async function reportAd(ad: Ad, _reason: ReportReason): Promise<AdResult> {
-  if (!V2_MOCKS_ENABLED) return NA;
+/** Only what the advertiser chose; the server does not say what matched, so neither do we. */
+export async function getWhyThisAd(ad: Ad): Promise<AdWhy | null> {
+  return ad.reach?.length ? { criteria: ad.reach } : null;
+}
+
+// POST /api/v1/post/:postId/report: the moderation team's normal queue. The ad is hidden on this phone at the same time.
+export async function reportAd(ad: Ad, reason: ReportReason): Promise<AdResult> {
+  const label = REPORT_REASONS.find(r => r.key === reason)?.label ?? 'Something else';
+  if (ad.postId) {
+    const r = await v2Request('POST', `/api/v1/post/${encodeURIComponent(ad.postId)}/report`, { reason: label, description: `HopeChat ad ${ad.adId}` });
+    if (!r.ok) return { ok: false, reason: 'failed' };
+  }
   hideAdvertiser(ad);
   return { ok: true };
 }
@@ -143,8 +191,8 @@ export async function reportAd(ad: Ad, _reason: ReportReason): Promise<AdResult>
 export async function getBusinessOffers(): Promise<Ad[]> {
   if (!V2_MOCKS_ENABLED || getAdPreferences().limitAds) return [];
   const sample: Ad[] = [
-    { adId: 'ad-biz-1', advertiser: { id: 'adv-rangpur', name: 'Rangpur Fashion House', logo: null, verified: false }, headline: 'Eid sale: 20% off panjabi', body: 'Free delivery in Dhaka this week.', cta: 'Message', whyToken: 'sample' },
-    { adId: 'ad-biz-2', advertiser: { id: 'adv-carepoint', name: 'CarePoint Clinic', logo: null, verified: false }, headline: 'Doctor on call, ৳ 300', body: 'Book a video visit with a registered doctor.', cta: 'Message', whyToken: 'sample' },
+    { adId: 'ad-biz-1', advertiser: { id: 'adv-rangpur', name: 'Rangpur Fashion House', logo: null, verified: false }, headline: 'Eid sale: 20% off panjabi', body: 'Free delivery in Dhaka this week.', cta: 'Message', whyToken: 'sample', postId: '', linkUrl: null },
+    { adId: 'ad-biz-2', advertiser: { id: 'adv-carepoint', name: 'CarePoint Clinic', logo: null, verified: false }, headline: 'Doctor on call, ৳ 300', body: 'Book a video visit with a registered doctor.', cta: 'Message', whyToken: 'sample', postId: '', linkUrl: null },
   ];
   return sample.filter(a => !isAdvertiserHidden(a.advertiser.id));
 }

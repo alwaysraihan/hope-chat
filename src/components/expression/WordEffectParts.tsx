@@ -2,7 +2,7 @@ import React, { useEffect } from 'react';
 import { Modal, Pressable, Text, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { useColors } from '../../hooks/useColors';
-import { Button } from '../../ui';
+import { Button, NavHeader } from '../../ui';
 import type { WordPreset } from '../../services/v2/expression';
 import EffectPlayer from './EffectPlayer';
 
@@ -34,7 +34,7 @@ export function EmojiRainPreview({ emoji, word, replay, height = 180 }: { emoji:
   );
 }
 
-/** Play a built-in word effect on a sample message, with a caption and a Turn off button. */
+/** Play a built-in word effect on a sample message, with a way back, a caption and a Turn off button. */
 export function WordEffectPreview({ preset, visible, onClose, onTurnOff }: { preset: WordPreset | null; visible: boolean; onClose: () => void; onTurnOff: (id: string) => void }) {
   const c = useColors();
   const [key, setKey] = React.useState(0);
@@ -43,7 +43,8 @@ export function WordEffectPreview({ preset, visible, onClose, onTurnOff }: { pre
   const sample = preset.words[1] ?? preset.words[0];
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable style={{ flex: 1, backgroundColor: preset.id === 'eid' ? '#0B3B35' : c.background }} onPress={onClose} accessibilityRole="button" accessibilityLabel="Skip effect and close">
+      <Pressable style={{ flex: 1, backgroundColor: preset.id === 'eid' ? '#0B3B35' : c.background }} onPress={() => setKey(k => k + 1)} accessible={false}>
+        <View style={{ backgroundColor: c.background }}><NavHeader title="Effect preview" onBack={onClose} /></View>
         <View style={{ flex: 1, justifyContent: 'center', padding: 20, gap: 8 }}>
           <View style={{ alignSelf: 'flex-end', backgroundColor: c.bubbleOut, borderRadius: 18, borderBottomRightRadius: 6, paddingHorizontal: 14, paddingVertical: 10 }}>
             <Text style={{ color: c.bubbleTextOut, fontSize: 16 }}>কেমন আছিস?</Text>
@@ -57,7 +58,7 @@ export function WordEffectPreview({ preset, visible, onClose, onTurnOff }: { pre
           <Text style={{ fontSize: 24 }}>{preset.emoji}</Text>
           <View style={{ flex: 1 }}>
             <Text style={{ color: c.textPrimary, fontSize: 15, fontWeight: '700' }}>{preset.title.split(' · ')[0]} effect</Text>
-            <Text style={{ color: c.textSecondary, fontSize: 12.5 }}>Plays once. Tap to skip.</Text>
+            <Text style={{ color: c.textSecondary, fontSize: 12.5 }}>Tap the screen to play it again.</Text>
           </View>
           <Button title="Turn off" variant="secondary" size="md" onPress={() => { onTurnOff(preset.id); onClose(); }} />
         </View>

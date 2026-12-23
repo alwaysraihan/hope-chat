@@ -322,6 +322,8 @@ function convAppearanceKey(conversationId: string): string {
 }
 
 export type ConvAppearance = {
+  /** The shared look last taken from or sent to the server (see chatLook.ts). */
+  sharedLook?: string;
   themePresetId?: number;
   wallpaperUri?: string | null;
   reactionEmojiPalette?: string[];
