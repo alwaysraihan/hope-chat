@@ -96,7 +96,7 @@ import {
   stripIntro,
   isWithinEditWindow,
 } from '../utils/messageMerge';
-import { keepDeliveryUpgrades, seenThrough } from '../utils/receipts';
+import { keepDeliveryUpgrades, newestPeerMessageId as newestPeerId, readMarkDelay, seenThrough } from '../utils/receipts';
 import { resolveImageUrl } from '../services/story/storyHopenityApi';
 import { useGroupSeen, useMessageReceipts } from '../hooks/useMessageReceipts';
 import { buildGroupKeyring } from '../services/e2ee/groupKeyring';
@@ -1365,6 +1365,10 @@ export function InboxProvider({
       return;
     }
 
+    // Messages are already on screen from the cache: tell the sender now, not after the history loads.
+    const shownPeerId = AppState.currentState === 'active' ? newestPeerId(base, localUserIdStr) : null;
+    if (shownPeerId) markReadRef.current();
+
     const load = async () => {
       try {
         const page = await fetchHopenityChatMessages(_conversationId, token, {
@@ -1414,7 +1418,9 @@ export function InboxProvider({
         writeThreadMessagesCache(_conversationId, mergedAsc);
         // Route by generation: v2-native DMs must hit the v2 read endpoint or a
         // colliding v1 chat id gets marked read instead (shared numeric id space).
-        if (!needsAcceptanceRef.current) markHopenityChatRead(_conversationId, token, isGroup, useV2Messages).catch(() => undefined);
+        if (!needsAcceptanceRef.current && (!shownPeerId || newestPeerId(mergedAsc, localUserIdStr) !== shownPeerId)) {
+          markHopenityChatRead(_conversationId, token, isGroup, useV2Messages).catch(() => undefined);
+        }
       } catch (err) {
         console.error('[InboxProvider] load chat messages error:', err);
       } finally {
@@ -1485,18 +1491,13 @@ export function InboxProvider({
     };
   }, [_conversationId]);
 
-  const newestPeerMessageId = useMemo(() => {
-    const me = normalizeChatUserId(user._id);
-    for (let i = allMessages.length - 1; i >= 0; i--) {
-      const m = allMessages[i]!;
-      if (m.pending || m.failed || m.system) continue;
-      if (normalizeChatUserId(String(m.user?._id ?? '')) === me) continue;
-      return String(m._id);
-    }
-    return null;
-  }, [allMessages, user._id]);
+  const newestPeerMessageId = useMemo(
+    () => newestPeerId(allMessages, String(user._id)),
+    [allMessages, user._id],
+  );
 
   const lastMarkedPeerIdRef = useRef<string | null>(null);
+  const lastMarkedAtRef = useRef(0);
   useEffect(() => {
     if (!newestPeerMessageId) return undefined;
     // The first value is the history the open-time load already marked read.
@@ -1508,8 +1509,9 @@ export function InboxProvider({
     if (AppState.currentState !== 'active') return undefined;
     const t = setTimeout(() => {
       lastMarkedPeerIdRef.current = newestPeerMessageId;
+      lastMarkedAtRef.current = Date.now();
       markReadRef.current();
-    }, 800);
+    }, readMarkDelay(Date.now(), lastMarkedAtRef.current));
     return () => clearTimeout(t);
   }, [newestPeerMessageId]);
 

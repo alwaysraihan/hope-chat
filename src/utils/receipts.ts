@@ -63,6 +63,21 @@ export function latestSeenOwnId(list: ExtendedMessage[], me: string): string | n
   return null;
 }
 
+/** Id of the newest message someone else sent (list is oldest first). */
+export function newestPeerMessageId(list: ReadonlyArray<ExtendedMessage>, me: string): string | null {
+  for (let i = list.length - 1; i >= 0; i--) {
+    const m = list[i]!;
+    if (m.pending || m.failed || m.system || isSameUser(m.user?._id, me)) continue;
+    return String(m._id);
+  }
+  return null;
+}
+
+/** How long to wait before telling the server again: at once, or a moment later while messages pour in. */
+export const READ_MARK_GAP_MS = 800;
+export const readMarkDelay = (now: number, lastAt: number): number =>
+  Math.max(0, Math.min(READ_MARK_GAP_MS, lastAt + READ_MARK_GAP_MS - now));
+
 export type ReceiptIndicator = 'sending' | 'sent' | 'delivered' | 'seen';
 
 /**
