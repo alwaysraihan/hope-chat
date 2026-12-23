@@ -7,8 +7,6 @@ export type MintLiveKitTokenOk = {
 
 export type MintLiveKitTokenParams = {
   baseUrl: string;
-  /** If set (must match VPS TOKEN_ISSUER_SECRET), sent as X-Hopechat-LiveKit-Secret. */
-  issuerSecret?: string;
   room: string;
   identity?: string;
   name?: string;
@@ -19,7 +17,6 @@ export type MintLiveKitTokenParams = {
 /** POST /v1/livekit/token against your VPS (e.g. https://hopetalk.hopenity.com). */
 export async function mintLiveKitToken({
   baseUrl,
-  issuerSecret,
   room,
   identity,
   name,
@@ -32,13 +29,6 @@ export async function mintLiveKitToken({
     Accept: 'application/json',
     'Content-Type': 'application/json',
   };
-  const secret =
-    typeof issuerSecret === 'string' && issuerSecret.trim().length > 0
-      ? issuerSecret.trim()
-      : '';
-  if (secret.length > 0) {
-    headers['x-hopechat-livekit-secret'] = secret;
-  }
 
   let res: Response;
   try {

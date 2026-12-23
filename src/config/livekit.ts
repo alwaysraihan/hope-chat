@@ -13,7 +13,6 @@ import {
   LIVEKIT_URL,
   LIVEKIT_WS_URL,
   LIVEKIT_TOKEN_SERVICE_URL,
-  LIVEKIT_ISSUER_SECRET,
   LIVEKIT_DEV_TOKEN,
 } from './env';
 
@@ -52,8 +51,6 @@ export const resolvedLiveKitTokenBaseUrl =
   trim(LIVEKIT_URL) ||
   (__DEV__ ? '' : DEFAULT_RELEASE_MINT_BASE);
 
-export const resolvedLiveKitIssuerSecret = trim(LIVEKIT_ISSUER_SECRET);
-
 /** Dev bypass only — omit in production bundles. */
 export const resolvedLiveKitDevToken = trim(LIVEKIT_DEV_TOKEN);
 
@@ -67,11 +64,6 @@ export function liveKitDevBypassEnabled(): boolean {
 export function liveKitMintConfigured(): boolean {
   const u = resolvedLiveKitTokenBaseUrl;
   return u.length > 0 && /^https?:\/\//i.test(u);
-}
-
-/** Server must have TOKEN_ISSUER_SECRET matching this header value; omit secret on both ends for OSS-only setups. */
-export function liveKitMintUsesIssuerSecret(): boolean {
-  return resolvedLiveKitIssuerSecret.length > 0;
 }
 
 /**

@@ -4,9 +4,7 @@ import {
   LIVEKIT_FALLBACK_ROOM,
   liveKitDevBypassEnabled,
   liveKitMintConfigured,
-  liveKitMintUsesIssuerSecret,
   resolvedLiveKitDevToken,
-  resolvedLiveKitIssuerSecret,
   resolvedLiveKitTokenBaseUrl,
   resolvedLiveKitWsUrl,
 } from '../config/livekit';
@@ -73,9 +71,6 @@ export function useLiveKitCredentials(options: {
       try {
         const minted = await mintLiveKitToken({
           baseUrl: resolvedLiveKitTokenBaseUrl,
-          issuerSecret: liveKitMintUsesIssuerSecret()
-            ? resolvedLiveKitIssuerSecret
-            : undefined,
           room,
           identity,
           name,
@@ -101,11 +96,9 @@ export function useLiveKitCredentials(options: {
         setToken(null);
         setErrorCode(code);
         setError(
-          code === 'unauthorized'
-            ? 'Issuer secret mismatch — set LIVEKIT_ISSUER_SECRET / LIVEKIT_API_SECRET in `.env` (or src/config/env defaults) to match VPS TOKEN_ISSUER_SECRET.'
-            : /^network:/i.test(code)
-              ? 'No network or server unreachable — check Wi‑Fi/mobile data and try again.'
-              : 'Could not mint a LiveKit token. Check `.env` LIVEKIT_URL / LIVEKIT_TOKEN_SERVICE_URL and restart Metro.',
+          /^network:/i.test(code)
+            ? 'No network or server unreachable — check Wi‑Fi/mobile data and try again.'
+            : 'Could not mint a LiveKit token. Check `.env` LIVEKIT_URL / LIVEKIT_TOKEN_SERVICE_URL and restart Metro.',
         );
       } finally {
         if (!signal.aborted) {
