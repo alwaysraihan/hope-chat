@@ -66,6 +66,9 @@ Use two accounts on two phones, both on this version. Write pass or fail, phone 
 
 **Rest of the app.**
 - [ ] Sign in, and sign in through the Hopenity app
+- [ ] Sign-in screen: signed in to Hopenity on the phone shows "Continue as (name)" as the main button; Hopenity installed but
+  signed out shows "Open Hopenity to sign in" and no store button; not installed shows "Install Hopenity"
+- [ ] Sign-in screen: the EN / বাংলা switch slides and changes every text; the line under HopeChat stays on two lines
 - [ ] Send text, photo, video, file, voice; edit, delete, react, pin
 - [ ] **Seen.** Settings > Read receipts is on for both accounts (it is by default). Both in the same chat: the tick under your
   message turns into the other person's small photo within about a second. Other person on the chat list: it stays a tick until
