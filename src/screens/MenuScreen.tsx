@@ -371,12 +371,15 @@ const MenuScreen: React.FC<Props> = ({ navigation }) => {
             title="Sticker store"
             onPress={() => navigation.navigate('StickerStore')}
           />
-          <Row
-            iconBg="#FF453A"
-            icon={<Megaphone {...ic} />}
-            title="Ad preferences"
-            onPress={() => navigation.navigate('AdPreferences')}
-          />
+          {/* Ads are not live yet, so release builds do not list their settings. */}
+          {V2_MOCKS_ENABLED ? (
+            <Row
+              iconBg="#FF453A"
+              icon={<Megaphone {...ic} />}
+              title="Ad preferences"
+              onPress={() => navigation.navigate('AdPreferences')}
+            />
+          ) : null}
         </Group>
 
         {/* Shop tools have no server yet, so release builds do not list them. */}
