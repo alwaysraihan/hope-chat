@@ -22,7 +22,7 @@ beforeEach(() => __resetOfficial());
 it('formats counts', () => { expect(formatCount(1234)).toBe('1.2K'); expect(formatCount(640)).toBe('640'); });
 it('maps an update card', () => {
   const u = mapOfficialUpdate({ id: 4, createdAt: new Date().toISOString(), category: 'safety', title: 'T', body: 'B', action: { label: 'Go', deepLink: 'hopechat://booking' }, reactions: [{ emoji: '🙏', count: 4300 }] });
-  expect(u).toMatchObject({ id: '4', category: 'safety', kicker: 'Safety', action: { label: 'Go', route: 'booking' }, reactions: [{ emoji: '🙏', count: '4.3K' }] });
+  expect(u).toMatchObject({ id: '4', category: 'safety', kicker: 'Safety', action: { label: 'Go', link: 'hopechat://booking' }, reactions: [{ emoji: '🙏', count: '4.3K' }] });
 });
 it('release with no server: nothing is shown', () => {
   expect(officialAvailable()).toBe(false);

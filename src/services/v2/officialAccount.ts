@@ -20,9 +20,12 @@ export type OfficialUpdate = {
   title: string;
   body: string;
   image?: string;
+  /** `image` is then its cover picture. */
+  video?: string;
   /** Visual header of the card. */
   hero?: { kind: 'gradient' | 'bar'; colors: [string, string]; emojis?: string[] };
-  action?: { label: string; route?: 'booking' | 'info' };
+  /** Where `link` goes: officialLinks.ts. */
+  action?: { label: string; link?: string };
   reactions: { emoji: string; count: string }[];
 };
 
@@ -88,8 +91,7 @@ function dayLabel(iso: unknown, now = Date.now()): string {
 export function mapOfficialUpdate(x: any): OfficialUpdate | null {
   if (!x || x.id == null) return null;
   const category: OfficialCategory = isCat(x.category) ? x.category : 'product';
-  const link = String(x.action?.deepLink ?? x.action?.route ?? '');
-  const route: 'booking' | 'info' | undefined = /book/i.test(link) ? 'booking' : /info/i.test(link) ? 'info' : undefined;
+  const https = (v: unknown) => (/^https:\/\//i.test(String(v ?? '')) ? String(v) : undefined);
   return {
     id: String(x.id),
     day: dayLabel(x.createdAt),
@@ -97,10 +99,11 @@ export function mapOfficialUpdate(x: any): OfficialUpdate | null {
     kicker: String(x.kicker || CAT_KICKER[category]),
     title: String(x.title ?? ''),
     body: String(x.body ?? ''),
-    image: /^https:\/\//i.test(String(x.image ?? '')) ? String(x.image) : undefined,
+    image: https(x.image),
+    video: https(x.video),
     // No artwork from the server: a thin colour bar, not an empty coloured block.
     hero: { kind: 'bar', colors: CAT_COLOR[category] },
-    action: x.action?.label ? { label: String(x.action.label), route } : undefined,
+    action: x.action?.label ? { label: String(x.action.label), link: String(x.action.deepLink ?? '') } : undefined,
     reactions: Array.isArray(x.reactions) ? x.reactions.map((r: any) => ({ emoji: String(r.emoji), count: formatCount(r.count) })) : [],
   };
 }
@@ -193,7 +196,7 @@ const SAMPLE_UPDATES: OfficialUpdate[] = [
     title: 'Book a call is here',
     body: 'Talk to doctors, teachers and creators on video. Pay from your balance; if they don’t join, you get it all back automatically.',
     hero: { kind: 'gradient', colors: ['#FF4E8C', '#7C5CFF'] },
-    action: { label: 'Try Book a call', route: 'booking' },
+    action: { label: 'Try Book a call', link: 'hopechat://booking' },
     reactions: [{ emoji: '❤️', count: '1.2K' }, { emoji: '🎉', count: '640' }],
   },
   {
@@ -204,7 +207,7 @@ const SAMPLE_UPDATES: OfficialUpdate[] = [
     title: 'Watch out for fake “HopeChat Support”',
     body: 'Someone is messaging people to “verify” their account. HopeChat never asks for your OTP, bKash PIN or password. Report and block them from the chat.',
     hero: { kind: 'bar', colors: ['#FF9F0A', '#FF9F0A'] },
-    action: { label: 'How to report a chat', route: 'info' },
+    action: { label: 'How to report a chat', link: 'hopechat://info' },
     reactions: [{ emoji: '🙏', count: '4.3K' }],
   },
   {

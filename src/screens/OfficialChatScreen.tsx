@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Linking, Pressable, ScrollView, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BellOff, Bell, Info, Lock, Megaphone } from 'lucide-react-native';
@@ -8,6 +8,9 @@ import { IconButton, NavHeader, type } from '../ui';
 import { OfficialAvatar, OfficialBadge } from '../components/official/OfficialAvatar';
 import { clearChatNotification } from '../services/notifications/messageNotification';
 import { V2_MOCKS_ENABLED } from '../services/v2/mockFlag';
+import MediaPreviewModal from '../components/message/ImagePreviewModal';
+import { officialTarget } from '../services/v2/officialLinks';
+import { Toast } from '../components/Toast';
 import UpdateCard from '../components/official/UpdateCard';
 import {
   getOfficialAccount,
@@ -43,6 +46,18 @@ export default function OfficialChatScreen() {
     toggleOfficialReaction(id, emoji);
     force(n => n + 1);
   }, []);
+
+  const [media, setMedia] = useState<{ url: string; type: 'image' | 'video' } | null>(null);
+  const open = (link: string) => {
+    const to = officialTarget(link);
+    const failed = () => Toast.error("Couldn't open this link.");
+    if (!to) return void Toast.info('Update HopeChat to open this.');
+    if (to.kind === 'screen') return void nav.navigate(to.name, to.params);
+    if (to.kind === 'web') return void Linking.openURL(to.web).catch(failed);
+    Linking.canOpenURL(to.app)
+      .then(ok => Linking.openURL(ok ? to.app : to.web))
+      .catch(() => Linking.openURL(to.web).catch(failed));
+  };
 
   let lastDay = '';
   return (
@@ -92,12 +107,14 @@ export default function OfficialChatScreen() {
                 update={u}
                 mine={myOfficialReactions(u.id)}
                 onReact={e => react(u.id, e)}
-                onAction={() => (u.action?.route === 'booking' ? nav.navigate('Booking') : u.action?.route === 'info' ? nav.navigate('OfficialInfo') : undefined)}
+                onAction={() => open(u.action?.link ?? '')}
+                onMedia={() => setMedia(u.video ? { url: u.video, type: 'video' } : { url: u.image ?? '', type: 'image' })}
               />
             </View>
           );
         })}
       </ScrollView>
+      <MediaPreviewModal visible={!!media} mediaUrl={media?.url ?? null} mediaType={media?.type} onClose={() => setMedia(null)} />
       <View
         style={{
           flexDirection: 'row',

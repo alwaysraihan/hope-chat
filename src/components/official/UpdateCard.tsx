@@ -1,5 +1,6 @@
 import React from 'react';
 import { Image, Pressable, Text, View } from 'react-native';
+import { Play } from 'lucide-react-native';
 import { useColors } from '../../context/ThemeContext';
 import { Button } from '../../ui';
 import type { OfficialUpdate } from '../../services/v2/officialAccount';
@@ -12,11 +13,14 @@ export default function UpdateCard({
   mine,
   onReact,
   onAction,
+  onMedia,
 }: {
   update: OfficialUpdate;
   mine: string[];
   onReact: (emoji: string) => void;
   onAction?: () => void;
+  /** The photo or video was tapped: show it full screen. */
+  onMedia?: () => void;
 }) {
   const c = useColors();
   const kickColor = update.category === 'safety' ? '#B7791F' : update.category === 'offers' ? c.success : c.primary;
@@ -25,8 +29,22 @@ export default function UpdateCard({
   const reactions = [...update.reactions, ...QUICK.filter(e => !update.reactions.some(r => r.emoji === e)).map(emoji => ({ emoji, count: '' }))];
   return (
     <View style={{ width: '82%', maxWidth: 320, borderRadius: 20, borderBottomLeftRadius: 6, overflow: 'hidden', backgroundColor: c.cardBg, borderWidth: 0.5, borderColor: c.hairline }}>
-      {update.image ? <Image source={{ uri: update.image }} style={{ width: '100%', height: 150 }} resizeMode="cover" accessibilityIgnoresInvertColors /> : null}
-      {hero && !update.image ? (
+      {update.image || update.video ? (
+        <Pressable
+          onPress={onMedia}
+          accessibilityRole="button"
+          accessibilityLabel={update.video ? `Play video: ${update.title}` : `Open photo: ${update.title}`}
+          style={{ height: update.video ? 180 : 150, backgroundColor: '#1C1C22', alignItems: 'center', justifyContent: 'center' }}
+        >
+          {update.image ? <Image source={{ uri: update.image }} style={{ position: 'absolute', width: '100%', height: '100%' }} resizeMode="cover" accessibilityIgnoresInvertColors /> : null}
+          {update.video ? (
+            <View style={{ width: 54, height: 54, borderRadius: 27, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.55)' }}>
+              <Play size={24} color="#fff" fill="#fff" style={{ marginLeft: 3 }} />
+            </View>
+          ) : null}
+        </Pressable>
+      ) : null}
+      {hero && !update.image && !update.video ? (
         <View
           style={{
             height: hero.kind === 'bar' ? 6 : hero.emojis ? 110 : 130,
