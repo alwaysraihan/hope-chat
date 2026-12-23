@@ -3,6 +3,10 @@
  * direct message that carries the story's id, so it lands in the chat with that person. Hold the heart for the other
  * reactions. The message itself goes through HopeChat's own chat service (v1 / v2 aware), as the old viewer did.
  */
+import { store } from '../../../redux/store';
+import { userIdFromBlob } from '../../../services/hopenitySharedAuth';
+import { isEndToEndWire, sealTextForChat } from '../../../services/e2ee/sealForChat';
+import { cachePlaintext } from '../../../services/e2ee/sessionStore';
 import { toast } from '@baronha/ting';
 import React, { useState } from 'react';
 import { ActivityIndicator, Keyboard, TextInput, TouchableOpacity, View } from 'react-native';
@@ -50,12 +54,18 @@ export const StoryReplyBar = ({
       const chat = await getOrCreatePeerChatWithVersion(targetUserId, token);
       if (!chat) throw new Error('No chat');
       // Same generation switch InboxContext uses: a v2 thread must get a v2 message, or it never shows in the chat.
-      const { message: sent, refusal } = await sendHopenityChatMessageResult(chat.chatId, message, token, undefined, !chat.isV1Chat, null, storyId);
+      const chatId = String(chat.chatId);
+      const wire = await sealTextForChat({
+        token, chatId, isGroup: false, localUserId: userIdFromBlob(store.getState().auth.hopenityBlob), peerUserId: targetUserId, plain: message,
+      });
+      if (wire == null) throw new Error('Not sealed');
+      const { message: sent, refusal } = await sendHopenityChatMessageResult(chat.chatId, wire, token, undefined, !chat.isV1Chat, null, storyId);
       if (refusal && isRequestLimit(refusal.body)) {
         toast({ title: refusal.message, preset: 'error' });
         return;
       }
       if (!sent) throw new Error('Not sent');
+      if (sent.id != null && isEndToEndWire(wire)) cachePlaintext(String(sent.id), message);
       setText('');
       Keyboard.dismiss();
       toast({ title: 'Reply sent', preset: 'done' });

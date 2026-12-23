@@ -363,7 +363,15 @@ export function Button({
       ]}
     >
       {loading ? <ActivityIndicator color={fg} /> : icon}
-      <Text style={{ color: fg, fontWeight: '700', fontSize: size === 'sm' ? 14 : 16 }}>{title}</Text>
+      {/* Large text or a long name shrinks to fit instead of being cut off. */}
+      <Text
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.6}
+        style={{ flexShrink: 1, textAlign: 'center', color: fg, fontWeight: '700', fontSize: size === 'sm' ? 14 : 16 }}
+      >
+        {title}
+      </Text>
     </Pressable>
   );
 }

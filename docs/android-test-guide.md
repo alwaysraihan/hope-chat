@@ -1,6 +1,20 @@
 # HopeChat 2.0: Android setup and test guide (Windows)
 
-The app has been built and checked on iPhone only. **This version has never been built on Android**, so step 1 is a clean build. The new native package is `react-native-vision-camera` 4.7.3 (live camera in Create story).
+The first Android build of 2.0 is on the branch `android/2.0-fixes`. **That branch started from an older `main`**: it does not have
+the encrypted files and calls, the call fixes, the speed work or the new sign-in screen. So first bring `main` into it (step 0).
+The encryption code in Kotlin and Java has not been compiled on Android yet.
+
+## 0. Bring the branch up to date
+
+```bash
+git checkout android/2.0-fixes
+git pull
+git fetch origin
+git merge origin/main
+```
+
+There is one conflict, in `android/app/src/main/java/com/hopechat/CrossAppAuthPackage.kt`: both sides add a module to the same list.
+**Keep both modules**, then `git add` the file and `git commit`. Run `npm install` and make a clean build.
 
 ## 1. Set up
 
@@ -14,21 +28,26 @@ The app has been built and checked on iPhone only. **This version has never been
 
 - Set `ANDROID_HOME` to `C:\Users\<you>\AppData\Local\Android\Sdk` and add `platform-tools` to `Path`.
 - Clone to a **short path** such as `C:\dev\hope-chat`. Long paths break native builds on Windows. Also run `git config --global core.longpaths true`.
-- Ask Raihan privately for the `.env` file and put it in the project folder. `.env.example` lists the names. Never commit it.
-- Use a **real phone** for camera, calls and notifications. An emulator needs a Google Play image to receive notifications.
+- Create your `.env` from the example: `copy .env.example .env`. Leave the values as they are; they already point to the live
+  servers. No secret or key is needed, and an older `.env` also works (the app ignores the removed `LIVEKIT_API_KEY`,
+  `LIVEKIT_API_SECRET` and `LIVEKIT_ISSUER_SECRET`; delete them). After changing `.env`, run `npx react-native start --reset-cache`.
+- **Emulator:** Android Studio > Device Manager > a Pixel with a **Google Play** system image (API 34 or newer), x86_64. Without
+  Google Play no notification arrives. Make two emulators to chat between two accounts.
+- **Real phone, before release:** calls (sound, ringing on the lock screen), the camera and notifications with the app closed.
+  An emulator only shows that they start.
 
 ## 2. Install and run
 
 Run these one at a time in the project folder:
 
 ```bash
-git checkout main
+git checkout android/2.0-fixes
 git pull
 npm install
 npx react-native start
 ```
 
-`npm install` also applies the files in `patches/`; it must end without a patch error. Then, in a second terminal with the phone connected (`adb devices` shows it):
+`npm install` also applies the files in `patches/`; it must end without a patch error. Then, in a second terminal with the emulator running or the phone connected (`adb devices` shows it):
 
 ```bash
 npm run android
@@ -61,31 +80,65 @@ Use two accounts on two phones, both on this version. Write pass or fail, phone 
 
 **Rest of the app.**
 - [ ] Sign in, and sign in through the Hopenity app
+- [ ] Sign-in screen: signed in to Hopenity on the phone shows "Continue as (name)" as the main button; Hopenity installed but
+  signed out shows "Open Hopenity to sign in" and no store button; not installed shows "Install Hopenity"
+- [ ] Sign-in screen: the EN / বাংলা switch slides and changes every text; the line under HopeChat stays on two lines
 - [ ] Send text, photo, video, file, voice; edit, delete, react, pin
+- [ ] **Seen.** Settings > Read receipts is on for both accounts (it is by default). Both in the same chat: the tick under your
+  message turns into the other person's small photo within about a second. Other person on the chat list: it stays a tick until
+  they open the chat. With read receipts off on either side, it stays a tick
 - [ ] Audio and video call: ringing with the app closed, accept, decline, screen locked
+- [ ] **Sound in both directions**, in audio and video calls: also check that the phone that *answered* is heard. Mute and
+  unmute, speaker and earpiece, Bluetooth
+- [ ] **Call again at once:** hang up, cancel or decline, then call the same person within 5 seconds: the other phone rings
+- [ ] Hang up from each side: both screens close and the chat shows one call card with the right length
+- [ ] **Speed:** scroll the chat list and a long chat, open and close the attach menu, send ten messages quickly: no stutter,
+  and the lists don't jump
 - [ ] Call from the chat header, a profile, Group info and the long-press menu: the other phone rings and both hear each other
 - [ ] Add a third person during a 1:1 call; join a group call already running
+- [ ] **Encryption (two phones, both on this version; the backend with encrypted uploads must be live).** New Android code:
+  `HopeChatSecureModule.kt` and `HopeChatFileCrypto.java`. The Kotlin has never been compiled.
+  - Update over the store version: still signed in, old messages still readable. Close and reopen: still readable
+  - Photo, video, voice, file: opens on the other phone, saves, forwards. A location-tagged photo arrives without its location
+  - Conversation settings says "Messages and files are end-to-end encrypted"
+  - Audio, video and group call: both hear and see each other, and "End-to-end encrypted" shows within a few seconds
+  - Same call with a phone on the store version: the call works, and the label does not show
+  - During an encrypted call, add someone on the store version: the call goes on for everyone, and the label goes away
+  - Edit a message in an encrypted chat: the other phone shows the new text, in the chat and in the chat list
+  - With the chat closed, a new encrypted message shows its real text in the chat list and in the notification, and counts as unread
+  - `HopeChatCurve.java` (Android 13+ only) and `stretch` in `HopeChatSecureModule.kt` compile; also send the first message on an Android 12 or older phone, where the slower JavaScript version is used
+  - Settings → Message backup: set a passphrase, sign out, sign in on another phone, enter it: the earlier messages open
+  - Sign out and sign in again on the same phone: earlier messages come back, and the next message a friend sends (one-to-one and group) opens
+  - Without a passphrase, the sign-out sheet warns that some encrypted messages will be lost
+  - Reinstall on one phone, wait a minute, then send from the other: "security code changed" shows in the chat
+- [ ] **Leaving a call.** Back from an audio and a video call: the pink bar sits above the header (never over it) on the chat list and in a chat; mute, end and "Tap to return" work; with the keyboard open the chat still fits
+- [ ] **Back from a chat** returns to the chat list you left (same scroll position), not a new copy of it
 - [ ] Booking: scroll the list to load more, search, open a person, profile photo and cover
 - [ ] Chithi: write, reply anonymously and with your name, Sent list, open the original from an answered one
 - [ ] Hope AI button: opens the "coming soon" sheet
 - [ ] HopeChat updates: each button opens the right screen; Hopenity links open the Hopenity app
-- [ ] Themes, wallpapers, word effects, dark mode, Bangla, large text
+- [ ] Word effects: send "Congratulations": the pieces rise over the whole chat on both phones, also with the keyboard open
+- [ ] Group: change its name, photo or theme: the person who did it sees that line too, never "Sent before you signed in"
+- [ ] Themes, wallpapers, dark mode, Bangla, large text
 - [ ] Back button and back gesture on every sheet and full-screen page; keyboard never covers the text box
 
 ## 4. Prompt for Claude Code
 
 ```text
-You are working on HopeChat (React Native 0.89) on Windows, branch main. Read docs/android-test-guide.md first.
+You are working on HopeChat (React Native 0.89) on Windows, branch android/2.0-fixes. Read docs/android-test-guide.md first.
 
-1. Set up and build the Android debug app. It has never been built on Android with react-native-vision-camera 4.7.3 and
-   patches/, so expect native build problems. Fix the cause with the smallest change. Don't change the React Native
-   version and don't break iOS: put package fixes in patches/ with patch-package.
-2. Run it on the connected phone and go through section 3 with me, starting with Notifications. For notification
+1. Do step 0 of the guide: merge origin/main into android/2.0-fixes and keep both modules in the one conflict. Then npm install
+   and a clean Android debug build. The encryption code (HopeChatSecureModule.kt, HopeChatFileCrypto.java, HopeChatCurve.java)
+   has never been compiled on Android, so expect errors there. Fix the cause with the smallest change. Don't change the React
+   Native version and don't break iOS: put package fixes in patches/ with patch-package.
+2. Run it on the emulator (or connected phone) and go through section 3 with me, starting with Notifications. Do yourself what
+   you can with adb (install, screenshots, logcat); ask me to sign in, and never ask for my password. Mark what needs a real
+   phone as "not tested", never as passed. For notification
    problems read src/services/notifications/decryptNotificationBody.ts and messageNotification.ts.
 3. For each failure: find the cause, fix it, and add a test where one is possible. Run npx jest and npx tsc --noEmit
-   (55 type errors are already there; don't add any).
+   (53 type errors are already there; don't add any).
 
 Rules: never print, commit or share .env or signing passwords. Never log message text or encryption keys. Don't rename or
-remove anything the current public app version uses. Work on a new branch android/2.0-fixes and don't push to main. End with
-a short table: check, pass or fail, fix, phone model.
+remove anything the current public app version uses. Stay on android/2.0-fixes and never push to main. End with
+a short table: check, pass, fail or not tested, fix, emulator or phone model. Commit on your branch; push only when I say so.
 ```

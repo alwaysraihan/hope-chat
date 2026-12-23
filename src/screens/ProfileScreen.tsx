@@ -336,7 +336,7 @@ const ProfileScreen: React.FC<Props> = ({ navigation, route }) => {
         onDeleted={() => {
           setVisibleDeleteChatModal(false);
           setConversations(prev => prev.filter(c => c.id !== chatId));
-          navigation.navigate('BottomTab', { screen: 'Home' });
+          navigation.popTo('BottomTab', { screen: 'Home' });
         }}
       />
 

@@ -146,7 +146,7 @@ const IncomingCallScreen: React.FC<Props> = ({ navigation, route }) => {
 
     // The caller hung up between the ring and this tap — joining now would
     // drop the user into an empty room that only ends on the 60s timeout.
-    if (liveKitRoom && isCallCancelled(liveKitRoom)) {
+    if (liveKitRoom && isCallCancelled(liveKitRoom, sentAtMs)) {
       try { navigation.goBack(); } catch { /* already popped */ }
       return;
     }
@@ -226,12 +226,14 @@ const IncomingCallScreen: React.FC<Props> = ({ navigation, route }) => {
 
   // Cancel arrived before this screen mounted (cold start races the cancel push).
   useEffect(() => {
-    if (!liveKitRoom || !isCallCancelled(liveKitRoom)) return;
+    // With this call's own time: the room name is the same for every call between two people, so
+    // without it a call made right after another hung up closed itself before anyone saw it ring.
+    if (!liveKitRoom || !isCallCancelled(liveKitRoom, sentAtMs)) return;
     stopIncomingCallRingtone();
     Vibration.cancel();
     void cancelAndroidIncomingCallNotification();
     try { navigation.goBack(); } catch { /* */ }
-  }, [liveKitRoom, navigation]);
+  }, [liveKitRoom, sentAtMs, navigation]);
 
   // Stop ringing on our own schedule if no cancel signal ever lands.
   useEffect(() => {

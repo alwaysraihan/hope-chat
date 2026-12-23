@@ -1,7 +1,7 @@
 import React from 'react';
 import { View, TouchableOpacity, Text, StyleSheet } from 'react-native';
 import Animated, { FadeInDown, FadeOutDown } from 'react-native-reanimated';
-import FastImage from '@d11/react-native-fast-image';
+import { ChatPhoto } from './ChatMedia';
 import { X } from 'lucide-react-native';
 
 import { ExtendedMessage } from '../types/chat';
@@ -65,11 +65,7 @@ const ReplyMessageBar: React.FC<ReplyMessageBarProps> = ({
       {/* Media thumbnail */}
       {(isImage || isVideo) && previewUri && (
         <View style={styles.thumbnailWrapper}>
-          <FastImage
-            source={{ uri: previewUri }}
-            style={styles.thumbnail}
-            resizeMode={FastImage.resizeMode.cover}
-          />
+          <ChatPhoto link={previewUri} style={styles.thumbnail} compact />
           {isVideo && (
             <View style={styles.playOverlay}>
               <Text style={styles.playIcon}>▶</Text>

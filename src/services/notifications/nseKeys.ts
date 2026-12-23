@@ -15,7 +15,7 @@
  * phone. It is removed on logout and while previews are off.
  */
 import { AppState, NativeModules, Platform } from 'react-native';
-import { createMMKV } from 'react-native-mmkv';
+import { openSecureStore } from '../e2ee/secureStore';
 
 import type { RatchetState } from '../e2ee/doubleRatchet';
 import { b64, deviceId, getOrCreateSignedPreKey, heldOneTimePreKeys, identityPrivateKey } from '../e2ee/identity';
@@ -59,7 +59,7 @@ export function buildNseKeySnapshot(): NseKeySnapshot {
   };
   for (const k of heldOneTimePreKeys()) out.otp[String(k.id)] = k.priv;
 
-  const sessions = createMMKV({ id: STORES[0] });
+  const sessions = openSecureStore(STORES[0]);
   for (const key of sessions.getAllKeys()) {
     // "skd-…" sessions only carry group keys between phones, never a message.
     if (/^[so]:skd-/.test(key)) continue;
@@ -76,7 +76,7 @@ export function buildNseKeySnapshot(): NseKeySnapshot {
     }
   }
 
-  const groups = createMMKV({ id: STORES[1] });
+  const groups = openSecureStore(STORES[1]);
   for (const key of groups.getAllKeys()) {
     if (!key.startsWith('peer:')) continue;
     const s = parse<SenderKeyState>(groups.getString(key));
@@ -117,7 +117,7 @@ export function setNseKeySharing(on: boolean): void {
   }
   if (!started) {
     started = true;
-    for (const id of STORES) createMMKV({ id }).addOnValueChangedListener(schedule);
+    for (const id of STORES) openSecureStore(id).addOnValueChangedListener(schedule);
     AppState.addEventListener('change', s => {
       if (s !== 'active' && timer) flush();
     });

@@ -1,4 +1,7 @@
-import { applyDelivered, applyRead, groupSeenByMessage, keepDeliveryUpgrades, latestSeenOwnId, receiptIndicator, seenThrough } from '../src/utils/receipts';
+import { applyDelivered, applyRead, groupSeenByMessage, keepDeliveryUpgrades, latestSeenOwnId, receiptIndicator, seenThrough,
+  newestPeerMessageId,
+  readMarkDelay,
+} from '../src/utils/receipts';
 import { mergeFetchedAsc } from '../src/utils/messageMerge';
 import type { ExtendedMessage } from '../src/components/types/chat';
 
@@ -90,5 +93,22 @@ describe('seenThrough', () => {
   it('falls back to the avatars under the message when it is not in the list', () => {
     expect(seenThrough(seen, list, '9')).toEqual([]);
     expect(seenThrough(seen, [], '3')).toEqual(['bo', 'cy']);
+  });
+});
+
+describe('telling the sender I have seen it', () => {
+  const m = (id: number, user: string, extra = {}) =>
+    ({ _id: id, text: 'x', createdAt: new Date(id), user: { _id: user }, ...extra }) as any;
+
+  it('looks at the newest message from someone else, skipping mine and system lines', () => {
+    expect(newestPeerMessageId([m(1, 'peer'), m(2, 'peer'), m(3, 'me'), m(4, 'peer', { system: true })], 'me')).toBe('2');
+    expect(newestPeerMessageId([m(1, 'me')], 'me')).toBeNull();
+  });
+
+  it('is instant for a new message, and grouped only while messages pour in', () => {
+    expect(readMarkDelay(10_000, 0)).toBe(0);
+    expect(readMarkDelay(10_000, 9_900)).toBe(700);
+    expect(readMarkDelay(10_000, 9_200)).toBe(0);
+    expect(readMarkDelay(10_000, 99_000)).toBe(800); // the phone's clock went back
   });
 });

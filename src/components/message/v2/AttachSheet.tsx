@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useAfterClose } from '../../../ui/useAfterClose';
+import { skipWhileClosed } from '../../../ui/skipWhileClosed';
 import { BarChart3, ShoppingCart, Package, Camera, Image as ImageIcon, Mic, ShoppingBag, MapPin, FileText } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColors } from '../../../context/ThemeContext';
@@ -121,4 +122,4 @@ const AttachSheet: React.FC<AttachSheetProps> = ({
   );
 };
 
-export default AttachSheet;
+export default React.memo(AttachSheet, skipWhileClosed);

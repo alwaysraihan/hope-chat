@@ -12,6 +12,9 @@ import type { ActiveCallKind } from './activeCallRegistry';
 
 export const ACTIVE_CALL_STATUS_EVENT = 'hopechat:active_call_status_v1';
 export const ACTIVE_CALL_ENDED_EVENT = 'hopechat:active_call_ended_v1';
+/** Call screen to bar: is the microphone off? Bar to call screen: switch it. */
+export const ACTIVE_CALL_MUTED_EVENT = 'hopechat:active_call_muted_v1';
+export const TOGGLE_CALL_MUTE_EVENT = 'hopechat:toggle_call_mute_v1';
 
 export type ActiveCallStatus =
   | 'connecting'

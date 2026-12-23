@@ -1,9 +1,20 @@
 const mockSend = jest.fn();
 jest.mock('../src/services/chatService', () => ({
   sendHopenityChatMessageResult: (...a: any[]) => mockSend(...a),
+  uploadChatMedia: (...a: any[]) => mockUpload(...a),
+}));
+const mockUpload = jest.fn();
+let mockFilesOk = false;
+jest.mock('../src/services/e2ee/encryptedMedia', () => ({
+  ...jest.requireActual('../src/services/e2ee/mediaLink'),
+  openEncryptedMedia: async () => '/cache/opened.jpg',
 }));
 const mockSeal = jest.fn();
-jest.mock('../src/services/e2ee/sealForChat', () => ({ sealTextForChat: (a: any) => mockSeal(a) }));
+jest.mock('../src/services/e2ee/sealForChat', () => ({
+  sealTextForChat: (a: any) => mockSeal(a),
+  chatSupportsEncryptedMedia: async () => mockFilesOk,
+  isEndToEndWire: (w: string) => w.startsWith('HC2:'),
+}));
 let mockEncrypt = true;
 jest.mock('../src/services/chatPrefs', () => ({ shouldEncryptOutgoingMessages: () => mockEncrypt }));
 const mockGroupInfo = jest.fn();
@@ -78,4 +89,28 @@ test('media and documents forward their address, sealed, without uploading', asy
   expect(forwardContent({ text: 'label', kind: 'file', kindMeta: {} } as any)).toBe('');
   await go({ id: '5', peerUserId: '20' }, forwardContent(photo));
   expect(mockSend.mock.calls[0][1]).toBe(`SEALED(5:${URL_})`);
+});
+
+describe('an encrypted photo', () => {
+  const link = `https://cdn.hopenity.com/files/enc/a.bin#hce=${'k'.repeat(43)}.900.jpg`;
+  const dm = { id: '5', isV1Chat: true, peerUserId: '20' };
+  afterEach(() => { mockFilesOk = false; });
+  test('goes on as it is to a chat that can open it', async () => {
+    mockFilesOk = true;
+    mockSeal.mockResolvedValue('HC2:x');
+    expect(await go(dm, link)).toBe(true);
+    expect(mockSeal.mock.calls[0][0].plain).toBe(link);
+    expect(mockUpload).not.toHaveBeenCalled();
+  });
+  test('is uploaded again for a chat on an older app, so its key is never sent there', async () => {
+    mockUpload.mockResolvedValue('https://cdn.hopenity.com/b.jpg');
+    expect(await go(dm, link)).toBe(true);
+    expect(mockUpload).toHaveBeenCalledWith('file:///cache/opened.jpg', 'image', 'tok');
+    expect(mockSeal.mock.calls[0][0].plain).toBe('https://cdn.hopenity.com/b.jpg');
+  });
+  test('is not sent when the message itself would not be end-to-end encrypted', async () => {
+    mockFilesOk = true;
+    expect(await go(dm, link)).toBe(false);
+    expect(mockSend).not.toHaveBeenCalled();
+  });
 });

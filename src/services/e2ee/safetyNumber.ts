@@ -20,11 +20,12 @@
 import { sha256 } from '@noble/hashes/sha2.js';
 
 import { b64, identityPublicKey, unb64 } from './identity';
-import { createMMKV, type MMKV } from 'react-native-mmkv';
+import { type MMKV } from 'react-native-mmkv';
+import { openSecureStore } from './secureStore';
 
 let _store: MMKV | null = null;
 function store(): MMKV {
-  if (!_store) _store = createMMKV({ id: 'hopechat-e2ee-peers-v1' });
+  if (!_store) _store = openSecureStore('hopechat-e2ee-peers-v1');
   return _store;
 }
 
@@ -93,6 +94,48 @@ export function trackPeerIdentity(
   } catch {
     return { status: 'first-contact' };
   }
+}
+
+/**
+ * Every key a contact's phones use now. A key we have not seen before, for someone we already know, means a new phone, a
+ * reinstall, or someone in between: the chat says so until the person has looked at it.
+ */
+export function notePeerKeys(peerUserId: string, identityKeys: string[]): void {
+  try {
+    const raw = store().getString(`keys:${peerUserId}`);
+    const first = store().getString(`peer:${peerUserId}`);
+    const known: string[] = raw ? JSON.parse(raw) : first ? [first] : [];
+    const fresh = identityKeys.filter(k => k && !known.includes(k));
+    if (fresh.length === 0 && raw) return;
+    store().set(`keys:${peerUserId}`, JSON.stringify([...known, ...fresh].slice(-20)));
+    if (fresh.length > 0 && known.length > 0) {
+      store().set(`changed:${peerUserId}`, String(Date.now()));
+      changeListeners.forEach(l => l());
+    }
+  } catch {
+    /* best-effort */
+  }
+}
+
+const changeListeners = new Set<() => void>();
+export function onSecurityCodeChange(listener: () => void): () => void {
+  changeListeners.add(listener);
+  return () => void changeListeners.delete(listener);
+}
+export function securityCodeChanged(peerUserId: string | null | undefined): boolean {
+  try {
+    return !!peerUserId && !!store().getString(`changed:${peerUserId}`);
+  } catch {
+    return false;
+  }
+}
+export function acknowledgeSecurityCode(peerUserId: string): void {
+  try {
+    store().remove(`changed:${peerUserId}`);
+  } catch {
+    /* best-effort */
+  }
+  changeListeners.forEach(l => l());
 }
 
 export function knownPeerIdentity(peerUserId: string): string | null {

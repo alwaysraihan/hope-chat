@@ -17,12 +17,15 @@
  * side. Fetching per message would burn the peer's entire prekey pool in a
  * single conversation.
  */
-import { createMMKV, type MMKV } from 'react-native-mmkv';
+import { type MMKV } from 'react-native-mmkv';
+import { openSecureStore } from './secureStore';
 
 import { fetchPeerBundles } from './keyDirectory';
 import { hasSession } from './sessionStore';
-import { trackPeerIdentity, type IdentityCheck } from './safetyNumber';
-import { bundleSupportsV2, type PeerBundle } from './x3dh';
+import { notePeerKeys, trackPeerIdentity, type IdentityCheck } from './safetyNumber';
+import { bundleSupportsMedia, bundleSupportsV2, type PeerBundle } from './x3dh';
+import { deviceId } from './identity';
+import { fetchMemberDevices } from './groupSenderKeys';
 import {
   E2EE_V2_SENDING_ENABLED,
   encryptOutgoing,
@@ -31,7 +34,7 @@ import {
 
 let _store: MMKV | null = null;
 function store(): MMKV {
-  if (!_store) _store = createMMKV({ id: 'hopechat-e2ee-peerbundles-v1' });
+  if (!_store) _store = openSecureStore('hopechat-e2ee-peerbundles-v1');
   return _store;
 }
 
@@ -97,13 +100,21 @@ export async function resolvePeerKeys(
   conversationId: string,
   peerUserId: string,
 ): Promise<PeerKeyResult> {
+  await refreshPeerDevices(token, peerUserId);
   const cached = readCachedBundle(peerUserId);
   if (cached && hasSession(conversationId, cached.deviceId)) {
     // Session already running: no fetch, no prekey consumed.
     return { mode: 'e2ee', bundle: cached, identity: { status: 'unchanged' } };
   }
 
-  const bundles = await fetchPeerBundles(token, peerUserId);
+  const published = await fetchPeerBundles(token, peerUserId);
+  // An encrypted chat stays encrypted when this person also signs in on an old app: seal for the phones that can read it.
+  // The old one shows that it needs an update. Refusing to send because of it would stop the whole chat.
+  // A session we already have with one of their phones counts too: they wrote to us encrypted, so we answer encrypted.
+  const capable = published.filter(bundleSupportsV2);
+  if (capable.some(b => hasSession(conversationId, b.deviceId))) markConversationEncrypted(conversationId);
+  const readable = conversationIsEncrypted(conversationId) ? capable : [];
+  const bundles = readable.length > 0 ? readable : published;
   if (bundles.length === 0) {
     if (conversationIsEncrypted(conversationId)) {
       // This conversation HAS been encrypted before. A peer suddenly having no
@@ -153,6 +164,7 @@ export function cachedPeerDeviceId(peerUserId: string): string | null {
 }
 
 export function clearPeerBundles(): void {
+  deviceLists.clear();
   try {
     store().clearAll();
   } catch {
@@ -176,15 +188,60 @@ export async function sealDirectMessage(
   conversationId: string,
   peerUserId: string,
   plaintext: string,
+  myUserId?: string,
 ): Promise<SealResult> {
   const keys = await resolvePeerKeys(token, conversationId, peerUserId);
   if (keys.mode === 'blocked') return { kind: 'refuse' };
   if (keys.mode === 'legacy') return { kind: 'legacy' };
   const all = cachedPeerBundles(peerUserId);
+  // A copy for this person's own other phones, so the message shows there too. It never stops the send.
+  const mine = myUserId ? (await refreshPeerDevices(token, myUserId, false)) ?? [] : [];
+  const others = mine.filter(b => b.deviceId !== deviceId() && bundleSupportsV2(b));
   const wire =
-    all.length > 1
-      ? encryptOutgoingMultiDevice(conversationId, all, plaintext)
+    all.length > 1 || others.length > 0
+      ? encryptOutgoingMultiDevice(conversationId, all.length > 0 ? all : [keys.bundle], plaintext, others)
       : encryptOutgoing(conversationId, keys.bundle, plaintext);
   if (wire) return { kind: 'sealed', wire };
   return conversationIsEncrypted(conversationId) ? { kind: 'refuse' } : { kind: 'legacy' };
+}
+
+/** Short, because a message sent to a phone that was just replaced or signed in again cannot be opened there. */
+const PROTOCOL_CHECK_MS = 10_000;
+const deviceLists = new Map<string, { at: number; devices: PeerBundle[] }>();
+const sameDevices = (a: PeerBundle[], b: PeerBundle[]) => {
+  const names = (l: PeerBundle[]) => l.map(d => `${d.deviceId}:${d.identityKey}:${d.signedPreKeyId}`).sort().join();
+  return names(a) === names(b);
+};
+
+/**
+ * The phones this person uses now, checked at most every ten seconds. When they differ from the ones we encrypt for
+ * (new phone, reinstall, signed in again), forget the old bundles: messages would otherwise keep going to a phone that is gone.
+ */
+async function refreshPeerDevices(token: string, peerUserId: string, watch = true): Promise<PeerBundle[] | null> {
+  const known = deviceLists.get(peerUserId);
+  if (known && Date.now() - known.at < PROTOCOL_CHECK_MS) return known.devices;
+  const devices = (await fetchMemberDevices(token, [peerUserId]))?.[peerUserId];
+  if (!devices) return known?.devices ?? null;
+  deviceLists.set(peerUserId, { at: Date.now(), devices });
+  if (devices.length === 0 || !watch) return devices;
+  notePeerKeys(peerUserId, devices.map(d => d.identityKey));
+  const cached = cachedPeerBundles(peerUserId);
+  // Compared among phones that can read encrypted messages: only those are ever kept.
+  if (cached.length > 0 && !sameDevices(cached, devices.filter(bundleSupportsV2))) {
+    store().remove(bundleKey(peerUserId));
+    store().remove(allBundlesKey(peerUserId));
+  }
+  return devices;
+}
+
+/**
+ * Can every phone of this person open encrypted files? Asks the server's device list, which (unlike fetching key
+ * bundles) uses up no one-time keys: the bundles kept with a running session still say what the phone could do when the
+ * session began, so they would hide an update forever.
+ */
+export async function peerSupportsMedia(token: string, conversationId: string, peerUserId: string): Promise<boolean> {
+  if (!token || !peerUserId) return false;
+  if ((await resolvePeerKeys(token, conversationId, peerUserId)).mode !== 'e2ee') return false;
+  const devices = ((await refreshPeerDevices(token, peerUserId)) ?? cachedPeerBundles(peerUserId)).filter(bundleSupportsV2);
+  return devices.length > 0 && devices.every(bundleSupportsMedia);
 }

@@ -70,6 +70,11 @@ export async function acquireCallAudio(kind: CallMediaKind): Promise<void> {
     },
     ios: { defaultOutput: 'earpiece' },
   });
+  // iOS: call mode first, then switch the session on. After ringing, the session is still in
+  // ringtone mode (SoloAmbient); switched on like that it has no microphone, and changing the
+  // mode afterwards does not bring it back: whoever answered could hear but was silent.
+  // The other options come from configureAudio above.
+  await AudioSession.setAppleAudioConfiguration({ audioCategory: 'playAndRecord' });
   await AudioSession.startAudioSession();
   // So a video call rings out on the speaker before anyone answers.
   syncCallAudioRoute().catch(() => undefined);

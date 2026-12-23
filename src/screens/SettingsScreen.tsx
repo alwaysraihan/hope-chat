@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react';
 import React from 'react';
 import { Linking, ScrollView, View } from 'react-native';
 import {
@@ -7,12 +8,14 @@ import {
   CheckCheck,
   CircleDot,
   KeyRound,
+  Lock,
   FileText,
   Image as ImageIcon,
   LogOut,
   Phone,
   Flag,
 } from 'lucide-react-native';
+import { historyState, onHistoryState, type HistoryState } from '../services/e2ee/archive';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 
 import { IC_PROFILE } from '../assets';
@@ -36,9 +39,18 @@ import LogoutSheet from '../components/LogoutSheet';
 import { useColors } from '../context/ThemeContext';
 import { Avatar, Group, NavHeader, Row, SectionLabel } from '../ui';
 
+const HISTORY_TEXT: Record<HistoryState, string> = {
+  on: 'On, protected by your passphrase',
+  device: 'On, through iCloud Keychain',
+  unset: 'Set a passphrase to see your messages on a new phone',
+  locked: 'Enter your passphrase to see earlier messages',
+  waiting: 'Earlier messages are on your other phone',
+};
+
 type Props = NativeStackScreenProps<RootStackNavigatorParamList, 'Settings'>;
 
 const SettingsScreen: React.FC<Props> = ({ navigation }) => {
+  const history = useSyncExternalStore(onHistoryState, historyState);
   const t = useT();
   const dispatch = useAppDispatch();
   const profile = useAppSelector(selectHopenityProfile);
@@ -215,6 +227,14 @@ const SettingsScreen: React.FC<Props> = ({ navigation }) => {
               {...tile('#1FB37A', <KeyRound {...ic} />)}
               title="Devices and sessions"
               onPress={() => navigation.navigate('Devices')}
+            />
+          ) : null}
+          {!activePage ? (
+            <Row
+              {...tile('#FF4E8C', <Lock {...ic} />)}
+              title="Message backup"
+              subtitle={HISTORY_TEXT[history ?? 'unset']}
+              onPress={() => navigation.navigate('EncryptionSetup')}
             />
           ) : null}
           {!activePage ? (

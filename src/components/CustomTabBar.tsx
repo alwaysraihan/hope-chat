@@ -1,4 +1,4 @@
-import React, { memo, useCallback, useEffect, useMemo } from 'react';
+import React, { memo, useCallback, useEffect } from 'react';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { View, Text, Pressable, StyleSheet, Platform } from 'react-native';
 import { BottomTabBarProps } from '@react-navigation/bottom-tabs';
@@ -15,7 +15,7 @@ import {
 } from 'lucide-react-native';
 import { useLanguage } from '../context/LanguageContext';
 import { useColors } from '../context/ThemeContext';
-import { useChats } from '../context/ChatsContext';
+import { useUnreadChatCount } from '../context/ChatsContext';
 
 /** Pill height plus the gap above it; the safe-area gap below is added on top. */
 const BAR_HEIGHT = 62;
@@ -154,8 +154,7 @@ const CustomTabBar: React.FC<BottomTabBarProps> = ({ state, navigation }) => {
   const colors = useColors();
 
   const { bottom } = useSafeAreaInsets();
-  const { conversations } = useChats();
-  const unreadChats = useMemo(() => conversations.filter(c => !c.needsAcceptance && (c.unreadCount ?? 0) > 0).length, [conversations]);
+  const unreadChats = useUnreadChatCount();
 
   const onPress = useCallback(
     (key: string, name: string, focused: boolean) => {

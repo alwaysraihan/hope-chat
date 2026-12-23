@@ -55,7 +55,7 @@ export default function OfficialChatScreen() {
     if (to.kind === 'screen') return void nav.navigate(to.name, to.params);
     if (to.kind === 'chat') {
       // The chat list opens it: that finds the existing chat or starts one.
-      nav.navigate('BottomTab', { screen: 'Home' });
+      nav.popTo('BottomTab', { screen: 'Home' });
       return setPendingPeerLink({ peerId: to.peerId, displayName: to.name });
     }
     if (to.kind === 'web') return void Linking.openURL(to.web).catch(failed);

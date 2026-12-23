@@ -24,7 +24,8 @@
  * the protection is against the SERVER and the network, which is what E2EE is
  * for. An attacker holding an unlocked device has already won.
  */
-import { createMMKV, type MMKV } from 'react-native-mmkv';
+import { type MMKV } from 'react-native-mmkv';
+import { openSecureStore } from './secureStore';
 
 import type { RatchetState } from './doubleRatchet';
 
@@ -32,12 +33,12 @@ let _sessions: MMKV | null = null;
 let _plain: MMKV | null = null;
 
 function sessions(): MMKV {
-  if (!_sessions) _sessions = createMMKV({ id: 'hopechat-e2ee-sessions-v1' });
+  if (!_sessions) _sessions = openSecureStore('hopechat-e2ee-sessions-v1');
   return _sessions;
 }
 
 function plaintext(): MMKV {
-  if (!_plain) _plain = createMMKV({ id: 'hopechat-e2ee-plaintext-v1' });
+  if (!_plain) _plain = openSecureStore('hopechat-e2ee-plaintext-v1');
   return _plain;
 }
 
@@ -76,14 +77,41 @@ export function hasSession(conversationId: string, peerDeviceId: string): boolea
   return loadSession(conversationId, peerDeviceId) != null;
 }
 
-/** Forget a session. Used when a peer's identity key changes (see safetyNumber). */
-export function dropSession(conversationId: string, peerDeviceId: string): void {
+const OLD = '#old';
+const builtOnKey = (conversationId: string, peerDeviceId: string) => `k:${conversationId}:${peerDeviceId}`;
+
+/**
+ * The session to SEND on. When the other phone has a new signed prekey, it signed out and in again and lost its side:
+ * null, so the caller starts a new session. The old one is kept for messages from it that are still on their way.
+ */
+export function sessionForSending(conversationId: string, peer: { deviceId: string; signedPreKeyId: number }): RatchetState | null {
+  const state = loadSession(conversationId, peer.deviceId);
   try {
-    sessions().set(sessionKey(conversationId, peerDeviceId), '');
+    const key = builtOnKey(conversationId, peer.deviceId);
+    const builtOn = state ? sessions().getString(key) : undefined;
+    const now = String(peer.signedPreKeyId);
+    if (builtOn !== now) sessions().set(key, now);
+    // No record: we cannot tell whether they still have their side. Starting again is always safe.
+    if (!state || builtOn === now) return state;
+    saveSession(conversationId, peer.deviceId + OLD, state);
+    sessions().remove(sessionKey(conversationId, peer.deviceId));
+    writePendingHeader(conversationId, peer.deviceId, null);
+    return null;
+  } catch {
+    return state;
+  }
+}
+/** The other phone started this session, and said which signed prekey it had then. */
+export function noteBuiltOn(conversationId: string, peerDeviceId: string, signedPreKeyId: number | undefined): void {
+  try {
+    sessions().set(builtOnKey(conversationId, peerDeviceId), String(signedPreKeyId ?? ''));
   } catch {
     /* best-effort */
   }
 }
+export const loadOldSession = (conversationId: string, peerDeviceId: string) => loadSession(conversationId, peerDeviceId + OLD);
+export const saveOldSession = (conversationId: string, peerDeviceId: string, state: RatchetState) =>
+  saveSession(conversationId, peerDeviceId + OLD, state);
 
 /**
  * The X3DH ephemeral key that started the session we RECEIVED on, so a replay
@@ -146,12 +174,36 @@ export function writePendingHeader(
 
 const plainKey = (messageId: string) => `p:${messageId}`;
 
-export function cachePlaintext(messageId: string, text: string): void {
+let savedListener: ((messageId: string) => void) | null = null;
+/** The history backup hears about each end-to-end message this phone reads or sends. */
+export function onPlaintextSaved(listener: (messageId: string) => void): void {
+  savedListener = listener;
+}
+export function forgetPlaintextListener(): void {
+  savedListener = null;
+}
+
+/** `backedUp: false` for old-format messages, which any phone of this person can still open by itself. */
+export function cachePlaintext(messageId: string, text: string, opts?: { backedUp: boolean }): void {
   if (!messageId) return;
   try {
     plaintext().set(plainKey(messageId), text);
+    if (opts?.backedUp !== false) savedListener?.(messageId);
   } catch {
     /* the message still renders this session; only the cache is lost */
+  }
+}
+
+/** From the backup: saved, without being backed up again. */
+export function restorePlaintext(messageId: string, text: string): void {
+  cachePlaintext(messageId, text, { backedUp: false });
+}
+
+export function allPlaintextIds(): string[] {
+  try {
+    return plaintext().getAllKeys().filter(k => k.startsWith('p:')).map(k => k.slice(2));
+  } catch {
+    return [];
   }
 }
 

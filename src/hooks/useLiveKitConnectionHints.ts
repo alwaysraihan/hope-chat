@@ -56,7 +56,7 @@ export function useLiveKitConnectionHints(room: Room | undefined): {
         const q = p.connectionQuality as ConnectionQuality;
         if (q === ConnectionQuality.Poor || q === ConnectionQuality.Lost) {
           setHint('poor_network');
-          setDetail('Weak signal — audio will continue; video may pause.');
+          setDetail('Weak signal');
           return;
         }
         setHint(curr => (curr === 'poor_network' ? 'ok' : curr));

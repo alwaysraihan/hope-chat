@@ -6,12 +6,13 @@ import { Button, Group, Row } from '../../ui';
 import { DatePickerSheet } from '../DatePickerSheet';
 import RadioRow from './RadioRow';
 import SheetFrame from './SheetFrame';
+import { skipWhileClosed } from '../../ui/skipWhileClosed';
 import { SCHEDULE_NOTE, formatWhen, scheduleQuickTimes } from '../../services/v2/interactive';
 
 const SLOTS = Array.from({ length: 48 }, (_, i) => `${String(Math.floor(i / 2)).padStart(2, '0')}:${i % 2 ? '30' : '00'}`);
 
 /** "Send later": long-press Send. Quick times as radio rows, the button repeats the exact time. The note says plainly it sends from this phone. */
-export default function SchedulePicker({ visible, onClose, onPick }: { visible: boolean; onClose: () => void; onPick: (at: number) => void }) {
+function SchedulePicker({ visible, onClose, onPick }: { visible: boolean; onClose: () => void; onPick: (at: number) => void }) {
   const c = useColors();
   const [custom, setCustom] = useState(false);
   const [sel, setSel] = useState<string | null>(null);
@@ -49,3 +50,5 @@ export default function SchedulePicker({ visible, onClose, onPick }: { visible: 
     </>
   );
 }
+
+export default React.memo(SchedulePicker, skipWhileClosed);

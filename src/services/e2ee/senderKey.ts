@@ -29,7 +29,8 @@ import { xchacha20poly1305 } from '@noble/ciphers/chacha.js';
 import { hmac } from '@noble/hashes/hmac.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { randomBytes } from '@noble/hashes/utils.js';
-import { createMMKV, type MMKV } from 'react-native-mmkv';
+import { type MMKV } from 'react-native-mmkv';
+import { openSecureStore } from './secureStore';
 
 import { b64, unb64 } from './identity';
 
@@ -48,7 +49,7 @@ export const SENDER_KEY_SENDING_ENABLED = true;
 
 let _store: MMKV | null = null;
 function store(): MMKV {
-  if (!_store) _store = createMMKV({ id: 'hopechat-e2ee-senderkeys-v1' });
+  if (!_store) _store = openSecureStore('hopechat-e2ee-senderkeys-v1');
   return _store;
 }
 

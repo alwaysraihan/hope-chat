@@ -9,6 +9,8 @@ describe('notificationPreviewText', () => {
     ['https://cdn.hopenity.com/x/upload-1.m4a', '🎤 Voice message'],
     ['https://cdn.hopenity.com/x/blob', '📎 Attachment'],
     ['https://cdn.hopenity.com/d.pdf#hcfile=1&n=My%20Report.pdf&s=48213', '📎 My Report.pdf'],
+    [`https://cdn.hopenity.com/files/enc/a.bin#hce=${'k'.repeat(43)}.900.jpg`, '📷 Photo'],
+    [`https://cdn.hopenity.com/files/enc/a.bin#hcfile=1&n=Bill.pdf&s=9&k=${'k'.repeat(43)}`, '📎 Bill.pdf'],
     ['{"hcPoll":1,"q":"Lunch?","o":["a","b"]}', '📊 Lunch?'],
     ['__hopechat_post__:{"postId":"1"}', '📝 Shared a post'],
     ['__hopechat_media__:{"kind":"voice","url":"https://x/a"}', '🎤 Voice message'],

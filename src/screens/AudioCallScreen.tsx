@@ -1,3 +1,6 @@
+import { useCallBarMute } from '../hooks/useCallBarMute';
+import { useEncryptedCallRoom } from '../services/livekit/callEncryption';
+import EncryptedCallLine from '../components/calls/EncryptedCallLine';
 import React, {
   useCallback,
   useEffect,
@@ -620,6 +623,7 @@ function AudioStage({
       .setMicrophoneEnabled(!isMicrophoneEnabled)
       .catch(err => console.warn('[AudioCall] mic toggle', err));
   }, [localParticipant, isMicrophoneEnabled]);
+  useCallBarMute(isMicrophoneEnabled, toggleMic);
 
   const openAudioPicker = useCallback(() => {
     setAudioPickerOpen(true);
@@ -660,8 +664,7 @@ function AudioStage({
   return (
     <SafeAreaView style={styles.shell} edges={['top']}>
       <View style={styles.topBar}>
-        {Platform.OS === 'android' ? (
-          <TouchableOpacity
+        <TouchableOpacity
             onPress={onMinimize}
             accessibilityRole="button"
             accessibilityLabel="Go to chat list"
@@ -669,9 +672,6 @@ function AudioStage({
           >
             <ChevronLeft size={28} color={'white'} />
           </TouchableOpacity>
-        ) : (
-          <View style={{ width: 28 }} />
-        )}
       </View>
 
       <View style={styles.userInfo}>
@@ -725,7 +725,7 @@ function AudioStage({
               : timer || 'Connected'
           }
         >
-          {reconnecting ? <ReconnectingPill /> : null}
+          {reconnecting ? <ReconnectingPill /> : <EncryptedCallLine />}
         </CallHeader>
       </View>
 
@@ -859,6 +859,11 @@ const AudioCallScreen: React.FC<Props> = ({ navigation, route }) => {
     [route.params?.displayName],
   );
 
+  const callRoom = useEncryptedCallRoom(route.params?.liveKitRoom, liveKitIdentity, {
+    isGroup: !!route.params?.isGroupCall,
+    conversationId: route.params?.conversationId,
+    peerUserId: route.params?.peerUserId,
+  }, getLiveKitRoomCallOptions);
   const { loading, serverUrl, token, error, reload } = useLiveKitCredentials({
     room: route.params?.liveKitRoom,
     identity: liveKitIdentity,
@@ -897,7 +902,7 @@ const AudioCallScreen: React.FC<Props> = ({ navigation, route }) => {
             connect={true}
             audio={true}
             video={false}
-            options={getLiveKitRoomCallOptions()}
+            room={callRoom}
             connectOptions={liveKitRoomConnectOptions}
             onDisconnected={onDisconnected}
             onError={onError}

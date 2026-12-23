@@ -1,4 +1,3 @@
-import { useInbox } from '../../context/InboxContext';
 import React, { useState } from 'react';
 import { Pressable, Text, TextInput, View } from 'react-native';
 import { Plus, X } from 'lucide-react-native';
@@ -7,23 +6,27 @@ import { Button, Group, Row, SectionLabel } from '../../ui';
 import RadioRow from './RadioRow';
 import { Toast } from '../Toast';
 import SheetFrame from './SheetFrame';
+import { skipWhileClosed } from '../../ui/skipWhileClosed';
 import {
   POLL_MAX_OPTIONS, POLLS_NOT_AVAILABLE, PollDraft, createPoll, formatWhen, pollCloseChoices, pollDraftValid, pollsAvailable,
 } from '../../services/v2/interactive';
 
 /** Create a poll. Defaults are the safe ones: anonymous, one answer, closes in 24 hours. Send stays off until the question and two options are filled. */
-export default function PollComposer({
+function PollComposer({
   visible,
   chatId,
   groupName,
   onClose,
   onCreated,
+  sealOutgoing,
 }: {
   visible: boolean;
   chatId: string;
   groupName?: string;
   onClose: () => void;
   onCreated?: (d: PollDraft) => void;
+  /** The open chat's encryption. */
+  sealOutgoing: (plain: string) => Promise<string | null>;
 }) {
   const c = useColors();
   const [question, setQuestion] = useState('');
@@ -31,7 +34,6 @@ export default function PollComposer({
   const [anonymous, setAnonymous] = useState(true);
   const [multiple, setMultiple] = useState(false);
   const [closeKey, setCloseKey] = useState('24h');
-  const { sealOutgoing } = useInbox();
   const [busy, setBusy] = useState(false);
   const [closePick, setClosePick] = useState(false);
   const choices = pollCloseChoices();
@@ -108,3 +110,5 @@ export default function PollComposer({
     </>
   );
 }
+
+export default React.memo(PollComposer, skipWhileClosed);

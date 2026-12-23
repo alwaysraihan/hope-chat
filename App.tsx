@@ -366,9 +366,10 @@ const AppInner = () => {
   return loggedIn ? (
     <ChatsProvider>
       <IncomingCallListener />
-      <RootNavigator />
+      <CallStatusBanner>
+        <RootNavigator />
+      </CallStatusBanner>
       {/* Overlays the call screens, so it must render AFTER the navigator. */}
-      <CallStatusBanner />
       <CallWaitingBanner />
       {/* Terms (EULA) must be accepted before chatting — App Review 1.2. */}
       <TermsGate />

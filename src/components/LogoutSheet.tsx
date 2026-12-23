@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { LogOut, Trash2 } from 'lucide-react-native';
 import { AppColors, useAppTheme } from '../context/ThemeContext';
@@ -6,6 +6,7 @@ import { useT } from '../hooks/useT';
 import { useAppSelector } from '../hooks/redux';
 import { selectHopenityProfile } from '../redux/features/auth/authSlice';
 import { Avatar } from '../ui';
+import { unsavedAfterLastTry } from '../services/e2ee/archive';
 
 type Props = {
   visible: boolean;
@@ -24,12 +25,27 @@ const LogoutSheet: React.FC<Props> = ({ visible, onClose, onConfirm }) => {
   const t = useT();
   const profile = useAppSelector(selectHopenityProfile);
   const [confirmRemove, setConfirmRemove] = useState(false);
+  const [unsaved, setUnsaved] = useState(0);
+  const [busy, setBusy] = useState(false);
+
+  // Save the last messages while the person decides, and say so when some would be lost.
+  useEffect(() => {
+    if (!visible) return;
+    let open = true;
+    setUnsaved(0);
+    void unsavedAfterLastTry().then(n => open && setUnsaved(n));
+    return () => { open = false; };
+  }, [visible]);
 
   const close = () => {
     setConfirmRemove(false);
     onClose();
   };
-  const done = (remove: boolean) => {
+  const done = async (remove: boolean) => {
+    if (busy) return;
+    setBusy(true);
+    await unsavedAfterLastTry();
+    setBusy(false);
     setConfirmRemove(false);
     onConfirm(remove);
   };
@@ -47,10 +63,11 @@ const LogoutSheet: React.FC<Props> = ({ visible, onClose, onConfirm }) => {
               </View>
               <Text style={styles.title}>{t.logout_remove_confirm_title}</Text>
               <Text style={styles.body}>{t.logout_remove_confirm_body}</Text>
+              {unsaved > 0 && <Text style={[styles.body, { color: colors.error }]}>{t.logout_unsaved}</Text>}
               <Pressable
                 accessibilityRole="button"
                 style={({ pressed }) => [styles.btn, { backgroundColor: colors.error }, pressed && styles.pressed]}
-                onPress={() => done(true)}
+                disabled={busy} onPress={() => void done(true)}
               >
                 <Text style={styles.btnTextOn}>{t.logout_remove_confirm_cta}</Text>
               </Pressable>
@@ -68,11 +85,12 @@ const LogoutSheet: React.FC<Props> = ({ visible, onClose, onConfirm }) => {
               <Text style={styles.title}>
                 {t.logout_sheet_title.replace('{name}', name)}
               </Text>
+              {unsaved > 0 && <Text style={[styles.body, { color: colors.error }]}>{t.logout_unsaved}</Text>}
 
               <Pressable
                 accessibilityRole="button"
                 style={({ pressed }) => [styles.option, pressed && styles.pressed]}
-                onPress={() => done(false)}
+                disabled={busy} onPress={() => void done(false)}
               >
                 <View style={[styles.optIcon, { backgroundColor: colors.primary + '1F' }]}>
                   <LogOut size={20} color={colors.primary} />

@@ -19,7 +19,7 @@
  * The server can hand out the public bundle and route the ciphertext, but never
  * holds a private key, so it can never compute SK.
  */
-import { x25519 } from '@noble/curves/ed25519.js';
+import { publicKeyOf, sharedSecret } from './curve';
 import { hkdf } from '@noble/hashes/hkdf.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { randomBytes } from '@noble/hashes/utils.js';
@@ -38,10 +38,17 @@ import {
  * bundle so a sender can tell "has keys" apart from "can decrypt HC2".
  *   2  HC2 direct messages (X3DH + double ratchet)
  *   3  also HCG2 group messages (sender keys, see groupSenderKeys.ts)
+ *   4  also end-to-end encrypted files (encryptedMedia.ts) and calls (callKeys.ts)
  * A device that published keys but carries no `protocol` (an older build) is
  * treated as neither.
  */
-export const E2EE_PROTOCOL_VERSION = 3;
+export const E2EE_PROTOCOL_VERSION = 4;
+
+/** Lowest protocol that opens encrypted files and joins encrypted calls. */
+export const MEDIA_MIN_PROTOCOL = 4;
+
+export const bundleSupportsMedia = (b: Pick<PeerBundle, 'protocol'>): boolean =>
+  typeof b.protocol === 'number' && b.protocol >= MEDIA_MIN_PROTOCOL;
 
 /** Lowest protocol that reads HC2 direct messages. */
 export const HC2_MIN_PROTOCOL = 2;
@@ -105,24 +112,24 @@ export function initiateSession(
 
   const idPriv = identityPrivateKey();
   const ephPriv = randomBytes(32);
-  const ephPub = x25519.getPublicKey(ephPriv);
+  const ephPub = publicKeyOf(ephPriv);
 
   const peerId = unb64(peer.identityKey);
   const peerSpk = unb64(peer.signedPreKey);
 
   const parts = [
-    x25519.getSharedSecret(idPriv, peerSpk),
-    x25519.getSharedSecret(ephPriv, peerId),
-    x25519.getSharedSecret(ephPriv, peerSpk),
+    sharedSecret(idPriv, peerSpk),
+    sharedSecret(ephPriv, peerId),
+    sharedSecret(ephPriv, peerSpk),
   ];
   if (peer.oneTimePreKey) {
-    parts.push(x25519.getSharedSecret(ephPriv, unb64(peer.oneTimePreKey)));
+    parts.push(sharedSecret(ephPriv, unb64(peer.oneTimePreKey)));
   }
 
   return {
     secret: kdf(parts),
     header: {
-      identityKey: b64(x25519.getPublicKey(idPriv)),
+      identityKey: b64(publicKeyOf(idPriv)),
       ephemeralKey: b64(ephPub),
       signedPreKeyId: peer.signedPreKeyId,
       oneTimePreKeyId: peer.oneTimePreKeyId ?? null,
@@ -150,14 +157,14 @@ export function acceptSession(header: InitialMessageHeader): Uint8Array | null {
     const peerEph = unb64(header.ephemeralKey);
 
     const parts = [
-      x25519.getSharedSecret(spkPriv, peerId),
-      x25519.getSharedSecret(idPriv, peerEph),
-      x25519.getSharedSecret(spkPriv, peerEph),
+      sharedSecret(spkPriv, peerId),
+      sharedSecret(idPriv, peerEph),
+      sharedSecret(spkPriv, peerEph),
     ];
     if (header.oneTimePreKeyId != null) {
       const otp = takeOneTimePreKey(header.oneTimePreKeyId);
       if (!otp) return null;
-      parts.push(x25519.getSharedSecret(otp, peerEph));
+      parts.push(sharedSecret(otp, peerEph));
     }
     return kdf(parts);
   } catch {

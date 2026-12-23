@@ -63,6 +63,7 @@ import {
   selectAuthToken,
   selectHopenityProfile,
 } from '../redux/features/auth/authSlice';
+import SecurityCodeNotice from '../components/message/SecurityCodeNotice';
 import { ensureCallPermissions } from '../utils/permissions';
 import { useAppSelector } from '../hooks/redux';
 import { normalizeChatUserId } from '../utils/chatUserId';
@@ -323,7 +324,6 @@ const InboxScreenInner: React.FC<
     setInitialText,
     user,
     insets,
-    refreshTrigger,
     loadingMore,
     loadingFirstPage,
     historyReady,
@@ -624,20 +624,6 @@ const InboxScreenInner: React.FC<
     }
   }, [pendingShare, sharingPost, onSend, user._id]);
 
-  /**
-   * Props gifted-chat v3 accepts at runtime but does not expose in its public
-   * types (this element also passes `placeholder` and `textInputProps`). Spread
-   * as a loose record so naming them does not switch on JSX excess-property
-   * checking for the whole element.
-   *
-   * `messagesContainerRef` is the v3 name — it used to be passed as
-   * `messageContainerRef`, which the library silently ignored, so reply-tap
-   * scroll-to-message never worked.
-   */
-  const giftedChatCompatProps: Record<string, unknown> = {
-    messagesContainerRef: messageContainerRef,
-  };
-
   // The server lets the sender write a few messages before the other side accepts.
   const sentCount = useMemo(() => {
     if (!isSentRequest) return 0;
@@ -691,18 +677,23 @@ const InboxScreenInner: React.FC<
   const readOnlyCopy = sendStateCopy(sendState);
 
   const jumpRef = useRef<(id: string) => void>(() => {});
+  // Single values, not the chat object: that is rebuilt on every list refresh, and would redraw the thread.
+  const { id: convId, name: convName, isV1Chat: convIsV1 } = conversation;
+  const convUnread = conversation.unreadCount ?? 0;
+  const shopChat = isShopChat(conversation);
+  const shopId = (conversation as any).shopId ?? conversation.peerUserId ?? undefined;
   const renderInputToolbar = useCallback(
     (p: unknown) => needsAcceptance ? (
       <RequestCard
-        name={conversation.name}
+        name={convName}
         busy={acceptBusy}
         onAccept={handleAcceptRequest}
         onDelete={handleDeleteRequest}
-        onBlock={() => navigation.navigate('BlockedUser', { chatId: conversation.id, peerName: conversation.name, isBlocked: false, useV2: !conversation.isV1Chat, isRequest: true })}
+        onBlock={() => navigation.navigate('BlockedUser', { chatId: convId, peerName: convName, isBlocked: false, useV2: !convIsV1, isRequest: true })}
       />
     ) : (
       <>
-        <ThreadCatchUp chatId={String(conversation.id)} unread={conversation.unreadCount ?? 0} onOpenMessage={id => jumpRef.current(id)} />
+        <ThreadCatchUp chatId={String(convId)} unread={convUnread} onOpenMessage={id => jumpRef.current(id)} />
         {pendingShare ? (
           <SharePreviewBar
             share={pendingShare}
@@ -712,7 +703,7 @@ const InboxScreenInner: React.FC<
           />
         ) : null}
         {isSentRequest && sentCount > 0 ? (
-          <SentRequestNote name={conversation.name} left={Math.max(0, REQUEST_MESSAGE_LIMIT - sentCount)} />
+          <SentRequestNote name={convName} left={Math.max(0, REQUEST_MESSAGE_LIMIT - sentCount)} />
         ) : null}
         {/* At the limit the server refuses more messages, so the note replaces the composer. */}
         {readOnlyCopy ? (
@@ -724,10 +715,10 @@ const InboxScreenInner: React.FC<
             <LockIcon size={16} color={colorss.textSecondary} />
             <Text style={{ color: colorss.textSecondary, fontSize: 14.5, fontWeight: '600' }}>{readOnlyCopy}</Text>
           </View>
-        ) : sentRequestLocked ? null : <CustomInputToolbar {...(p as object)} shopChat={isShopChat(conversation)} shopId={(conversation as any).shopId ?? conversation.peerUserId ?? undefined} />}
+        ) : sentRequestLocked ? null : <CustomInputToolbar {...(p as object)} shopChat={shopChat} shopId={shopId} />}
       </>
     ),
-    [pendingShare, sharingPost, sendPendingShare, conversation, needsAcceptance, acceptBusy, handleAcceptRequest, handleDeleteRequest, isSentRequest, sentCount, sentRequestLocked, navigation, readOnlyCopy, colorss],
+    [pendingShare, sharingPost, sendPendingShare, convId, convName, convIsV1, convUnread, shopChat, shopId, needsAcceptance, acceptBusy, handleAcceptRequest, handleDeleteRequest, isSentRequest, sentCount, sentRequestLocked, navigation, readOnlyCopy, colorss],
   );
 
   const renderTime = useCallback((props: TimeProps<IMessage>) => {
@@ -770,7 +761,6 @@ const InboxScreenInner: React.FC<
         return (
           <ChatMessageBox
             {...props}
-            refreshTrigger={refreshTrigger}
             onPressReactions={() => navigation.navigate('Reactions')}
           />
         );
@@ -780,7 +770,6 @@ const InboxScreenInner: React.FC<
           <ChatMessageBox
             {...props}
             position="left"
-            refreshTrigger={refreshTrigger}
             onPressReactions={() => navigation.navigate('Reactions')}
           />
         );
@@ -844,7 +833,6 @@ const InboxScreenInner: React.FC<
           currentMessage={receiptsOn ? props.currentMessage : (withoutSeen(raw) as IMessage)}
           position={position}
           isGroup={conversation.isGroup}
-          refreshTrigger={refreshTrigger}
           onPressReactions={() => navigation.navigate('Reactions')}
           onCallBack={kind => callActionsRef.current[kind]?.()}
           liveGroupCall={liveGroupCall}
@@ -860,7 +848,6 @@ const InboxScreenInner: React.FC<
       );
     },
     [
-      refreshTrigger,
       loadingFirstPage,
       highlightId,
       navigation,
@@ -1036,6 +1023,135 @@ const InboxScreenInner: React.FC<
     };
   }, [chatId]);
 
+  const inputLocked = sentRequestLocked || !bookingMessagingEnabled;
+  const myChatId = normalizeChatUserId(user?._id) || 'me';
+  const myChatName = typeof user?.name === 'string' ? user.name : undefined;
+  const chatKeyboardOffset = chatTopY == null ? insets.top + 60 : chatTopY + (Platform.OS === 'android' ? insets.top : 0);
+  // One element for the whole message list. gifted-chat rebuilds every row whenever it is drawn, so it
+  // is drawn only when something it shows changes, not when a sheet opens or the header updates.
+  const messageList = useMemo(
+    () => (
+      <GiftedChat
+        // gifted-chat v3 renamed this to messagesContainerRef; the old name was
+        // silently ignored, so reply-tap scroll-to-message never worked.
+        // gifted-chat v3 renamed this to messagesContainerRef; the old name was
+        // silently ignored, so reply-tap scroll-to-message never worked. Cast
+        // because several other props on this element (placeholder,
+        // textInputProps) are outside the library's public types, and naming a
+        // valid prop directly turns on excess-property checking for all of them.
+        {...({ messagesContainerRef: messageContainerRef } as Record<string, unknown>)}
+        // `placeholder` is not a GiftedChat v3 prop — it belongs to the text
+        // input. Passing it at the top level was silently ignored, which is
+        // why the composer always read "Type here…" even when the thread was
+        // locked awaiting acceptance.
+        textInputProps={{
+          // gifted-chat v3 has no onInputTextChanged; this is the hook it
+          // actually calls, and it drives the typing indicator.
+          onChangeText: setText,
+          editable: !inputLocked,
+          placeholder: needsAcceptance
+            ? 'Reply to accept…'
+            : sentRequestLocked
+              ? 'Waiting for them to accept…'
+              : !bookingMessagingEnabled
+                ? bookingClosed
+                  ? 'This booking has ended…'
+                  : 'Messaging restricted for this booking…'
+                : 'Message',
+        }}
+        messages={messages as unknown as IMessage[]}
+        // ALWAYS pass text. This used to be a conditional spread —
+        // `{...(initialText ? { text: initialText } : {})}` — which flipped
+        // GiftedChat between controlled and uncontrolled at runtime: it was
+        // controlled while initialText was set, then went uncontrolled 100ms
+        // later when initialText cleared. GiftedChat's internal text state
+        // reset to '' on that switch, so the toolbar saw props.text === ''
+        // while characters were still on screen, and swapped the Send button
+        // for the thumbs-up. Controlled throughout, driven by
+        // onInputTextChanged below.
+        // GiftedChat stays UNCONTROLLED.
+        //
+        // Passing `text` made it controlled, but nothing in this app ever
+        // clears that state after a send — so the prop fought the composer's
+        // own value and wiped what the user was typing. The send button's
+        // dependence on props.text is handled inside CustomInputToolbar
+        // instead, which falls back to the context value.
+        //
+        // Do NOT reintroduce a conditional `{...(cond ? { text } : {})}`
+        // either: flipping controlled/uncontrolled at runtime is what made
+        // the Send button disappear mid-typing.
+        onSend={(msgs: IMessage[]) => onSendRef.current(msgs as ExtendedMessage[])}
+        user={{
+          _id: myChatId,
+          name: myChatName,
+        }}
+        renderTime={renderTime}
+        renderAvatar={() => null}
+        minComposerHeight={36}
+        maxComposerHeight={132}
+        renderInputToolbar={renderInputToolbar}
+        renderMessage={renderMessage}
+        isTyping={peerIsTyping}
+        renderTypingIndicator={renderTypingIndicator}
+        listProps={listProps}
+        // gifted-chat v3 replaced the old loadEarlier/infiniteScroll/
+        // onLoadEarlier/isLoadingEarlier props with this single object —
+        // the old names are silently ignored (same pattern as the
+        // messagesContainerRef rename noted above), which meant scrolling
+        // up to load older history never actually triggered a fetch.
+        renderLoadEarlier={() => <></>}
+        loadEarlierMessagesProps={{
+          isAvailable: hasMore,
+          isLoading: loadingMore,
+          isInfiniteScrollEnabled: true,
+          onPress: loadEarlier,
+        }}
+        timeFormat="LT"
+        renderDay={(props: any) => {
+          const systemMessageId = '__hopenity_thread_intro';
+          if (props.currentMessage?._id === systemMessageId) {
+            return null;
+          }
+
+          return (
+            <Day
+              {...props}
+              textProps={{
+                style: {
+                  fontSize: 12,
+                  fontWeight: '600',
+                  color: colorss.textSecondary,
+                },
+              }}
+              containerStyle={{ marginTop: 12, marginBottom: 8 }}
+              wrapperStyle={{
+                backgroundColor: colorss.glass,
+                borderRadius: 11,
+                paddingHorizontal: 10,
+                paddingVertical: 3,
+              }}
+            />
+          );
+        }}
+        // Measured window-y of the chat body (see chatTopY). `automaticOffset`
+        // (Sep 29) mis-measured the chat's window position and left the
+        // input toolbar under the keyboard.
+        // Android: measureInWindow's y starts BELOW the status bar, while
+        // keyboard-controller's screen height (which this offset is
+        // subtracted from) includes it — add it back, or the composer sits
+        // a status-bar-height under the keyboard.
+        keyboardAvoidingViewProps={{
+          keyboardVerticalOffset: chatKeyboardOffset,
+        }}
+      />
+    ),
+    [
+      setText, inputLocked, needsAcceptance, sentRequestLocked, bookingMessagingEnabled, bookingClosed, messages,
+      myChatId, myChatName, renderTime, renderInputToolbar, renderMessage, peerIsTyping, renderTypingIndicator,
+      listProps, hasMore, loadingMore, loadEarlier, colorss, chatKeyboardOffset,
+    ],
+  );
+
   return (
     <ChatPaletteProvider colors={colorss} isDark={chatDark} overPicture={hasBackdrop}>
     {focused && chatDark !== appDark ? <StatusBar barStyle={chatDark ? 'light-content' : 'dark-content'} /> : null}
@@ -1092,7 +1208,7 @@ const InboxScreenInner: React.FC<
           // Opened from the requests list: go back to it, not to Chats.
           const routes = navigation.getState()?.routes ?? [];
           if (routes[routes.length - 2]?.name === 'MessageRequests') navigation.goBack();
-          else navigation.navigate('BottomTab', { screen: 'Home' });
+          else navigation.popTo('BottomTab', { screen: 'Home' });
         }}
         // Calls are blocked on REQUESTED conversations (both directions) —
         // the chat must be accepted before voice/video calls are allowed.
@@ -1237,6 +1353,14 @@ const InboxScreenInner: React.FC<
         }
       />
 
+      {!conversation.isGroup && conversation.peerUserId ? (
+        <SecurityCodeNotice
+          peerUserId={String(conversation.peerUserId)}
+          peerName={peerName}
+          onVerify={() => navigation.navigate('SafetyNumber', { peerUserId: String(conversation.peerUserId), peerName })}
+        />
+      ) : null}
+
       {maybeSpam ? (
         <View accessibilityRole="alert" style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingVertical: 10, backgroundColor: colorss.surface2 }}>
           <TriangleAlert size={18} color={colorss.error} />
@@ -1294,129 +1418,9 @@ const InboxScreenInner: React.FC<
           </View>
         ) : null;
 
-        const inputLocked = sentRequestLocked || !bookingMessagingEnabled;
-
-        const mainChat = (
-          <GiftedChat
-            // gifted-chat v3 renamed this to messagesContainerRef; the old name was
-            // silently ignored, so reply-tap scroll-to-message never worked.
-            // gifted-chat v3 renamed this to messagesContainerRef; the old name was
-            // silently ignored, so reply-tap scroll-to-message never worked. Cast
-            // because several other props on this element (placeholder,
-            // textInputProps) are outside the library's public types, and naming a
-            // valid prop directly turns on excess-property checking for all of them.
-            {...giftedChatCompatProps}
-            // `placeholder` is not a GiftedChat v3 prop — it belongs to the text
-            // input. Passing it at the top level was silently ignored, which is
-            // why the composer always read "Type here…" even when the thread was
-            // locked awaiting acceptance.
-            textInputProps={{
-              // gifted-chat v3 has no onInputTextChanged; this is the hook it
-              // actually calls, and it drives the typing indicator.
-              onChangeText: setText,
-              editable: !inputLocked,
-              placeholder: needsAcceptance
-                ? 'Reply to accept…'
-                : sentRequestLocked
-                  ? 'Waiting for them to accept…'
-                  : !bookingMessagingEnabled
-                    ? bookingClosed
-                      ? 'This booking has ended…'
-                      : 'Messaging restricted for this booking…'
-                    : 'Message',
-            }}
-            messages={messages as unknown as IMessage[]}
-            // ALWAYS pass text. This used to be a conditional spread —
-            // `{...(initialText ? { text: initialText } : {})}` — which flipped
-            // GiftedChat between controlled and uncontrolled at runtime: it was
-            // controlled while initialText was set, then went uncontrolled 100ms
-            // later when initialText cleared. GiftedChat's internal text state
-            // reset to '' on that switch, so the toolbar saw props.text === ''
-            // while characters were still on screen, and swapped the Send button
-            // for the thumbs-up. Controlled throughout, driven by
-            // onInputTextChanged below.
-            // GiftedChat stays UNCONTROLLED.
-            //
-            // Passing `text` made it controlled, but nothing in this app ever
-            // clears that state after a send — so the prop fought the composer's
-            // own value and wiped what the user was typing. The send button's
-            // dependence on props.text is handled inside CustomInputToolbar
-            // instead, which falls back to the context value.
-            //
-            // Do NOT reintroduce a conditional `{...(cond ? { text } : {})}`
-            // either: flipping controlled/uncontrolled at runtime is what made
-            // the Send button disappear mid-typing.
-            onSend={(msgs: IMessage[]) => onSend(msgs as ExtendedMessage[])}
-            user={{
-              _id: normalizeChatUserId(user?._id) || 'me',
-              name: typeof user?.name === 'string' ? user.name : undefined,
-            }}
-            renderTime={renderTime}
-            renderAvatar={() => null}
-            minComposerHeight={36}
-            maxComposerHeight={132}
-            renderInputToolbar={renderInputToolbar}
-            renderMessage={renderMessage}
-            isTyping={peerIsTyping}
-            renderTypingIndicator={renderTypingIndicator}
-            listProps={listProps}
-            // gifted-chat v3 replaced the old loadEarlier/infiniteScroll/
-            // onLoadEarlier/isLoadingEarlier props with this single object —
-            // the old names are silently ignored (same pattern as the
-            // messagesContainerRef rename noted above), which meant scrolling
-            // up to load older history never actually triggered a fetch.
-            renderLoadEarlier={() => <></>}
-            loadEarlierMessagesProps={{
-              isAvailable: hasMore,
-              isLoading: loadingMore,
-              isInfiniteScrollEnabled: true,
-              onPress: loadEarlier,
-            }}
-            timeFormat="LT"
-            renderDay={(props: any) => {
-              const systemMessageId = '__hopenity_thread_intro';
-              if (props.currentMessage?._id === systemMessageId) {
-                return null;
-              }
-
-              return (
-                <Day
-                  {...props}
-                  textProps={{
-                    style: {
-                      fontSize: 12,
-                      fontWeight: '600',
-                      color: colorss.textSecondary,
-                    },
-                  }}
-                  containerStyle={{ marginTop: 12, marginBottom: 8 }}
-                  wrapperStyle={{
-                    backgroundColor: colorss.glass,
-                    borderRadius: 11,
-                    paddingHorizontal: 10,
-                    paddingVertical: 3,
-                  }}
-                />
-              );
-            }}
-            // Measured window-y of the chat body (see chatTopY). `automaticOffset`
-            // (Sep 29) mis-measured the chat's window position and left the
-            // input toolbar under the keyboard.
-            // Android: measureInWindow's y starts BELOW the status bar, while
-            // keyboard-controller's screen height (which this offset is
-            // subtracted from) includes it — add it back, or the composer sits
-            // a status-bar-height under the keyboard.
-            keyboardAvoidingViewProps={{
-              keyboardVerticalOffset:
-                chatTopY == null
-                  ? insets.top + 60
-                  : chatTopY + (Platform.OS === 'android' ? insets.top : 0),
-            }}
-          />
-        );
         const chatHost = (
           <View ref={chatHostRef} style={CHAT_HOST_STYLE} collapsable={false} onLayout={measureChatTop}>
-            {mainChat}
+            {messageList}
           </View>
         );
 

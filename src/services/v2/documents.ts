@@ -2,6 +2,7 @@
  * Picking, downloading, saving and sharing chat documents. Files are only ever
  * stored and handed to a viewer or the system sheet; nothing here runs them.
  */
+import { openEncryptedMedia, parseEncryptedMedia } from '../e2ee/encryptedMedia';
 import { useEffect, useSyncExternalStore } from 'react';
 import RNFS from 'react-native-fs';
 import Share from 'react-native-share';
@@ -119,6 +120,12 @@ export async function downloadDocument(url: string, name: string): Promise<Downl
       return states.get(url)!;
     }
     await RNFS.mkdir(path.slice(0, path.lastIndexOf('/')));
+    if (parseEncryptedMedia(url)) {
+      const opened = await openEncryptedMedia(url, f => set(url, { status: 'downloading', percent: Math.min(99, Math.floor(f * 100)) }));
+      await RNFS.copyFile(opened, path);
+      set(url, { status: 'done', path });
+      return states.get(url)!;
+    }
     const task = RNFS.downloadFile({
       fromUrl: url,
       toFile: partial,

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useColors } from '../hooks/useColors';
 import {
   View,
@@ -7,15 +7,18 @@ import {
   KeyboardAvoidingView,
   Platform,
   ScrollView,
+  useWindowDimensions,
   Image,
   Pressable,
 } from 'react-native';
 import { X } from 'lucide-react-native';
+import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useFocusEffect } from '@react-navigation/native';
 
 import { AppColors } from '../context/ThemeContext';
+import { useLanguage } from '../context/LanguageContext';
 import { Avatar, Button } from '../ui';
 import { useAppDispatch } from '../hooks/redux';
 import { setHopenitySession } from '../redux/features/auth/authSlice';
@@ -54,6 +57,8 @@ import {
   type SavedAccount,
 } from '../services/savedAccounts';
 
+import LangSwitch from '../components/LangSwitch';
+import { signInChoices } from '../utils/signInChoices';
 import { Dialog } from '../components/AppDialog';
 type Props = NativeStackScreenProps<Record<string, undefined>, 'Login'>;
 
@@ -76,6 +81,8 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
   const [continueBusy, setContinueBusy] = useState(false);
 
   const [saved, setSaved] = useState<SavedAccount[]>([]);
+  /** The secure store answers a moment later: until then, don't flash "Sign in required". */
+  const [savedRead, setSavedRead] = useState(false);
   const [sharedRemoved, setSharedRemoved] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
 
@@ -84,7 +91,10 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
     setPeeked(next);
     // Accounts saved on this device (secure store) + whether the shared
     // Hopenity session belongs to an account the user removed from here.
-    void listSavedAccounts().then(setSaved);
+    void listSavedAccounts()
+      .then(setSaved)
+      .catch(() => {})
+      .finally(() => setSavedRead(true));
     const id = next ? userIdFromBlob(next) : '';
     if (id && id !== 'me') void isAccountRemoved(id).then(setSharedRemoved);
     else setSharedRemoved(false);
@@ -129,14 +139,13 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
           text: t.saved_account_remove,
           style: 'destructive',
           onPress: () => {
-            void removeSavedAccount(acc.userId).then(() =>
-              listSavedAccounts().then(setSaved),
-            );
+            // Reads both lists again: the Hopenity card must go too.
+            void removeSavedAccount(acc.userId).then(peekSession);
           },
         },
       ]);
     },
-    [t],
+    [t, peekSession],
   );
 
   // Check Play Store availability once (async, non-blocking).
@@ -219,15 +228,13 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
     [activeBlob],
   );
   const sharedId = activeBlob ? userIdFromBlob(activeBlob) : '';
-  // The shared session gets its own card only if it isn't already a saved card
-  // and wasn't removed from this device.
-  const canContinueWithShare =
-    hasShareableHopenityAccessToken(activeBlob) &&
-    !sharedRemoved &&
-    !saved.some(a => a.userId === sharedId);
+  // Signed in to Hopenity on this phone, and not removed from here by the user.
+  const hopenityReady = hasShareableHopenityAccessToken(activeBlob) && !sharedRemoved;
+  const { primaryId, others } = signInChoices(hopenityReady ? sharedId : null, saved);
+  const primarySaved = saved.find(a => a.userId === primaryId) ?? null;
 
-  const name = displayNameFromBlob(normalizedSession ?? activeBlob);
-  const avatar = avatarFromBlob(normalizedSession ?? activeBlob);
+  const name = hopenityReady ? displayNameFromBlob(normalizedSession ?? activeBlob) : primarySaved?.name ?? '';
+  const avatar = hopenityReady ? avatarFromBlob(normalizedSession ?? activeBlob) : primarySaved?.avatar ?? null;
 
   /**
    * First-time confirmation: validates the token against the backend before
@@ -258,6 +265,32 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
     }
   }, [activeBlob, continueBusy, dispatch, t]);
 
+  // The text carries its own line break, so it reads the same on every phone. With very large text or a
+  // very narrow screen the first line would not fit: then let it wrap by itself.
+  const { width, fontScale } = useWindowDimensions();
+  const subtitle = width >= 60 + 255 * fontScale ? t.login_subtitle : t.login_subtitle.replace('\n', ' ');
+
+  // The texts fade in again in the new language instead of jumping.
+  const { lang } = useLanguage();
+  const reduceMotion = useReducedMotion();
+  const textFade = useSharedValue(1);
+  const shownLang = useRef(lang);
+  useEffect(() => {
+    if (shownLang.current === lang) return;
+    shownLang.current = lang;
+    if (reduceMotion) return;
+    textFade.value = 0;
+    textFade.value = withTiming(1, { duration: 320 });
+  }, [lang, reduceMotion, textFade]);
+  const fade = useAnimatedStyle(() => ({ opacity: textFade.value }));
+
+  // The name goes in a different place in each language. A function, so a "$" in a name stays as it is.
+  const continueAs = (who: string) => t.continue_as.replace('{name}', () => who);
+
+  const openHopenity = () => {
+    void openHopenityForAuthRequest().then(() => setTimeout(peekSession, 1200));
+  };
+
   return (
     <SafeAreaView style={styles.container}>
       <KeyboardAvoidingView
@@ -268,6 +301,9 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
           contentContainerStyle={styles.content}
           keyboardShouldPersistTaps="handled"
         >
+          <View style={styles.topRow}>
+            <LangSwitch />
+          </View>
           <View style={styles.hero}>
             <View style={styles.logoWrapper}>
               <Image
@@ -278,92 +314,88 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
               />
             </View>
             <Text style={styles.title} accessibilityRole="header">{t.app_name}</Text>
-            <Text style={styles.subtitle}>{t.login_subtitle}</Text>
+            <Animated.Text style={[styles.subtitle, fade]}>{subtitle}</Animated.Text>
           </View>
 
-          <View style={styles.bottom}>
-            {saved.length > 0 ? (
-              <View style={{ marginBottom: 6 }}>
-                <Text style={styles.sectionLabel}>{t.saved_accounts_title}</Text>
-                {saved.map(acc => (
-                  <Pressable
-                    key={acc.userId}
-                    accessibilityRole="button"
-                    accessibilityLabel={`${t.continue_as} ${acc.name}`}
-                    disabled={!!busyId}
-                    onPress={() => onContinueSaved(acc)}
-                    style={({ pressed }) => [styles.accountCard, pressed && { opacity: 0.8 }]}
-                  >
-                    <Avatar uri={acc.avatar} name={acc.name} size={48} />
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.profileName} numberOfLines={1}>{acc.name}</Text>
-                      <Text style={styles.cardBody}>
-                        {busyId === acc.userId ? '…' : `${t.continue_as} ${acc.name}`}
-                      </Text>
-                    </View>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={`${t.saved_account_remove} ${acc.name}`}
-                      hitSlop={10}
-                      onPress={() => onRemoveSaved(acc)}
-                      style={styles.removeBtn}
-                    >
-                      <X size={16} color={colorss.textSecondary} />
-                    </Pressable>
-                  </Pressable>
-                ))}
-              </View>
-            ) : null}
-            {canContinueWithShare ? (
+          <Animated.View style={[styles.bottom, fade]}>
+            {primaryId ? (
               <>
                 <View style={styles.accountCard}>
                   <Avatar uri={avatar} name={name} size={48} />
                   <View style={{ flex: 1 }}>
                     <Text style={styles.profileName} numberOfLines={1}>{name}</Text>
-                    <Text style={styles.cardBody}>{t.signed_in_on_phone}</Text>
+                    {hopenityReady ? <Text style={styles.cardBody}>{t.signed_in_on_phone}</Text> : null}
                   </View>
+                  {primarySaved ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`${t.saved_account_remove} ${name}`}
+                      hitSlop={10}
+                      onPress={() => onRemoveSaved(primarySaved)}
+                      style={styles.removeBtn}
+                    >
+                      <X size={16} color={colorss.textSecondary} />
+                    </Pressable>
+                  ) : null}
                 </View>
                 <Button
-                  title={`${t.continue_as} ${name}`}
-                  onPress={onContinue}
-                  loading={continueBusy}
+                  title={continueAs(name)}
+                  onPress={() => (primarySaved ? onContinueSaved(primarySaved) : onContinue())}
+                  loading={continueBusy || (!!primarySaved && busyId === primarySaved.userId)}
                 />
-                <Button
-                  title={t.refresh_session}
-                  variant="plain"
-                  size="md"
-                  onPress={peekSession}
-                  disabled={continueBusy}
-                  style={styles.gap}
-                />
+                {others.length > 0 ? (
+                  <View style={{ marginTop: 22 }}>
+                    <Text style={styles.sectionLabel}>{t.saved_accounts_title}</Text>
+                    {others.map(acc => (
+                      <Pressable
+                        key={acc.userId}
+                        accessibilityRole="button"
+                        accessibilityLabel={continueAs(acc.name)}
+                        disabled={!!busyId}
+                        onPress={() => onContinueSaved(acc)}
+                        style={({ pressed }) => [styles.accountCard, pressed && { opacity: 0.8 }]}
+                      >
+                        <Avatar uri={acc.avatar} name={acc.name} size={48} />
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.profileName} numberOfLines={1}>{acc.name}</Text>
+                          <Text style={styles.cardBody}>
+                            {busyId === acc.userId ? '…' : continueAs(acc.name)}
+                          </Text>
+                        </View>
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel={`${t.saved_account_remove} ${acc.name}`}
+                          hitSlop={10}
+                          onPress={() => onRemoveSaved(acc)}
+                          style={styles.removeBtn}
+                        >
+                          <X size={16} color={colorss.textSecondary} />
+                        </Pressable>
+                      </Pressable>
+                    ))}
+                  </View>
+                ) : null}
+                {hopenityReady || canOpenPartner === false ? null : (
+                  <Button
+                    title={t.open_hopenity}
+                    variant="secondary"
+                    onPress={openHopenity}
+                    style={styles.gap}
+                  />
+                )}
               </>
-            ) : (
+            ) : !savedRead ? null : (
               <>
                 <View style={styles.accountCard}>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.cardTitle}>{t.sign_in_required}</Text>
-                    <Text style={styles.cardBody}>{t.sign_in_instructions}</Text>
+                    <Text style={styles.cardBody}>{canOpenPartner === false ? t.sign_in_instructions : t.sign_in_with_hopenity}</Text>
                   </View>
                 </View>
                 {canOpenPartner === false ? (
                   <Button title={t.install_from_store} onPress={() => openPlayStore()} />
                 ) : (
-                  <>
-                    <Button
-                      title={t.open_hopenity}
-                      onPress={() =>
-                        openHopenityForAuthRequest().then(() =>
-                          setTimeout(peekSession, 1200),
-                        )
-                      }
-                    />
-                    <Button
-                      title={t.get_from_store}
-                      variant="secondary"
-                      onPress={() => openPlayStore()}
-                      style={styles.gap}
-                    />
-                  </>
+                  <Button title={t.open_hopenity} onPress={openHopenity} />
                 )}
                 <Button
                   title={t.refresh_session}
@@ -382,7 +414,7 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
               onPress={() => navigation.navigate('EmailLogin')}
               style={styles.gap}
             />
-          </View>
+          </Animated.View>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -401,11 +433,14 @@ const stylesFunc = (colorss: AppColors) => StyleSheet.create({
     paddingHorizontal: 20,
     paddingBottom: 24,
   },
+  // With the row above, the logo stays 64 from the top.
+  topRow: { alignItems: 'flex-end', height: 42, paddingTop: 8 },
   hero: {
     alignItems: 'center',
-    paddingTop: 64,
+    paddingTop: 22,
     paddingHorizontal: 10,
-    flex: 1,
+    // Grows only: on a small screen it must push the buttons down, never shrink under them.
+    flexGrow: 1,
   },
   logoWrapper: {
     width: 84,
@@ -422,14 +457,14 @@ const stylesFunc = (colorss: AppColors) => StyleSheet.create({
     fontWeight: '800',
     letterSpacing: -1,
     color: colorss.textPrimary,
-    marginTop: 22,
+    marginTop: 34,
   },
   subtitle: {
     fontSize: 15.5,
     lineHeight: 22,
     color: colorss.textSecondary,
     textAlign: 'center',
-    marginTop: 6,
+    marginTop: 12,
   },
   bottom: { paddingTop: 32 },
   accountCard: {

@@ -38,7 +38,9 @@ import { clearPeerIdentities } from './e2ee/safetyNumber';
 import { clearSenderKeys } from './e2ee/senderKey';
 import { clearGroupSenderKeyState } from './e2ee/groupSenderKeys';
 import { clearPeerBundles } from './e2ee/peerSession';
-import { lockArchive } from './e2ee/archive';
+import { clearEncryptedMedia } from './e2ee/encryptedMedia';
+import { clearHistory } from './e2ee/archive';
+import { renewSignedPreKey } from './e2ee/identity';
 import { getActiveCall } from './livekit/activeCallRegistry';
 import {
   deleteFcmTokenFromHopenity,
@@ -136,6 +138,7 @@ export function performLogout(
   //     peer identities. Leaving decrypted message bodies and live sessions on
   //     a shared device would undo the point of encrypting them.
   clearAllE2eeData();
+  void clearEncryptedMedia();
   clearGeocodeCache();
   clearPeerIdentities();
   // Group sender keys and cached peer bundles are key material too — leaving
@@ -144,9 +147,8 @@ export function performLogout(
   clearSenderKeys();
   clearGroupSenderKeyState();
   clearPeerBundles();
-  // Drop the in-memory master key so the archive cannot be re-uploaded or read
-  // under the next session.
-  lockArchive();
+  clearHistory();
+  renewSignedPreKey(); // tells friends' phones that this one lost its sessions
 
   // 4. Clear the auto-login ack so the next cold start requires "Continue as {name}".
   clearAutoLoginAck();
