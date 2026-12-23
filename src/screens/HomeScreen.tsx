@@ -70,6 +70,7 @@ import {
 import { getOrCreatePeerChat } from '../services/chatService';
 
 import { Dialog } from '../components/AppDialog';
+import { useTabBarSpace } from '../components/CustomTabBar';
 type Props = CompositeScreenProps<
   BottomTabScreenProps<BottomTabNavigatorParamList, 'Home'>,
   NativeStackScreenProps<RootStackNavigatorParamList, 'Search'>
@@ -775,6 +776,8 @@ const HomeScreen: React.FC<Props> = ({ navigation, route }) => {
   // The Stories row always renders — it holds the user's own "Your story" tile.
   const showStoryStrips = true;
 
+  const tabBarSpace = useTabBarSpace();
+  const listContentStyle = useMemo(() => ({ flexGrow: 1, paddingBottom: 8 + tabBarSpace }), [tabBarSpace]);
   const styles = useMemo(() => StyleSheet.create({
     filterRow: {
       flexDirection: 'row',
@@ -953,10 +956,6 @@ const HomeScreen: React.FC<Props> = ({ navigation, route }) => {
       color: colorss.textPrimary,
       letterSpacing: 0.08 * 11,
     },
-    listContent: {
-      flexGrow: 1,
-      paddingBottom: 8,
-    },
     emptyState: {
       alignItems: 'center',
       paddingTop: 40,
@@ -1094,7 +1093,7 @@ const HomeScreen: React.FC<Props> = ({ navigation, route }) => {
             contentInsetAdjustmentBehavior="automatic"
             ListHeaderComponent={listHeader}
             showsVerticalScrollIndicator={false}
-            contentContainerStyle={styles.listContent}
+            contentContainerStyle={listContentStyle}
             onEndReached={() => void loadFriends(false)}
             onEndReachedThreshold={0.4}
             refreshControl={
@@ -1135,7 +1134,7 @@ const HomeScreen: React.FC<Props> = ({ navigation, route }) => {
             windowSize={9}
             ListHeaderComponent={listHeader}
             showsVerticalScrollIndicator={false}
-            contentContainerStyle={styles.listContent}
+            contentContainerStyle={listContentStyle}
             onViewableItemsChanged={onListViewable}
             viewabilityConfig={AD_VIEWABILITY}
             onEndReached={() => void loadMoreConversations()}

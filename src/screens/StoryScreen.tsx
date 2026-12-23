@@ -47,6 +47,7 @@ import {
 } from '../services/offlineCache';
 import { useT } from '../hooks/useT';
 import { AppColors, useAppTheme } from '../context/ThemeContext';
+import { useTabBarSpace } from '../components/CustomTabBar';
 
 const { width } = Dimensions.get('window');
 const GAP = 10;
@@ -110,6 +111,7 @@ type Tile = {
 
 const StoriesScreen = () => {
   const t = useT();
+  const tabBarSpace = useTabBarSpace();
   const { colors } = useAppTheme();
   const styles = useMemo(() => stylesFunc(colors), [colors]);
   const navigation = useNavigation();
@@ -474,7 +476,7 @@ const StoriesScreen = () => {
         renderItem={renderPerson}
         ListHeaderComponent={header}
         ListEmptyComponent={storiesNote ?? undefined}
-        contentContainerStyle={{ paddingBottom: 24 }}
+        contentContainerStyle={{ paddingBottom: 24 + tabBarSpace }}
         contentInsetAdjustmentBehavior="automatic"
         initialNumToRender={14}
         windowSize={9}

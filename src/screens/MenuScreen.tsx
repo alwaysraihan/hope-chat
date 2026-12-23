@@ -55,6 +55,7 @@ import { fetchMyPages, type OwnedPage } from '../services/pageService';
 import { selectAuthToken } from '../redux/features/auth/authSlice';
 import { useAppTheme } from '../context/ThemeContext';
 import { Avatar, Chip, Group, LargeTitleHeader, Row, SectionLabel } from '../ui';
+import { useTabBarSpace } from '../components/CustomTabBar';
 
 // Open the Hoppi app root. hopenityLinking only has product/seller helpers, so
 // this mirrors its openHoppiPath: custom scheme first, web as the fallback.
@@ -77,6 +78,7 @@ type Props = CompositeScreenProps<
 
 const MenuScreen: React.FC<Props> = ({ navigation }) => {
   const t = useT();
+  const tabBarSpace = useTabBarSpace();
   const dispatch = useAppDispatch();
   const profile = useAppSelector(selectHopenityProfile);
   const token = useAppSelector(selectAuthToken);
@@ -201,7 +203,7 @@ const MenuScreen: React.FC<Props> = ({ navigation }) => {
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentInsetAdjustmentBehavior="automatic"
-        contentContainerStyle={{ paddingBottom: 24 }}
+        contentContainerStyle={{ paddingBottom: 24 + tabBarSpace }}
       >
         <Pressable style={styles.profileCard} onPress={() => setShowSwitcher(v => !v)}>
           <Avatar

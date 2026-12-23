@@ -70,5 +70,26 @@
     @com.google.gson.annotations.SerializedName <fields>;
 }
 
+# ── Room (used by WorkManager) ─────────────────────────────────────────────────
+# Room builds *_Impl via reflection with its no-arg constructor. Room 2.5's own rule is
+# `-keep class * extends RoomDatabase` with no members, which R8 full mode (default in
+# AGP 9) no longer reads as keeping the constructor → crash at startup in
+# WorkManagerInitializer ("Failed to create an instance of ...WorkDatabase").
+-keep class * extends androidx.room.RoomDatabase { <init>(); }
+
 # Same behaviour as the old proguard-android.txt, which AGP 9 removed: shrink, do not optimise.
 -dontoptimize
+
+# ── FFmpegKit (com.antonkarpenko, used by react-native-video-trim) ─────────────
+# Its AAR ships no consumer rules. The native library calls these back by name over JNI;
+# without them R8 strips or renames them and trimming fails in release builds.
+-keep class com.antonkarpenko.ffmpegkit.FFmpegKitConfig {
+    native <methods>;
+    void log(long, int, byte[]);
+    void statistics(long, int, float, float, long, double, double, double);
+    int safOpen(int);
+    int safClose(int);
+}
+-keep class com.antonkarpenko.ffmpegkit.AbiDetect {
+    native <methods>;
+}

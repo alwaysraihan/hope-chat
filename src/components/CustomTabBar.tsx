@@ -1,6 +1,6 @@
 import React, { memo, useCallback, useEffect, useMemo } from 'react';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
-import { View, Text, Pressable, StyleSheet } from 'react-native';
+import { View, Text, Pressable, StyleSheet, Platform } from 'react-native';
 import { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
@@ -16,6 +16,21 @@ import {
 import { useLanguage } from '../context/LanguageContext';
 import { useColors } from '../context/ThemeContext';
 import { useChats } from '../context/ChatsContext';
+
+/** Pill height plus the gap above it; the safe-area gap below is added on top. */
+const BAR_HEIGHT = 62;
+const BAR_GAP_TOP = 6;
+const barBottomGap = (bottom: number) => Math.max(bottom, 12);
+
+/**
+ * Space a tab screen's scrolling content leaves at its bottom so the last rows can scroll clear of
+ * the tab bar, which floats over the screen (Hopenity-style, full-screen content). Android only: on
+ * iOS the native tab bar insets lists through contentInsetAdjustmentBehavior="automatic".
+ */
+export function useTabBarSpace(): number {
+  const { bottom } = useSafeAreaInsets();
+  return Platform.OS === 'android' ? BAR_GAP_TOP + BAR_HEIGHT + barBottomGap(bottom) : 0;
+}
 
 // Prototype press feedback: cubic-bezier(.3,1.6,.5,1) ≈ a light, bouncy spring.
 const PRESS_SPRING = { damping: 14, stiffness: 420, mass: 0.6 };
@@ -164,7 +179,8 @@ const CustomTabBar: React.FC<BottomTabBarProps> = ({ state, navigation }) => {
   const pillColor = colors.primaryTint;
 
   return (
-    <View style={{ backgroundColor: colors.background, paddingBottom: Math.max(bottom, 12), paddingTop: 6 }}>
+    // Floats over the screen with no band behind it, so content runs full screen under the pill.
+    <View pointerEvents="box-none" style={[styles.floating, { paddingBottom: barBottomGap(bottom), paddingTop: BAR_GAP_TOP }]}>
     <View
       style={[
         styles.container,
@@ -203,12 +219,13 @@ const CustomTabBar: React.FC<BottomTabBarProps> = ({ state, navigation }) => {
 };
 
 const styles = StyleSheet.create({
+  floating: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   container: {
     flexDirection: 'row',
     alignItems: 'center',
     marginHorizontal: 14,
-    height: 62,
-    borderRadius: 31,
+    height: BAR_HEIGHT,
+    borderRadius: BAR_HEIGHT / 2,
     borderWidth: StyleSheet.hairlineWidth,
     paddingHorizontal: 6,
     shadowColor: '#0E0F14',

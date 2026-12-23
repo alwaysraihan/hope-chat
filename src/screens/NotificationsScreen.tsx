@@ -40,6 +40,7 @@ import { useT } from '../hooks/useT';
 import { AppColors, useAppTheme } from '../context/ThemeContext';
 import { Button, ChipRow, ErrorState, LargeTitleHeader } from '../ui';
 import { fetchMockAlerts, type MockAlert } from '../services/v2/alerts';
+import { useTabBarSpace } from '../components/CustomTabBar';
 
 type Props = CompositeScreenProps<
   BottomTabScreenProps<BottomTabNavigatorParamList, 'Notifications'>,
@@ -270,6 +271,7 @@ async function markAllRead(token: string | null): Promise<void> {
 
 const NotificationsScreen: React.FC<Props> = ({ navigation }) => {
   const t = useT();
+  const tabBarSpace = useTabBarSpace();
   const token = useAppSelector(s => s.auth.token);
   const userId = useAppSelector(selectHopenityProfile)?.userId ?? 'me';
   const { colors } = useAppTheme();
@@ -491,7 +493,7 @@ const NotificationsScreen: React.FC<Props> = ({ navigation }) => {
           initialNumToRender={12}
           windowSize={7}
           showsVerticalScrollIndicator={false}
-          contentContainerStyle={{ paddingBottom: 30 }}
+          contentContainerStyle={{ paddingBottom: 30 + tabBarSpace }}
           contentInsetAdjustmentBehavior="automatic"
           refreshControl={
             <RefreshControl

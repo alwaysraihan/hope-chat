@@ -34,6 +34,7 @@ import {
   type PremiumDirectory,
 } from '../services/premiumCallService';
 import { convertFromUSD, currencyForCountry } from '../utils/currency';
+import { useTabBarSpace } from '../components/CustomTabBar';
 
 const kv = createMMKV({ id: 'hopechat-premium-directory-v1' });
 function readCached(): PremiumDirectory | null {
@@ -56,6 +57,7 @@ const ONE_BN = { call: 'ভিডিও কল', wish: 'Hope Wish' };
 
 const BookingScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const colors = useColors();
+  const tabBarSpace = useTabBarSpace();
   const { lang } = useLanguage();
   const bn = lang === 'bn';
   const { width } = useWindowDimensions();
@@ -231,7 +233,7 @@ const BookingScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
           keyExtractor={c => c.userId}
           numColumns={2}
           columnWrapperStyle={s.pair}
-          contentContainerStyle={s.list}
+          contentContainerStyle={[s.list, { paddingBottom: 24 + tabBarSpace }]}
           contentInsetAdjustmentBehavior="automatic"
           renderItem={renderCard}
           onEndReached={() => setShown(n => (n < cards.length ? n + PAGE : n))}

@@ -7,7 +7,7 @@ import com.facebook.react.ReactHost
 import com.facebook.react.ReactNativeApplicationEntryPoint.loadReactNative
 import com.facebook.react.defaults.DefaultReactHost.getDefaultReactHost
 import com.livekit.reactnative.LiveKitReactNative
-import com.oney.WebRTCModule.WebRTCModuleOptions
+import io.livekit.reactnative.webrtc.WebRTCModuleOptions
 import com.livekit.reactnative.audio.AudioType
 
 class MainApplication : Application(), ReactApplication {
