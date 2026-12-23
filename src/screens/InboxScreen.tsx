@@ -871,7 +871,7 @@ const InboxScreenInner: React.FC<
         <SendPop active={isOwn && !!ext.pending}>
         <ChatMessageBox
           {...props}
-          currentMessage={receiptsOn ? props.currentMessage : withoutSeen(raw)}
+          currentMessage={receiptsOn ? props.currentMessage : (withoutSeen(raw) as IMessage)}
           position={position}
           isGroup={conversation.isGroup}
           refreshTrigger={refreshTrigger}
