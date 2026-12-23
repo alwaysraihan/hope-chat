@@ -16,7 +16,7 @@ const lastUrl = () => fetchMock.mock.calls[fetchMock.mock.calls.length - 1][0] a
 const lastInit = () => fetchMock.mock.calls[fetchMock.mock.calls.length - 1][1] as any;
 beforeEach(() => { fetchMock.mockReset(); mocks = false; });
 
-import { __resetOfficial, formatCount, getOfficialAccount, getOfficialUpdates, mapOfficialUpdate, myOfficialReactions, officialAvailable, refreshOfficial, setOfficialPref, toggleOfficialReaction } from '../officialAccount';
+import { __resetOfficial, formatCount, getOfficialAccount, getOfficialUpdates, mapOfficialUpdate, markOfficialRead, myOfficialReactions, officialAvailable, onOfficialChanged, refreshOfficial, setOfficialPref, toggleOfficialReaction } from '../officialAccount';
 
 beforeEach(() => __resetOfficial());
 it('formats counts', () => { expect(formatCount(1234)).toBe('1.2K'); expect(formatCount(640)).toBe('640'); });
@@ -50,4 +50,27 @@ it('a reaction the server refuses is undone; safety pref is never sent', async (
   expect(myOfficialReactions('a')).toEqual([]);
   expect(setOfficialPref('safety', false).safety).toBe(true);
   expect(fetchMock).toHaveBeenCalledTimes(1);
+});
+it('opening the account clears the badge and tells the server once', async () => {
+  reply(200, { unread: 2 }); reply(200, []); reply(200, {});
+  await refreshOfficial();
+  const seen = jest.fn();
+  const off = onOfficialChanged(seen);
+  reply(200, { unread: 0 });
+  markOfficialRead();
+  markOfficialRead();
+  off();
+  expect(getOfficialAccount().unread).toBe(0);
+  expect(seen).toHaveBeenCalledTimes(1);
+  expect(lastInit().method).toBe('PUT');
+  expect(lastUrl()).toContain('/api/v2/official/read');
+});
+it('an unsent update leaves the list on the next refresh', async () => {
+  reply(200, { unread: 1, lastPreview: 'New: x' }); reply(200, [{ id: 1, category: 'product', title: 'x', body: 'y' }]); reply(200, {});
+  await refreshOfficial();
+  expect(getOfficialUpdates()).toHaveLength(1);
+  reply(200, { unread: 0, lastPreview: '' }); reply(200, []); reply(200, {});
+  await refreshOfficial();
+  expect(getOfficialUpdates()).toEqual([]);
+  expect(getOfficialAccount().lastPreview).toBe('');
 });

@@ -6,12 +6,15 @@ import { BellOff, Bell, Info, Lock, Megaphone } from 'lucide-react-native';
 import { useColors } from '../context/ThemeContext';
 import { IconButton, NavHeader, type } from '../ui';
 import { OfficialAvatar, OfficialBadge } from '../components/official/OfficialAvatar';
+import { clearChatNotification } from '../services/notifications/messageNotification';
 import UpdateCard from '../components/official/UpdateCard';
 import {
   getOfficialAccount,
   getOfficialMuted,
   getOfficialUpdates,
+  markOfficialRead,
   myOfficialReactions,
+  onOfficialChanged,
   refreshOfficial,
   setOfficialMuted,
   toggleOfficialReaction,
@@ -27,9 +30,12 @@ export default function OfficialChatScreen() {
   const updates = getOfficialUpdates();
   const [muted, setMuted] = useState(getOfficialMuted());
   useEffect(() => {
-    let live = true;
-    refreshOfficial().then(ok => { if (live && ok) { setMuted(getOfficialMuted()); force(n => n + 1); } });
-    return () => { live = false; };
+    // The home list listens for updates and refreshes the cache; an update shown here is read.
+    const off = onOfficialChanged(() => { setMuted(getOfficialMuted()); force(n => n + 1); markOfficialRead(); });
+    markOfficialRead();
+    void refreshOfficial();
+    void clearChatNotification('hopechat-official');
+    return off;
   }, []);
 
   const react = useCallback((id: string, emoji: string) => {

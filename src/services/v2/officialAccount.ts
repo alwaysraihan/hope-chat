@@ -19,6 +19,7 @@ export type OfficialUpdate = {
   kicker: string;
   title: string;
   body: string;
+  image?: string;
   /** Visual header of the card. */
   hero?: { kind: 'gradient' | 'bar'; colors: [string, string]; emojis?: string[] };
   action?: { label: string; route?: 'booking' | 'info' };
@@ -96,7 +97,9 @@ export function mapOfficialUpdate(x: any): OfficialUpdate | null {
     kicker: String(x.kicker || CAT_KICKER[category]),
     title: String(x.title ?? ''),
     body: String(x.body ?? ''),
-    hero: { kind: category === 'safety' ? 'bar' : 'gradient', colors: CAT_COLOR[category] },
+    image: /^https:\/\//i.test(String(x.image ?? '')) ? String(x.image) : undefined,
+    // No artwork from the server: a thin colour bar, not an empty coloured block.
+    hero: { kind: 'bar', colors: CAT_COLOR[category] },
     action: x.action?.label ? { label: String(x.action.label), route } : undefined,
     reactions: Array.isArray(x.reactions) ? x.reactions.map((r: any) => ({ emoji: String(r.emoji), count: formatCount(r.count) })) : [],
   };
@@ -128,6 +131,22 @@ const SAMPLE_ACCOUNT: OfficialAccount = {
 };
 const EMPTY_ACCOUNT: OfficialAccount = { ...SAMPLE_ACCOUNT, lastPreview: '' };
 
+const listeners = new Set<() => void>();
+/** Called whenever the official account's data changes (new update, unsent, read). */
+export function onOfficialChanged(cb: () => void): () => void {
+  listeners.add(cb);
+  return () => { listeners.delete(cb); };
+}
+const changed = () => listeners.forEach(l => { try { l(); } catch { /* a screen's own problem */ } });
+
+/** PUT /official/read: the badge clears at once; the next refresh corrects it if the server refused. */
+export function markOfficialRead(): void {
+  if (!cache.account || cache.account.unread === 0) return;
+  cache.account = { ...cache.account, unread: 0 };
+  changed();
+  void tryPaths('PUT', [`${A[0]}/read`, `${A[1]}/read`]);
+}
+
 /** True when the server really serves the official account (or sample data is on). */
 export function officialAvailable(): boolean {
   return cache.account != null || V2_MOCKS_ENABLED;
@@ -155,6 +174,7 @@ export async function refreshOfficial(): Promise<boolean> {
     prefs = { ...prefs, safety: true };
   }
   cache.loaded = true;
+  changed();
   return true;
 }
 

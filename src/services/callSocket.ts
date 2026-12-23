@@ -114,6 +114,7 @@ class CallSocketService {
   private wordEffectListeners: Set<WordEffectListener> = new Set();
   private groupCallStateListeners: Set<GroupCallStateListener> = new Set();
   private presenceListeners: Set<PresenceListener> = new Set();
+  private officialListeners: Set<() => void> = new Set();
   /** Re-asserted on reconnect — a silent server restart drops room membership. */
   private watchedPresenceIds: Set<string> = new Set();
   /**
@@ -377,6 +378,10 @@ class CallSocketService {
           try { l({ chatId, theme }); } catch { /* */ }
         });
       });
+      // Official HopeChat account: an update was sent or unsent.
+      const official = () => this.officialListeners.forEach(l => { try { l(); } catch { /* */ } });
+      this.socket.on('official:update', official);
+      this.socket.on('official:unsend', official);
       this.socket.on('messages_read', (data: unknown) => {
         const d = (data ?? {}) as Record<string, unknown>;
         const e: MessagesReadEvent = { chatId: String(d.chatId ?? ''), readByUserId: String(d.readByUserId ?? ''), readAt: String(d.readAt ?? '') };
@@ -530,6 +535,11 @@ class CallSocketService {
   onPresenceChanged(listener: PresenceListener): () => void {
     this.presenceListeners.add(listener);
     return () => this.presenceListeners.delete(listener);
+  }
+
+  onOfficialUpdate(listener: () => void): () => void {
+    this.officialListeners.add(listener);
+    return () => this.officialListeners.delete(listener);
   }
 
   onMessagesRead(listener: (e: MessagesReadEvent) => void): () => void {

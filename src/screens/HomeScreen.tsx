@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AppState,
   DeviceEventEmitter,
   View,
   Text,
@@ -18,7 +19,8 @@ import ChithiCard from '../components/home/ChithiCard';
 import { useSealedChithi } from '../components/home/useSealedChithi';
 import type { Chirkut } from '../services/chirkutService';
 import { OfficialAvatar, OfficialBadge } from '../components/official/OfficialAvatar';
-import { getOfficialAccount, officialAvailable, refreshOfficial } from '../services/v2/officialAccount';
+import { callSocket } from '../services/callSocket';
+import { getOfficialAccount, officialAvailable, onOfficialChanged, refreshOfficial } from '../services/v2/officialAccount';
 import { Avatar, ErrorState } from '../ui';
 import { Lock } from 'lucide-react-native';
 import { useShakeToReveal } from '../components/privacy/useShakeToReveal';
@@ -132,7 +134,11 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const official = useMemo(() => getOfficialAccount(), [officialTick]);
   useEffect(() => {
-    refreshOfficial().then(ok => { if (ok) setOfficialTick(n => n + 1); });
+    const offChanged = onOfficialChanged(() => setOfficialTick(n => n + 1));
+    const offSocket = callSocket.onOfficialUpdate(() => { void refreshOfficial(); });
+    const app = AppState.addEventListener('change', s => { if (s === 'active') void refreshOfficial(); });
+    void refreshOfficial();
+    return () => { offChanged(); offSocket(); app.remove(); };
   }, []);
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const dispatch = useAppDispatch();

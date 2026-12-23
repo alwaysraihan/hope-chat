@@ -126,7 +126,7 @@ async function refreshSummary(): Promise<void> {
  * shows those banners. Every other social type (POST_LIKE, COMMENT, etc.) is
  * silently dropped here too.
  */
-export const ALLOWED_PUSH_TYPES = new Set(['MESSAGE', 'DONATION_REQUEST']);
+export const ALLOWED_PUSH_TYPES = new Set(['MESSAGE', 'DONATION_REQUEST', 'OFFICIAL_UPDATE']);
 
 export async function ensureMessagesChannel(): Promise<void> {
   if (!oldChannelDeleted) {
@@ -245,6 +245,26 @@ async function displayPrivateNotification(data: Record<string, string>): Promise
   await refreshSummary().catch(() => undefined);
 }
 
+/** A public announcement from the official HopeChat account. The server already left out people who muted it. */
+async function displayOfficialNotification(data: Record<string, string>): Promise<void> {
+  await ensureMessagesChannel();
+  await notifee.displayNotification({
+    id: `msg_${notificationChatId(data)}`,
+    title: pick(data, 'title') || 'HopeChat',
+    body: pick(data, 'body'),
+    data,
+    android: {
+      channelId: MESSAGE_CHANNEL_ID,
+      importance: AndroidImportance.HIGH,
+      smallIcon: 'ic_stat_notification',
+      color: NOTIFICATION_ACCENT,
+      groupId: MESSAGE_GROUP_ID,
+      pressAction: { id: 'default', launchActivity: 'default' },
+    },
+  });
+  await refreshSummary().catch(() => undefined);
+}
+
 /**
  * Messenger-style chat banner: the sender's Hopenity name as the title, their
  * profile photo as the avatar, and the start of the message as the body.
@@ -255,6 +275,7 @@ export async function displayMessagingNotification(
 ): Promise<void> {
   const type = (data.type ?? '').toUpperCase();
   if (!ALLOWED_PUSH_TYPES.has(type)) return;
+  if (type === 'OFFICIAL_UPDATE') return displayOfficialNotification(data);
   if (isPrivateNotification(data)) return displayPrivateNotification(data);
 
   const senderName = pick(
