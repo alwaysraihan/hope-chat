@@ -53,6 +53,7 @@ import { useChats } from '../context/ChatsContext';
 
 import { Dialog } from '../components/AppDialog';
 import { isChatLocked } from '../services/v2/chatLock';
+import ReadReceiptsRow from '../components/chatinfo/ReadReceiptsRow';
 type Props = NativeStackScreenProps<RootStackNavigatorParamList, 'GroupInfo'>;
 
 const GroupInfoScreen: React.FC<Props> = ({ navigation, route }) => {
@@ -295,6 +296,7 @@ const GroupInfoScreen: React.FC<Props> = ({ navigation, route }) => {
         <Group>
           <Row first icon={<LockIcon size={18} color="#fff" />} iconBg="#1FB37A" title="Lock chat" onPress={() => isChatLocked(`v2:${conversationId}`) ? nav.navigate('ChatLockSettings', { chatId: `v2:${conversationId}`, chatName: groupInfo?.name ?? '' }) : nav.navigate('ChatLockIntro', { chatId: `v2:${conversationId}`, chatName: groupInfo?.name ?? '' })} />
           <Row icon={<EyeOffIcon size={18} color="#fff" />} iconBg="#636366" title="Hide chat" onPress={() => nav.navigate('HiddenChatsIntro', { chatId: `v2:${conversationId}`, chatName: groupInfo?.name })} />
+          <ReadReceiptsRow conversationId={String(conversationId)} v2 />
         </Group>
 
         <SectionLabel>{`Members · ${count}`}</SectionLabel>

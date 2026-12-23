@@ -1,4 +1,5 @@
 import { serverAllowsE2ee } from './appConfig';
+import { chatReceiptsKey } from './chatReceipts';
 import { createMMKV, type MMKV } from 'react-native-mmkv';
 import { DeviceEventEmitter } from 'react-native';
 import { syncNotificationMuted } from './notifications/notificationShared';
@@ -29,6 +30,16 @@ export function getReadReceipts(): boolean {
 }
 export function setReadReceipts(v: boolean): void {
   prefs().set(K_READ_RECEIPTS, v);
+}
+
+// Per-chat switch: a local copy of the server's value (on unless turned off).
+export function areChatReceiptsOn(conversationId: string, v2: boolean): boolean {
+  return prefs().getBoolean(chatReceiptsKey(conversationId, v2)) !== true;
+}
+export function setChatReceiptsOn(conversationId: string, v2: boolean, on: boolean): void {
+  const k = chatReceiptsKey(conversationId, v2);
+  if (on) prefs().remove(k);
+  else prefs().set(k, true);
 }
 
 // ─── Typing Indicator ──────────────────────────────────────────────────────────

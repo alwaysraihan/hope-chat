@@ -90,6 +90,7 @@ import ReportSheet from '../components/chatinfo/ReportSheet';
 import { buildReportMessages } from '../services/reportTranscript';
 import { effectiveTimer } from '../services/disappearing';
 import { legacyDisappearingTimer } from '../services/chatPrefs';
+import ReadReceiptsRow from '../components/chatinfo/ReadReceiptsRow';
 import { Toast } from '../components/Toast';
 
 import { Dialog } from '../components/AppDialog';
@@ -579,6 +580,7 @@ const ConversationActionScreen: React.FC<Props> = ({ navigation, route }) => {
           <Row first icon={tile(Lock, '')} iconBg="#1FB37A" title="Lock chat" onPress={() => isChatLocked(lockKey) ? navigation.navigate('ChatLockSettings', { chatId: lockKey, chatName: conversationName }) : navigation.navigate('ChatLockIntro', { chatId: lockKey, chatName: conversationName })} />
           <Row icon={tile(EyeOff, '')} iconBg="#636366" title="Hide chat" onPress={() => navigation.navigate('HiddenChatsIntro', { chatId: lockKey, chatName: conversationName })} />
           <Row icon={tile(Timer, '')} iconBg="#3A3A44" title="Disappearing messages" onPress={() => navigation.navigate('DisappearingMessages', { conversationId, isGroup: !!isGroup, peerUserId: peerUserId ? String(peerUserId) : undefined, isV1Chat: !!isV1Chat })} />
+          <ReadReceiptsRow conversationId={conversationId} v2={useV2Block} />
           <Row icon={tile(KeyRound, '')} iconBg={colorss.success} title="Verify encryption" onPress={() => navigation.navigate('SafetyNumber', { peerUserId, peerName: conversationName })} />
           {!isGroup ? <Row icon={tile(ShieldCheck, '')} iconBg="#0A84FF" title="Message permissions" onPress={() => navigation.navigate('MessagePermissions')} /> : null}
           {!isGroup ? <Row icon={tile(TypeIcon, '')} iconBg="#8E8E99" title="Typing indicator" onPress={() => navigation.navigate('TypingIndicator')} /> : null}
