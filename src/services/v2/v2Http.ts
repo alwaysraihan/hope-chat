@@ -99,8 +99,12 @@ export function mapFailure(r: Pick<V2Reply, 'status' | 'unavailable' | 'errorBod
   return { ok: false, reason: 'error', message: r.message };
 }
 
+/** The 429 for starting too many message requests. Its server message is shown as it is, not as slow mode. */
+export const isRequestLimit = (body: any): boolean => body?.code === 'MESSAGE_REQUEST_LIMIT';
+
 /** Friendly copy for a send refusal (status + response body), or null if it is not one of ours. */
 export function sendRefusalCopy(status: number, body: any): string | null {
+  if (isRequestLimit(body)) return null;
   const f = mapFailure({ status, unavailable: false, errorBody: body, message: '' });
   if (f.reason === 'muted') {
     if (f.mutedUntil == null || f.mutedUntil === Infinity) return "You're muted in this group";
@@ -113,6 +117,7 @@ export function sendRefusalCopy(status: number, body: any): string | null {
 
 /** Seconds a slow-mode refusal asks the sender to wait, else 0. */
 export function slowModeWait(status: number, body: any): number {
+  if (isRequestLimit(body)) return 0;
   const f = mapFailure({ status, unavailable: false, errorBody: body, message: '' });
   return f.reason === 'slow_mode' ? f.retryAfterSeconds : 0;
 }

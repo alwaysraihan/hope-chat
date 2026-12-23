@@ -140,7 +140,7 @@ const CustomTabBar: React.FC<BottomTabBarProps> = ({ state, navigation }) => {
 
   const { bottom } = useSafeAreaInsets();
   const { conversations } = useChats();
-  const unreadChats = useMemo(() => conversations.filter(c => (c.unreadCount ?? 0) > 0).length, [conversations]);
+  const unreadChats = useMemo(() => conversations.filter(c => !c.needsAcceptance && (c.unreadCount ?? 0) > 0).length, [conversations]);
 
   const onPress = useCallback(
     (key: string, name: string, focused: boolean) => {

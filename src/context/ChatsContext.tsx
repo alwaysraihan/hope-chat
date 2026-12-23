@@ -128,6 +128,8 @@ export type ConversationSummary = {
   avatarUrl?: string | null;
   /** Recipient must accept this REQUESTED chat before replying (server-enforced). */
   needsAcceptance?: boolean;
+  /** The server thinks this message request may be spam. */
+  maybeSpam?: boolean;
   /** True when the local user sent the initial request and the other side hasn't accepted yet. */
   isSentRequest?: boolean;
   /** Other user in a 1:1 chat — used for E2EE key agreement + previews. */
@@ -923,6 +925,7 @@ export function mapChatItemToSummary(
     isOnline: isGroup ? undefined : presence.isOnline,
     lastSeenAt: isGroup ? null : (presence.lastSeenAt ?? null),
     needsAcceptance,
+    maybeSpam: needsAcceptance && !!chat.maybeSpam,
     isSentRequest,
     peerUserId: peerUserNorm,
     peerPageId,

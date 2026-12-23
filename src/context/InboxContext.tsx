@@ -23,7 +23,7 @@ import { useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { IMessage } from 'react-native-gifted-chat';
 import { Toast } from '../components/Toast';
-import { sendRefusalCopy, slowModeWait } from '../services/v2/v2Http';
+import { isRequestLimit, sendRefusalCopy, slowModeWait } from '../services/v2/v2Http';
 import { emitSendBlocked, sendStateFromRefusal } from '../services/v2/groupAdmin';
 import { reportUserFlow } from '../services/reportAbuse';
 import { removeFromIndex } from '../services/search/searchIndexStore';
@@ -390,6 +390,7 @@ interface InboxProviderProps {
 /** Human text for a refused send; the server's own wording when it gives one. */
 function sendRefusalText(refusal: SendRefusal): string {
   const m = refusal.message.trim();
+  if (isRequestLimit(refusal.body)) return m;
   if (/accept/i.test(m) && /wait/i.test(m)) {
     return 'Message request sent. You can send more once they accept.';
   }

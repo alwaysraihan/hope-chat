@@ -128,6 +128,8 @@ export type HopenityChatItem = {
   unreadCount?: number;
   status?: string;
   requestedById?: string | null;
+  /** Set by the server on an incoming request with links, phone numbers or scam words. */
+  maybeSpam?: boolean;
   /** Present on v1 1-to-1 chats only — use this to distinguish v1 vs v2 native chats. */
   conversationKey?: string | null;
   /** When true, peer has at least one active story (home strip + Story viewer). */
