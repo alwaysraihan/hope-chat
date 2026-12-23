@@ -88,7 +88,6 @@ import { normalizeChatUserId } from '../utils/chatUserId';
 import { CallRoomErrorBoundary } from '../components/CallRoomErrorBoundary';
 import { liveKitAndroidPublishVideoEnabled } from '../config/env';
 import {
-  LIVEKIT_FALLBACK_ROOM,
   getLiveKitVideoCallRoomOptions,
   liveKitRoomConnectOptions,
 } from '../config/livekit';
@@ -1611,9 +1610,8 @@ const VideoCallScreen: React.FC<Props> = ({ navigation, route }) => {
   const calleeName = useMemo(
     () =>
       route.params?.displayName ??
-      route.params?.liveKitRoom ??
-      LIVEKIT_FALLBACK_ROOM,
-    [route.params?.displayName, route.params?.liveKitRoom],
+      'HopeChat call',
+    [route.params?.displayName],
   );
 
   const { loading, serverUrl, token, error, reload } = useLiveKitCredentials({

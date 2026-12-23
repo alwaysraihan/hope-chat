@@ -41,6 +41,7 @@ import { NativeStackScreenProps } from '@react-navigation/native-stack';
 
 import { RootStackNavigatorParamList } from '../types/navigators';
 import { useAppSelector } from '../hooks/redux';
+import { startCall } from '../services/startCall';
 import { useFocusEffect } from '@react-navigation/native';
 import {
   selectAuthToken,
@@ -199,18 +200,15 @@ const GroupInfoScreen: React.FC<Props> = ({ navigation, route }) => {
   }
 
   const count = groupInfo.members.length;
-  const callParams = {
-    displayName: groupInfo.name,
-    avatarUrl: groupInfo.photoUrl ?? null,
-    conversationId,
-    peerUserId: undefined,
-    callDirection: 'outgoing' as const,
-    isGroupCall: true,
-  };
+  const call = (kind: 'audio' | 'video') => () =>
+    void startCall({
+      navigate: (s, params) => (navigation as any).navigate(s, params),
+      kind, token, conversationId: String(conversationId), displayName: groupInfo.name, avatarUrl: groupInfo.photoUrl, isGroup: true,
+    });
   const ic = colorss.primary;
   const quick: QuickAction[] = [
-    { id: 'audio', label: 'Audio', icon: <Phone size={22} color={ic} />, onPress: () => navigation.navigate('AudioCall', callParams) },
-    { id: 'video', label: 'Video', icon: <Video size={22} color={ic} />, onPress: () => navigation.navigate('VideoCall', callParams) },
+    { id: 'audio', label: 'Audio', icon: <Phone size={22} color={ic} />, onPress: call('audio') },
+    { id: 'video', label: 'Video', icon: <Video size={22} color={ic} />, onPress: call('video') },
     { id: 'mute', label: muted ? 'Unmute' : 'Mute', icon: muted ? <Bell size={22} color={ic} /> : <BellOff size={22} color={ic} />, onPress: handleMute },
     { id: 'search', label: 'Search', icon: <SearchIcon size={22} color={ic} />, onPress: () => nav.navigate('ChatSearch', { chatId: String(conversationId), chatName: groupInfo.name }) },
   ];

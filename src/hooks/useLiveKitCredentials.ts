@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import {
-  LIVEKIT_FALLBACK_ROOM,
   liveKitDevBypassEnabled,
   liveKitMintConfigured,
   resolvedLiveKitDevToken,
   resolvedLiveKitTokenBaseUrl,
   resolvedLiveKitWsUrl,
 } from '../config/livekit';
-import { mintLiveKitToken } from '../services/mintLivekitToken';
+import { CALL_NOT_ALLOWED, fetchCallToken, mintLiveKitToken } from '../services/mintLivekitToken';
+import { currentSession } from '../services/notifications/notificationReply';
 
 function devWsValid(): boolean {
   const u = resolvedLiveKitWsUrl;
@@ -43,7 +43,7 @@ export function useLiveKitCredentials(options: {
   const room =
     typeof options.room === 'string' && options.room.trim().length > 0
       ? options.room.trim().slice(0, 128)
-      : LIVEKIT_FALLBACK_ROOM;
+      : '';
   const identity =
     typeof options.identity === 'string' && options.identity.trim().length > 0
       ? options.identity.trim().slice(0, 128)
@@ -69,7 +69,11 @@ export function useLiveKitCredentials(options: {
       setErrorCode(null);
 
       try {
-        const minted = await mintLiveKitToken({
+        // Read here, not as a hook value: a refreshed login must not reconnect a running call.
+        const apiToken = currentSession()?.token;
+        const own = apiToken ? await fetchCallToken(room, apiToken, signal) : null;
+        if (signal.aborted) return;
+        const minted = own ?? await mintLiveKitToken({
           baseUrl: resolvedLiveKitTokenBaseUrl,
           room,
           identity,
@@ -96,7 +100,9 @@ export function useLiveKitCredentials(options: {
         setToken(null);
         setErrorCode(code);
         setError(
-          /^network:/i.test(code)
+          code === CALL_NOT_ALLOWED
+            ? "You're not part of this call."
+            : /^network:/i.test(code)
             ? 'No network or server unreachable — check Wi‑Fi/mobile data and try again.'
             : 'Could not mint a LiveKit token. Check `.env` LIVEKIT_URL / LIVEKIT_TOKEN_SERVICE_URL and restart Metro.',
         );
@@ -114,6 +120,15 @@ export function useLiveKitCredentials(options: {
     const { signal } = ac;
 
     const run = async () => {
+      // Never a shared default room: people who have nothing to do with each other would meet in it.
+      if (!room) {
+        setLoading(false);
+        setServerUrl(null);
+        setToken(null);
+        setErrorCode('no_room');
+        setError("This call couldn't be started. Please call again from the chat.");
+        return;
+      }
       if (liveKitDevBypassEnabled()) {
         setLoading(false);
         if (!devWsValid()) {

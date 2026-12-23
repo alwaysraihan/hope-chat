@@ -1,3 +1,4 @@
+import { startCall } from '../services/startCall';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Pressable,
@@ -449,13 +450,16 @@ const ConversationActionScreen: React.FC<Props> = ({ navigation, route }) => {
   const tile = (Icon: React.ComponentType<any>, _bg: string) => <Icon size={18} color="#fff" />;
   const run = (id: string, fn: () => void) => () => { if (busy === null) fn(); };
 
-  const callParams = {
-    displayName: conversationName,
-    avatarUrl,
-    conversationId,
-    peerUserId,
-    callDirection: 'outgoing' as const,
-    isGroupCall: !!isGroup,
+  const call = (kind: 'audio' | 'video') => () => {
+    if (isBlocked) return void Toast.info("You can't call this user — you've blocked them.");
+    if (bookingId && !isBookingCallee) {
+      return void Toast.info("You can't call directly. The expert will call you at the scheduled time.");
+    }
+    void startCall({
+      navigate: (s, params) => (navigation as any).navigate(s, params),
+      kind, token, conversationId: String(conversationId), displayName: conversationName ?? '', avatarUrl, peerUserId,
+      localUserId: profile?.userId, isGroup: !!isGroup,
+    });
   };
 
   const openProfile = () => {
@@ -471,8 +475,8 @@ const ConversationActionScreen: React.FC<Props> = ({ navigation, route }) => {
     : online ? 'Online' : isBlocked ? '' : formatLastSeenLine(peer?.lastSeenAt);
 
   const quick: QuickAction[] = [
-    { id: 'audio', label: 'Audio', icon: <Phone size={22} color={colorss.primary} />, onPress: () => navigation.navigate('AudioCall', callParams) },
-    { id: 'video', label: 'Video', icon: <Video size={22} color={colorss.primary} />, onPress: () => navigation.navigate('VideoCall', callParams) },
+    { id: 'audio', label: 'Audio', icon: <Phone size={22} color={colorss.primary} />, onPress: call('audio') },
+    { id: 'video', label: 'Video', icon: <Video size={22} color={colorss.primary} />, onPress: call('video') },
     { id: 'mute', label: muted ? 'Unmute' : 'Mute', icon: muted ? <Bell size={22} color={colorss.primary} /> : <BellOff size={22} color={colorss.primary} />, onPress: run('mute', handleMute) },
     { id: 'search', label: 'Search', icon: <Search size={22} color={colorss.primary} />, onPress: () => navigation.navigate('ChatSearch', { chatId: String(conversationId), chatName: conversationName }) },
   ];

@@ -63,6 +63,8 @@ Use two accounts on two phones, both on this version. Write pass or fail, phone 
 - [ ] Sign in, and sign in through the Hopenity app
 - [ ] Send text, photo, video, file, voice; edit, delete, react, pin
 - [ ] Audio and video call: ringing with the app closed, accept, decline, screen locked
+- [ ] Call from the chat header, a profile, Group info and the long-press menu: the other phone rings and both hear each other
+- [ ] Add a third person during a 1:1 call; join a group call already running
 - [ ] Booking: scroll the list to load more, search, open a person, profile photo and cover
 - [ ] Chithi: write, reply anonymously and with your name, Sent list, open the original from an answered one
 - [ ] Hope AI button: opens the "coming soon" sheet

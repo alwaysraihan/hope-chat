@@ -54,8 +54,6 @@ export const resolvedLiveKitTokenBaseUrl =
 /** Dev bypass only — omit in production bundles. */
 export const resolvedLiveKitDevToken = trim(LIVEKIT_DEV_TOKEN);
 
-export const LIVEKIT_FALLBACK_ROOM = 'hope-chat';
-
 export function liveKitDevBypassEnabled(): boolean {
   return resolvedLiveKitDevToken.length > 0;
 }
