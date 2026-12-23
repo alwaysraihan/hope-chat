@@ -56,7 +56,8 @@ import {
 } from '../services/userSettingsService';
 import { blockHopeChatUser, deleteConversationForMe, fetchHopenityChatDirectory } from '../services/chatService';
 import PromptModal from '../components/PromptModal';
-import QuickActions from '../components/chatinfo/QuickActions';
+import QuickActions, { type QuickAction } from '../components/chatinfo/QuickActions';
+import { formatLastSeenLine } from '../utils/formatLastSeen';
 import BlockReportSheet from '../components/chatinfo/BlockReportSheet';
 import {
   closeBooking,
@@ -98,6 +99,10 @@ const ConversationActionScreen: React.FC<Props> = ({ navigation, route }) => {
     sheet: { flex: 1, backgroundColor: colorss.background },
     name: { fontSize: 22, fontWeight: '800', letterSpacing: -0.4, color: colorss.textPrimary, marginTop: 10 },
     sub: { fontSize: 14, color: colorss.textSecondary, marginTop: 2 },
+    online: { color: colorss.success, fontWeight: '600' },
+    header: { alignItems: 'center', paddingHorizontal: 20, paddingTop: 4 },
+    note: { fontSize: 12.5, color: colorss.textTertiary, marginTop: 4 },
+    dangerGap: { height: 22 },
   }), [colorss]);
 
   const {
@@ -431,14 +436,23 @@ const ConversationActionScreen: React.FC<Props> = ({ navigation, route }) => {
     isGroupCall: !!isGroup,
   };
 
-  const quick: { id: string; label: string; icon: React.ReactNode; onPress: () => void; show?: boolean }[] = [
+  const openProfile = () => {
+    if (isGroup) navigation.navigate('GroupInfo', { groupId: conversationId, conversationId });
+    else openPeerProfile();
+  };
+
+  // Presence is the peer's chat-list state; hidden once they are blocked.
+  const online = !isGroup && !isBlocked && peer?.isOnline === true;
+  const memberCount = peer?.groupMemberCount;
+  const status = isGroup
+    ? memberCount ? `Group · ${memberCount} member${memberCount !== 1 ? 's' : ''}` : 'Group'
+    : online ? 'Online' : isBlocked ? '' : formatLastSeenLine(peer?.lastSeenAt);
+
+  const quick: QuickAction[] = [
     { id: 'audio', label: 'Audio', icon: <Phone size={22} color={colorss.primary} />, onPress: () => navigation.navigate('AudioCall', callParams) },
     { id: 'video', label: 'Video', icon: <Video size={22} color={colorss.primary} />, onPress: () => navigation.navigate('VideoCall', callParams) },
-    { id: 'profile', label: isGroup ? 'Members' : 'Profile', icon: <User size={22} color={colorss.primary} />, onPress: () => {
-        if (isGroup) navigation.navigate('GroupInfo', { groupId: conversationId, conversationId });
-        else openPeerProfile();
-      } },
     { id: 'mute', label: muted ? 'Unmute' : 'Mute', icon: muted ? <Bell size={22} color={colorss.primary} /> : <BellOff size={22} color={colorss.primary} />, onPress: run('mute', handleMute) },
+    { id: 'search', label: 'Search', icon: <Search size={22} color={colorss.primary} />, onPress: () => navigation.navigate('ChatSearch', { chatId: String(conversationId), chatName: conversationName }) },
   ];
 
   return (
@@ -482,21 +496,18 @@ const ConversationActionScreen: React.FC<Props> = ({ navigation, route }) => {
       />
       <NavHeader title="" onBack={() => navigation.goBack()} />
       <ScrollView contentContainerStyle={{ paddingBottom: 36 }} showsVerticalScrollIndicator={false}>
-        <View style={{ alignItems: 'center', paddingHorizontal: 20 }}>
-          <Pressable
-            onPress={openPeerProfile}
-            disabled={!!isGroup}
-            accessibilityRole={isGroup ? undefined : 'button'}
-            accessibilityLabel={isGroup ? conversationName : `${conversationName}, Profile`}
-            style={{ alignItems: 'center' }}
-          >
-            <Avatar uri={avatarUrl} name={conversationName} size={88} />
-            <Text style={styles.name} numberOfLines={1}>{conversationName}</Text>
-          </Pressable>
-          {isGroup ? <Text style={styles.sub}>Group</Text> : null}
+        <Pressable
+          style={styles.header}
+          onPress={openProfile}
+          accessibilityRole="button"
+          accessibilityLabel={[conversationName, status, isGroup ? 'Open group info' : 'Open profile'].filter(Boolean).join(', ')}
+        >
+          <Avatar uri={avatarUrl} name={conversationName} size={108} online={online} />
+          <Text style={styles.name} numberOfLines={1}>{conversationName}</Text>
+          {status ? <Text style={[styles.sub, online && styles.online]}>{status}</Text> : null}
           {/* Neutral security line only: no end-to-end promises. */}
-          <Text style={styles.sub}>Messages are encrypted</Text>
-        </View>
+          <Text style={styles.note}>Messages are encrypted</Text>
+        </Pressable>
         <QuickActions items={quick} />
 
         <SectionLabel>Customise</SectionLabel>
@@ -510,11 +521,9 @@ const ConversationActionScreen: React.FC<Props> = ({ navigation, route }) => {
 
         <SectionLabel>In this chat</SectionLabel>
         <Group>
-          <Row first icon={tile(ImageIcon, '')} iconBg={colorss.success} title="Photos, files and links" onPress={() => navigation.navigate('MediaTab', { screen: 'Media' })} />
+          <Row first icon={tile(isGroup ? Users : User, '')} iconBg={colorss.primary} title={isGroup ? 'Members and group info' : 'View profile'} onPress={openProfile} />
+          <Row icon={tile(ImageIcon, '')} iconBg={colorss.success} title="Photos, files and links" onPress={() => navigation.navigate('MediaTab', { screen: 'Media' })} />
           <Row icon={tile(Pin, '')} iconBg="#0A84FF" title="Pinned messages" onPress={() => navigation.navigate('PinnedMessages', { chatId: String(conversationId), kind: isGroup ? 'GROUP' : 'DM', canUnpin: true, isV1Chat: !isGroup && !!isV1Chat, peerUserId: peerUserId ? String(peerUserId) : undefined })} />
-          <Row icon={tile(Search, '')} iconBg="#8E8E99" title="Search in chat" onPress={() => navigation.navigate('ChatSearch', { chatId: String(conversationId), chatName: conversationName })} />
-          <Row icon={tile(Lock, '')} iconBg="#1FB37A" title="Lock chat" onPress={() => isChatLocked(lockKey) ? navigation.navigate('ChatLockSettings', { chatId: lockKey, chatName: conversationName }) : navigation.navigate('ChatLockIntro', { chatId: lockKey, chatName: conversationName })} />
-          <Row icon={tile(EyeOff, '')} iconBg="#636366" title="Hide chat" onPress={() => navigation.navigate('HiddenChatsIntro', { chatId: lockKey, chatName: conversationName })} />
           {!isGroup ? <Row icon={tile(Users, '')} iconBg="#0A84FF" title={`Create group with ${conversationName.split(' ')[0]}`} onPress={() => (peerUserId ? navigation.navigate('GroupSetup', { selectedUserIds: [peerUserId], selectedNames: [conversationName] }) : navigation.navigate('NewGroup'))} /> : null}
           <Row icon={tile(ArrowDownToLine, '')} iconBg={colorss.success} title="Auto-save photos" onPress={() => navigation.navigate('AutoSavePhotos')} />
           <Row icon={pinned ? tile(PinOff, '') : tile(Pin, '')} iconBg="#8E8E99" title={pinned ? 'Unpin chat' : 'Pin chat'} onPress={run('pin', handlePin)} />
@@ -545,13 +554,19 @@ const ConversationActionScreen: React.FC<Props> = ({ navigation, route }) => {
 
         <SectionLabel>Privacy & safety</SectionLabel>
         <Group>
-          <Row first icon={tile(Timer, '')} iconBg="#3A3A44" title="Disappearing messages" onPress={() => navigation.navigate('DisappearingMessages', { conversationId, isGroup: !!isGroup, peerUserId: peerUserId ? String(peerUserId) : undefined, isV1Chat: !!isV1Chat })} />
+          <Row first icon={tile(Lock, '')} iconBg="#1FB37A" title="Lock chat" onPress={() => isChatLocked(lockKey) ? navigation.navigate('ChatLockSettings', { chatId: lockKey, chatName: conversationName }) : navigation.navigate('ChatLockIntro', { chatId: lockKey, chatName: conversationName })} />
+          <Row icon={tile(EyeOff, '')} iconBg="#636366" title="Hide chat" onPress={() => navigation.navigate('HiddenChatsIntro', { chatId: lockKey, chatName: conversationName })} />
+          <Row icon={tile(Timer, '')} iconBg="#3A3A44" title="Disappearing messages" onPress={() => navigation.navigate('DisappearingMessages', { conversationId, isGroup: !!isGroup, peerUserId: peerUserId ? String(peerUserId) : undefined, isV1Chat: !!isV1Chat })} />
           <Row icon={tile(KeyRound, '')} iconBg={colorss.success} title="Verify encryption" onPress={() => navigation.navigate('SafetyNumber', { peerUserId, peerName: conversationName })} />
           {!isGroup ? <Row icon={tile(ShieldCheck, '')} iconBg="#0A84FF" title="Message permissions" onPress={() => navigation.navigate('MessagePermissions')} /> : null}
           {!isGroup ? <Row icon={tile(TypeIcon, '')} iconBg="#8E8E99" title="Typing indicator" onPress={() => navigation.navigate('TypingIndicator')} /> : null}
           {!isGroup ? <Row icon={tile(EyeOff, '')} iconBg="#8E8E99" title="Restrict" onPress={() => navigation.navigate('RestrictUser', { conversationId, peerName: conversationName, peerUserId })} /> : null}
+        </Group>
+
+        <View style={styles.dangerGap} />
+        <Group>
           {!isGroup ? (
-            <Row icon={isBlocked ? tile(Unlock, '') : tile(Ban, '')} iconBg={colorss.error} destructive
+            <Row first icon={isBlocked ? tile(Unlock, '') : tile(Ban, '')} iconBg={colorss.error} destructive
               title={isBlocked ? `Unblock ${conversationName}` : `Block ${conversationName}`} onPress={run('block', () => setBlockSheet(true))} />
           ) : null}
           {!isGroup ? (
@@ -559,7 +574,7 @@ const ConversationActionScreen: React.FC<Props> = ({ navigation, route }) => {
               onPress={run('reportUser', () => setReportSheet(true))}
               />
           ) : null}
-          {isGroup ? <Row icon={tile(LogOut, '')} iconBg={colorss.error} destructive title="Leave group" onPress={run('leave', handleLeave)} /> : null}
+          {isGroup ? <Row first icon={tile(LogOut, '')} iconBg={colorss.error} destructive title="Leave group" onPress={run('leave', handleLeave)} /> : null}
           <Row icon={tile(Trash, '')} iconBg={colorss.error} destructive title="Delete chat" onPress={run('delete', handleDelete)} />
         </Group>
       </ScrollView>

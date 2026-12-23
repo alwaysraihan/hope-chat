@@ -5,7 +5,6 @@ import {
   TouchableOpacity,
   StyleSheet,
   Animated,
-  Platform,
 } from 'react-native';
 import AudioRecorderPlayer, {
   AVEncoderAudioQualityIOSType,
@@ -14,11 +13,12 @@ import AudioRecorderPlayer, {
   OutputFormatAndroidType,
 } from 'react-native-nitro-sound';
 import RNFS from 'react-native-fs';
-import { X, Pause, Play, Send, Mic } from 'lucide-react-native';
+import { Trash2, Pause, Send, Mic } from 'lucide-react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { checkMicrophonePermission } from '../../utils/permissions';
-import { themedStyles, colorss } from '../../theme';
 import { useColors } from '../../context/ThemeContext';
+import useKeyboardVisible from '../../hooks/useKeyboardVisible';
 
 //  Types 
 
@@ -34,9 +34,16 @@ const MIN_DURATION = 2;
 //  Component 
 
 const WAVE_BARS = 32;
-// Decorative waveform: no metering API is wired, so heights follow the clock.
-const waveHeight = (i: number, t: number) =>
-  6 + Math.abs(Math.sin((i + 1) * 1.7 + t * 2.3)) * 20;
+const BAR_MIN = 4;
+const BAR_MAX = 28;
+/** Input level in dBFS below which a bar stays flat. */
+const SILENCE_DB = -50;
+const LEVEL_INTERVAL_MS = 100;
+// Used only until the recorder reports a level: heights follow the clock.
+const idleHeight = (i: number, t: number) =>
+  BAR_MIN + Math.abs(Math.sin((i + 1) * 1.7 + t * 2.3)) * 16;
+const barHeight = (db: number) =>
+  BAR_MIN + Math.min(1, Math.max(0, 1 - db / SILENCE_DB)) * (BAR_MAX - BAR_MIN);
 
 const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ onRecordingComplete, onCancel }) => {
   const colors = useColors();
@@ -45,13 +52,17 @@ const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ onRecordingComplete, onCa
   const [recordingTime, setRecordingTime] = useState(0);
   const [audioPath, setAudioPath] = useState('');
   const [initialized, setInitialized] = useState(false);
+  /** Newest last; bar heights from the microphone level. */
+  const [levels, setLevels] = useState<number[]>([]);
+  const lastLevelAtRef = useRef(0);
+  const { bottom } = useSafeAreaInsets();
+  const isKeyboardVisible = useKeyboardVisible();
 
   const audioRecorderPlayer = useRef(AudioRecorderPlayer);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Animations
-  const pulseAnim = useRef(new Animated.Value(1)).current;
-  const pulseOpacity = useRef(new Animated.Value(1)).current;
+  const pulseAnim = useRef(new Animated.Value(0)).current;
   const slideAnim = useRef(new Animated.Value(30)).current;
   const fadeAnim = useRef(new Animated.Value(0)).current;
 
@@ -69,23 +80,16 @@ const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ onRecordingComplete, onCa
     if (isRecording && !isPaused) {
       loop = Animated.loop(
         Animated.sequence([
-          Animated.parallel([
-            Animated.timing(pulseAnim, { toValue: 1.15, duration: 600, useNativeDriver: true }),
-            Animated.timing(pulseOpacity, { toValue: 0.6, duration: 600, useNativeDriver: true }),
-          ]),
-          Animated.parallel([
-            Animated.timing(pulseAnim, { toValue: 1, duration: 600, useNativeDriver: true }),
-            Animated.timing(pulseOpacity, { toValue: 1, duration: 600, useNativeDriver: true }),
-          ]),
+          Animated.timing(pulseAnim, { toValue: 1, duration: 700, useNativeDriver: true }),
+          Animated.timing(pulseAnim, { toValue: 0, duration: 700, useNativeDriver: true }),
         ]),
       );
       loop.start();
     } else {
-      pulseAnim.setValue(1);
-      pulseOpacity.setValue(1);
+      pulseAnim.setValue(0);
     }
     return () => loop?.stop();
-  }, [isRecording, isPaused, pulseAnim, pulseOpacity]);
+  }, [isRecording, isPaused, pulseAnim]);
 
   const getFilePath = (): string =>
     `${RNFS.CachesDirectoryPath}/voice_${Date.now()}.m4a`;
@@ -104,7 +108,7 @@ const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ onRecordingComplete, onCa
         AVNumberOfChannelsKeyIOS: 2,
         AVFormatIDKeyIOS: 'aac',
         OutputFormatAndroid: OutputFormatAndroidType.AAC_ADTS,
-      });
+      }, true /* metering, for the level bars */);
 
       if (!result || result === 'Recorder stopped') { onCancel(); return; }
 
@@ -113,6 +117,13 @@ const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ onRecordingComplete, onCa
       setRecordingTime(0);
       setAudioPath(result);
       setInitialized(true);
+      audioRecorderPlayer.current.addRecordBackListener?.(e => {
+        const db = e.currentMetering;
+        const now = Date.now();
+        if (typeof db !== 'number' || now - lastLevelAtRef.current < LEVEL_INTERVAL_MS) return;
+        lastLevelAtRef.current = now;
+        setLevels(prev => [...prev.slice(1 - WAVE_BARS), barHeight(db)]);
+      });
 
       timerRef.current = setInterval(() => setRecordingTime(t => t + 1), 1000);
     } catch {
@@ -122,7 +133,10 @@ const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ onRecordingComplete, onCa
 
   useEffect(() => {
     startRecording();
-    return () => { if (timerRef.current) clearInterval(timerRef.current); };
+    return () => {
+      if (timerRef.current) clearInterval(timerRef.current);
+      audioRecorderPlayer.current.removeRecordBackListener?.();
+    };
   }, []);
 
   //  Pause / resume
@@ -175,70 +189,92 @@ const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ onRecordingComplete, onCa
 
   const readyToSend = recordingTime >= MIN_DURATION;
 
+  const bars = Array.from({ length: WAVE_BARS }, (_, i) => {
+    if (!levels.length) return isPaused ? BAR_MIN : idleHeight(i, recordingTime);
+    return levels[levels.length - WAVE_BARS + i] ?? BAR_MIN;
+  });
+
   //  Render
   return (
     <Animated.View
-      style={[styles.container, { backgroundColor: colors.cardBg, opacity: fadeAnim, transform: [{ translateY: slideAnim }] }]}
+      style={[
+        styles.container,
+        {
+          backgroundColor: colors.cardBg,
+          borderTopColor: colors.hairline,
+          paddingBottom: isKeyboardVisible ? 10 : Math.max(10, bottom),
+          opacity: fadeAnim,
+          transform: [{ translateY: slideAnim }],
+        },
+      ]}
     >
-      {/* Timer + status */}
-      <View style={styles.statusRow}>
-        <Animated.View
-          style={[
-            styles.recordDot,
-            { transform: [{ scale: pulseAnim }], opacity: isPaused ? 0.4 : pulseOpacity },
-          ]}
-        />
-        <Text style={[styles.timer, { color: colors.textPrimary }]}>{formatTime(recordingTime)}</Text>
-        <Text style={[styles.statusLabel, !readyToSend && styles.statusWarning]}>
+      {/* Live dot, timer, level bars */}
+      <View style={[styles.meter, { backgroundColor: colors.surface }]}>
+        <View style={styles.dotBox}>
+          <Animated.View
+            style={[
+              styles.halo,
+              {
+                backgroundColor: colors.primary,
+                opacity: pulseAnim.interpolate({ inputRange: [0, 1], outputRange: [0.35, 0.08] }),
+                transform: [{ scale: pulseAnim.interpolate({ inputRange: [0, 1], outputRange: [0.6, 1.2] }) }],
+              },
+            ]}
+          />
+          <View style={[styles.recordDot, { backgroundColor: colors.primary, opacity: isPaused ? 0.4 : 1 }]} />
+        </View>
+        <Text
+          style={[styles.timer, { color: colors.textPrimary }]}
+          accessibilityLabel={`Recording time ${formatTime(recordingTime)}`}
+        >
+          {formatTime(recordingTime)}
+        </Text>
+        <View style={styles.wave} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+          {bars.map((height, i) => (
+            <View
+              key={i}
+              style={[styles.bar, { height, backgroundColor: colors.primary, opacity: isPaused ? 0.4 : 1 }]}
+            />
+          ))}
+        </View>
+      </View>
+
+      {/* Controls: recording is hands-free, so cancel / pause / send are taps */}
+      <View style={styles.controls}>
+        <TouchableOpacity
+          style={[styles.roundBtn, { backgroundColor: colors.surface }]}
+          onPress={cancelRecording}
+          accessibilityRole="button"
+          accessibilityLabel="Cancel recording"
+        >
+          <Trash2 size={21} color={colors.error} />
+        </TouchableOpacity>
+
+        <Text style={[styles.statusLabel, { color: readyToSend ? colors.textSecondary : colors.warning }]} numberOfLines={1}>
           {isPaused ? 'Paused' : readyToSend ? 'Recording…' : `Min ${MIN_DURATION}s`}
         </Text>
-      </View>
 
-      {/* Waveform */}
-      <View style={styles.wave}>
-        {Array.from({ length: WAVE_BARS }, (_, i) => (
-          <View
-            key={i}
-            style={{
-              width: 3,
-              borderRadius: 2,
-              height: isPaused ? 6 : waveHeight(i, recordingTime),
-              backgroundColor: colors.primary,
-              opacity: isPaused ? 0.4 : 1,
-            }}
-          />
-        ))}
-      </View>
-      <Text style={[styles.hint, { color: colors.textTertiary }]}>
-        Tap ✕ to cancel
-      </Text>
-
-      {/* Controls */}
-      <View style={styles.controls}>
-        <TouchableOpacity style={styles.cancelBtn} onPress={cancelRecording}>
-          <X size={20} color={colorss.white} />
+        <TouchableOpacity
+          style={[styles.roundBtn, { backgroundColor: colors.surface }]}
+          onPress={isPaused ? resumeRecording : pauseRecording}
+          accessibilityRole="button"
+          accessibilityLabel={isPaused ? 'Resume recording' : 'Pause recording'}
+        >
+          {isPaused
+            ? <Mic size={21} color={colors.primary} />
+            : <Pause size={20} color={colors.primary} fill={colors.primary} />}
         </TouchableOpacity>
 
         <TouchableOpacity
-          style={styles.pauseBtn}
-          onPress={isPaused ? resumeRecording : pauseRecording}
+          style={[styles.sendBtn, { backgroundColor: colors.primary, opacity: readyToSend ? 1 : 0.45 }]}
+          onPress={stopAndSend}
+          disabled={!readyToSend}
+          accessibilityRole="button"
+          accessibilityLabel="Send voice message"
+          accessibilityState={{ disabled: !readyToSend }}
         >
-          {isPaused
-            ? <Play size={20} color={colorss.white} fill={colorss.white} />
-            : <Pause size={20} color={colorss.white} fill={colorss.white} />}
+          <Send size={21} color="#FFFFFF" />
         </TouchableOpacity>
-
-        <Animated.View style={{ transform: [{ scale: pulseAnim }] }}>
-          <TouchableOpacity
-            style={[styles.mainBtn, !readyToSend && styles.mainBtnDisabled]}
-            onPress={stopAndSend}
-            disabled={!readyToSend}
-          >
-            {readyToSend
-              ? <Send size={22} color={colorss.white} />
-              : <Mic size={22} color={colorss.white} />}
-          </TouchableOpacity>
-        </Animated.View>
       </View>
     </Animated.View>
   );
@@ -248,92 +284,58 @@ export default React.memo(VoiceRecorder);
 
 //  Styles 
 
-const styles = themedStyles(() => StyleSheet.create({
+const styles = StyleSheet.create({
   container: {
-    backgroundColor: colorss.white,
-    borderRadius: 24,
-    paddingHorizontal: 20,
-    paddingVertical: 14,
-    marginHorizontal: 8,
-    marginBottom: 8,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.12,
-    shadowRadius: 12,
-    elevation: 6,
-    gap: 14,
+    paddingHorizontal: 12,
+    paddingTop: 10,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    gap: 10,
   },
-  statusRow: {
+  meter: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: 4,
+    gap: 8,
+    height: 48,
+    borderRadius: 24,
+    paddingLeft: 10,
+    paddingRight: 16,
   },
-  recordDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    backgroundColor: colorss.error,
-  },
+  dotBox: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center' },
+  halo: { position: 'absolute', width: 22, height: 22, borderRadius: 11 },
+  recordDot: { width: 10, height: 10, borderRadius: 5 },
   timer: {
-    fontSize: 22,
+    fontSize: 17,
     fontWeight: '700',
-    color: colorss.textPrimary,
     fontVariant: ['tabular-nums'],
-  },
-  statusLabel: {
-    fontSize: 13,
-    color: colorss.textSecondary,
-    marginLeft: 4,
-  },
-  statusWarning: {
-    color: '#F59E0B',
+    minWidth: 44,
   },
   wave: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    height: 28,
-    paddingHorizontal: 4,
+    height: BAR_MAX,
+    overflow: 'hidden',
   },
-  hint: { fontSize: 12.5, textAlign: 'center', marginTop: -6 },
+  bar: { width: 3, borderRadius: 2 },
   controls: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    gap: 10,
   },
-  cancelBtn: {
+  statusLabel: { flex: 1, fontSize: 13, textAlign: 'center' },
+  roundBtn: {
     width: 46,
     height: 46,
     borderRadius: 23,
-    backgroundColor: colorss.error,
     justifyContent: 'center',
     alignItems: 'center',
   },
-  pauseBtn: {
-    width: 46,
-    height: 46,
-    borderRadius: 23,
-    backgroundColor: colorss.textSecondary,
+  sendBtn: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
     justifyContent: 'center',
     alignItems: 'center',
   },
-  mainBtn: {
-    width: 58,
-    height: 58,
-    borderRadius: 29,
-    backgroundColor: colorss.success,
-    justifyContent: 'center',
-    alignItems: 'center',
-    shadowColor: colorss.success,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.4,
-    shadowRadius: 8,
-    elevation: 6,
-  },
-  mainBtnDisabled: {
-    backgroundColor: colorss.placeholder,
-    shadowOpacity: 0,
-    elevation: 0,
-  },
-}));
+});
