@@ -1,6 +1,20 @@
 # HopeChat 2.0: Android setup and test guide (Windows)
 
-The app has been built and checked on iPhone only. **This version has never been built on Android**, so step 1 is a clean build. The new native package is `react-native-vision-camera` 4.7.3 (live camera in Create story).
+The first Android build of 2.0 is on the branch `android/2.0-fixes`. **That branch started from an older `main`**: it does not have
+the encrypted files and calls, the call fixes, the speed work or the new sign-in screen. So first bring `main` into it (step 0).
+The encryption code in Kotlin and Java has not been compiled on Android yet.
+
+## 0. Bring the branch up to date
+
+```bash
+git checkout android/2.0-fixes
+git pull
+git fetch origin
+git merge origin/main
+```
+
+There is one conflict, in `android/app/src/main/java/com/hopechat/CrossAppAuthPackage.kt`: both sides add a module to the same list.
+**Keep both modules**, then `git add` the file and `git commit`. Run `npm install` and make a clean build.
 
 ## 1. Set up
 
@@ -27,7 +41,7 @@ The app has been built and checked on iPhone only. **This version has never been
 Run these one at a time in the project folder:
 
 ```bash
-git checkout main
+git checkout android/2.0-fixes
 git pull
 npm install
 npx react-native start
@@ -103,17 +117,20 @@ Use two accounts on two phones, both on this version. Write pass or fail, phone 
 - [ ] Chithi: write, reply anonymously and with your name, Sent list, open the original from an answered one
 - [ ] Hope AI button: opens the "coming soon" sheet
 - [ ] HopeChat updates: each button opens the right screen; Hopenity links open the Hopenity app
-- [ ] Themes, wallpapers, word effects, dark mode, Bangla, large text
+- [ ] Word effects: send "Congratulations": the pieces rise over the whole chat on both phones, also with the keyboard open
+- [ ] Group: change its name, photo or theme: the person who did it sees that line too, never "Sent before you signed in"
+- [ ] Themes, wallpapers, dark mode, Bangla, large text
 - [ ] Back button and back gesture on every sheet and full-screen page; keyboard never covers the text box
 
 ## 4. Prompt for Claude Code
 
 ```text
-You are working on HopeChat (React Native 0.89) on Windows, branch main. Read docs/android-test-guide.md first.
+You are working on HopeChat (React Native 0.89) on Windows, branch android/2.0-fixes. Read docs/android-test-guide.md first.
 
-1. Set up and build the Android debug app. It has never been built on Android with react-native-vision-camera 4.7.3 and
-   patches/, so expect native build problems. Fix the cause with the smallest change. Don't change the React Native
-   version and don't break iOS: put package fixes in patches/ with patch-package.
+1. Do step 0 of the guide: merge origin/main into android/2.0-fixes and keep both modules in the one conflict. Then npm install
+   and a clean Android debug build. The encryption code (HopeChatSecureModule.kt, HopeChatFileCrypto.java, HopeChatCurve.java)
+   has never been compiled on Android, so expect errors there. Fix the cause with the smallest change. Don't change the React
+   Native version and don't break iOS: put package fixes in patches/ with patch-package.
 2. Run it on the emulator (or connected phone) and go through section 3 with me, starting with Notifications. Do yourself what
    you can with adb (install, screenshots, logcat); ask me to sign in, and never ask for my password. Mark what needs a real
    phone as "not tested", never as passed. For notification
@@ -122,6 +139,6 @@ You are working on HopeChat (React Native 0.89) on Windows, branch main. Read do
    (53 type errors are already there; don't add any).
 
 Rules: never print, commit or share .env or signing passwords. Never log message text or encryption keys. Don't rename or
-remove anything the current public app version uses. Work on a new branch android/2.0-fixes and don't push to main. End with
+remove anything the current public app version uses. Stay on android/2.0-fixes and never push to main. End with
 a short table: check, pass, fail or not tested, fix, emulator or phone model. Commit on your branch; push only when I say so.
 ```
