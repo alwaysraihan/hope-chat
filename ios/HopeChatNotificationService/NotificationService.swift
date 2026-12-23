@@ -24,12 +24,9 @@ final class NotificationService: UNNotificationServiceExtension {
     // copy delivered when time runs out is already clean.
     let secret = NotificationService.isPrivate(userInfo: info, keys: shared.privateKeys)
     if secret, let mutable = mutable { NotificationService.makePrivate(mutable, bn: shared.bn) }
-    // "Show previews" is off by default: then the banner keeps the server's
-    // generic text, as on Android.
-    if let mutable = mutable, !secret, shared.previews,
-      let text = NotificationService.decryptedBody(userInfo: info, localUserId: shared.userId)
-    {
-      mutable.body = text
+    if let mutable = mutable, !secret {
+      NotificationService.applyPreview(mutable, userInfo: info, previews: shared.previews,
+                                       localUserId: shared.userId, bn: shared.bn)
     }
     // Reply / Mark as read (the app registers the category's actions).
     if let mutable = mutable, !secret, let category = NotificationService.replyCategory(userInfo: info) {
@@ -84,9 +81,97 @@ final class NotificationService: UNNotificationServiceExtension {
   static func makePrivate(_ content: UNMutableNotificationContent, bn: Bool) {
     content.title = "HopeChat"
     content.subtitle = ""
-    content.body = bn ? "নতুন মেসেজ" : "New message"
+    content.body = genericBody(bn: bn)
     content.categoryIdentifier = ""
     content.attachments = []
+  }
+
+  static func genericBody(bn: Bool) -> String { bn ? "নতুন মেসেজ" : "New message" }
+
+  /// "Show previews" (off by default) decides what a message banner says, as on
+  /// Android. Off: generic text, also for chats that were never encrypted. On: the
+  /// decrypted text; if it cannot be read the server's placeholder stays.
+  static func applyPreview(_ content: UNMutableNotificationContent, userInfo info: [AnyHashable: Any],
+                           previews: Bool, localUserId: String, bn: Bool) {
+    guard str(info, "type").uppercased() == "MESSAGE" else { return }
+    guard previews else {
+      content.body = genericBody(bn: bn)
+      return
+    }
+    if let text = decryptedBody(userInfo: info, localUserId: localUserId) {
+      let group = str(info, "is_group", "isGroup").lowercased() == "true"
+        || !str(info, "group_name", "groupName").isEmpty
+      let sender = str(info, "sender_name", "senderName")
+      content.body = group && !sender.isEmpty ? "\(sender): \(text)" : text
+    } else if str(info, "cipher").isEmpty {
+      content.body = previewText(content.body)
+    }
+  }
+
+  /// Swift port of src/services/notifications/notificationPreviewText.ts.
+  static func previewText(_ body: String) -> String {
+    let text = body.trimmingCharacters(in: .whitespacesAndNewlines)
+    if text.isEmpty { return body }
+    func matches(_ pattern: String) -> Bool {
+      text.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil
+    }
+
+    // Coordinates and the `#k=` live-position key are never shown.
+    for label in ["Live location", "Location"] where text.hasPrefix("📍 \(label): https://maps.apple.com/") {
+      return "📍 \(label)"
+    }
+    if matches("^https?://[^\\s#]+#hcfile=1&n=[^\\s&]+(&s=[0-9]{1,12})?$") {
+      return "📎 \(documentName(text))"
+    }
+    if text.hasPrefix("{"),
+      let obj = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any],
+      (obj["hcPoll"] as? Int) == 1, let question = obj["q"] as? String, obj["o"] is [Any]
+    { return "📊 \(question)" }
+    if text.hasPrefix("__hopechat_post__:") { return "📝 Shared a post" }
+    if text.hasPrefix("__hopechat_media__:") {
+      if matches("\"kind\"\\s*:\\s*\"image\"") { return "📷 Photo" }
+      return matches("\"kind\"\\s*:\\s*\"voice\"") ? "🎤 Voice message" : "📎 Attachment"
+    }
+    if text.hasPrefix("JSON:") {
+      return matches("\"type\"\\s*:\\s*\"donation_request\"") ? "💝 Donation request" : "New message"
+    }
+    return mediaLabel(text) ?? body
+  }
+
+  private static let documentHosts = ["cdn.hopenity.com", "hopenity.nikolacdn.com", "hopenitymedia.b-cdn.net", "api.nikolacdn.com"]
+
+  private static let mediaByExtension: [(extensions: [String], label: String)] = [
+    (["jpg", "jpeg", "png", "webp", "heic"], "📷 Photo"),
+    (["gif"], "GIF"),
+    (["mp4", "mov", "m3u8", "webm", "mkv", "avi", "3gp", "m4v"], "🎬 Video"),
+    (["m4a"], "🎤 Voice message"),
+    (["mp3", "aac", "ogg", "oga", "opus", "wav", "amr", "3ga", "caf", "weba", "flac"], "🎧 Audio"),
+  ]
+
+  /// A message that is nothing but a media or CDN link. Other links stay as typed.
+  private static func mediaLabel(_ text: String) -> String? {
+    guard text.rangeOfCharacter(from: .whitespacesAndNewlines) == nil,
+      let scheme = text.range(of: "^https?://", options: [.regularExpression, .caseInsensitive])
+    else { return nil }
+    let address = text[scheme.upperBound...].prefix { $0 != "?" && $0 != "#" }
+    let host = String(address.prefix { $0 != "/" })
+    let path = String(address.dropFirst(host.count)).lowercased()
+    if host.isEmpty { return nil }
+    for kind in mediaByExtension where kind.extensions.contains(where: { path.hasSuffix(".\($0)") }) {
+      return kind.label
+    }
+    return documentHosts.contains(host.lowercased()) ? "📎 Attachment" : nil
+  }
+
+  /// The file name from a document wire. It comes from another person: no paths,
+  /// control or direction-override characters, bounded length.
+  private static func documentName(_ wire: String) -> String {
+    guard let start = wire.range(of: "&n=") else { return "File" }
+    let encoded = String(wire[start.upperBound...].prefix { $0 != "&" })
+    let base = (encoded.removingPercentEncoding ?? "").components(separatedBy: CharacterSet(charactersIn: "/\\")).last ?? ""
+    let clean = base.replacingOccurrences(
+      of: "[\\u0000-\\u001f\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]", with: "_", options: .regularExpression)
+    return clean.isEmpty ? "File" : String(clean.prefix(80))
   }
 
   override func serviceExtensionTimeWillExpire() {
@@ -159,6 +244,6 @@ final class NotificationService: UNNotificationServiceExtension {
       out = HopeChatCrypto.decryptDM(wire: cipher, localUserId: me, peerUserId: peer, chatId: chatId)
     }
     guard let text = out, !text.isEmpty, text != cipher else { return nil }
-    return readableTimerText(text)
+    return previewText(readableTimerText(text))
   }
 }

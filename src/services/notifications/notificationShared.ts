@@ -13,8 +13,8 @@
  * else about them: the extension shows generic text for those. `bn` picks its language.
  *
  * `previews` mirrors Settings > Notifications > "Show previews" (off by
- * default). The extension only replaces the banner text when it is true, the
- * same rule the Android banner follows.
+ * default). The extension shows the message only when it is true and generic
+ * text otherwise, the same rule the Android banner follows.
  */
 import { Platform } from 'react-native';
 import RNFS from 'react-native-fs';

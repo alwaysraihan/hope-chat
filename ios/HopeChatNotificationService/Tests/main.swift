@@ -78,4 +78,40 @@ check("private content is generic",
       secret.title == "HopeChat" && secret.body == "New message" && secret.categoryIdentifier.isEmpty)
 NotificationService.makePrivate(secret, bn: true)
 check("private content in Bangla", secret.body == "নতুন মেসেজ")
+// Previews: wire formats become labels, and the setting decides what shows.
+for (wire, label) in [
+  ("📍 Live location: https://maps.apple.com/?ll=23.78000,90.41000\n#k=abcDEF", "📍 Live location"),
+  ("📍 Location: https://maps.apple.com/?ll=23.78000,90.41000", "📍 Location"),
+  ("https://cdn.hopenity.com/x/upload-1.jpg?v=2", "📷 Photo"),
+  ("https://cdn.hopenity.com/x/upload-1.mp4", "🎬 Video"),
+  ("https://cdn.hopenity.com/x/upload-1.m4a", "🎤 Voice message"),
+  ("https://cdn.hopenity.com/x/blob", "📎 Attachment"),
+  ("https://cdn.hopenity.com/d.pdf#hcfile=1&n=My%20Report.pdf&s=48213", "📎 My Report.pdf"),
+  (#"{"hcPoll":1,"q":"Lunch?","o":["a","b"]}"#, "📊 Lunch?"),
+  (#"__hopechat_post__:{"postId":"1"}"#, "📝 Shared a post"),
+  (#"__hopechat_media__:{"kind":"voice","url":"https://x/a"}"#, "🎤 Voice message"),
+  (#"JSON:{"type":"donation_request"}"#, "💝 Donation request"),
+  ("https://example.com/article", "https://example.com/article"),
+  ("see https://cdn.hopenity.com/a.jpg", "see https://cdn.hopenity.com/a.jpg"),
+  ("hello", "hello"),
+] {
+  check("preview label: \(label)", NotificationService.previewText(wire) == label)
+}
+func banner(_ info: [AnyHashable: Any], previews: Bool, body: String) -> String {
+  let c = UNMutableNotificationContent()
+  c.body = body
+  NotificationService.applyPreview(c, userInfo: info, previews: previews, localUserId: "", bn: false)
+  return c.body
+}
+check("previews off hides plaintext",
+      banner(["type": "MESSAGE", "chatId": "5"], previews: false, body: "see you") == "New message")
+check("previews off never decrypts", banner(grpInfo, previews: false, body: "🔒 New message") == "New message")
+check("previews on decrypts a group", banner(grpInfo, previews: true, body: "🔒 New message") == msg)
+var named = grpInfo
+named["is_group"] = "true"
+named["sender_name"] = "Asha"
+check("a group preview names the sender", banner(named, previews: true, body: "x") == "Asha: \(msg)")
+check("unreadable keeps the placeholder",
+      banner(["type": "MESSAGE", "chatId": "5", "cipher": "HC2:abc"], previews: true, body: "🔒 New message") == "🔒 New message")
+check("other types untouched", banner(["type": "OFFICIAL_UPDATE"], previews: false, body: "News") == "News")
 exit(failed == 0 ? 0 : 1)
