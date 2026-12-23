@@ -1,171 +1,320 @@
 /**
- * The archive — what actually delivers "log in anywhere, lose nothing".
+ * Chat history that follows a person to a new phone, without the server being able to read it.
  *
- * This is the piece that connects the vault to real data. Without it the
- * passphrase screen is theatre: a user could set a passphrase, see a recovery
- * code, and still lose every message on reinstall, because nothing was ever
- * written anywhere they could get it back from.
+ *   history key   32 random bytes, made on the person's first phone
+ *   pieces        decrypted messages, sealed with that key, uploaded about 30 KB at a time
  *
- *   masterKey  unlocked from the vault with the user's passphrase
- *   archive    = encrypt(all decrypted message bodies, masterKey)  -> server
+ * A new phone gets the history key in one of two ways:
+ *   - iCloud Keychain, by itself (Apple cannot read it either);
+ *   - the passphrase or recovery code (masterKey.ts), on any phone.
  *
- * The server stores an opaque blob. On a new device the user unlocks the vault,
- * downloads the blob, and their history is back — while the server remains
- * unable to read any of it.
- *
- * WHEN IT SYNCS
- * Uploading on every message would be wasteful and would leak timing. Instead
- * it is debounced and only runs when something actually changed, which keeps
- * the cost proportional to activity rather than to message volume.
+ * Another phone signed in to the same account also uses this to catch up on what it missed.
  */
-import { createMMKV, type MMKV } from 'react-native-mmkv';
+import { DeviceEventEmitter, NativeModules, Platform } from 'react-native';
+import type { MMKV } from 'react-native-mmkv';
+import { xchacha20poly1305 } from '@noble/ciphers/chacha.js';
+import { sha256 } from '@noble/hashes/sha2.js';
+import { randomBytes } from '@noble/hashes/utils.js';
 
-import { encryptBackup, decryptBackup, type BackupPayload } from './encryptedBackup';
-import { b64 } from './identity';
 import { API_BASE_URL } from '../../config/env';
+import { b64, unb64 } from './identity';
+import { fetchVault, vaultKeyId } from './masterKey';
+import { openSecureStore } from './secureStore';
+import { allPlaintextIds, forgetPlaintextListener, onPlaintextSaved, readPlaintext, restorePlaintext } from './sessionStore';
 
-let _store: MMKV | null = null;
-function store(): MMKV {
-  if (!_store) _store = createMMKV({ id: 'hopechat-e2ee-plaintext-v1' });
-  return _store;
-}
+/** Messages were restored: chats showing "can't read" text should read them again. */
+export const HISTORY_RESTORED_EVENT = 'e2ee:history-restored';
 
 /**
- * The unlocked master key, held in memory only.
- *
- * Deliberately NOT persisted: writing it to disk unwrapped would make the
- * passphrase pointless, since anyone with the device could read it directly.
- * It is re-derived from the vault each time the user unlocks.
+ * on       history is saved and a passphrase is set
+ * device   saved, and iCloud Keychain carries the key; no passphrase yet
+ * unset    nothing saved yet: this phone needs a passphrase first (Android)
+ * locked   there is a passphrase, and this phone has not been given it
+ * waiting  there is history, but its key is only on another phone
  */
-let unlockedMasterKey: Uint8Array | null = null;
+export type HistoryState = 'on' | 'device' | 'unset' | 'locked' | 'waiting';
 
-export function setMasterKey(key: Uint8Array | null): void {
-  unlockedMasterKey = key;
+const PIECE_CHARS = 24_000;
+const SYNC_DELAY_MS = 8_000;
+const CATCH_UP_MS = 15_000;
+
+type Native = { syncedKey?: (account: string, value: string) => string };
+const store = (): MMKV => openSecureStore('hopechat-e2ee-history-v1');
+const te = new TextEncoder();
+const td = new TextDecoder();
+
+let user = '';
+let token = '';
+let state: HistoryState | null = null;
+let starting: Promise<void> | null = null;
+let syncTimer: ReturnType<typeof setTimeout> | null = null;
+let syncing: Promise<boolean> | null = null;
+let lastCatchUp = 0;
+const listeners = new Set<() => void>();
+
+export const historyState = (): HistoryState | null => state;
+export function onHistoryState(l: () => void): () => void {
+  listeners.add(l);
+  return () => void listeners.delete(l);
+}
+function setState(s: HistoryState): void {
+  if (s === state) return;
+  state = s;
+  listeners.forEach(l => l());
 }
 
-export function isUnlocked(): boolean {
-  return unlockedMasterKey != null;
-}
-
-export function lockArchive(): void {
-  unlockedMasterKey = null;
-}
-
-/** Collect every decrypted body this device holds. */
-function collectMessages(): Record<string, string> {
-  const out: Record<string, string> = {};
+const canSave = () => state === 'on' || state === 'device';
+const keyName = () => `key:${user}`;
+export function historyKey(): Uint8Array | null {
   try {
-    for (const key of store().getAllKeys()) {
-      if (!key.startsWith('p:')) continue;
-      const value = store().getString(key);
-      if (value) out[key.slice(2)] = value;
-    }
+    const raw = user ? store().getString(keyName()) : undefined;
+    return raw ? unb64(raw) : null;
   } catch {
-    /* a partial archive still beats none */
+    return null;
   }
-  return out;
+}
+/** Names a key without revealing it, so a phone never mixes pieces or passphrases of two keys. */
+export const keyIdOf = (key: Uint8Array): string => b64(sha256(new Uint8Array([...te.encode('hopechat-history-id'), ...key])).slice(0, 8));
+
+/** iCloud Keychain: with a value, saves it unless one is there already. Returns what is stored, or "". */
+function synced(value = ''): string {
+  if (Platform.OS !== 'ios') return '';
+  try {
+    return (NativeModules.HopeChatSecure as Native | undefined)?.syncedKey?.(`history:${user}`, value) ?? '';
+  } catch {
+    return '';
+  }
 }
 
-function restoreMessages(messages: Record<string, string>): number {
-  let n = 0;
-  for (const [id, text] of Object.entries(messages)) {
-    try {
-      // Never overwrite a locally decrypted message with an older archived
-      // copy — the local one came from the live ratchet and is authoritative.
-      if (store().getString(`p:${id}`)) continue;
-      store().set(`p:${id}`, text);
-      n += 1;
-    } catch {
-      /* skip */
-    }
+const auth = () => ({ 'Content-Type': 'application/json', Authorization: `Bearer ${token.replace(/^Bearer\s+/i, '').trim()}` });
+type Page = { parts: { partId: string; blob: string }[]; cursor: string | null; more: boolean };
+async function fetchPage(since: string): Promise<Page | null> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/v1/e2ee/backup/parts?since=${encodeURIComponent(since)}`, { headers: auth() });
+    return res.ok ? ((await res.json())?.responseObject as Page) ?? null : null;
+  } catch {
+    return null;
   }
+}
+
+// ── Pieces ──────────────────────────────────────────────────────────────────
+
+const aad = (partId: string) => te.encode(`hopechat-history:${partId}`);
+export function sealPiece(key: Uint8Array, partId: string, messages: Record<string, string>): string {
+  const nonce = randomBytes(24);
+  const ct = xchacha20poly1305(key, nonce, aad(partId)).encrypt(te.encode(JSON.stringify(messages)));
+  return `${keyIdOf(key)}.${b64(nonce)}.${b64(ct)}`;
+}
+export function openPiece(key: Uint8Array, partId: string, blob: string): Record<string, string> | null {
+  try {
+    const [id, nonce, ct] = blob.split('.');
+    if (id !== keyIdOf(key)) return null;
+    return JSON.parse(td.decode(xchacha20poly1305(key, unb64(nonce!), aad(partId)).decrypt(unb64(ct!))));
+  } catch {
+    return null;
+  }
+}
+
+// ── Start ───────────────────────────────────────────────────────────────────
+
+/** Remember every message saved from now on, also while the history key is still missing. */
+function watch(): void {
+  onPlaintextSaved(id => {
+    try {
+      store().set(`new:${user}:${id}`, '1');
+    } catch {
+      return;
+    }
+    scheduleSync();
+  });
+}
+function markEverything(): void {
+  for (const id of allPlaintextIds()) store().set(`new:${user}:${id}`, '1');
+}
+
+function adopt(key: Uint8Array): void {
+  const old = store().getString(keyName());
+  if (old === b64(key)) return;
+  store().set(keyName(), b64(key));
+  store().remove(`cursor:${user}`);
+  store().remove(`piece:${user}`);
+  markEverything(); // what this phone already reads belongs in this history too
+}
+
+/** On sign-in and whenever the app comes to the front. Cheap when nothing changed. */
+export function startHistory(apiToken: string, userId: string): Promise<void> {
+  if (!apiToken || !userId || userId === 'me') return Promise.resolve();
+  if (user !== userId) {
+    user = userId;
+    state = null;
+    watch();
+  }
+  token = apiToken;
+  starting ??= begin()
+    .catch(e => console.warn('[e2ee] history', String((e as Error)?.message ?? e)))
+    .finally(() => { starting = null; });
+  return starting;
+}
+
+async function begin(): Promise<void> {
+  const vault = await fetchVault(token);
+  if (vault === undefined) return; // no connection: try again next time
+  const fromCloud = synced();
+  let key = historyKey();
+  if (vault) {
+    // The passphrase protects one key, and that one wins.
+    const wanted = vaultKeyId(vault);
+    if (!key || keyIdOf(key) !== wanted) key = fromCloud && keyIdOf(unb64(fromCloud)) === wanted ? unb64(fromCloud) : null;
+    if (!key) return setState('locked');
+    adopt(key);
+    setState('on');
+  } else {
+    if (fromCloud) key = unb64(fromCloud);
+    if (!key) {
+      const page = await fetchPage('');
+      if (!page) return;
+      if (page.parts.length > 0) return setState('waiting');
+      key = randomBytes(32);
+    }
+    const kept = synced(b64(key));
+    if (kept) key = unb64(kept); // another phone was first
+    adopt(key);
+    setState(kept ? 'device' : 'unset');
+  }
+  await restore();
+  void syncNow();
+}
+
+/** After the passphrase was set or entered: this is the key, and history is on. */
+export async function useHistoryKey(key: Uint8Array): Promise<number> {
+  adopt(key);
+  setState('on');
+  const n = await restore();
+  void syncNow();
   return n;
 }
+/** The key a new passphrase should protect: the one already in use, if any. */
+export const keyToProtect = (): Uint8Array => historyKey() ?? randomBytes(32);
 
-function auth(token: string): Record<string, string> {
-  return {
-    'Content-Type': 'application/json',
-    Authorization: `Bearer ${token.replace(/^Bearer\s+/i, '').trim()}`,
-  };
+// ── Restore ─────────────────────────────────────────────────────────────────
+
+/** Downloads what this phone has not seen yet. Returns the number of messages added, or -1 without a connection. */
+async function restore(): Promise<number> {
+  const key = historyKey();
+  if (!key || !canSave()) return 0;
+  const who = user;
+  let added = 0;
+  for (;;) {
+    const page = await fetchPage(store().getString(`cursor:${who}`) ?? '');
+    if (user !== who) return added;
+    if (!page) {
+      if (added > 0) DeviceEventEmitter.emit(HISTORY_RESTORED_EVENT);
+      return added || -1;
+    }
+    for (const p of page.parts) {
+      const messages = openPiece(key, p.partId, p.blob);
+      for (const [id, text] of Object.entries(messages ?? {})) {
+        if (typeof text === 'string' && readPlaintext(id) == null) {
+          restorePlaintext(id, text);
+          added += 1;
+        }
+      }
+      await new Promise<void>(r => setTimeout(() => r(), 0)); // keep the screen responsive
+    }
+    if (page.cursor) store().set(`cursor:${who}`, page.cursor);
+    if (!page.more) break;
+  }
+  if (added > 0) DeviceEventEmitter.emit(HISTORY_RESTORED_EVENT);
+  return added;
 }
 
-let syncTimer: ReturnType<typeof setTimeout> | null = null;
-let dirty = false;
-
-/** Called whenever a message is decrypted or sent. Cheap: just sets a flag. */
-export function markArchiveDirty(): void {
-  dirty = true;
+/** A message here cannot be read, but another phone of this person may have saved it. */
+export function catchUpHistory(): void {
+  if (!canSave() || Date.now() - lastCatchUp < CATCH_UP_MS) return;
+  lastCatchUp = Date.now();
+  // The other phone saves a few seconds after it reads.
+  setTimeout(() => void restore(), 1_000);
+  setTimeout(() => void restore(), SYNC_DELAY_MS + 4_000);
 }
 
-/**
- * Upload the archive if anything changed. Debounced so a burst of messages
- * produces one upload rather than dozens.
- */
-export function scheduleArchiveSync(token: string, delayMs = 30_000): void {
-  if (!token || !unlockedMasterKey) return;
-  if (syncTimer) return;
+// ── Save ────────────────────────────────────────────────────────────────────
+
+function scheduleSync(): void {
+  if (syncTimer || !canSave()) return;
   syncTimer = setTimeout(() => {
     syncTimer = null;
-    if (!dirty) return;
-    dirty = false;
-    void uploadArchiveNow(token);
-  }, delayMs);
+    void syncNow();
+  }, SYNC_DELAY_MS);
 }
 
-export async function uploadArchiveNow(token: string): Promise<boolean> {
-  const key = unlockedMasterKey;
-  if (!token || !key) return false;
-  try {
-    const payload: BackupPayload = {
-      messages: collectMessages(),
-      createdAt: Date.now(),
+/** Upload messages not saved yet. Also called when the app goes to the background. */
+export function syncNow(): Promise<boolean> {
+  syncing ??= upload().catch(() => false).finally(() => { syncing = null; });
+  return syncing;
+}
+
+async function upload(): Promise<boolean> {
+  const key = historyKey();
+  if (!key || !canSave()) return false;
+  const who = user;
+  const mark = `new:${who}:`;
+  let waiting = store().getAllKeys().filter(k => k.startsWith(mark)).map(k => k.slice(mark.length));
+  // The open piece is sent again with more in it until it is full; then a new one begins.
+  let piece: { id: string; ids: string[] } = JSON.parse(store().getString(`piece:${who}`) ?? 'null') ?? newPiece();
+  while (waiting.length > 0) {
+    const messages: Record<string, string> = {};
+    let size = 0;
+    const put = (id: string) => {
+      const text = readPlaintext(id);
+      if (text == null) return;
+      messages[id] = text;
+      size += text.length + id.length + 8;
     };
-    // encryptBackup takes a passphrase; the master key IS the secret here, so
-    // it is passed as raw key material rather than re-running a KDF over it.
-    const sealed = encryptBackup(payload, b64(key));
-    const res = await fetch(`${API_BASE_URL}/api/v1/e2ee/backup`, {
-      method: 'PUT',
-      headers: auth(token),
-      body: JSON.stringify({
-        blob: sealed.blob,
-        kdfSalt: sealed.salt,
-        kdfParams: sealed.params,
-        messageCount: Object.keys(payload.messages).length,
-        sizeBytes: sealed.blob.length,
-      }),
+    piece.ids.forEach(put);
+    const batch: string[] = [];
+    while (waiting.length > batch.length && size < PIECE_CHARS) {
+      const id = waiting[batch.length]!;
+      batch.push(id);
+      if (!piece.ids.includes(id)) put(id);
+    }
+    const res = await fetch(`${API_BASE_URL}/api/v1/e2ee/backup/parts/${piece.id}`, {
+      method: 'PUT', headers: auth(), body: JSON.stringify({ blob: sealPiece(key, piece.id, messages) }),
     });
-    return res.ok;
-  } catch (e) {
-    console.warn('[e2ee] archive upload', e);
-    return false;
+    if (!res.ok || user !== who) return false;
+    for (const id of batch) store().remove(mark + id);
+    waiting = waiting.slice(batch.length);
+    piece = size >= PIECE_CHARS ? newPiece() : { id: piece.id, ids: Object.keys(messages) };
+    store().set(`piece:${who}`, JSON.stringify(piece));
+    await new Promise<void>(r => setTimeout(() => r(), 0));
+  }
+  return true;
+}
+const newPiece = () => ({ id: b64(randomBytes(12)).replace(/\+/g, '-').replace(/\//g, '_'), ids: [] as string[] });
+
+/** Before sign-out wipes this phone: saves what is left, and says how many encrypted messages would be lost. */
+export async function unsavedAfterLastTry(): Promise<number> {
+  await Promise.race([syncNow().then(() => syncNow()), new Promise<void>(r => setTimeout(() => r(), 5_000))]);
+  try {
+    const mark = `new:${user}:`;
+    return user ? store().getAllKeys().filter(k => k.startsWith(mark) && readPlaintext(k.slice(mark.length)) != null).length : 0;
+  } catch {
+    return 0;
   }
 }
 
-/**
- * New device: pull the archive and merge it into local storage.
- * Returns how many messages were restored, or -1 if it could not be read.
- */
-export async function restoreArchive(token: string): Promise<number> {
-  const key = unlockedMasterKey;
-  if (!token || !key) return -1;
+/** Sign-out: nothing of this person stays on the phone. iCloud Keychain keeps the key for the next sign-in. */
+export function clearHistory(): void {
+  if (syncTimer) clearTimeout(syncTimer);
+  syncTimer = null;
+  forgetPlaintextListener();
+  user = '';
+  token = '';
+  state = null;
+  lastCatchUp = 0;
   try {
-    const res = await fetch(`${API_BASE_URL}/api/v1/e2ee/backup`, {
-      headers: auth(token),
-    });
-    if (!res.ok) return 0; // no archive yet is not a failure
-    const json = await res.json();
-    const ro = json?.responseObject;
-    if (!ro?.blob) return 0;
-    const payload = decryptBackup(
-      ro.blob,
-      ro.kdfSalt,
-      ro.kdfParams,
-      b64(key),
-    );
-    if (!payload) return -1;
-    return restoreMessages(payload.messages ?? {});
-  } catch (e) {
-    console.warn('[e2ee] archive restore', e);
-    return -1;
+    store().clearAll();
+  } catch {
+    /* best-effort */
   }
+  listeners.forEach(l => l());
 }

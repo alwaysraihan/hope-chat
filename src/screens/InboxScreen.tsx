@@ -63,6 +63,7 @@ import {
   selectAuthToken,
   selectHopenityProfile,
 } from '../redux/features/auth/authSlice';
+import SecurityCodeNotice from '../components/message/SecurityCodeNotice';
 import { ensureCallPermissions } from '../utils/permissions';
 import { useAppSelector } from '../hooks/redux';
 import { normalizeChatUserId } from '../utils/chatUserId';
@@ -1092,7 +1093,7 @@ const InboxScreenInner: React.FC<
           // Opened from the requests list: go back to it, not to Chats.
           const routes = navigation.getState()?.routes ?? [];
           if (routes[routes.length - 2]?.name === 'MessageRequests') navigation.goBack();
-          else navigation.navigate('BottomTab', { screen: 'Home' });
+          else navigation.popTo('BottomTab', { screen: 'Home' });
         }}
         // Calls are blocked on REQUESTED conversations (both directions) —
         // the chat must be accepted before voice/video calls are allowed.
@@ -1236,6 +1237,14 @@ const InboxScreenInner: React.FC<
           navigation.navigate('PinnedMessages', pinsRoute)
         }
       />
+
+      {!conversation.isGroup && conversation.peerUserId ? (
+        <SecurityCodeNotice
+          peerUserId={String(conversation.peerUserId)}
+          peerName={peerName}
+          onVerify={() => navigation.navigate('SafetyNumber', { peerUserId: String(conversation.peerUserId), peerName })}
+        />
+      ) : null}
 
       {maybeSpam ? (
         <View accessibilityRole="alert" style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingVertical: 10, backgroundColor: colorss.surface2 }}>

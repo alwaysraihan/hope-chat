@@ -34,7 +34,8 @@
  *     the key is rotated before sending (as well as on `group:rekey`).
  */
 import { DeviceEventEmitter } from 'react-native';
-import { createMMKV, type MMKV } from 'react-native-mmkv';
+import { type MMKV } from 'react-native-mmkv';
+import { openSecureStore } from './secureStore';
 
 import { API_BASE_URL } from '../../config/env';
 import { deviceId } from './identity';
@@ -47,7 +48,7 @@ import {
   rotateSenderKey,
   type SenderKeyDistribution,
 } from './senderKey';
-import { bundleSupportsV2, type InitialMessageHeader, type PeerBundle } from './x3dh';
+import { bundleSupportsMedia, bundleSupportsV2, type InitialMessageHeader, type PeerBundle } from './x3dh';
 
 /** Protocol level that can read and write HCG2 group messages. */
 export const GROUP_SENDER_KEY_PROTOCOL = 3;
@@ -61,11 +62,11 @@ export const SENDER_KEYS_INSTALLED_EVENT = 'e2ee:senderkeys-installed';
 
 const PAYLOAD_TAG = 'hcsk1';
 /** How long a group's device list is trusted before it is looked up again. */
-const DEVICE_CACHE_MS = 60_000;
+const DEVICE_CACHE_MS = 10_000;
 
 let _store: MMKV | null = null;
 function store(): MMKV {
-  if (!_store) _store = createMMKV({ id: 'hopechat-e2ee-groupsk-v1' });
+  if (!_store) _store = openSecureStore('hopechat-e2ee-groupsk-v1');
   return _store;
 }
 
@@ -109,7 +110,8 @@ function writeSent(groupId: string, keyId: string, sent: Set<string>): void {
   }
 }
 
-const target = (userId: string, devId: string) => `${userId}|${devId}`;
+/** With the prekey: a phone that signed out and in again has a new one, and lost the group keys it was given. */
+const target = (userId: string, b: Pick<PeerBundle, 'deviceId' | 'signedPreKeyId'>) => `${userId}|${b.deviceId}|${b.signedPreKeyId}`;
 
 const headerKey = (peerUserId: string, devId: string) => `x:${peerUserId}:${devId}`;
 
@@ -244,7 +246,7 @@ export async function ensureGroupSenderKey(
   for (const uid of memberIds) {
     for (const bundle of devices[uid] ?? []) {
       if (uid === myUserId && bundle.deviceId === me) continue;
-      if (sent.has(target(uid, bundle.deviceId))) continue;
+      if (sent.has(target(uid, bundle))) continue;
       // HCG2 needs a pairwise HC2 session to carry the key. Only reachable in
       // a group that already uses HCG2 (the capability check above would have
       // kept a new group on HCG1); such a device is skipped, not waited for.
@@ -283,7 +285,10 @@ export async function ensureGroupSenderKey(
         ok = false;
       }
       if (!ok) return fallback;
-      for (const it of chunk) sent.add(target(it.userId, it.deviceId));
+      for (const it of chunk) {
+        const b = devices[it.userId]?.find(d => d.deviceId === it.deviceId);
+        if (b) sent.add(target(it.userId, b));
+      }
       writeSent(groupId, state.keyId, sent);
     }
   }
@@ -310,6 +315,14 @@ export async function sealGroupMessage(
   if (decision === 'hcg1') return { kind: 'legacy' };
   const wire = encryptGroupWithSenderKey(groupId, myUserId, plaintext);
   return wire ? { kind: 'sealed', wire } : { kind: 'refuse' };
+}
+
+/** Every member's every phone opens encrypted files, and this group's messages are end-to-end encrypted. */
+export async function groupSupportsMedia(token: string, groupId: string, myUserId: string, memberIds: string[]): Promise<boolean> {
+  if ((await ensureGroupSenderKey(token, groupId, myUserId, memberIds)) !== 'hcg2') return false;
+  const ids = [...new Set([...memberIds.map(String).filter(Boolean), myUserId])];
+  const devices = await groupDevices(token, groupId, ids);
+  return !!devices && ids.every(uid => (devices[uid]?.length ?? 0) > 0 && devices[uid]!.every(bundleSupportsMedia));
 }
 
 /** A member left or was removed (server `group:rekey`): next send rotates and redistributes. */

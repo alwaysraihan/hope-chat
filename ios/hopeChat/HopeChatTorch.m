@@ -28,7 +28,7 @@ RCT_EXPORT_MODULE(HopeChatTorch);
 {
   NSMutableArray<AVCaptureDevice *> *out = [NSMutableArray array];
   @try {
-    id webrtc = [_moduleRegistry moduleForName:"WebRTCModule"];
+    id webrtc = [_moduleRegistry moduleForName:"LKRNWebRTCModule"];
     NSDictionary *tracks = [webrtc valueForKey:@"localTracks"];
     for (NSString *tid in [tracks allKeys]) {
       if (trackId != nil && ![tid isEqualToString:trackId]) {

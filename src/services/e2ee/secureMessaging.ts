@@ -31,6 +31,7 @@
  * exactly once in its lifetime; every later render is a cache read. This is
  * what keeps a long conversation instant instead of O(n).
  */
+import { catchUpHistory } from './archive';
 import {
   initSender,
   initReceiver,
@@ -43,11 +44,15 @@ import { deviceId, getOrCreateSignedPreKey, unb64 } from './identity';
 import { acceptSession, initiateSession, type InitialMessageHeader, type PeerBundle } from './x3dh';
 import {
   cachePlaintext,
+  noteBuiltOn,
+  loadOldSession,
   loadSession,
   readPendingHeader,
   readPlaintext,
   readSessionOrigin,
+  saveOldSession,
   saveSession,
+  sessionForSending,
   writePendingHeader,
   writeSessionOrigin,
 } from './sessionStore';
@@ -56,7 +61,6 @@ import {
   DECRYPTING_TEXT,
   NOT_FOR_DEVICE_TEXT,
 } from './decryptState';
-import { markArchiveDirty } from './archive';
 import { maybeDecryptContent } from './conversationCrypto';
 import { maybeDecryptGroupContent } from './groupConversationCrypto';
 import {
@@ -104,6 +108,8 @@ type Envelope = Sealed & {
    * builds (without it) still read through the header or the cached device.
    */
   d?: string;
+  /** The SENDER's signed prekey id: a different one later means they signed in again and lost this session. */
+  s?: number;
 };
 
 /**
@@ -114,6 +120,7 @@ type Envelope = Sealed & {
  */
 const failed = new Map<string, string>();
 function rememberFailure(messageId: string, conversationId: string, text: string): string {
+  catchUpHistory(); // another phone of this person may have read it
   if (messageId) {
     if (failed.size > 2000) failed.clear();
     failed.set(`${conversationId}\u0000${messageId}`, text);
@@ -176,7 +183,7 @@ export function encryptOutgoing(
   // Gated — see E2EE_V2_SENDING_ENABLED. Returning null makes the caller use
   // the legacy path, which is what every existing client understands.
   if (!E2EE_V2_SENDING_ENABLED) return null;
-  let state: RatchetState | null = loadSession(conversationId, peer.deviceId);
+  let state: RatchetState | null = sessionForSending(conversationId, peer);
   let x3dhHeader: InitialMessageHeader | undefined = state
     ? readPendingHeader<InitialMessageHeader>(conversationId, peer.deviceId) ?? undefined
     : undefined;
@@ -193,7 +200,7 @@ export function encryptOutgoing(
   if (!out) return null;
   saveSession(conversationId, peer.deviceId, out.state);
   if (x3dhHeader) writePendingHeader(conversationId, peer.deviceId, x3dhHeader);
-  return encode({ h: out.header, x: x3dhHeader, b: out.body, d: deviceId() });
+  return encode({ h: out.header, x: x3dhHeader, b: out.body, d: deviceId(), s: getOrCreateSignedPreKey().id });
 }
 
 /**
@@ -274,11 +281,23 @@ export function decryptIncoming(
           deviceId() < fromDevice;
       }
     }
+    if (!result && fromDevice) {
+      // Sent before that phone signed out and in again, and only arriving now.
+      const old = loadOldSession(conversationId, fromDevice);
+      result = old ? ratchetDecrypt(old, env.h, env.b) : null;
+      if (result) {
+        saveOldSession(conversationId, fromDevice, result.state);
+        keepOurSession = true;
+      }
+    }
     if (!result) return rememberFailure(messageId, conversationId, CANNOT_DECRYPT_TEXT);
 
     if (!keepOurSession) {
       saveSession(conversationId, fromDevice, result.state);
-      if (fromFresh && env.x) writeSessionOrigin(conversationId, fromDevice, env.x.ephemeralKey);
+      if (fromFresh && env.x) {
+        writeSessionOrigin(conversationId, fromDevice, env.x.ephemeralKey);
+        noteBuiltOn(conversationId, fromDevice, parsed.s);
+      }
       // The peer answered on this session: it has our first message, so later
       // envelopes no longer need to repeat the X3DH header.
       writePendingHeader(conversationId, fromDevice, null);
@@ -286,9 +305,6 @@ export function decryptIncoming(
     forgetFailures(conversationId);
     if (messageId) {
       cachePlaintext(messageId, result.plaintext);
-      // The archive is now behind. Flagging is cheap; the upload itself is
-      // debounced, so a burst of messages costs one sync rather than dozens.
-      markArchiveDirty();
     }
     return result.plaintext;
   }
@@ -298,13 +314,13 @@ export function decryptIncoming(
   if (content.startsWith('HC1:') && legacyKeys?.dm) {
     const out = maybeDecryptContent(content, legacyKeys.dm);
     if (out === content) return CANNOT_DECRYPT_TEXT;
-    if (messageId) cachePlaintext(messageId, out);
+    if (messageId) cachePlaintext(messageId, out, { backedUp: false });
     return out;
   }
   if (content.startsWith('HCG1:') && legacyKeys?.group) {
     const out = maybeDecryptGroupContent(content, legacyKeys.group);
     if (out === content) return CANNOT_DECRYPT_TEXT;
-    if (messageId) cachePlaintext(messageId, out);
+    if (messageId) cachePlaintext(messageId, out, { backedUp: false });
     return out;
   }
 
@@ -332,12 +348,15 @@ export function encryptOutgoingMultiDevice(
   conversationId: string,
   bundles: PeerBundle[],
   plaintext: string,
+  /** Our own other phones: left out when one cannot be sealed for. */
+  own: PeerBundle[] = [],
 ): string | null {
   if (!E2EE_V2_SENDING_ENABLED) return null;
 
   const m: Record<string, Sealed> = {};
-  for (const bundle of bundles) {
-    let state: RatchetState | null = loadSession(conversationId, bundle.deviceId);
+  for (const bundle of [...bundles, ...own]) {
+    const optional = !bundles.includes(bundle);
+    let state: RatchetState | null = sessionForSending(conversationId, bundle);
     // Until the peer answers, every envelope repeats the session's X3DH header.
     let x3dhHeader: InitialMessageHeader | undefined = state
       ? readPendingHeader<InitialMessageHeader>(conversationId, bundle.deviceId) ?? undefined
@@ -347,11 +366,13 @@ export function encryptOutgoingMultiDevice(
       // Skip a device whose bundle fails signature verification rather than
       // abandoning the send — but if EVERY device fails we return null so the
       // caller falls back instead of sending something nobody can read.
+      if (!session && optional) continue;
       if (!session) return null;
       state = initSender(session.secret, unb64(bundle.signedPreKey));
       x3dhHeader = session.header;
     }
     const out = ratchetEncrypt(state, plaintext);
+    if (!out && optional) continue;
     if (!out) return null;
     saveSession(conversationId, bundle.deviceId, out.state);
     if (x3dhHeader) writePendingHeader(conversationId, bundle.deviceId, x3dhHeader);
@@ -364,7 +385,7 @@ export function encryptOutgoingMultiDevice(
   // The top-level fields carry the first device's copy so a reader that does not
   // understand `m` still finds something valid rather than failing outright.
   const first = m[devices[0]!]!;
-  return encode({ ...first, m, d: deviceId() });
+  return encode({ ...first, m, d: deviceId(), s: getOrCreateSignedPreKey().id });
 }
 
 /**
@@ -382,7 +403,7 @@ export function encryptOneWay(
   plaintext: string,
   header?: InitialMessageHeader | null,
 ): { wire: string; header: InitialMessageHeader | undefined } | null {
-  let state: RatchetState | null = loadSession(conversationId, peer.deviceId);
+  let state: RatchetState | null = sessionForSending(conversationId, peer);
   let x = header ?? undefined;
   if (!state) {
     const session = initiateSession(peer, deviceId());
@@ -454,7 +475,7 @@ export function encryptGroupOutgoing(
 }
 
 /** Remember our own outgoing plaintext so we can render what we just sent. */
+/** Under the id this phone gave it; the caller saves it again under the server's id, and that one is backed up. */
 export function rememberOwnMessage(messageId: string, plaintext: string): void {
-  cachePlaintext(messageId, plaintext);
-  markArchiveDirty();
+  cachePlaintext(messageId, plaintext, { backedUp: false });
 }

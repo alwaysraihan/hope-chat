@@ -37,7 +37,7 @@ import { hkdf } from '@noble/hashes/hkdf.js';
 import { hmac } from '@noble/hashes/hmac.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { randomBytes } from '@noble/hashes/utils.js';
-import { x25519 } from '@noble/curves/ed25519.js';
+import { publicKeyOf, sharedSecret as dh } from './curve';
 
 import { b64, unb64 } from './identity';
 
@@ -90,10 +90,10 @@ function kdfChain(chainKey: Uint8Array): [Uint8Array, Uint8Array] {
 /** Initiator: holds the shared secret and the peer's signed prekey. */
 export function initSender(sharedSecret: Uint8Array, peerDhPub: Uint8Array): RatchetState {
   const dhPriv = randomBytes(32);
-  const dhPub = x25519.getPublicKey(dhPriv);
+  const dhPub = publicKeyOf(dhPriv);
   const [rootKey, sendChain] = kdfRoot(
     sharedSecret,
-    x25519.getSharedSecret(dhPriv, peerDhPub),
+    dh(dhPriv, peerDhPub),
   );
   return {
     rootKey: b64(rootKey),
@@ -117,7 +117,7 @@ export function initReceiver(
   return {
     rootKey: b64(sharedSecret),
     dhPriv: b64(ownDhPriv),
-    dhPub: b64(x25519.getPublicKey(ownDhPriv)),
+    dhPub: b64(publicKeyOf(ownDhPriv)),
     peerDhPub: null,
     sendChain: null,
     recvChain: null,
@@ -175,17 +175,17 @@ function dhRatchet(state: RatchetState, header: RatchetHeader): RatchetState {
 
   const [rootA, recvChain] = kdfRoot(
     unb64(withSkipped.rootKey),
-    x25519.getSharedSecret(unb64(withSkipped.dhPriv), peerPub),
+    dh(unb64(withSkipped.dhPriv), peerPub),
   );
 
   const newPriv = randomBytes(32);
-  const [rootB, sendChain] = kdfRoot(rootA, x25519.getSharedSecret(newPriv, peerPub));
+  const [rootB, sendChain] = kdfRoot(rootA, dh(newPriv, peerPub));
 
   return {
     ...withSkipped,
     rootKey: b64(rootB),
     dhPriv: b64(newPriv),
-    dhPub: b64(x25519.getPublicKey(newPriv)),
+    dhPub: b64(publicKeyOf(newPriv)),
     peerDhPub: header.dh,
     recvChain: b64(recvChain),
     sendChain: b64(sendChain),

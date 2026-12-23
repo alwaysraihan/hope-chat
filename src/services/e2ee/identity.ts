@@ -23,21 +23,20 @@
  *  - oneTimePreKeys: single-use X25519 pairs, so a session can be established
  *                    while the recipient is offline, with forward secrecy.
  *
- * STORAGE CAVEAT — READ THIS
- * --------------------------
- * Private keys live in MMKV, which is NOT hardware-backed. On a rooted or
- * compromised device they are readable. Signal/WhatsApp keep the equivalent in
- * the Android Keystore / iOS Keychain. Moving to `react-native-keychain` is a
- * native dependency and a rebuild; until then this protects against the server
- * and the network, but not against an attacker with the unlocked device.
+ * Private keys live in a store locked by the iPhone keychain / Android Keystore
+ * (secureStore.ts), out of reach of the server, the network and a copy of the
+ * app's files. An unlocked phone that is itself compromised is still a risk.
  */
-import { ed25519, x25519 } from '@noble/curves/ed25519.js';
+import { ed25519 } from '@noble/curves/ed25519.js';
+
+import { publicKeyOf, verifySignature } from './curve';
 import { randomBytes } from '@noble/hashes/utils.js';
-import { createMMKV, type MMKV } from 'react-native-mmkv';
+import { type MMKV } from 'react-native-mmkv';
+import { openSecureStore } from './secureStore';
 
 let _store: MMKV | null = null;
 function store(): MMKV {
-  if (!_store) _store = createMMKV({ id: 'hopechat-e2ee-identity-v1' });
+  if (!_store) _store = openSecureStore('hopechat-e2ee-identity-v1');
   return _store;
 }
 
@@ -84,7 +83,7 @@ export function identityPrivateKey(): Uint8Array {
 }
 
 export function identityPublicKey(): Uint8Array {
-  return x25519.getPublicKey(identityPrivateKey());
+  return publicKeyOf(identityPrivateKey());
 }
 
 export function signingPrivateKey(): Uint8Array {
@@ -114,7 +113,7 @@ export function getOrCreateSignedPreKey(): SignedPreKey {
     }
   }
   const priv = randomBytes(32);
-  const pub = x25519.getPublicKey(priv);
+  const pub = publicKeyOf(priv);
   const sig = ed25519.sign(pub, signingPrivateKey());
   const spk: SignedPreKey = {
     id: Math.floor(Date.now() / 1000),
@@ -124,6 +123,21 @@ export function getOrCreateSignedPreKey(): SignedPreKey {
   };
   store().set(K_SIGNED_PREKEY, JSON.stringify(spk));
   return spk;
+}
+
+/**
+ * Sign-out wipes this phone's sessions but not its identity. A new signed prekey is how other phones notice that their
+ * session with this one is gone, so they start a new one instead of sending what it can no longer open.
+ */
+export function renewSignedPreKey(): void {
+  try {
+    const old = store().getString(K_SIGNED_PREKEY) ? getOrCreateSignedPreKey().id : 0;
+    store().remove(K_SIGNED_PREKEY);
+    const next = getOrCreateSignedPreKey();
+    if (next.id <= old) store().set(K_SIGNED_PREKEY, JSON.stringify({ ...next, id: old + 1 }));
+  } catch {
+    /* best-effort */
+  }
 }
 
 export type OneTimePreKey = { id: number; priv: string; pub: string };
@@ -155,7 +169,7 @@ export function generateOneTimePreKeys(count = ONE_TIME_PREKEY_BATCH): OneTimePr
     made.push({
       id: base + i,
       priv: b64(priv),
-      pub: b64(x25519.getPublicKey(priv)),
+      pub: b64(publicKeyOf(priv)),
     });
   }
   writeOneTime([...existing, ...made]);
@@ -209,7 +223,7 @@ export function verifySignedPreKey(
   signingKeyB64: string,
 ): boolean {
   try {
-    return ed25519.verify(unb64(sigB64), unb64(signedPreKeyB64), unb64(signingKeyB64));
+    return verifySignature(unb64(sigB64), unb64(signedPreKeyB64), unb64(signingKeyB64));
   } catch {
     return false;
   }

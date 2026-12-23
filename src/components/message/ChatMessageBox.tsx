@@ -24,6 +24,8 @@ import DonationRequestBubble from './DonationRequestBubble';
 import BookingCardBubble from './BookingCardBubble';
 import StoryReplyBubble from './StoryReplyBubble';
 import MediaPreviewModal from './ImagePreviewModal';
+import { ChatPhoto, ChatVideoStill } from './ChatMedia';
+import { openEncryptedMedia, parseEncryptedMedia } from '../../services/e2ee/encryptedMedia';
 import ReplyPreview from './ReplyPreview';
 import Reaction, { useOpenMessageMenu } from './Reaction';
 import FailedMessageRow from './v2/FailedMessageRow';
@@ -260,7 +262,8 @@ async function writeMediaToGallery(
   const destPath = `${
     RNFS.CachesDirectoryPath
   }/hopechat_dl_${Date.now()}.${ext}`;
-  await RNFS.downloadFile({ fromUrl: remoteUrl, toFile: destPath }).promise;
+  if (parseEncryptedMedia(remoteUrl)) await RNFS.copyFile(await openEncryptedMedia(remoteUrl), destPath);
+  else await RNFS.downloadFile({ fromUrl: remoteUrl, toFile: destPath }).promise;
   await CameraRoll.saveAsset(destPath, {
     type: type === 'video' ? 'video' : 'photo',
   });
@@ -792,11 +795,7 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
               !media.uploading && imageUri && openPreview(imageUri, 'image')
             }
           >
-            <FastImage
-              source={{ uri: imageUri }}
-              style={styles.mediaBubble}
-              resizeMode={FastImage.resizeMode.cover}
-            />
+            <ChatPhoto link={imageUri} style={styles.mediaBubble} />
             {media.uploading && (
               <View style={styles.overlay}>
                 <UploadRing messageId={String(msg._id)} />
@@ -853,12 +852,7 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
                 resizeMode={FastImage.resizeMode.cover}
               />
             ) : (
-              <Video
-                source={{ uri: videoUri }}
-                style={styles.mediaBubble}
-                paused
-                resizeMode="cover"
-              />
+              <ChatVideoStill link={videoUri} style={styles.mediaBubble} />
             )}
             {/* The play button only once it can play: under the upload ring the two overlapped. */}
             {!media.uploading ? (

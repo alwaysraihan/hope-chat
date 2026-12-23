@@ -1,3 +1,4 @@
+import { openEncryptedMedia, parseEncryptedMedia } from '../services/e2ee/encryptedMedia';
 import { useState, useCallback } from 'react';
 import { PermissionsAndroid, Platform } from 'react-native';
 import { Toast } from '../components/Toast';
@@ -83,14 +84,31 @@ export function useMediaDownload(): UseMediaDownloadReturn {
   };
 
   const download = useCallback(
-    async (uri: string, type: DownloadMediaType) => {
-      if (!uri) return;
+    async (link: string, type: DownloadMediaType) => {
+      if (!link) return;
+      let uri = link;
 
       if (downloadState === 'downloading') {
         return;
       }
 
       const mediaType: 'image' | 'video' = type === 'video' ? 'video' : 'image';
+
+      if (parseEncryptedMedia(link)) {
+        if (!(await ensureAndroidPermission())) {
+          Toast.error('Storage permission needed to save media.');
+          return;
+        }
+        setDownloadState('downloading');
+        try {
+          uri = `file://${await openEncryptedMedia(link, setProgress)}`;
+        } catch {
+          Toast.error('Could not save to gallery. Please try again.');
+          setDownloadState('error');
+          resetState();
+          return;
+        }
+      }
 
       // ─────────────────────────────────────────────
       // Case 1: Already local file → Save directly

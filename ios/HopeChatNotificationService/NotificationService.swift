@@ -121,7 +121,7 @@ final class NotificationService: UNNotificationServiceExtension {
     for label in ["Live location", "Location"] where text.hasPrefix("📍 \(label): https://maps.apple.com/") {
       return "📍 \(label)"
     }
-    if matches("^https?://[^\\s#]+#hcfile=1&n=[^\\s&]+(&s=[0-9]{1,12})?$") {
+    if matches("^https?://[^\\s#]+#hcfile=1&n=[^\\s&]+(&s=[0-9]{1,12})?(&k=[A-Za-z0-9_-]{43})?$") {
       return "📎 \(documentName(text))"
     }
     if text.hasPrefix("{"),
@@ -156,7 +156,9 @@ final class NotificationService: UNNotificationServiceExtension {
     else { return nil }
     let address = text[scheme.upperBound...].prefix { $0 != "?" && $0 != "#" }
     let host = String(address.prefix { $0 != "/" })
-    let path = String(address.dropFirst(host.count)).lowercased()
+    var path = String(address.dropFirst(host.count)).lowercased()
+    // An encrypted file names its type after the `#` instead (src/services/e2ee/mediaLink.ts).
+    if text.range(of: "#hce=[A-Za-z0-9_-]{43}\\.[0-9]{1,12}\\.[a-z0-9]{1,5}$", options: .regularExpression) != nil { path = text }
     if host.isEmpty { return nil }
     for kind in mediaByExtension where kind.extensions.contains(where: { path.hasSuffix(".\($0)") }) {
       return kind.label

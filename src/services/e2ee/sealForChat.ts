@@ -17,8 +17,9 @@ import { deriveConversationMessageKey, encryptMessagePayload } from './conversat
 import { encryptGroupMessage } from './groupConversationCrypto';
 import { buildGroupKeyring } from './groupKeyring';
 import { readCachedGroupMembers } from './groupMemberCache';
-import { sealGroupMessage } from './groupSenderKeys';
-import { sealDirectMessage } from './peerSession';
+import { canEncryptFiles } from './encryptedMedia';
+import { groupSupportsMedia, sealGroupMessage } from './groupSenderKeys';
+import { peerSupportsMedia, sealDirectMessage } from './peerSession';
 import { rememberOwnMessage } from './secureMessaging';
 
 export type SealChatArgs = {
@@ -51,7 +52,7 @@ export async function sealTextForChat(args: SealChatArgs): Promise<string | null
   }
 
   if (peerUserId && token) {
-    const sealed = await sealDirectMessage(token, chatId, peerUserId, plain);
+    const sealed = await sealDirectMessage(token, chatId, peerUserId, plain, localUserId);
     if (sealed.kind === 'refuse') return null;
     if (sealed.kind === 'sealed') {
       if (ownId) rememberOwnMessage(ownId, plain);
@@ -61,3 +62,16 @@ export async function sealTextForChat(args: SealChatArgs): Promise<string | null
   if (!peerUserId || !localUserId || localUserId === 'me') return plain;
   return encryptMessagePayload(plain, deriveConversationMessageKey(localUserId, peerUserId, chatId));
 }
+
+/** May a file go to this chat end-to-end encrypted? Only when every phone in it can open one. */
+export async function chatSupportsEncryptedMedia(
+  a: Pick<SealChatArgs, 'token' | 'chatId' | 'isGroup' | 'localUserId' | 'peerUserId'>,
+): Promise<boolean> {
+  if (!shouldEncryptOutgoingMessages() || !canEncryptFiles() || !a.token || !a.localUserId) return false;
+  if (!a.isGroup) return !!a.peerUserId && peerSupportsMedia(a.token, a.chatId, a.peerUserId);
+  const members = readCachedGroupMembers(a.chatId) ?? [];
+  return members.length > 0 && groupSupportsMedia(a.token, a.chatId, a.localUserId, members);
+}
+
+/** End-to-end formats only: a file's key must never travel under the older key, which the server could work out. */
+export const isEndToEndWire = (wire: string): boolean => /^HCG?2:/.test(wire);

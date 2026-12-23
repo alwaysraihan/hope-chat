@@ -65,6 +65,23 @@ Use two accounts on two phones, both on this version. Write pass or fail, phone 
 - [ ] Audio and video call: ringing with the app closed, accept, decline, screen locked
 - [ ] Call from the chat header, a profile, Group info and the long-press menu: the other phone rings and both hear each other
 - [ ] Add a third person during a 1:1 call; join a group call already running
+- [ ] **Encryption (two phones, both on this version; the backend with encrypted uploads must be live).** New Android code:
+  `HopeChatSecureModule.kt` and `HopeChatFileCrypto.java`. The Kotlin has never been compiled.
+  - Update over the store version: still signed in, old messages still readable. Close and reopen: still readable
+  - Photo, video, voice, file: opens on the other phone, saves, forwards. A location-tagged photo arrives without its location
+  - Conversation settings says "Messages and files are end-to-end encrypted"
+  - Audio, video and group call: both hear and see each other, and "End-to-end encrypted" shows within a few seconds
+  - Same call with a phone on the store version: the call works, and the label does not show
+  - During an encrypted call, add someone on the store version: the call goes on for everyone, and the label goes away
+  - Edit a message in an encrypted chat: the other phone shows the new text, in the chat and in the chat list
+  - With the chat closed, a new encrypted message shows its real text in the chat list and in the notification, and counts as unread
+  - `HopeChatCurve.java` (Android 13+ only) and `stretch` in `HopeChatSecureModule.kt` compile; also send the first message on an Android 12 or older phone, where the slower JavaScript version is used
+  - Settings → Message backup: set a passphrase, sign out, sign in on another phone, enter it: the earlier messages open
+  - Sign out and sign in again on the same phone: earlier messages come back, and the next message a friend sends (one-to-one and group) opens
+  - Without a passphrase, the sign-out sheet warns that some encrypted messages will be lost
+- [ ] **Leaving a call.** Back from an audio and a video call: the pink bar sits above the header (never over it) on the chat list and in a chat; mute, end and "Tap to return" work; with the keyboard open the chat still fits
+- [ ] **Back from a chat** returns to the chat list you left (same scroll position), not a new copy of it
+  - Reinstall on one phone, wait 10 minutes, then send from the other: "security code changed" shows in the chat
 - [ ] Booking: scroll the list to load more, search, open a person, profile photo and cover
 - [ ] Chithi: write, reply anonymously and with your name, Sent list, open the original from an answered one
 - [ ] Hope AI button: opens the "coming soon" sheet
@@ -83,7 +100,7 @@ You are working on HopeChat (React Native 0.89) on Windows, branch main. Read do
 2. Run it on the connected phone and go through section 3 with me, starting with Notifications. For notification
    problems read src/services/notifications/decryptNotificationBody.ts and messageNotification.ts.
 3. For each failure: find the cause, fix it, and add a test where one is possible. Run npx jest and npx tsc --noEmit
-   (55 type errors are already there; don't add any).
+   (53 type errors are already there; don't add any).
 
 Rules: never print, commit or share .env or signing passwords. Never log message text or encryption keys. Don't rename or
 remove anything the current public app version uses. Work on a new branch android/2.0-fixes and don't push to main. End with

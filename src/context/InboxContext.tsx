@@ -1,4 +1,5 @@
 import { isMockGroupId, mockGroupMessages } from '../services/v2/mockGroup';
+import { HISTORY_RESTORED_EVENT } from '../services/e2ee/archive';
 import React, {
   createContext,
   Dispatch,
@@ -77,7 +78,7 @@ import {
   sendHopenityChatMessageResult,
   type SendRefusal,
   type DeleteScope,
-  uploadChatMedia,
+  uploadForChat,
 } from '../services/chatService';
 import {
   selectAuthToken,
@@ -99,7 +100,7 @@ import { keepDeliveryUpgrades, seenThrough } from '../utils/receipts';
 import { resolveImageUrl } from '../services/story/storyHopenityApi';
 import { useGroupSeen, useMessageReceipts } from '../hooks/useMessageReceipts';
 import { buildGroupKeyring } from '../services/e2ee/groupKeyring';
-import { sealTextForChat } from '../services/e2ee/sealForChat';
+import { isEndToEndWire, sealTextForChat } from '../services/e2ee/sealForChat';
 import {
   applyTimerMessage,
   DISAPPEARING_CHANGED_EVENT,
@@ -827,9 +828,7 @@ export function InboxProvider({
         // is a cache hit for every message after the first — which is what
         // keeps a long thread instant instead of re-walking the ratchet.
         const isEdited = Boolean(raw.editedAt ?? raw.edited_at);
-        const cacheId = isSenderKeyEnvelope(rawContent)
-          ? senderKeyCacheId(id, rawContent, isEdited)
-          : id;
+        const cacheId = senderKeyCacheId(id, rawContent, isEdited);
         rawObj.content = decryptIncoming(
           cacheId,
           _conversationId ?? '',
@@ -2056,6 +2055,18 @@ export function InboxProvider({
     return () => sub.remove();
   }, [isGroup, _conversationId]);
 
+  // ─── Earlier messages came back from the backup: read this chat again if it shows any it could not open.
+  const reloadRef = useRef<() => void>(() => undefined);
+  reloadRef.current = () => {
+    if (!allMessages.some(m => isDecryptPlaceholder(m.text))) return;
+    pageRef.current = 1;
+    void fetchMessages(1);
+  };
+  useEffect(() => {
+    const sub = DeviceEventEmitter.addListener(HISTORY_RESTORED_EVENT, () => reloadRef.current());
+    return () => sub.remove();
+  }, []);
+
   // ─── Backfill sender profiles ─────────────────────────────────────────────
   // Once the member list (or a later message) teaches us someone's name/photo,
   // patch bubbles of theirs that rendered without one.
@@ -2199,6 +2210,7 @@ export function InboxProvider({
 
   // ─── Edit text ─────────────────────────────────────────────────────────────
 
+  const sealOutgoingRef = useRef<(plain: string) => Promise<string | null>>(async () => null);
   const submitEdit = useCallback(
     async (target: ExtendedMessage, nextText: string) => {
       const plain = nextText.trim();
@@ -2216,22 +2228,15 @@ export function InboxProvider({
 
       if (!_conversationId || !token) return;
       let wire = plain;
-      if (isGroup && shouldEncryptOutgoingMessages()) {
-        // Same scheme as a new message: an edit must not drop an HCG2 group
-        // back to the legacy key.
-        const sealed = await sealForGroup(plain);
-        if (sealed == null) {
-          updateMessage(target._id, { text: prevText, editedAt: prevEditedAt });
-          Toast.error('Could not send securely. Try again in a moment.');
-          return;
-        }
-        if (isSenderKeyEnvelope(sealed)) {
-          rememberOwnMessage(senderKeyCacheId(String(target._id), sealed, true), plain);
-        }
-        wire = sealed;
-      } else if (shouldEncryptOutgoing) {
-        wire = encryptMessagePayload(plain, dmCryptoKey!);
+      // Sealed like a new message, never in the old format: the server must not learn the new text of an encrypted one.
+      const sealed = await sealOutgoingRef.current(plain).catch(() => null);
+      if (sealed == null) {
+        updateMessage(target._id, { text: prevText, editedAt: prevEditedAt });
+        Toast.error('Could not send securely. Try again in a moment.');
+        return;
       }
+      wire = sealed;
+      if (isEndToEndWire(sealed)) cachePlaintext(senderKeyCacheId(String(target._id), sealed, true), plain);
       const { ok, editedAt, error } = await editHopenityChatMessage(
         target._id,
         wire,
@@ -2312,7 +2317,15 @@ export function InboxProvider({
       }
       return dmCryptoKey ? encryptMessagePayload(plain, dmCryptoKey) : plain;
     },
-    [isGroup, sealForGroup, peerUserId, token, _conversationId, dmCryptoKey],
+    [isGroup, sealForGroup, peerUserId, token, _conversationId, dmCryptoKey, localUserIdStr],
+  );
+
+  sealOutgoingRef.current = sealOutgoing;
+
+  /** Which chat a file is for: decides whether it can go end-to-end encrypted. */
+  const uploadChat = useCallback(
+    () => ({ token: token ?? '', chatId: String(_conversationId ?? ''), isGroup: !!isGroup, localUserId: localUserIdStr, peerUserId }),
+    [token, _conversationId, isGroup, localUserIdStr, peerUserId],
   );
 
   /**
@@ -2549,7 +2562,8 @@ export function InboxProvider({
 
       if (_conversationId && token) {
         try {
-          const remoteUri = (await ensureRequestAccepted()) ? await uploadChatMedia(audioPath, 'voice', token) : null;
+          const up = (await ensureRequestAccepted()) ? await uploadForChat(uploadChat(), audioPath, 'voice') : null;
+          const remoteUri = up?.url;
           if (remoteUri) {
             // Stay `pending` until the server ack so the thread poll can still
             // recognise this bubble as the echo of the sent message.
@@ -2560,31 +2574,9 @@ export function InboxProvider({
                 uploading: false,
               },
             });
-            let wire = remoteUri;
-            if (shouldEncryptOutgoing) {
-              // Media URLs go through the SAME scheme as text. Leaving them on
-              // the old key meant an upgraded conversation protected what was
-              // said and leaked every photo, video and voice note in it — worse
-              // than not claiming protection at all.
-              let sealedMedia: string | null = null;
-              if (isGroup && _conversationId) {
-                sealedMedia = await sealForGroup(remoteUri);
-                if (sealedMedia == null) {
-                  throw new Error('e2ee-downgrade-refused');
-                }
-              } else if (peerUserId && token && _conversationId) {
-                const r = await sealDirectMessage(token, _conversationId, peerUserId, remoteUri);
-                if (r.kind === 'refuse') {
-                  throw new Error('e2ee-downgrade-refused');
-                }
-                if (r.kind === 'sealed') sealedMedia = r.wire;
-              }
-              wire = sealedMedia
-                ? sealedMedia
-                : isGroup
-                  ? encryptGroupMessage(remoteUri, groupCryptoKey!)
-                  : encryptMessagePayload(remoteUri, dmCryptoKey!);
-            }
+            // The link goes out exactly like text: same encryption, never a weaker one.
+            const wire = await sealOutgoing(remoteUri, String(msg._id));
+            if (wire == null || (up!.sealed && !isEndToEndWire(wire))) throw new Error('e2ee-downgrade-refused');
             const { message: sent, refusal } = await sendHopenityChatMessageResult(
               _conversationId,
               wire,
@@ -2600,6 +2592,8 @@ export function InboxProvider({
               throw new Error('media-send-failed');
             }
             if (sent?.id) {
+              // We cannot decrypt our own end-to-end message, so keep its link for later opens of the chat.
+              if (wire !== remoteUri) cachePlaintext(String(sent.id), remoteUri);
               const p = mapApiMessageToTimeline(
                 sent as Record<string, unknown>,
               );
@@ -2747,12 +2741,13 @@ export function InboxProvider({
             uploadUri = prepared.uri;
           }
           pipeline?.onCompressed?.();
-          const remoteUri = (await ensureRequestAccepted())
-            ? await uploadChatMedia(uploadUri, mediaType, token, {
+          const up = (await ensureRequestAccepted())
+            ? await uploadForChat(uploadChat(), uploadUri, mediaType, {
                 signal,
                 onProgress: f => setUploadProgress(uploadId, videoShare + f * (1 - videoShare)),
               })
             : null;
+          const remoteUri = up?.url;
           if (signal.aborted) return cancelled();
           finishUpload(uploadId);
           if (remoteUri) {
@@ -2767,31 +2762,9 @@ export function InboxProvider({
                 uploading: false,
               },
             });
-            let wire = remoteUri;
-            if (shouldEncryptOutgoing) {
-              // Media URLs go through the SAME scheme as text. Leaving them on
-              // the old key meant an upgraded conversation protected what was
-              // said and leaked every photo, video and voice note in it — worse
-              // than not claiming protection at all.
-              let sealedMedia: string | null = null;
-              if (isGroup && _conversationId) {
-                sealedMedia = await sealForGroup(remoteUri);
-                if (sealedMedia == null) {
-                  throw new Error('e2ee-downgrade-refused');
-                }
-              } else if (peerUserId && token && _conversationId) {
-                const r = await sealDirectMessage(token, _conversationId, peerUserId, remoteUri);
-                if (r.kind === 'refuse') {
-                  throw new Error('e2ee-downgrade-refused');
-                }
-                if (r.kind === 'sealed') sealedMedia = r.wire;
-              }
-              wire = sealedMedia
-                ? sealedMedia
-                : isGroup
-                  ? encryptGroupMessage(remoteUri, groupCryptoKey!)
-                  : encryptMessagePayload(remoteUri, dmCryptoKey!);
-            }
+            // The link goes out exactly like text: same encryption, never a weaker one.
+            const wire = await sealOutgoing(remoteUri, String(msg._id));
+            if (wire == null || (up!.sealed && !isEndToEndWire(wire))) throw new Error('e2ee-downgrade-refused');
             const { message: sent, refusal } = await sendHopenityChatMessageResult(
               _conversationId,
               wire,
@@ -2807,6 +2780,8 @@ export function InboxProvider({
               throw new Error('media-send-failed');
             }
             if (sent?.id) {
+              // We cannot decrypt our own end-to-end message, so keep its link for later opens of the chat.
+              if (wire !== remoteUri) cachePlaintext(String(sent.id), remoteUri);
               const p = mapApiMessageToTimeline(
                 sent as Record<string, unknown>,
               );
@@ -3344,8 +3319,8 @@ function isVideoAsset(asset: {
 
       if (_conversationId && token) {
         try {
-          const url = (await ensureRequestAccepted())
-            ? await uploadChatMedia(doc.uri, 'file', token, {
+          const up = (await ensureRequestAccepted())
+            ? await uploadForChat(uploadChat(), doc.uri, 'file', {
                 signal,
                 onProgress: f => setUploadProgress(uploadId, f),
                 // The real name stays inside the encrypted message.
@@ -3356,13 +3331,14 @@ function isVideoAsset(asset: {
                 },
               })
             : null;
+          const url = up?.url;
           if (signal.aborted) return cancelled();
           finishUpload(uploadId);
           if (url) {
             const wire = buildDocumentWire(url, doc.name, doc.size);
             updateMessage(msg._id, { kindMeta: { ...meta, url, wire } });
             const sealed = await sealOutgoing(wire, uploadId);
-            if (sealed == null) throw new Error('e2ee-downgrade-refused');
+            if (sealed == null || (up!.sealed && !isEndToEndWire(sealed))) throw new Error('e2ee-downgrade-refused');
             const { message: sent, refusal } = await sendHopenityChatMessageResult(
               _conversationId,
               sealed,

@@ -1,3 +1,4 @@
+import { openEncryptedMedia, parseEncryptedMedia } from '../../services/e2ee/encryptedMedia';
 import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import {
   View,
@@ -122,7 +123,11 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
 
   //  Resolve audio URL
   useEffect(() => {
-    if (remoteUri && !uploading) {
+    if (parseEncryptedMedia(remoteUri) && !uploading) {
+      // Encrypted: the player gets the opened file (set below), never the link.
+      setAudioUrl(localFilePath ?? '');
+      setHasError(false);
+    } else if (remoteUri && !uploading) {
       setAudioUrl(remoteUri);
       setHasError(false);
     } else if (isValidAudioPath(audioPath)) {
@@ -131,13 +136,21 @@ const AudioPlayer: React.FC<AudioPlayerProps> = ({
     } else {
       setHasError(true);
     }
-  }, [audioPath, remoteUri, uploading, isValidAudioPath]);
+  }, [audioPath, remoteUri, uploading, isValidAudioPath, localFilePath]);
 
   //  Download remote audio to cache
   useEffect(() => {
     let isMounted = true;
 
     const prepareAudio = async () => {
+      if (parseEncryptedMedia(remoteUri)) {
+        const path = await openEncryptedMedia(remoteUri!).catch(() => null);
+        if (isMounted) {
+          if (path) setLocalFilePath(`file://${path}`);
+          else setHasError(true);
+        }
+        return;
+      }
       if (remoteUri?.startsWith('http')) {
         const fileName =
           remoteUri.split('/').pop() || `audio_${Date.now()}.aac`;

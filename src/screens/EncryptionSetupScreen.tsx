@@ -22,6 +22,7 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Avatar, Group, NavHeader, Row, SectionLabel } from '../ui';
 import { useNavigation } from '@react-navigation/native';
 
 import { useAppSelector } from '../hooks/redux';
@@ -29,21 +30,11 @@ import { selectAuthToken } from '../redux/features/auth/authSlice';
 import { useAppTheme } from '../context/ThemeContext';
 import { Button } from '../ui';
 import { Toast } from '../components/Toast';
-import {
-  createVault,
-  getVault,
-  openVault,
-  putVault,
-  type VaultBlob,
-} from '../services/e2ee/masterKey';
-import {
-  restoreArchive,
-  setMasterKey,
-  uploadArchiveNow,
-} from '../services/e2ee/archive';
+import { createVault, fetchVault, openVault, putVault, vaultKeyId, type VaultBlob } from '../services/e2ee/masterKey';
+import { historyKey, historyState, keyIdOf, keyToProtect, useHistoryKey as saveHistoryKey } from '../services/e2ee/archive';
 
 import { Dialog } from '../components/AppDialog';
-type Mode = 'loading' | 'setup' | 'unlock' | 'recovery' | 'show-code';
+type Mode = 'loading' | 'offline' | 'on' | 'waiting' | 'setup' | 'unlock' | 'recovery' | 'show-code';
 
 const MIN_PASSPHRASE = 8;
 
@@ -61,19 +52,17 @@ export const EncryptionSetupScreen: React.FC = () => {
   const [recoveryCode, setRecoveryCode] = useState('');
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      if (!token) return;
-      const existing = await getVault(token);
-      if (cancelled) return;
-      setVault(existing);
-      setMode(existing ? 'unlock' : 'setup');
-    })();
-    return () => {
-      cancelled = true;
-    };
+  const load = useCallback(async () => {
+    if (!token) return;
+    setMode('loading');
+    const existing = await fetchVault(token);
+    if (existing === undefined) return setMode('offline');
+    setVault(existing);
+    const key = historyKey();
+    if (existing) setMode(key && keyIdOf(key) === vaultKeyId(existing) ? 'on' : 'unlock');
+    else setMode(historyState() === 'waiting' ? 'waiting' : 'setup');
   }, [token]);
+  useEffect(() => void load(), [load]);
 
   const handleSetup = useCallback(async () => {
     if (passphrase.length < MIN_PASSPHRASE) {
@@ -87,19 +76,17 @@ export const EncryptionSetupScreen: React.FC = () => {
     if (!token) return;
     setBusy(true);
     try {
-      // Argon2id is deliberately slow; the spinner is expected, not a stall.
-      const created = createVault(passphrase);
-      const ok = await putVault(token, created.vault);
-      if (!ok) {
+      const key = keyToProtect();
+      const created = await createVault(key, keyIdOf(key), passphrase);
+      if (!(await putVault(token, created.vault))) {
         Toast.error('Could not save. Check your connection and try again.');
         return;
       }
-      // Hold the new key and push an initial archive, so anything already
-      // decrypted on this device is protected from the moment setup completes.
-      setMasterKey(created.masterKey);
-      void uploadArchiveNow(token);
+      void saveHistoryKey(key);
       setRecoveryCode(created.recoveryCode);
       setMode('show-code');
+    } catch {
+      Toast.error('Could not save. Try again.');
     } finally {
       setBusy(false);
     }
@@ -110,27 +97,17 @@ export const EncryptionSetupScreen: React.FC = () => {
       if (!vault) return;
       setBusy(true);
       try {
-        const secret = viaRecovery ? recoveryInput : passphrase;
-        const key = openVault(vault, secret, viaRecovery ? 'recovery' : 'passphrase');
+        const key = await openVault(vault, viaRecovery ? recoveryInput : passphrase, viaRecovery ? 'recovery' : 'passphrase');
         if (!key) {
-          Toast.error(
-            viaRecovery ? 'That recovery code is not correct.' : 'That passphrase is not correct.',
-          );
+          Toast.error(viaRecovery ? 'That recovery code is not correct.' : 'That passphrase is not correct.');
           return;
         }
-        // Hold the key in memory and pull the archive down. This is the step
-        // that actually delivers "log in anywhere, lose nothing" — without it
-        // the passphrase unlocks nothing.
-        setMasterKey(key);
-        const restored = token ? await restoreArchive(token) : -1;
-        if (restored > 0) {
-          Toast.success(`Unlocked — ${restored} messages restored.`);
-        } else if (restored < 0) {
-          Toast.error('Unlocked, but your history could not be restored.');
-        } else {
-          Toast.success('Messages unlocked.');
-        }
+        const restored = await saveHistoryKey(key);
+        if (restored < 0) Toast.info('Unlocked. Your earlier messages will load when you are back online.');
+        else Toast.success(restored > 0 ? `${restored} messages are back.` : 'Messages unlocked.');
         navigation.goBack();
+      } catch {
+        Toast.error('Something went wrong. Try again.');
       } finally {
         setBusy(false);
       }
@@ -145,6 +122,38 @@ export const EncryptionSetupScreen: React.FC = () => {
       <View style={[s.center, { backgroundColor: colors.cardBg }]}>
         <ActivityIndicator color={colors.primary} />
       </View>
+    );
+  }
+
+  if (mode === 'on' || mode === 'waiting' || mode === 'offline') {
+    const [title, body, action] =
+      mode === 'on'
+        ? ['Your messages are saved', 'On a new phone, sign in and enter your passphrase to see your encrypted messages again.', 'Change passphrase']
+        : mode === 'waiting'
+          ? ['Earlier messages are on your other phone', 'Open HopeChat there, go to Settings, then Message backup, and set a passphrase. Then come back here.', 'Check again']
+          : ['No connection', 'Connect to the internet and try again.', 'Try again'];
+    return (
+      <ScrollView style={[s.wrap, { paddingTop: insets.top + 24, backgroundColor: colors.cardBg }]} contentContainerStyle={s.content}>
+        <Text style={s.title}>{title}</Text>
+        <Text style={s.body}>{body}</Text>
+        <Button title={action!} style={s.primary} onPress={() => (mode === 'on' ? setMode('setup') : void load())} />
+        {mode === 'waiting' ? (
+          <TouchableOpacity
+            onPress={() =>
+              Dialog.alert(
+                "Don't have the other phone?",
+                'Encrypted messages from before today stay unreadable here. New messages will be saved.',
+                [{ text: 'Cancel', style: 'cancel' }, { text: 'Continue', onPress: () => setMode('setup') }],
+              )
+            }
+          >
+            <Text style={s.link}>I don't have the other phone</Text>
+          </TouchableOpacity>
+        ) : null}
+        <TouchableOpacity onPress={() => navigation.goBack()}>
+          <Text style={s.link}>Close</Text>
+        </TouchableOpacity>
+      </ScrollView>
     );
   }
 
@@ -164,8 +173,8 @@ export const EncryptionSetupScreen: React.FC = () => {
           </Text>
         </View>
         <Text style={s.warn}>
-          We cannot show this again and we cannot recover it for you. That is what
-          keeps your messages private — nobody at HopeChat can read them either.
+          We can't show this code again. Without it or your passphrase, your earlier
+          encrypted messages can't be opened on a new phone.
         </Text>
         <Button
           title="I've saved it"
@@ -189,16 +198,20 @@ export const EncryptionSetupScreen: React.FC = () => {
   const isRecovery = mode === 'recovery';
 
   return (
+    <View style={{ flex: 1, backgroundColor: colors.cardBg }}>
+    <NavHeader title="Message backup" background={colors.cardBg} onBack={() => navigation.goBack()} />
     <KeyboardAwareScrollView bottomOffset={24}
-      style={[s.wrap, { paddingTop: insets.top + 24, backgroundColor: colors.cardBg }]}
+      style={[s.wrap, { paddingTop: 12, backgroundColor: colors.cardBg }]}
       contentContainerStyle={s.content}
       keyboardShouldPersistTaps="handled">
       <Text style={s.title}>
-        {isSetup ? 'Protect your messages' : isRecovery ? 'Use your recovery code' : 'Unlock your messages'}
+        {isSetup ? 'Keep your messages' : isRecovery ? 'Use your recovery code' : 'Unlock your messages'}
       </Text>
       <Text style={s.body}>
         {isSetup
-          ? 'Your messages are encrypted on your device. Choose a passphrase so you can read them again after signing in somewhere new.'
+          ? historyState() === 'device'
+            ? 'Your messages are already saved, locked, for your iPhones that use the same iCloud account. Choose a passphrase to also open them on an Android phone, or without iCloud.'
+            : 'Only you and the people you chat with can read your encrypted messages. Choose a passphrase to see them again when you sign in on a new phone.'
           : isRecovery
             ? 'Enter the 48-digit code you saved when you set up encryption.'
             : 'Enter your passphrase to decrypt your message history on this device.'}
@@ -243,8 +256,8 @@ export const EncryptionSetupScreen: React.FC = () => {
 
       {isSetup ? (
         <Text style={s.warn}>
-          Nobody can reset this for you — not even us. If we could, we could also
-          read your messages.
+          We can't reset this passphrase or see it. You'll also get a recovery code
+          in case you forget it.
         </Text>
       ) : null}
 
@@ -262,7 +275,11 @@ export const EncryptionSetupScreen: React.FC = () => {
           </Text>
         </TouchableOpacity>
       ) : null}
+      <TouchableOpacity onPress={() => navigation.goBack()}>
+        <Text style={s.link}>Not now</Text>
+      </TouchableOpacity>
     </KeyboardAwareScrollView>
+    </View>
   );
 };
 

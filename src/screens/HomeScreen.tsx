@@ -1,3 +1,4 @@
+import HistoryNotice from '../components/HistoryNotice';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AppState,
@@ -1020,7 +1021,7 @@ const HomeScreen: React.FC<Props> = ({ navigation, route }) => {
             </View>
           </View>
         ) : null}
-
+        {activePage ? null : <HistoryNotice />}
       </>
     ),
     [

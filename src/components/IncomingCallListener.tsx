@@ -55,7 +55,8 @@ import { postFcmTokenToHopenity } from '../services/registerFcmDeviceToken';
 import { postVoipTokenToHopenity, rememberVoipToken } from '../services/registerVoipDeviceToken';
 import { publishKeys } from '../services/e2ee/keyDirectory';
 import { syncSenderKeys } from '../services/e2ee/groupSenderKeys';
-import { scheduleArchiveSync } from '../services/e2ee/archive';
+import { userIdFromBlob } from '../services/hopenitySharedAuth';
+import { startHistory, syncNow } from '../services/e2ee/archive';
 import {
   getActiveCall,
   endActiveCallForReplacement,
@@ -688,6 +689,7 @@ const IncomingCallListener = () => {
       if (apiToken) {
         // Then pick up any group sender keys (HCG2) that arrived while away.
         void publishKeys(apiToken).then(() => syncSenderKeys(apiToken));
+        void startHistory(apiToken, userIdFromBlob(store.getState().auth.hopenityBlob));
       }
     }
 
@@ -788,6 +790,11 @@ const IncomingCallListener = () => {
     );
 
     const unsubAppState = AppState.addEventListener('change', next => {
+      {
+        const { token: apiToken, hopenityBlob } = store.getState().auth;
+        if (next === 'active' && apiToken) void startHistory(apiToken, userIdFromBlob(hopenityBlob));
+        else if (next === 'background') void syncNow();
+      }
       if (next === 'active') {
         consumePending();
         // Ongoing-call notification was tapped while backgrounded.
@@ -847,19 +854,6 @@ const IncomingCallListener = () => {
       }, 4_000);
 
       await syncFcmToBackend();
-
-      // Publish this device's PUBLIC encryption keys so peers can start a
-      // session with us while we are offline. Runs alongside FCM registration
-      // because both answer the same question — "how do I reach this install?"
-      // Cheap after the first launch: the bundle upserts and one-time prekeys
-      // are only topped up when they run low.
-      {
-        const apiToken = store.getState().auth.token;
-        // Keys were already published when this effect started (see above).
-        // Keep the encrypted history archive current. No-ops unless the vault is
-        // unlocked AND something actually changed, so this is nearly free.
-        if (apiToken) scheduleArchiveSync(apiToken);
-      }
 
       unsubTokenRefresh = onTokenRefresh(messaging, async newToken => {
         const apiToken = store.getState().auth.token;

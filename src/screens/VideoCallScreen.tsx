@@ -1,3 +1,6 @@
+import { useCallBarMute } from '../hooks/useCallBarMute';
+import { useEncryptedCallRoom } from '../services/livekit/callEncryption';
+import EncryptedCallLine from '../components/calls/EncryptedCallLine';
 import React, {
   useCallback,
   useEffect,
@@ -730,6 +733,7 @@ function AndroidConnectedCallStage({
       .setMicrophoneEnabled(!isMicrophoneEnabled)
       .catch(err => console.warn('[VideoCall] mic toggle', err));
   }, [localParticipant, isMicrophoneEnabled]);
+  useCallBarMute(isMicrophoneEnabled, toggleMic);
 
   const openAudioPicker = useCallback(() => setAudioPickerOpen(true), []);
   const closeAudioPicker = useCallback(() => setAudioPickerOpen(false), []);
@@ -753,17 +757,13 @@ function AndroidConnectedCallStage({
   return (
     <SafeAreaView style={styles.overlay} edges={['top']}>
       <View style={styles.topBar}>
-        {Platform.OS === 'android' ? (
-          <TouchableOpacity
+        <TouchableOpacity
             onPress={onMinimize}
             accessibilityRole="button"
             accessibilityLabel="Go to chat list"
           >
             <ChevronLeft size={24} color={'white'} />
           </TouchableOpacity>
-        ) : (
-          <View style={{ width: 28 }} />
-        )}
         {peerAvatarUrl ? (
           <FastImage
             source={{ uri: peerAvatarUrl }}
@@ -782,6 +782,7 @@ function AndroidConnectedCallStage({
           ) : timer ? (
             <Text style={styles.timerText}>{timer}</Text>
           ) : null}
+          <EncryptedCallLine />
         </View>
         <View style={{ width: 28 }} />
       </View>
@@ -982,6 +983,7 @@ function VideoStage({
       .setMicrophoneEnabled(!isMicrophoneEnabled)
       .catch(err => console.warn('[VideoCall] mic toggle', err));
   }, [localParticipant, isMicrophoneEnabled]);
+  useCallBarMute(isMicrophoneEnabled, toggleMic);
 
   const toggleCam = useCallback(() => {
     if (Platform.OS === 'android' && !liveKitAndroidPublishVideoEnabled()) {
@@ -1383,17 +1385,13 @@ function VideoStage({
         )}
 
         <View style={styles.topBarAbs}>
-          {Platform.OS === 'android' ? (
-            <TouchableOpacity
+          <TouchableOpacity
               onPress={onMinimize}
               accessibilityRole="button"
               accessibilityLabel="Go to chat list"
             >
               <ChevronLeft size={24} color={'white'} />
             </TouchableOpacity>
-          ) : (
-            <View style={{ width: 28 }} />
-          )}
           {peerAvatarUrl ? (
             <FastImage
               source={{ uri: peerAvatarUrl }}
@@ -1419,6 +1417,7 @@ function VideoStage({
             ) : videoTimer ? (
               <Text style={styles.timerText}>{videoTimer}</Text>
             ) : null}
+            <EncryptedCallLine />
           </View>
           {isCameraEnabled &&
           (Platform.OS === 'ios' ||
@@ -1614,6 +1613,11 @@ const VideoCallScreen: React.FC<Props> = ({ navigation, route }) => {
     [route.params?.displayName],
   );
 
+  const callRoom = useEncryptedCallRoom(route.params?.liveKitRoom, liveKitIdentity, {
+    isGroup: !!route.params?.isGroupCall,
+    conversationId: route.params?.conversationId,
+    peerUserId: route.params?.peerUserId,
+  }, getLiveKitVideoCallRoomOptions);
   const { loading, serverUrl, token, error, reload } = useLiveKitCredentials({
     room: route.params?.liveKitRoom,
     identity: liveKitIdentity,
@@ -1663,7 +1667,7 @@ const VideoCallScreen: React.FC<Props> = ({ navigation, route }) => {
           audio={true}
           video={PUBLISH_VIDEO_ON_LIVEKIT_CONNECT}
           screen={false}
-          options={getLiveKitVideoCallRoomOptions()}
+          room={callRoom}
           connectOptions={videoCallConnectOptions}
           onDisconnected={onDisconnected}
           onError={onError}

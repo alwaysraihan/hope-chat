@@ -7,6 +7,7 @@
  *
  *   https://cdn/x.pdf#hcfile=1&n=Report.pdf&s=48213
  */
+import { buildEncryptedMedia, parseEncryptedMedia } from '../e2ee/mediaLink';
 
 const OOXML = 'application/vnd.openxmlformats-officedocument';
 
@@ -53,12 +54,13 @@ export type WireDocument = { url: string; name: string; size?: number; mime: str
 
 export function buildDocumentWire(url: string, name: string, size?: number): string {
   const s = size && size > 0 ? `&s=${Math.floor(size)}` : '';
-  return `${url.split('#')[0]}#hcfile=1&n=${encodeURIComponent(safeFileName(name))}${s}`;
+  const sealed = parseEncryptedMedia(url);
+  return `${url.split('#')[0]}#hcfile=1&n=${encodeURIComponent(safeFileName(name))}${s}${sealed ? `&k=${sealed.key}` : ''}`;
 }
 
 /** The whole message must be one marked URL naming an allowed document; anything else stays text. */
 export function parseDocumentWire(text: string | null | undefined): WireDocument | null {
-  const m = /^(https?:\/\/[^\s#]+)#hcfile=1&n=([^\s&]+)(?:&s=(\d{1,12}))?$/.exec(String(text ?? '').trim());
+  const m = /^(https?:\/\/[^\s#]+)#hcfile=1&n=([^\s&]+)(?:&s=(\d{1,12}))?(?:&k=([\w-]{43}))?$/.exec(String(text ?? '').trim());
   if (!m) return null;
   let name: string;
   try {
@@ -68,7 +70,8 @@ export function parseDocumentWire(text: string | null | undefined): WireDocument
   }
   const mime = DOCUMENT_TYPES[extensionOfName(name)];
   if (!mime) return null;
-  return { url: m[1]!, name, mime, ...(m[3] ? { size: Number(m[3]) } : {}) };
+  const url = m[4] ? buildEncryptedMedia({ url: m[1]!, key: m[4], size: Number(m[3] ?? 0), ext: extensionOfName(name) }) : m[1]!;
+  return { url, name, mime, ...(m[3] ? { size: Number(m[3]) } : {}) };
 }
 
 /** Our own CDN hosts (the backend's CDN_BASE_URLS). Keep in step with it. */
@@ -78,8 +81,11 @@ export const DOCUMENT_HOSTS = ['cdn.hopenity.com', 'hopenity.nikolacdn.com', 'ho
  * The address comes from another person: download only over https, from our CDN,
  * a path that ends in an allowed document extension.
  */
-export function isTrustedDocumentUrl(url: string): boolean {
+export function isTrustedDocumentUrl(link: string): boolean {
+  // An encrypted document has no readable type on the server; its name was already checked against the allowed ones.
+  const sealed = parseEncryptedMedia(link);
+  const url = sealed?.url ?? link;
   const m = /^https:\/\/([a-z0-9.-]+)(?::443)?(\/[^?#\\\s]*)(?:\?[^#\s]*)?$/i.exec(url);
   if (!m) return false;
-  return DOCUMENT_HOSTS.includes(m[1]!.toLowerCase()) && !!DOCUMENT_TYPES[extensionOfName(m[2]!)];
+  return DOCUMENT_HOSTS.includes(m[1]!.toLowerCase()) && !!DOCUMENT_TYPES[sealed ? sealed.ext : extensionOfName(m[2]!)];
 }

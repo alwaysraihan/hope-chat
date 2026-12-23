@@ -19,6 +19,9 @@ import { useMediaDownload } from '../../hooks/useMediaDownload';
 
 const { width: SW, height: SH } = Dimensions.get('window');
 
+import { MediaState } from './ChatMedia';
+import { useMediaSource } from '../../services/e2ee/encryptedMedia';
+
 interface MediaPreviewModalProps {
   visible: boolean;
   mediaUrl: string | null;
@@ -36,6 +39,7 @@ const MediaPreviewModal: React.FC<MediaPreviewModalProps> = ({
   const scale = useRef(new Animated.Value(0.88)).current;
   const translateY = useRef(new Animated.Value(30)).current;
   const { download, downloadState, progress } = useMediaDownload();
+  const media = useMediaSource(mediaUrl, visible);
 
   useEffect(() => {
     if (visible) {
@@ -120,9 +124,11 @@ const MediaPreviewModal: React.FC<MediaPreviewModalProps> = ({
                 { transform: [{ scale }, { translateY }] },
               ]}
             >
-              {mediaType === 'video' ? (
+              {media.status !== 'ready' ? (
+                <MediaState source={media} style={StyleSheet.flatten(styles.image)} />
+              ) : mediaType === 'video' ? (
                 <Video
-                  source={{ uri: mediaUrl }}
+                  source={{ uri: media.uri }}
                   style={styles.video}
                   controls
                   resizeMode="contain"
@@ -130,7 +136,7 @@ const MediaPreviewModal: React.FC<MediaPreviewModalProps> = ({
                 />
               ) : (
                 <FastImage
-                  source={{ uri: mediaUrl }}
+                  source={{ uri: media.uri }}
                   style={styles.image}
                   resizeMode={FastImage.resizeMode.contain}
                 />

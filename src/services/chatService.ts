@@ -1,3 +1,7 @@
+import RNFS from 'react-native-fs';
+import { Image as ImageCompressor } from 'react-native-compressor';
+import { sealFile } from './e2ee/encryptedMedia';
+import { chatSupportsEncryptedMedia } from './e2ee/sealForChat';
 import { isEmptyRequest } from './messageRequests';
 import { API_BASE_URL } from '../config/env';
 import { removeChatIndex } from './search/searchIndexStore';
@@ -1195,6 +1199,43 @@ export async function fetchMessageReactions(
   } catch {
     return [];
   }
+}
+
+/**
+ * Upload a chat file, end-to-end encrypted when the chat can take it, and return the link to send. `sealed` tells the
+ * caller that the message must then go out end-to-end encrypted too (isEndToEndWire).
+ */
+export async function uploadForChat(
+  chat: Parameters<typeof chatSupportsEncryptedMedia>[0],
+  localUri: string,
+  mediaType: 'image' | 'video' | 'voice' | 'file',
+  opts: Parameters<typeof uploadChatMedia>[3] = {},
+): Promise<{ url: string; sealed: boolean } | null> {
+  if (!(await chatSupportsEncryptedMedia(chat))) {
+    const url = await uploadChatMedia(localUri, mediaType, chat.token, opts);
+    return url ? { url, sealed: false } : null;
+  }
+  const name = opts.fileName ?? getUploadFileName(localUri, mediaType === 'file' ? 'image' : mediaType);
+  const { uri, ext } = mediaType === 'image' ? await preparePhoto(localUri, extensionOf(name)) : { uri: localUri, ext: extensionOf(name) };
+  const file = await sealFile(uri, ext.replace(/^\./, '').toLowerCase());
+  const url = await uploadChatMedia(`file://${file.path}`, mediaType, chat.token, {
+    ...opts, fileName: 'file.hcf', mimeType: 'application/octet-stream',
+  }).catch(() => null);
+  if (!url) {
+    await file.discard();
+    return null;
+  }
+  return { url: await file.finish(url), sealed: true };
+}
+
+/** The server used to turn HEIC into JPEG and shrink very large photos; for an encrypted one the phone does. */
+async function preparePhoto(uri: string, extension: string): Promise<{ uri: string; ext: string }> {
+  const ext = extension.replace(/^\./, '').toLowerCase();
+  if (ext === 'gif') return { uri, ext };
+  const size = await RNFS.stat(uri.replace(/^file:\/\//, '')).then(s => Number(s.size), () => 0);
+  if (!/^hei[cf]$/.test(ext) && size > 0 && size < 2_000_000) return { uri, ext };
+  const out = await ImageCompressor.compress(uri, { compressionMethod: 'manual', maxWidth: 2560, maxHeight: 2560, quality: 0.85, output: 'jpg' });
+  return { uri: out, ext: 'jpg' };
 }
 
 export async function uploadChatMedia(

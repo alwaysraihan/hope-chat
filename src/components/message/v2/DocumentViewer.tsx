@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import RNFS from 'react-native-fs';
+import { ActivityIndicator, Modal, NativeModules, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ExternalLink, FolderDown, Share2, X } from 'lucide-react-native';
@@ -34,8 +33,8 @@ export default function DocumentViewer({ path, name, mime, size, onClose }: Prop
 
   useEffect(() => {
     if (!isText) return;
-    RNFS.read(path, TEXT_BYTES, 0, 'utf8')
-      .then(setBody)
+    (NativeModules.HopeChatSecure.readPart(path, 0, TEXT_BYTES) as Promise<string>)
+      .then(data => setBody(new TextDecoder().decode(Uint8Array.from(atob(data), ch => ch.charCodeAt(0)))))
       .catch(() => setBody(null));
   }, [isText, path]);
 

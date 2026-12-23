@@ -16,10 +16,12 @@ import { useChats } from '../context/ChatsContext';
 import { useAppSelector } from '../hooks/redux';
 import { selectAuthToken } from '../redux/features/auth/authSlice';
 import { inviteContactToExistingCall } from '../services/invitePeerToHopeChatCall';
+import { prepareCallForNewPerson } from '../services/livekit/callEncryption';
 import { fetchGroupInfo, type GroupMember } from '../services/groupService';
 import { useColors } from '../hooks/useColors';
 
 type ContactRow = {
+  peerUserId?: string | null;
   /** Key used to track invite/busy state — conversation ID for DM, userId for group members */
   key: string;
   /** 1:1 conversation ID used to send the call invite */
@@ -85,6 +87,7 @@ export function AddPeopleModal({
           if (!dmConv) return null;
           return {
             key: member.userId,
+            peerUserId: member.userId,
             conversationId: dmConv.id,
             name: member.name ?? dmConv.name,
             avatarUrl: member.image ?? dmConv.avatarUrl,
@@ -97,6 +100,7 @@ export function AddPeopleModal({
       .filter(c => !c.isGroup && !c.needsAcceptance && c.peerUserId)
       .map(c => ({
         key: c.id,
+        peerUserId: c.peerUserId,
         conversationId: c.id,
         name: c.name,
         avatarUrl: c.avatarUrl,
@@ -169,6 +173,7 @@ export function AddPeopleModal({
   const handleInvite = async (contact: ContactRow) => {
     if (!token || busyIds.has(contact.key) || invitedIds.has(contact.key)) return;
     setBusyIds(prev => new Set(prev).add(contact.key));
+    await prepareCallForNewPerson(contact.peerUserId);
     await inviteContactToExistingCall({
       token,
       conversationId: contact.conversationId,

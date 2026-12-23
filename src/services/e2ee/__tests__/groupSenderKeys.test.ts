@@ -31,8 +31,9 @@ type Mods = {
   sm: typeof import('../secureMessaging');
   id: typeof import('../identity');
   rk: typeof import('../groupRekey');
+  store: typeof import('../sessionStore');
 };
-type Device = Mods & { userId: string; protocol: number | null };
+type Device = Mods & { userId: string; protocol: number | null; signOut: () => void };
 
 function device(userId: string, protocol: number | null = 3): Device {
   let m!: Mods;
@@ -43,9 +44,16 @@ function device(userId: string, protocol: number | null = 3): Device {
       sm: require('../secureMessaging'),
       id: require('../identity'),
       rk: require('../groupRekey'),
+      store: require('../sessionStore'),
     };
   });
-  return { ...m, userId, protocol };
+  const signOut = () => {
+    m.store.clearAllE2eeData();
+    m.sk.clearSenderKeys();
+    m.gsk.clearGroupSenderKeyState();
+    m.id.renewSignedPreKey();
+  };
+  return { ...m, userId, protocol, signOut };
 }
 
 // ── Fake server ─────────────────────────────────────────────────────────────
@@ -184,6 +192,20 @@ describe('distribution', () => {
     const b = (await send(bob, 'g2', 'from bob')) as any;
     expect(await read(bob, 'g2', a.wire, 'alice')).toBe('from alice');
     expect(await read(alice, 'g2', b.wire, 'bob')).toBe('from bob');
+  });
+
+  it('a member who signs out and in again on the same phone gets the key again', async () => {
+    const alice = device('alice');
+    const bob = device('bob');
+    join('g9', alice, bob);
+    expect(await read(bob, 'g9', ((await send(alice, 'g9', 'before')) as any).wire, 'alice')).toBe('before');
+    const name = bob.id.deviceId();
+    bob.signOut();
+    expect(bob.id.deviceId()).toBe(name);
+    const r = (await send(alice, 'g9', 'after')) as any;
+    expect(server.rows).toHaveLength(1);
+    expect(await read(bob, 'g9', r.wire, 'alice')).toBe('after');
+    expect(await read(alice, 'g9', ((await send(bob, 'g9', 'hi')) as any).wire, 'bob')).toBe('hi');
   });
 
   it('a later key envelope still opens when the first one was lost', async () => {

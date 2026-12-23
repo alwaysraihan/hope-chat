@@ -6,7 +6,7 @@ import {
   TouchableOpacity,
   ViewStyle,
 } from 'react-native';
-import FastImage from '@d11/react-native-fast-image';
+import { ChatPhoto } from './ChatMedia';
 
 import { ExtendedMessage } from '../types/chat';
 import { themedStyles, colorss } from '../../theme';
@@ -150,11 +150,7 @@ const ReplyPreview: React.FC<ReplyPreviewProps> = ({
       {/* Media thumbnail */}
       {thumbUri && (
         <View style={styles.thumbWrap}>
-          <FastImage
-            source={{ uri: thumbUri }}
-            style={styles.thumb}
-            resizeMode={FastImage.resizeMode.cover}
-          />
+          <ChatPhoto link={thumbUri} style={styles.thumb} compact />
           {mediaType === 'video' && (
             <View style={styles.videoPlayDot}>
               <Text style={styles.videoPlayIcon}>▶</Text>

@@ -1,4 +1,6 @@
 import { startCall } from '../services/startCall';
+import { chatSupportsEncryptedMedia } from '../services/e2ee/sealForChat';
+import { shouldEncryptOutgoingMessages } from '../services/chatPrefs';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Pressable,
@@ -106,7 +108,7 @@ const ConversationActionScreen: React.FC<Props> = ({ navigation, route }) => {
     sub: { fontSize: 14, color: colorss.textSecondary, marginTop: 2 },
     online: { color: colorss.success, fontWeight: '600' },
     header: { alignItems: 'center', paddingHorizontal: 20, paddingTop: 4 },
-    note: { fontSize: 12.5, color: colorss.textTertiary, marginTop: 4 },
+    note: { textAlign: 'center', paddingHorizontal: 24, fontSize: 12.5, color: colorss.textTertiary, marginTop: 4 },
     dangerGap: { height: 22 },
   }), [colorss]);
 
@@ -247,7 +249,7 @@ const ConversationActionScreen: React.FC<Props> = ({ navigation, route }) => {
               Toast.error('Could not archive this chat. It is back in your list.');
             })
             .catch(() => Toast.error('Could not archive this chat. Check your connection.'));
-          navigation.navigate('BottomTab', { screen: 'Home' });
+          navigation.popTo('BottomTab', { screen: 'Home' });
         },
       },
     ]);
@@ -274,7 +276,7 @@ const ConversationActionScreen: React.FC<Props> = ({ navigation, route }) => {
           setBusy(null);
           if (ok) {
             removeConversationLocally();
-            navigation.navigate('BottomTab', { screen: 'Home' });
+            navigation.popTo('BottomTab', { screen: 'Home' });
           } else {
             Dialog.alert('Error', 'Could not leave the group. Try again.');
           }
@@ -422,7 +424,7 @@ const ConversationActionScreen: React.FC<Props> = ({ navigation, route }) => {
             removeConversationLocally();
             clearThreadMessagesCache(conversationId);
             deleteConversationForMe(conversationId, token, useV2Block).catch(() => {});
-            navigation.navigate('BottomTab', { screen: 'Home' });
+            navigation.popTo('BottomTab', { screen: 'Home' });
           },
         },
       ],
@@ -468,6 +470,23 @@ const ConversationActionScreen: React.FC<Props> = ({ navigation, route }) => {
   };
 
   // Presence is the peer's chat-list state; hidden once they are blocked.
+  const [encryption, setEncryption] = useState('');
+  useEffect(() => {
+    let alive = true;
+    if (!token || !profile?.userId || !shouldEncryptOutgoingMessages()) return;
+    chatSupportsEncryptedMedia({ token, chatId: String(conversationId), isGroup: !!isGroup, localUserId: String(profile.userId), peerUserId })
+      .then(yes => {
+        if (!alive) return;
+        setEncryption(
+          yes ? 'Messages and files are end-to-end encrypted'
+            : isGroup ? 'Not end-to-end encrypted yet: everyone needs the latest HopeChat'
+              : `Not end-to-end encrypted yet: ${conversationName || 'the other person'} needs the latest HopeChat`,
+        );
+      })
+      .catch(() => undefined);
+    return () => { alive = false; };
+  }, [token, profile?.userId, conversationId, isGroup, peerUserId, conversationName]);
+
   const online = !isGroup && !isBlocked && peer?.isOnline === true;
   const memberCount = peer?.groupMemberCount;
   const status = isGroup
@@ -532,8 +551,8 @@ const ConversationActionScreen: React.FC<Props> = ({ navigation, route }) => {
           <Avatar uri={avatarUrl} name={conversationName} size={108} online={online} />
           <Text style={styles.name} numberOfLines={1}>{conversationName}</Text>
           {status ? <Text style={[styles.sub, online && styles.online]}>{status}</Text> : null}
-          {/* Neutral security line only: no end-to-end promises. */}
-          <Text style={styles.note}>Messages are encrypted</Text>
+          {/* Says end-to-end only when messages and files here really are. */}
+          {encryption ? <Text style={styles.note}>{encryption}</Text> : null}
         </Pressable>
         <QuickActions items={quick} />
 

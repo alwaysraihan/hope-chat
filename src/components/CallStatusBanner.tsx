@@ -1,33 +1,29 @@
 /**
- * WhatsApp-style "return to call" bar.
+ * The running-call bar, for when someone leaves the call screen to use the app.
  *
- * The call screens keep running even after the user navigates away
- * (`onMinimize` just pushes BottomTab on top — see VideoCallScreen.tsx /
- * AudioCallScreen.tsx), but until now nothing visible reflected that: the
- * only "is a call still going on" signal was the OS-level ongoing
- * notification (Android only) or the video/audio call screen itself.
- *
- * This subscribes to activeCallStatusBus (emitted by the call screens on
- * every connection-state change) and renders a thin pinned bar above the
- * navigator, tapping which reuses the exact same "reopen the active call"
- * path already built for the ongoing notification (OPEN_ACTIVE_CALL_EVENT).
- *
- * Mounted once in App.tsx, after RootNavigator so it overlays every screen.
+ * It wraps the whole navigator and takes its own row at the top, so every screen moves down below it. (It used to lie
+ * over the screen and cover the chat header.) While it shows, screens are told the status-bar space is already used.
  */
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   DeviceEventEmitter,
   StyleSheet,
   Text,
   TouchableOpacity,
+  View,
 } from 'react-native';
 import { Mic, MicOff, PhoneOff } from 'lucide-react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Animated, { FadeInUp, useReducedMotion } from 'react-native-reanimated';
+import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { Avatar } from '../ui';
 
 import { navigationRef } from '../navigation/navigationRef';
 import {
   ACTIVE_CALL_STATUS_EVENT,
   ACTIVE_CALL_ENDED_EVENT,
+  ACTIVE_CALL_MUTED_EVENT,
+  TOGGLE_CALL_MUTE_EVENT,
   type ActiveCallStatusPayload,
 } from '../services/livekit/activeCallStatusBus';
 import { OPEN_ACTIVE_CALL_EVENT } from '../services/livekit/pendingCallScreenOpen';
@@ -56,7 +52,9 @@ function statusLabel(status: ActiveCallStatusPayload['status'], elapsed: string)
   }
 }
 
-const CallStatusBanner: React.FC = () => {
+const CallStatusBanner: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const still = useReducedMotion();
+  const [muted, setMuted] = useState(false);
   const insets = useSafeAreaInsets();
   const colors = useColors();
   const [call, setCall] = useState<ActiveCallStatusPayload | null>(null);
@@ -76,8 +74,10 @@ const CallStatusBanner: React.FC = () => {
         );
       },
     );
+    const onMuted = DeviceEventEmitter.addListener(ACTIVE_CALL_MUTED_EVENT, (v: boolean) => setMuted(v));
     return () => {
       onStatus.remove();
+      onMuted.remove();
       onEnded.remove();
     };
   }, []);
@@ -124,64 +124,79 @@ const CallStatusBanner: React.FC = () => {
     void active?.end?.();
   }, []);
 
-  if (!call || onCallScreen) return null;
+  const shown = !!call && !onCallScreen;
+  const inner = useMemo(() => (shown ? { ...insets, top: 0 } : insets), [shown, insets]);
 
   return (
-    <TouchableOpacity
-      activeOpacity={0.85}
-      onPress={onPress}
-      style={[
-        styles.bar,
-        { paddingTop: insets.top + 8, backgroundColor: colors.success },
-      ]}
-      accessibilityRole="button"
-      accessibilityLabel={`Return to call with ${call.peerName}`}
-    >
-      {call.status === 'connected' ? (
-        <Mic size={14} color="#fff" style={styles.icon} />
-      ) : (
-        <MicOff size={14} color="rgba(255,255,255,0.85)" style={styles.icon} />
-      )}
-      <Text style={styles.text} numberOfLines={1}>
-        {call.peerName} · {statusLabel(call.status, formatElapsed(elapsedSec))}
-      </Text>
-      <TouchableOpacity
-        onPress={onHangup}
-        style={styles.hangup}
-        accessibilityRole="button"
-        accessibilityLabel="End call"
-        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-      >
-        <PhoneOff size={15} color="#fff" />
-      </TouchableOpacity>
-    </TouchableOpacity>
+    <View style={[styles.fill, { backgroundColor: colors.cardBg }]}>
+      {shown && call ? (
+        <Animated.View entering={still ? undefined : FadeInUp.duration(220)} style={{ paddingTop: insets.top + 2 }}>
+          <View style={[styles.bar, { backgroundColor: colors.primary }]}>
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={onPress}
+              style={styles.main}
+              accessibilityRole="button"
+              accessibilityLabel={`Return to call with ${call.peerName}, ${statusLabel(call.status, formatElapsed(elapsedSec))}`}
+            >
+              <View style={styles.ring}>
+                <Avatar uri={call.peerAvatarUrl} name={call.peerName} size={34} />
+              </View>
+              <View style={styles.fill}>
+                <Text style={styles.name} numberOfLines={1}>{call.peerName}</Text>
+                <Text style={styles.sub} numberOfLines={1}>
+                  {statusLabel(call.status, formatElapsed(elapsedSec))} · Tap to return
+                </Text>
+              </View>
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={() => DeviceEventEmitter.emit(TOGGLE_CALL_MUTE_EVENT)}
+              style={[styles.round, muted ? styles.white : styles.glass]}
+              accessibilityRole="button"
+              accessibilityLabel={muted ? 'Unmute' : 'Mute'}
+              hitSlop={6}
+            >
+              {muted ? <MicOff size={18} color="#1B1B1F" /> : <Mic size={18} color="#fff" />}
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={onHangup}
+              style={[styles.round, styles.white]}
+              accessibilityRole="button"
+              accessibilityLabel="End call"
+              hitSlop={6}
+            >
+              <PhoneOff size={18} color={CALL_RED} />
+            </TouchableOpacity>
+          </View>
+        </Animated.View>
+      ) : null}
+      <SafeAreaInsetsContext.Provider value={inner}>
+        <View style={styles.fill}>{children}</View>
+      </SafeAreaInsetsContext.Provider>
+    </View>
   );
 };
 
 const styles = StyleSheet.create({
+  fill: { flex: 1 },
   bar: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
     flexDirection: 'row',
     alignItems: 'center',
-    paddingBottom: 8,
-    paddingHorizontal: 14,
-    zIndex: 9998,
-    elevation: 9998,
     gap: 8,
+    height: 54,
+    marginHorizontal: 10,
+    marginBottom: 6,
+    paddingLeft: 8,
+    paddingRight: 9,
+    borderRadius: 27,
   },
-  icon: { marginRight: 2 },
-  text: { flex: 1, color: '#fff', fontSize: 13, fontWeight: '600' },
-  hangup: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: CALL_RED,
-  },
+  main: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, height: '100%' },
+  ring: { padding: 2, borderRadius: 19, backgroundColor: 'rgba(255,255,255,0.35)' },
+  name: { color: '#fff', fontSize: 15, fontWeight: '700' },
+  sub: { color: '#fff', fontSize: 12.5, fontWeight: '500', fontVariant: ['tabular-nums'] },
+  round: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  glass: { backgroundColor: 'rgba(255,255,255,0.24)' },
+  white: { backgroundColor: '#fff' },
 });
 
 export default CallStatusBanner;

@@ -11,6 +11,7 @@ import React, {
   useState,
 } from 'react';
 import { AppState, DeviceEventEmitter } from 'react-native';
+import { HISTORY_RESTORED_EVENT } from '../services/e2ee/archive';
 import { Dialog } from '../components/AppDialog';
 
 import { CHAT_READ_LOCALLY_EVENT, isChatOpen } from '../services/openChat';
@@ -57,7 +58,10 @@ import {
 import {
   maybeDecryptGroupContent,
 } from '../services/e2ee/groupConversationCrypto';
-import { isV2Envelope } from '../services/e2ee/secureMessaging';
+import { decryptIncoming, isV2Envelope } from '../services/e2ee/secureMessaging';
+import { senderKeyCacheId } from '../services/e2ee/senderKey';
+import { cachedPeerDeviceId } from '../services/e2ee/peerSession';
+import { SENDER_KEYS_INSTALLED_EVENT } from '../services/e2ee/groupSenderKeys';
 import { cachePlaintext, readPlaintext } from '../services/e2ee/sessionStore';
 import { isSenderKeyEnvelope } from '../services/e2ee/senderKey';
 import { buildGroupKeyring } from '../services/e2ee/groupKeyring';
@@ -695,6 +699,13 @@ export function isUnreadablePreview(text: unknown): boolean {
  */
 const failedPreviewIds = new Set<string>();
 
+/** Who sent the row's last message, and whether it was edited: both decide how it is read. */
+function previewSender(raw: unknown): { senderId: string | null; edited: boolean } {
+  const m = (raw ?? {}) as Record<string, any>;
+  const id = m.senderUserId ?? m.sender_user_id ?? m.senderId ?? m.sender_id ?? m.sender?.user_id ?? m.sender?.userId ?? m.sender?.id;
+  return { senderId: id != null ? String(id) : null, edited: !!(m.editedAt ?? m.edited_at) };
+}
+
 function isCipherContent(content: string): boolean {
   return (
     content.startsWith('HC1:') ||
@@ -708,9 +719,8 @@ function isCipherContent(content: string): boolean {
  * Plaintext for a chat-list preview, from the same keys the thread uses.
  *
  * Order matters:
- *   1. The plaintext cache — filled whenever the thread (or a previous list
- *      render) decrypted this exact message, and the ONLY safe source for HC2:
- *      ratchet keys are single-use, so the list must never run the ratchet.
+ *   1. The plaintext cache — filled whenever the thread, a notification or a
+ *      previous list render decrypted this exact message.
  *   2. HC1 (1:1) — deterministic per-conversation key.
  *   3. HCG1 (group) — stable group key plus every roster this device has seen.
  *      This used to require `isE2eeEnabled()` and a participants array on the
@@ -727,14 +737,24 @@ export function decryptPreviewContent(
     localId: string;
     peerUserId?: string | null;
     memberIds?: string[] | null;
+    senderId?: string | null;
+    edited?: boolean;
   },
 ): unknown {
   if (typeof content !== 'string' || !isCipherContent(content)) return content;
   const messageId = ctx.messageId != null ? String(ctx.messageId) : '';
-  const cached = messageId ? readPlaintext(messageId) : null;
+  const cached = messageId ? readPlaintext(ctx.edited ? senderKeyCacheId(messageId, content, true) : messageId) : null;
   if (cached) return cached;
-  // HC2 and HCG2 keys move forward only: the list reads the cache, never the chain.
-  if (isV2Envelope(content) || isSenderKeyEnvelope(content)) return unreadablePreview(ctx.isGroup);
+  if (isV2Envelope(content) || isSenderKeyEnvelope(content)) {
+    // The same call the open chat makes: it saves the text under the message's id, so the chat reads that text later
+    // instead of needing the single-use key again. Older messages skipped here keep their own keys.
+    if (!messageId || !ctx.chatId) return unreadablePreview(ctx.isGroup);
+    const cacheId = senderKeyCacheId(messageId, content, !!ctx.edited);
+    decryptIncoming(cacheId, ctx.chatId, cachedPeerDeviceId(ctx.peerUserId ?? '') ?? '', content, undefined, {
+      senderUserId: ctx.senderId ?? undefined,
+    });
+    return readPlaintext(cacheId) ?? unreadablePreview(ctx.isGroup);
+  }
   if (messageId && failedPreviewIds.has(messageId)) return unreadablePreview(ctx.isGroup);
 
   let out: string = content;
@@ -767,7 +787,7 @@ export function decryptPreviewContent(
     }
     return unreadablePreview(ctx.isGroup);
   }
-  if (messageId) cachePlaintext(messageId, out);
+  if (messageId) cachePlaintext(messageId, out, { backedUp: false });
   return out;
 }
 
@@ -801,6 +821,7 @@ export function mapChatItemToSummary(
         decryptPreviewContent(lastForPreview.content, {
           chatId: String(chat.id ?? ''),
           messageId: (lastForPreview as { id?: string | number }).id ?? null,
+          ...previewSender(lastForPreview),
           isGroup,
           localId,
           peerUserId: peerUserNorm,
@@ -1580,6 +1601,7 @@ export function ChatsProvider({ children }: { children: React.ReactNode }) {
             decryptPreviewContent(raw.content, {
               chatId: id,
               messageId: raw.id ?? null,
+              ...previewSender(raw),
               isGroup: !!target.isGroup,
               localId: activePageIdRef.current ?? localId,
               peerUserId: target.peerUserId ?? null,
@@ -1638,6 +1660,10 @@ export function ChatsProvider({ children }: { children: React.ReactNode }) {
     // Coalesce bursts: every incoming message / edit / reaction fires this, and
     // each used to trigger a full directory refetch on its own.
     let timer: ReturnType<typeof setTimeout> | null = null;
+    const restored = [HISTORY_RESTORED_EVENT, SENDER_KEYS_INSTALLED_EVENT].map(e =>
+      DeviceEventEmitter.addListener(e, () => void reloadConversations()),
+    );
+    const unEdited = callSocket.onMessageEdited(() => void reloadConversations());
     const sub = DeviceEventEmitter.addListener(RELOAD_CHAT_LIST_EVENT, () => {
       if (timer) return;
       timer = setTimeout(() => {
@@ -1647,6 +1673,8 @@ export function ChatsProvider({ children }: { children: React.ReactNode }) {
     });
     return () => {
       sub.remove();
+      restored.forEach(r => r.remove());
+      unEdited();
       if (timer) clearTimeout(timer);
     };
   }, [token, reloadConversations]);

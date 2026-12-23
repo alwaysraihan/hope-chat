@@ -1,9 +1,8 @@
 import React, { useState } from 'react';
 import { ActivityIndicator, Dimensions, Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
-import FastImage from '@d11/react-native-fast-image';
-import Video from 'react-native-video';
 import { Image as ImageIcon, Play } from 'lucide-react-native';
+import { ChatPhoto, ChatVideoStill } from '../components/message/ChatMedia';
 import MediaPreviewModal from '../components/message/ImagePreviewModal';
 import { useColors } from '../hooks/useColors';
 import { useT } from '../hooks/useT';
@@ -90,9 +89,9 @@ const MediaFilesLinksScreen = (_props: { navigation?: any }) => {
                   style={{ width: ITEM, height: ITEM, backgroundColor: c.surface2, alignItems: 'center', justifyContent: 'center' }}
                 >
                   {m.type === 'image' || m.thumbnail ? (
-                    <FastImage source={{ uri: m.type === 'image' ? m.url : m.thumbnail }} style={styles.tile} />
+                    <ChatPhoto link={(m.type === 'image' ? m.url : m.thumbnail) ?? ''} style={styles.tile} />
                   ) : (
-                    <Video source={{ uri: m.url }} paused resizeMode="cover" style={styles.fill} />
+                    <ChatVideoStill link={m.url ?? ''} style={styles.fill} />
                   )}
                   {m.type === 'video' ? <Play size={26} color="#fff" fill="#fff" /> : null}
                 </Pressable>

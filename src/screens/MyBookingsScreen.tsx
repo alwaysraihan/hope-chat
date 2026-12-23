@@ -536,7 +536,7 @@ export default function MyBookingsScreen({ navigation }: Props) {
                 icon={emptyIcon}
                 title="No upcoming bookings"
                 body="When you book a call or Hope Wish, it will appear here."
-                action={<Button title="Find someone to book" onPress={() => navigation.navigate('BottomTab', { screen: 'Booking' } as any)} />}
+                action={<Button title="Find someone to book" onPress={() => navigation.popTo('BottomTab', { screen: 'Booking' } as any)} />}
               />
             ) : (
               <EmptyState icon={emptyIcon} title="Nothing yet" body="Finished calls and refunds show up here." />
