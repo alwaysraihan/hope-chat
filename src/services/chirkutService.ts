@@ -79,6 +79,13 @@ export async function fetchSentChirkut(
   }
 }
 
+/** One Chithi you sent, by its id (the Sent list is newest first, so it is the first one below id + 1). Null = gone. */
+export async function fetchSentById(token: string, id: number): Promise<SentChirkut | null> {
+  const page = await fetchSentChirkut(token, id + 1);
+  if (!page.ok) throw new Error('Could not open it. Check your connection and try again.');
+  return page.items.find((n) => n.id === id) ?? null;
+}
+
 /** "To Karim", or that you answered someone who hid their name. */
 export const sentTo = (n: SentChirkut, lang: 'bn' | 'en'): string => {
   if (n.to) return lang === 'en' ? `${n.replyTo ? 'Reply to' : 'To'} ${n.to.name}` : `${n.to.name}-কে${n.replyTo ? ' উত্তর' : ''}`;

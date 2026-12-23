@@ -42,7 +42,7 @@
 		<true/>
 	</dict>
 	<key>NSCameraUsageDescription</key>
-	<string>Hope Chat needs your camera for video calls and to take photos and videos to send in chats.</string>
+	<string>Hope Chat needs your camera for video calls and to take photos and videos for chats and stories.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>HopeChat uses your location to show where you are on a map and to send it to a chat when you choose to share your current or live location.</string>
 	<key>NSFaceIDUsageDescription</key>

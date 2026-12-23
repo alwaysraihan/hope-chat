@@ -8,7 +8,7 @@
  */
 import { CameraRoll } from '@react-native-camera-roll/camera-roll';
 import FastImage from '@d11/react-native-fast-image';
-import { ArrowDownToLine, CircleFadingPlus, Flag, Gift, MoreVertical, Reply, Share2, Trash2, UserX, X } from 'lucide-react-native';
+import { ArrowDownToLine, ChevronRight, CircleFadingPlus, Flag, Gift, MoreVertical, Reply, Share2, Trash2, UserX, X } from 'lucide-react-native';
 import { NavHeader, IconButton, Button } from '../ui';
 import React, { useEffect, useRef, useState } from 'react';
 import {
@@ -31,7 +31,8 @@ import LinearGradient from 'react-native-linear-gradient';
 import RNShare from 'react-native-share';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { captureRef } from 'react-native-view-shot';
-import { ChirkutPaper, paperLook, type ChirkutThemeKey } from '../components/chirkut/ChirkutPaper';
+import WaxSeal from '../components/chirkut/WaxSeal';
+import { ChirkutPaper, chirkutFont, paperLook, type ChirkutThemeKey } from '../components/chirkut/ChirkutPaper';
 import ChithiUnfold from '../components/chirkut/ChithiUnfold';
 import { letterDate } from '../components/chirkut/chithiTemplates';
 import ChithiEnvelope from '../components/chirkut/ChithiEnvelope';
@@ -48,6 +49,7 @@ import {
   blockChirkutSender,
   declineChirkutGift,
   deleteChirkut,
+  fetchSentById,
   openChirkut,
   reportChirkut,
   sentTo,
@@ -124,6 +126,22 @@ const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
     if (!sent.reply.read) DeviceEventEmitter.emit(CHITHI_CHANGED_EVENT, { id: sent.reply.id, opened: true });
     setNote({ ...sent, reply: { ...sent.reply, read: true } } as Chirkut);
     navigation.push('ChirkutNote', { id: sent.reply.id, link });
+  };
+  const [originalBusy, setOriginalBusy] = useState(false);
+  /** The Chithi quoted below the letter: one you got (when this is your answer) or one you sent. */
+  const openOriginal = async () => {
+    const id = note?.replyTo?.id;
+    if (!token || id == null || originalBusy) return;
+    setOriginalBusy(true);
+    try {
+      const original = sent ? await openChirkut(token, id) : await fetchSentById(token, id);
+      if (original) navigation.push('ChirkutNote', { note: original, sent: !sent, link });
+      else Toast.error(L('That Chithi is no longer available', 'চিঠিটা আর নেই'));
+    } catch (e: any) {
+      Toast.error(e?.message || L('Could not open that Chithi', 'চিঠিটা খোলা গেল না'));
+    } finally {
+      setOriginalBusy(false);
+    }
   };
   // An unread চিঠি arrives sealed in its cover and opens like a real letter.
   // Reduced motion / older phones: no envelope and no unfolding, just a short fade to the open letter.
@@ -383,10 +401,28 @@ const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
           />
 
           {note.replyTo?.excerpt || (note.replyTo && !sent) ? (
-            <View style={[s.quote, { width: cardW, backgroundColor: isDark ? '#1F1B17' : '#FFFFFF', borderLeftColor: PINK }]} accessible accessibilityLabel={`${quoteHead}: ${note.replyTo.excerpt}`}>
-              <Text style={[s.quoteHead, { color: sub }]}>{quoteHead}</Text>
-              <Text style={[s.quoteText, { color: ink }]} numberOfLines={2}>{note.replyTo.excerpt}</Text>
-            </View>
+            <Pressable
+              onPress={openOriginal}
+              disabled={originalBusy}
+              accessibilityRole="button"
+              accessibilityLabel={`${quoteHead}: ${note.replyTo.excerpt}`}
+              accessibilityHint={L('Opens that Chithi', 'চিঠিটা খোলে')}
+              style={({ pressed }) => [s.quote, { width: cardW, backgroundColor: isDark ? '#1F1B17' : '#FFFDF9', borderColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(120,90,60,0.14)' }, pressed && { transform: [{ scale: 0.985 }], opacity: 0.92 }]}
+            >
+              <View style={[s.quoteSeal, { backgroundColor: isDark ? 'rgba(255,78,140,0.16)' : '#FFEAF2' }]}>
+                <WaxSeal size={30} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={[s.quoteHead, { color: PINK }]}>{quoteHead}</Text>
+                {note.replyTo.excerpt ? (
+                  <Text style={[s.quoteText, { color: ink, fontFamily: chirkutFont(note.replyTo.excerpt, 'hand') }]} numberOfLines={2}>
+                    {note.replyTo.excerpt}
+                  </Text>
+                ) : null}
+                <Text style={[s.quoteMore, { color: sub }]}>{L('Tap to read it', 'পড়তে ট্যাপ করো')}</Text>
+              </View>
+              {originalBusy ? <ActivityIndicator size="small" color={PINK} /> : <ChevronRight size={20} color={sub} />}
+            </Pressable>
           ) : null}
 
           {sent ? (
@@ -701,9 +737,11 @@ const s = StyleSheet.create({
   dockText: { fontSize: 12, fontWeight: '600' },
   dockShare: { flex: 1.7, height: 50, borderRadius: 25, backgroundColor: PINK, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   dockShareText: { color: '#FFFFFF', fontSize: 16, fontWeight: '700' },
-  quote: { marginTop: 16, borderRadius: 12, borderLeftWidth: 4, paddingVertical: 10, paddingHorizontal: 14 },
-  quoteHead: { fontSize: 12, fontWeight: '700', marginBottom: 3 },
-  quoteText: { fontSize: 14.5, fontStyle: 'italic', lineHeight: 20 },
+  quote: { marginTop: 18, borderRadius: 18, borderWidth: 1, paddingVertical: 12, paddingLeft: 12, paddingRight: 10, flexDirection: 'row', alignItems: 'center', gap: 12, shadowColor: '#5B3A1E', shadowOpacity: 0.1, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 2 },
+  quoteSeal: { width: 46, height: 46, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  quoteHead: { fontSize: 12.5, fontWeight: '700', marginBottom: 2 },
+  quoteText: { fontSize: 16.5, lineHeight: 28, paddingTop: 2 },
+  quoteMore: { fontSize: 12.5, marginTop: 2 },
   sheetBackdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(17,17,24,0.55)' },
   sheet: { borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: 18 },
   sheetHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },

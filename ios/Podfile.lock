@@ -3139,6 +3139,12 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
+  - VisionCamera (4.7.3):
+    - VisionCamera/Core (= 4.7.3)
+    - VisionCamera/React (= 4.7.3)
+  - VisionCamera/Core (4.7.3)
+  - VisionCamera/React (4.7.3):
+    - React-Core
   - Yoga (0.0.0):
     - React-Core-prebuilt
 
@@ -3269,6 +3275,7 @@ DEPENDENCIES:
   - SocketRocket (from `build/rndeps-facades/SocketRocket`)
   - "Ting (from `../node_modules/@baronha/ting`)"
   - VideoTrim (from `../node_modules/react-native-video-trim`)
+  - VisionCamera (from `../node_modules/react-native-vision-camera`)
   - Yoga (from `build/rncore-facades/Yoga`)
 
 SPEC REPOS:
@@ -3539,6 +3546,8 @@ EXTERNAL SOURCES:
     :path: "../node_modules/@baronha/ting"
   VideoTrim:
     :path: "../node_modules/react-native-video-trim"
+  VisionCamera:
+    :path: "../node_modules/react-native-vision-camera"
   Yoga:
     :path: build/rncore-facades/Yoga
 
@@ -3680,8 +3689,9 @@ SPEC CHECKSUMS:
   Ting: 7c2bd8f814e5888a3567a7296f6e97ba359ce2d0
   TOCropViewController: 797deaf39c90e6e9ddd848d88817f6b9a8a09888
   VideoTrim: bbe1157006d9b2b69a6515aae3803ac1b600ba66
+  VisionCamera: 3ea10c46a5c612f5f89fb46a54bef4a0de8b58a7
   Yoga: 58b502c52b14ad3c4468805d461fc37d275c2a42
 
-PODFILE CHECKSUM: a8873d4f0f91c21ba09fbf050f28136b3fe6e92e
+PODFILE CHECKSUM: a8cdf477bd2fe691f37d2ef3a76ae2f8fc10a1bb
 
 COCOAPODS: 1.16.2

@@ -9,7 +9,6 @@ import { enc, v2Request } from './v2Http';
 import {
   requestBookingCancellation,
   type CallBooking,
-  type PremiumCard,
 } from '../premiumCallService';
 
 export type CreatorBookingMeta = {
@@ -90,23 +89,6 @@ export function nextFreeFromIso(iso: string, now = Date.now()): string | null {
   if (days <= 0) return 'Free today';
   if (days === 1) return 'Free tomorrow';
   return days < 7 ? 'Free this week' : 'See open times';
-}
-
-// Directory card `nextFreeAt` (ISO) when the server sends it.
-export function nextFreeLabel(card: PremiumCard): string {
-  if (card.anytime) return 'Free now';
-  const iso = (card as PremiumCard & { nextFreeAt?: string | null }).nextFreeAt;
-  if (iso) return nextFreeFromIso(iso) ?? 'See open times';
-  // No real next-free time on this card: only sample data guesses one.
-  if (!V2_MOCKS_ENABLED) return 'See open times';
-  const h = hash(card.userId);
-  const labels = ['Free today', 'Free tomorrow', 'Free this week', 'Free today evening'];
-  return labels[h % labels.length];
-}
-
-// MOCK(backend): GET /premium-calls/directory popular ordering (e.g. most booked in 7 days).
-export function popularThisWeek(ids: string[]): string[] {
-  return ids.slice(0, 4);
 }
 
 export type Presence = { online: boolean };

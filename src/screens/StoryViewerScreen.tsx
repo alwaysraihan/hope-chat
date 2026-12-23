@@ -7,7 +7,7 @@
 import { BottomSheetModalProvider } from '@gorhom/bottom-sheet';
 import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Linking, Pressable, StatusBar, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import StoryComponent from '../components/story/viewer/StoryComponent';
@@ -105,6 +105,14 @@ const StoryViewerScreen: React.FC<Props> = ({ navigation, route }) => {
     [openChat],
   );
 
+  // Running out of stories and a swipe down can both ask to close: leave once.
+  const closedRef = useRef(false);
+  const finishOnce = useCallback(() => {
+    if (closedRef.current) return;
+    closedRef.current = true;
+    if (navigation.canGoBack()) navigation.goBack();
+  }, [navigation]);
+
   const onDeleteStory = useCallback(
     (storyId: string | number, group: StoryViewerGroup) => {
       const id = String(storyId);
@@ -144,9 +152,10 @@ const StoryViewerScreen: React.FC<Props> = ({ navigation, route }) => {
       <View style={styles.shell}>
         <StatusBar barStyle="light-content" />
         <StoryComponent
-          onFinishStory={() => navigation.goBack()}
+          onFinishStory={finishOnce}
           storyGroups={groups}
           initialGroupIndex={initialIndex}
+          origin={route.params?.origin}
           token={token}
           canReplyToGroup={canReplyToGroup}
           onOpenAuthor={onOpenAuthor}
@@ -160,8 +169,8 @@ const StoryViewerScreen: React.FC<Props> = ({ navigation, route }) => {
 };
 
 const styles = StyleSheet.create({
-  shell: { flex: 1, backgroundColor: 'black' },
-  center: { alignItems: 'center', justifyContent: 'center', gap: 16 },
+  shell: { flex: 1 },
+  center: { backgroundColor: 'black', alignItems: 'center', justifyContent: 'center', gap: 16 },
   muted: { color: 'rgba(255,255,255,0.7)', fontSize: 15 },
   close: { paddingHorizontal: 20, paddingVertical: 10, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.16)' },
   closeTxt: { color: '#FFFFFF', fontWeight: '600' },

@@ -2,7 +2,8 @@ import Foundation
 import UserNotifications
 
 /// Locked or hidden chats get "HopeChat" / "New message" only. Otherwise replaces
-/// the generic banner body with the decrypted message (HC1 DMs and HCG1 groups). HC2 (double ratchet) is never run here. On any failure the
+/// the generic banner body with the decrypted message. HC2 and HCG2 are opened read-only from a copy of the
+/// app's keys (HopeChatRatchet): nothing is saved, so the chat keeps its place. On any failure the
 /// server's original content is delivered untouched. Never logs.
 final class NotificationService: UNNotificationServiceExtension {
   private var contentHandler: ((UNNotificationContent) -> Void)?
@@ -88,7 +89,7 @@ final class NotificationService: UNNotificationServiceExtension {
 
   static func genericBody(bn: Bool) -> String { bn ? "নতুন মেসেজ" : "New message" }
 
-  /// "Show previews" (off by default) decides what a message banner says, as on
+  /// "Show previews" (on unless turned off) decides what a message banner says, as on
   /// Android. Off: generic text, also for chats that were never encrypted. On: the
   /// decrypted text; if it cannot be read the server's placeholder stays.
   static func applyPreview(_ content: UNMutableNotificationContent, userInfo info: [AnyHashable: Any],
@@ -189,7 +190,7 @@ final class NotificationService: UNNotificationServiceExtension {
   }
 
   /// What the app shares with us. A file from an older app build has no
-  /// `previews` key (treated as off, the app's default) and no `muted` key (none muted).
+  /// `previews` key (treated as off until the app writes it again at its next start) and no `muted` key (none muted).
   static func sharedState() -> (userId: String, previews: Bool, muted: [String], privateKeys: [String], bn: Bool) {
     guard
       let dir = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup),
@@ -242,6 +243,9 @@ final class NotificationService: UNNotificationServiceExtension {
       let peer = str(userInfo, "sender_user_id", "senderUserId")
       guard !peer.isEmpty, !me.isEmpty else { return nil }
       out = HopeChatCrypto.decryptDM(wire: cipher, localUserId: me, peerUserId: peer, chatId: chatId)
+    } else if HopeChatRatchet.handles(cipher), let keys = HopeChatKeyVault.load() {
+      out = HopeChatRatchet.peek(wire: cipher, chatId: chatId,
+                                 senderUserId: str(userInfo, "sender_user_id", "senderUserId"), keys: keys)
     }
     guard let text = out, !text.isEmpty, text != cipher else { return nil }
     return previewText(readableTimerText(text))

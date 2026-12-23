@@ -62,7 +62,7 @@ const NotificationsSoundsScreen: React.FC<Props> = ({ navigation }) => {
           <Row
             iconBg="#8E8E99"
             icon={<Eye {...ic} />}
-            title="Show previews on lock screen"
+            title="Show message previews"
             subtitle="Off keeps messages private at a glance"
             toggle={{ value: previews, onChange: onPreviews }}
           />

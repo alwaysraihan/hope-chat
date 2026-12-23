@@ -8,14 +8,15 @@
  */
 import FastImage from '@d11/react-native-fast-image';
 import { BottomSheetModal } from '@gorhom/bottom-sheet';
-import { useIsFocused } from '@react-navigation/native';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useFocusEffect, useIsFocused } from '@react-navigation/native';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   Animated,
+  BackHandler,
   Dimensions,
   Image,
   Keyboard,
-  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -24,7 +25,9 @@ import {
 } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import AnimatedRN, {
+  cancelAnimation,
   Easing,
+  interpolate,
   runOnJS,
   useAnimatedStyle,
   useSharedValue,
@@ -33,7 +36,7 @@ import AnimatedRN, {
   withTiming,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Video from 'react-native-video';
+import type { VideoRef } from 'react-native-video';
 import {
   DEMO_PROFILE_PIC1,
   GIF_ANGRY_REACT,
@@ -53,14 +56,32 @@ import {
 } from '../../../services/story/storyHopenityApi';
 import { isMusicBlocked } from '../../../services/story/musicPlayback';
 import { ViewerInteractive } from '../shared/InteractiveSticker';
-import { ParallelAudio } from '../shared/ParallelAudio';
 import { StoryIcon } from '../shared/StoryIcon';
 import type { StoryViewerGroup } from './storyGroups';
-import styles from './styles';
 import { StoryInsightsModal } from './StoryInsightsModal';
+import styles from './styles';
+import { StoryCubeFace } from './StoryCubeFace';
+import { StoryMusic, type StoryMusicHandle } from './StoryMusic';
 import { StoryReplyBar } from './StoryReplyBar';
+import { StoryScrim } from './StoryScrim';
+import { StoryVideo } from './StoryVideo';
 
 import { Dialog } from '../../AppDialog';
+const afterPaint = (fn: () => void) => {
+  requestAnimationFrame(() => requestAnimationFrame(fn));
+};
+
+// A story's still picture: the photo, or a video's poster.
+const stillOf = (story: ViewerStory | undefined): string | null => {
+  if (story?.type === 'image') return story.image?.uri || null;
+  if (story?.type === 'video') return story.thumbnail || null;
+  return null;
+};
+
+// The story layer has no background of its own: the screen behind is black anyway, and this lets
+// the cube face held over a swap show cleanly.
+const MAIN_LAYER = { flex: 1 } as const;
+
 const REACTION_GIF: Record<string, any> = {
   LOVE: GIF_LOVE_REACT,
   WOW: GIF_WOW_REACT,
@@ -235,6 +256,8 @@ type StoryProp = {
   onFinishStory: () => void;
   storyGroups?: StoryViewerGroup[];
   initialGroupIndex?: number;
+  /** Where the tapped story is on screen: the viewer grows out of it and closes back into it. */
+  origin?: { x: number; y: number; width: number; height: number };
   token?: string | null;
   /** HopeChat: who I may reply to (the old viewer's friends-only rule). */
   canReplyToGroup?: (group: StoryViewerGroup) => boolean;
@@ -250,7 +273,11 @@ type StoryProp = {
 
 const { width, height } = Dimensions.get('window');
 const SWIPE_THRESHOLD = width * 0.2;
-const SWIPE_DOWN_THRESHOLD = 80;
+const SWIPE_DOWN_THRESHOLD = 90;
+const OPEN_MS = 260;
+const CLOSE_MS = 220;
+
+const MUSIC_STORY_MIN_MS = 15000;
 
 const REACTION_TYPES = ['LOVE', 'VICTORY', 'WOW', 'CARE', 'HAHA', 'ANGRY', 'SAD'] as const;
 
@@ -258,6 +285,7 @@ const StoryComponent: React.FC<StoryProp> = ({
   onFinishStory,
   storyGroups = [],
   initialGroupIndex = 0,
+  origin,
   token,
   canReplyToGroup,
   onOpenAuthor,
@@ -269,24 +297,79 @@ const StoryComponent: React.FC<StoryProp> = ({
 
   // Ordered groups: viewed groups move to end
   const [orderedGroups, setOrderedGroups] = useState<StoryViewerGroup[]>(() =>
-    Array.isArray(storyGroups) && storyGroups.length > 0 ? [...storyGroups] : [],
+    Array.isArray(storyGroups) && storyGroups.length > 0 ? [...storyGroups] : []
   );
   const [currentGroupIndex, setCurrentGroupIndex] = useState(
-    Math.max(0, Math.min(initialGroupIndex, (storyGroups?.length ?? 1) - 1)),
+    Math.min(initialGroupIndex, (storyGroups?.length ?? 1) - 1)
   );
   const translateX = useSharedValue(0);
-  const translateY = useSharedValue(0);
-  // Opacity used for cross-dissolve between story groups — fades to 0 while the JS
-  // thread updates state, then fades back to 1 once the new content is mounted.
-  const groupTransitionOpacity = useSharedValue(1);
-  // -1 = incoming from left (going back), +1 = incoming from right (going forward).
-  const transitionDir = useSharedValue<1 | -1>(1);
+  // 1 from the start of a turn until the next person is fully in place; a swipe in between waits for it.
+  const turning = useSharedValue(0);
+  const turningRef = useRef(false);
 
-  // Sync when storyGroups prop changes
+  // Opening and closing: the viewer grows out of the tapped card over Home, and shrinks back into it. Home stays
+  // where it is underneath, and it is all one transform on the UI thread.
+  const open = useSharedValue(0);
+  const dragX = useSharedValue(0);
+  const dragY = useSharedValue(0);
+  const originX = useSharedValue(origin ? origin.x + origin.width / 2 - width / 2 : 0);
+  const originY = useSharedValue(origin ? origin.y + origin.height / 2 - height / 2 : 0);
+  const originScale = useSharedValue(origin ? origin.width / width : 0.86);
+  // True once the opening has landed: players and the neighbours' faces are set up only then.
+  const [opened, setOpened] = useState(false);
+  const closingRef = useRef(false);
+  const openingRef = useRef(false);
+  // Starts once the first picture is drawn (or a moment later on a slow network), so nothing pops in on the way.
+  const startOpening = useCallback(() => {
+    if (openingRef.current) return;
+    openingRef.current = true;
+    afterPaint(() => {
+      if (closingRef.current) return;
+      open.value = withTiming(1, { duration: OPEN_MS, easing: Easing.out(Easing.cubic) }, (finished) => {
+        if (!finished) return;
+        runOnJS(setOpened)(true);
+      });
+    });
+  }, [open]);
   useEffect(() => {
+    const timer = setTimeout(startOpening, 220);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [startOpening]);
+  // ±1 while the arriving cube face is held in the middle over a swap (see releaseFace).
+  const holdFace = useSharedValue<0 | 1 | -1>(0);
+  // Fades the held face out once the real story is drawn under it.
+  const faceFade = useSharedValue(1);
+  // Stills: one picture view per story (this one, the last one shown, and the next ones, loaded unseen at their real
+  // size). Moving on only switches which is visible, so there is no blank frame while Android sets up a new picture.
+  const [loadedStills, setLoadedStills] = useState<ReadonlySet<string>>(() => new Set());
+  const [shownStill, setShownStill] = useState<string | null>(null);
+  // Turn the cube a whole face (-1: to the next person, 1: back), then, once the flat face has been
+  // painted, run `done` on the JS side.
+  const turnCube = useCallback(
+    (dir: 1 | -1, done: () => void) => {
+      turning.value = 1;
+      const doneAfterPaint = () => afterPaint(done);
+      translateX.value = withTiming(
+        dir * width,
+        { duration: 340, easing: Easing.inOut(Easing.cubic) },
+        (finished) => {
+          if (finished) runOnJS(doneAfterPaint)();
+        }
+      );
+    },
+    [translateX, turning]
+  );
+
+  // Sync when storyGroups prop changes (e.g. from API)
+  const syncedGroupsRef = useRef(storyGroups);
+  useEffect(() => {
+    if (syncedGroupsRef.current === storyGroups) return;
+    syncedGroupsRef.current = storyGroups;
     if (Array.isArray(storyGroups) && storyGroups.length > 0) {
       setOrderedGroups([...storyGroups]);
-      setCurrentGroupIndex(Math.max(0, Math.min(initialGroupIndex, storyGroups.length - 1)));
+      setCurrentGroupIndex(Math.min(initialGroupIndex, storyGroups.length - 1));
     }
   }, [storyGroups, initialGroupIndex]);
 
@@ -316,18 +399,24 @@ const StoryComponent: React.FC<StoryProp> = ({
   }, [orderedGroups, currentGroupIndex]);
 
   const [currentStoryIndex, setCurrentStoryIndex] = useState(0);
-  const progressAnim = useRef(new Animated.Value(0)).current;
+  // Each story has its own progress value, so a new bar starts empty in the same frame the old one fills up.
+  const progressKey = `${currentGroupIndex}-${currentStoryIndex}-${stableStories[currentStoryIndex]?.id ?? ''}`;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const progressAnim = useMemo(() => new Animated.Value(0), [progressKey]);
   const pausedProgress = useRef(0);
   const [isPaused, setIsPaused] = useState(false);
   const pausedByBlurRef = useRef(false);
   const currentStory = stableStories[currentStoryIndex];
+  // The session-wide mute choice (shared with feed videos): muting one story or video mutes the next, until unmuted.
   const [isMuted, toggleSessionMute] = useSessionMuted();
-  // Position of the current story's video, for the music that plays beside it.
-  const [storyVideoTime, setStoryVideoTime] = useState(0);
-  const [isVideoReady, setIsVideoReady] = useState(false);
-  const [, setWentBack] = useState(0);
+  const musicRef = useRef<StoryMusicHandle>(null);
+  // Which story's video has its first frame on screen. Tied to the story, so the next one never starts as "ready".
+  const [readyKey, setReadyKey] = useState<string | null>(null);
+  const isVideoReady = readyKey === progressKey;
+  const progressKeyRef = useRef(progressKey);
+  progressKeyRef.current = progressKey;
   const storyDurationRef = useRef(6000);
-  const videoRef = useRef(null);
+  const videoRef = useRef<VideoRef>(null);
   const [showReactionPicker, setShowReactionPicker] = useState(false);
   const [isReplying, setIsReplying] = useState(false);
   const insightsModalRef = useRef<BottomSheetModal>(null);
@@ -335,6 +424,46 @@ const StoryComponent: React.FC<StoryProp> = ({
   const [isInsightsOpen, setIsInsightsOpen] = useState(false);
 
   const currentGroup = orderedGroups[currentGroupIndex];
+  const groupIndexRef = useRef(currentGroupIndex);
+  groupIndexRef.current = currentGroupIndex;
+  const isPausedRef = useRef(isPaused);
+  isPausedRef.current = isPaused;
+  const progressAnimRef = useRef(progressAnim);
+  progressAnimRef.current = progressAnim;
+  const stopProgress = useCallback(() => {
+    const anim = progressAnimRef.current;
+    anim.stopAnimation((value) => {
+      if (anim === progressAnimRef.current) pausedProgress.current = value;
+    });
+  }, []);
+
+  const currentStill = stillOf(currentStory);
+  const stillReady = !currentStill || loadedStills.has(currentStill);
+  // Not loaded yet: the last picture may stay for a blink, never longer (it belongs to another story).
+  const [slowKey, setSlowKey] = useState<string | null>(null);
+  const contentReady = stillReady && (currentStory?.type !== 'video' || isVideoReady);
+  const contentReadyRef = useRef(contentReady);
+  contentReadyRef.current = contentReady;
+  const isSlow = slowKey === progressKey && !contentReady;
+  useEffect(() => {
+    if (contentReady) return undefined;
+    const timer = setTimeout(() => setSlowKey(progressKey), 450);
+    return () => clearTimeout(timer);
+  }, [contentReady, progressKey]);
+  const visibleStill = stillReady ? currentStill : isSlow ? null : shownStill;
+  // (The people either side are already drawn, as the cube's faces.)
+  const stills = [
+    ...new Set(
+      [
+        shownStill,
+        currentStill,
+        ...(opened ? [stillOf(stableStories[currentStoryIndex + 1]), stillOf(stableStories[currentStoryIndex + 2])] : []),
+      ].filter((uri): uri is string => !!uri)
+    ),
+  ];
+  const onStillLoaded = useCallback((uri: string) => {
+    setLoadedStills((prev) => (prev.has(uri) ? prev : new Set(prev).add(uri)));
+  }, []);
   const isOwnStory = Boolean(currentGroup?.user?.isOwn);
   const currentStoryId = currentStory?.id;
   // Guest / welcome stories, and a story just posted from this phone (`local_…`) are not real stories on the server.
@@ -367,7 +496,8 @@ const StoryComponent: React.FC<StoryProp> = ({
 
   const isFocused = useIsFocused();
 
-  // Pause story when screen loses focus (e.g. navigating away), resume when returning — but only if we paused it.
+  // Pause story when screen loses focus (e.g. navigating to user profile),
+  // resume when returning — but only if we were the ones who paused it.
   useEffect(() => {
     if (!isFocused) {
       if (!isPaused) {
@@ -378,29 +508,55 @@ const StoryComponent: React.FC<StoryProp> = ({
       pausedByBlurRef.current = false;
       setIsPaused(false);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isFocused]);
 
-  // Story music is played by <ParallelAudio> (rendered below), on the video's clock for a video story and looping
-  // for a photo / text story. It holds when the story is held and continues from the same second when released.
-  useEffect(() => {
-    setStoryVideoTime(0);
-  }, [currentGroupIndex, currentStoryIndex, currentStory?.id]);
+  // Shrink back into the card (or away, when the story on screen is not the one that was tapped), then leave.
+  const requestClose = useCallback(() => {
+    if (closingRef.current) return;
+    closingRef.current = true;
+    Keyboard.dismiss();
+    stopProgress();
+    if (groupIndexRef.current !== initialGroupIndex || !origin) {
+      originX.value = 0;
+      originY.value = dragY.value > 0 ? height * 0.35 : 0;
+      originScale.value = dragY.value > 0 ? 0.5 : 0.86;
+    }
+    open.value = withTiming(0, { duration: CLOSE_MS, easing: Easing.inOut(Easing.quad) }, () => {
+      runOnJS(onFinishStory)();
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [onFinishStory, initialGroupIndex, origin]);
+
+  useFocusEffect(
+    useCallback(() => {
+      const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+        requestClose();
+        return true;
+      });
+      return () => sub.remove();
+    }, [requestClose])
+  );
 
   const advanceToGroup = useCallback(
     (nextIdx: number) => {
       if (nextIdx >= orderedGroups.length) {
         // No more groups — close the viewer.
-        onFinishStory();
+        requestClose();
         return;
       }
-      transitionDir.value = 1; // new content slides in from the right
-      setCurrentGroupIndex(nextIdx);
-      setCurrentStoryIndex(0);
-      progressAnim.setValue(0);
-      pausedProgress.current = 0;
+      const swap = () => {
+        setCurrentGroupIndex(nextIdx);
+        setCurrentStoryIndex(0);
+      };
+      stopProgress();
+      turningRef.current = true;
+      // A swipe has already turned the cube; a tap or a finished story turns it here first.
+      if (translateX.value <= -width * 0.99) swap();
+      else turnCube(-1, swap);
     },
-    [orderedGroups.length, onFinishStory, progressAnim, transitionDir],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [orderedGroups.length, requestClose, turnCube]
   );
 
   const goToNextGroup = useCallback(() => {
@@ -409,101 +565,40 @@ const StoryComponent: React.FC<StoryProp> = ({
 
   const goToPreviousGroup = useCallback(() => {
     if (currentGroupIndex > 0) {
-      transitionDir.value = -1; // new content slides in from the left
-      setCurrentGroupIndex(i => i - 1);
-      setCurrentStoryIndex(0);
-      progressAnim.setValue(0);
-      pausedProgress.current = 0;
+      const swap = () => {
+        setCurrentGroupIndex((i) => i - 1);
+        setCurrentStoryIndex(0);
+      };
+      stopProgress();
+      turningRef.current = true;
+      if (translateX.value >= width * 0.99) swap();
+      else turnCube(1, swap);
     }
-  }, [currentGroupIndex, transitionDir, progressAnim]);
-
-  useEffect(() => {
-    setIsVideoReady(false);
-  }, [currentGroupIndex, currentStoryIndex, currentStory?.id, currentStory?.type]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentGroupIndex]);
 
   const renderStoryContent = (story: ViewerStory) => {
     if (!story) return null;
     const hasMusic = !!story.musicUrl;
 
     switch (story.type) {
-      case 'image': {
-        const imgSrc = story.image?.uri ? story.image : null;
-        if (imgSrc && typeof imgSrc.uri === 'string') {
-          return (
-            <FastImage source={imgSrc} style={mediaFill} resizeMode={FastImage.resizeMode.contain} />
-          );
-        }
+      case 'image':
+        // Its still is the picture.
         return null;
-      }
       case 'video': {
-        const videoUri = story.video?.uri ?? '';
-        const videoPoster =
-          typeof story.thumbnail === 'string' && story.thumbnail.trim()
-            ? resolveImageUrl(story.thumbnail) || story.thumbnail
-            : undefined;
-        const isLegacyAndroidDevice = Platform.OS === 'android' && Number(Platform.Version) <= 28;
         return (
-          <View style={styles.backgroundImage}>
-            <Video
-              ref={videoRef}
-              source={{
-                uri: videoUri,
-                bufferConfig: isLegacyAndroidDevice
-                  ? {
-                      minBufferMs: 2000,
-                      maxBufferMs: 8000,
-                      bufferForPlaybackMs: 500,
-                      bufferForPlaybackAfterRebufferMs: 1000,
-                      cacheSizeMB: 20,
-                    }
-                  : {
-                      minBufferMs: 2000,
-                      maxBufferMs: 8000,
-                      bufferForPlaybackMs: 250,
-                      bufferForPlaybackAfterRebufferMs: 500,
-                      cacheSizeMB: 50,
-                    },
-              }}
-              resizeMode="contain"
-              style={styles.backgroundImage}
-              paused={isPaused}
-              muted={isMuted || hasMusic || Boolean(story.musicBlocked)}
-              shutterColor="black"
-              poster={videoPoster ? { source: { uri: videoPoster }, resizeMode: 'contain' } : undefined}
-              ignoreSilentSwitch="ignore"
-              onLoadStart={() => setIsVideoReady(false)}
-              onLoad={data => {
-                setIsVideoReady(true);
-                const nextDurationMs = Math.max(500, Number(data?.duration ?? 0) * 1000);
-                storyDurationRef.current = Number.isFinite(nextDurationMs) ? nextDurationMs : 6000;
-
-                if (!isPaused) {
-                  progressAnim.stopAnimation(value => {
-                    pausedProgress.current = Number.isFinite(value) ? value : pausedProgress.current;
-                    runProgressAnimationRef.current();
-                  });
-                }
-              }}
-              onProgress={progress => {
-                // Only a story with music needs the video's clock; rounded so an unchanged position does not re-render.
-                if (hasMusic && typeof progress?.currentTime === 'number') {
-                  setStoryVideoTime(Math.round(progress.currentTime * 10) / 10);
-                }
-              }}
-              onError={() => setIsVideoReady(true)}
-            />
-            {!isVideoReady && (
-              <View style={local.videoCover}>
-                {videoPoster ? (
-                  <FastImage
-                    source={{ uri: String(videoPoster) }}
-                    style={mediaFill}
-                    resizeMode={FastImage.resizeMode.contain}
-                  />
-                ) : null}
-              </View>
-            )}
-          </View>
+          <StoryVideo
+            key={progressKey}
+            uri={story.video?.uri ?? ''}
+            hasStill={!!story.thumbnail}
+            canLoad={opened}
+            paused={isPaused}
+            muted={isMuted || hasMusic || Boolean(story.musicBlocked)}
+            repeat={hasMusic}
+            videoRef={videoRef}
+            onReady={handleVideoReady}
+            onTime={hasMusic ? handleVideoTime : undefined}
+          />
         );
       }
       case 'text':
@@ -528,39 +623,35 @@ const StoryComponent: React.FC<StoryProp> = ({
   };
 
   const goToNextStory = useCallback(() => {
+    if (turningRef.current || closingRef.current) return;
     if (currentStoryIndex < stableStories.length - 1) {
-      Animated.timing(progressAnim, {
-        toValue: 1,
-        duration: 3,
-        useNativeDriver: false,
-      }).start(() => {
-        pausedProgress.current = 0;
-        setCurrentStoryIndex(i => i + 1);
-        progressAnim.setValue(0);
-      });
+      setCurrentStoryIndex((i) => i + 1);
     } else {
       // Last story in group — advance to next group (or close if no more groups).
-      setWentBack(0);
       goToNextGroup();
     }
-  }, [currentStoryIndex, stableStories.length, goToNextGroup, progressAnim]);
+  }, [currentStoryIndex, stableStories.length, goToNextGroup]);
 
   const runProgressAnimation = useCallback(() => {
     // Dynamic duration based on story type (text/image: 6s, video: actual duration)
-    const duration =
-      currentStory?.type === 'image' || currentStory?.type === 'text' ? 6000 : storyDurationRef.current;
+    const baseDuration =
+      currentStory?.type === 'image' || currentStory?.type === 'text'
+        ? 6000
+        : storyDurationRef.current;
+    // A story with music stays up long enough to hear it (a short video loops under it).
+    const duration = currentStory?.musicUrl ? Math.max(baseDuration, MUSIC_STORY_MIN_MS) : baseDuration;
 
     progressAnim.setValue(pausedProgress.current);
     Animated.timing(progressAnim, {
       toValue: 1,
       duration: (1 - pausedProgress.current) * duration,
-      useNativeDriver: false,
+      useNativeDriver: true,
     }).start(({ finished }) => {
       if (finished) {
         goToNextStory();
       }
     });
-  }, [currentStory?.type, goToNextStory, progressAnim]);
+  }, [currentStory?.type, currentStory?.musicUrl, goToNextStory, progressAnim]);
 
   const runProgressAnimationRef = useRef(runProgressAnimation);
 
@@ -568,43 +659,44 @@ const StoryComponent: React.FC<StoryProp> = ({
     runProgressAnimationRef.current = runProgressAnimation;
   }, [runProgressAnimation]);
 
-  const getProgressBarWidth = (storyIndex: number, currentIndex: number) => {
-    if (currentIndex > storyIndex) {
-      return '100%';
-    } // this is when the Story has been viewed
-    if (currentIndex === storyIndex) {
-      return progressAnim.interpolate({
-        inputRange: [0, 1],
-        outputRange: ['0%', '100%'], // this is when the story is being viewed
-      });
-    }
-    return '0%'; // this is when the Story has not been viewed yet
+  // How full each bar is, as a scale from its left edge. Scaling runs on the native driver, so the
+  // bar fills without a JS layout pass on every frame (it used to animate width, which competed
+  // with drawing the next person during a swipe).
+  const getProgressBarScale = (storyIndex: number, currentIndex: number) => {
+    if (currentIndex > storyIndex) return 1; // viewed
+    if (currentIndex === storyIndex) return progressAnim; // being viewed
+    return 0; // not viewed yet
   };
 
   const goToPreviousStory = useCallback(() => {
+    if (turningRef.current || closingRef.current) return;
     if (isPaused) setIsPaused(false);
-    pausedProgress.current = 0;
-    progressAnim.setValue(0);
     if (currentStoryIndex === 0) {
       if (currentGroupIndex > 0) {
         goToPreviousGroup();
       } else {
-        setWentBack(w => w + 1);
+        // Nobody before: this story starts again.
+        pausedProgress.current = 0;
+        progressAnim.setValue(0);
+        videoRef.current?.seek(0);
         runProgressAnimationRef.current();
       }
     } else {
-      setCurrentStoryIndex(i => i - 1);
+      setCurrentStoryIndex((i) => i - 1);
     }
   }, [currentStoryIndex, currentGroupIndex, goToPreviousGroup, isPaused, progressAnim]);
 
+  // Press and hold: the story stops and everything over it fades away, so only the picture is left.
+  const chrome = useSharedValue(1);
+  const chromeStyle = useAnimatedStyle(() => ({ opacity: chrome.value }));
   const handlePressIn = () => {
-    // for pause if user holds the screen
     setIsPaused(true);
+    chrome.value = withTiming(0, { duration: 160 });
   };
 
   const handlePressOut = () => {
-    // for pause if user releases the held screen
     setIsPaused(false);
+    chrome.value = withTiming(1, { duration: 160 });
   };
 
   const handleSwipeToNext = useCallback(() => {
@@ -620,75 +712,286 @@ const StoryComponent: React.FC<StoryProp> = ({
     }
   }, [currentGroupIndex, goToPreviousGroup, goToPreviousStory]);
 
-  const handleSwipeDown = useCallback(() => {
-    onFinishStory();
-  }, [onFinishStory]);
+  // While a finger drags the story nothing may move on by itself. Done without a re-render, so the drag starts clean.
+  const holdForDrag = useCallback(() => {
+    stopProgress();
+    videoRef.current?.pause();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const resumeAfterDrag = useCallback(() => {
+    if (closingRef.current || turningRef.current || isPausedRef.current) return;
+    videoRef.current?.resume();
+    if (contentReadyRef.current) runProgressAnimationRef.current();
+  }, []);
 
-  const panGesture = Gesture.Pan()
-    .activeOffsetX([-25, 25])
-    .activeOffsetY([-25, 25])
-    .onUpdate(e => {
-      const tx = e.translationX;
-      const ty = e.translationY;
-      // Prefer vertical for close, horizontal for prev/next
-      if (Math.abs(ty) > Math.abs(tx) && ty > 0) {
-        translateY.value = ty;
-        translateX.value = 0;
-      } else {
-        translateX.value = tx;
-        translateY.value = 0;
+  // A swipe made while the last turn is still landing is not lost: it runs as soon as that one is done.
+  const queuedTurnRef = useRef<0 | 1 | -1>(0);
+  const runQueuedTurn = useCallback(() => {
+    const dir = queuedTurnRef.current;
+    if (!dir || turningRef.current || closingRef.current) return;
+    queuedTurnRef.current = 0;
+    if (dir === -1) goToNextGroup();
+    else goToPreviousGroup();
+  }, [goToNextGroup, goToPreviousGroup]);
+  const queueTurn = useCallback(
+    (dir: 1 | -1) => {
+      queuedTurnRef.current = dir;
+      runQueuedTurn();
+    },
+    [runQueuedTurn]
+  );
+
+  // Built once per handler change, not on every render: the viewer re-renders all the time
+  // (progress, playback), and a new gesture object makes the detector re-attach each time.
+  const hasPrevGroup = currentGroupIndex > 0;
+  const hasNextGroup = currentGroupIndex < orderedGroups.length - 1;
+  const hasPrev = useSharedValue(hasPrevGroup);
+  const hasNext = useSharedValue(hasNextGroup);
+  useLayoutEffect(() => {
+    hasPrev.value = hasPrevGroup;
+    hasNext.value = hasNextGroup;
+  }, [hasPrev, hasNext, hasPrevGroup, hasNextGroup]);
+  // The gesture is built once and reaches the latest handlers through this: rebuilding it when the person changes
+  // dropped a swipe that was already under way, so quick swipes in a row were lost.
+  const gestureHandlers = useRef({ handleSwipeToNext, handleSwipeToPrev, requestClose, queueTurn });
+  gestureHandlers.current = { handleSwipeToNext, handleSwipeToPrev, requestClose, queueTurn };
+  // Swap only after the flat face has been painted: setting up the new story (its player above
+  // all) is heavy, and doing it in the turn's last frame froze the cube just short of flat.
+  const swipeNextAfterPaint = useCallback(() => afterPaint(() => gestureHandlers.current.handleSwipeToNext()), []);
+  const swipePrevAfterPaint = useCallback(() => afterPaint(() => gestureHandlers.current.handleSwipeToPrev()), []);
+  const swipeNext = useCallback(() => gestureHandlers.current.handleSwipeToNext(), []);
+  const swipeClose = useCallback(() => gestureHandlers.current.requestClose(), []);
+  const swipeQueue = useCallback((dir: 1 | -1) => gestureHandlers.current.queueTurn(dir), []);
+  // Which way this drag goes, decided once as it starts: 1 sideways (turn), 2 down (close), 3 up (nothing), 0 not known yet.
+  const axis = useSharedValue(0);
+  const baseX = useSharedValue(0);
+  const markTurning = useCallback(() => {
+    turningRef.current = true;
+  }, []);
+  const panGesture = useMemo(() => Gesture.Pan()
+    .activeOffsetX([-14, 14])
+    .activeOffsetY([-25, 18])
+    .onStart((e) => {
+      baseX.value = e.translationX;
+      axis.value = 0;
+      if (!turning.value) runOnJS(holdForDrag)();
+    })
+    .onUpdate((e) => {
+      if (axis.value === 0) {
+        const [x, y] = [Math.abs(e.translationX), Math.abs(e.translationY)];
+        if (x + y < 4) return;
+        axis.value = x >= y ? 1 : e.translationY > 0 ? 2 : 3;
+      }
+      if (axis.value === 1) {
+        // The last turn is still landing: start from here once it has, with no jump.
+        if (turning.value) {
+          baseX.value = e.translationX;
+          return;
+        }
+        const tx = e.translationX - baseX.value;
+        // Nobody on that side: the story only gives a little, there is no face to turn to.
+        translateX.value = (tx > 0 && !hasPrev.value) || (tx < 0 && !hasNext.value) ? tx * 0.2 : tx;
+      } else if (axis.value === 2) {
+        dragX.value = e.translationX;
+        dragY.value = Math.max(0, e.translationY);
       }
     })
-    .onEnd(e => {
-      const tx = translateX.value;
-      const ty = translateY.value;
-      const vx = e.velocityX;
-      const vy = e.velocityY;
-
-      // Swipe down to close
-      if (ty > SWIPE_DOWN_THRESHOLD || vy > 400) {
-        translateY.value = withTiming(height, { duration: 200 }, finished => {
-          if (finished) {
-            runOnJS(handleSwipeDown)();
-          }
-        });
-        translateX.value = withTiming(0, { duration: 180 });
+    .onEnd((e) => {
+      const settle = { duration: 220, easing: Easing.out(Easing.cubic) };
+      // A flick so quick that no movement was reported: its speed says which way it went.
+      const flick = axis.value === 0;
+      if (flick) {
+        const [x, y] = [Math.abs(e.velocityX), Math.abs(e.velocityY)];
+        if (Math.max(x, y) > 300) axis.value = x >= y ? 1 : e.velocityY > 0 ? 2 : 3;
+      }
+      if (axis.value === 2) {
+        if (dragY.value > SWIPE_DOWN_THRESHOLD || (e.velocityY > 500 && (flick || dragY.value > 20))) {
+          runOnJS(swipeClose)();
+          return;
+        }
+        dragX.value = withTiming(0, settle);
+        dragY.value = withTiming(0, settle);
+        runOnJS(resumeAfterDrag)();
         return;
       }
-
-      // Horizontal swipe: cross-dissolve instead of slide-then-snap (no black flash between people).
-      if (tx < -SWIPE_THRESHOLD || vx < -300) {
-        // Swiping left → going to previous person → new content comes from the left.
-        transitionDir.value = -1;
-        translateX.value = withTiming(0, { duration: 80 });
-        groupTransitionOpacity.value = withTiming(0, { duration: 120 }, finished => {
-          if (finished) runOnJS(handleSwipeToPrev)();
-        });
-      } else if (tx > SWIPE_THRESHOLD || vx > 300) {
-        // Swiping right → going to next person → new content comes from the right.
-        transitionDir.value = 1;
-        translateX.value = withTiming(0, { duration: 80 });
-        groupTransitionOpacity.value = withTiming(0, { duration: 120 }, finished => {
-          if (finished) runOnJS(handleSwipeToNext)();
-        });
-      } else {
-        translateX.value = withTiming(0, { duration: 160 });
-        translateY.value = withTiming(0, { duration: 160 });
+      if (axis.value !== 1) {
+        runOnJS(resumeAfterDrag)();
+        return;
       }
-    });
+      // The whole swipe counts, also the part made while the last turn was still landing (the cube did not move then).
+      const vx = e.velocityX;
+      const swiped = Math.abs(e.translationX) > SWIPE_THRESHOLD || Math.abs(vx) > 300;
+      const dir = Math.sign(Math.abs(vx) > 300 ? vx : e.translationX);
+      if (turning.value) {
+        if (swiped) runOnJS(swipeQueue)(dir < 0 ? -1 : 1);
+        return;
+      }
+      const still = Math.abs(translateX.value) < 1;
+      const tx = still && swiped ? dir : translateX.value;
+      const far = still ? swiped : Math.abs(tx) > SWIPE_THRESHOLD;
 
-  const animatedContentStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: translateX.value }, { translateY: translateY.value }],
-    opacity: groupTransitionOpacity.value,
+      // Horizontal swipe: finish the cube turn from where the finger left it, at the finger's
+      // speed, so the next person's face lands in the middle; the swap happens only then.
+      const turnMs = (left: number, v: number) =>
+        Math.max(200, Math.min(340, (left / Math.max(Math.abs(v), 900)) * 1000));
+      if (!hasNext.value && (tx < -SWIPE_THRESHOLD * 0.2 || vx < -500)) {
+        // Past the last person: the viewer ends.
+        translateX.value = withTiming(0, settle);
+        runOnJS(swipeNext)();
+      } else if (hasNext.value && tx < 0 && vx < 300 && (far || vx < -300)) {
+        turning.value = 1;
+        runOnJS(markTurning)();
+        translateX.value = withTiming(
+          -width,
+          { duration: turnMs(width + tx, vx), easing: Easing.out(Easing.quad) },
+          (finished) => {
+            if (finished) runOnJS(swipeNextAfterPaint)();
+          }
+        );
+      } else if (hasPrev.value && tx > 0 && vx > -300 && (far || vx > 300)) {
+        turning.value = 1;
+        runOnJS(markTurning)();
+        translateX.value = withTiming(
+          width,
+          { duration: turnMs(width - tx, vx), easing: Easing.out(Easing.quad) },
+          (finished) => {
+            if (finished) runOnJS(swipePrevAfterPaint)();
+          }
+        );
+      } else {
+        // Not far enough: settle back softly.
+        translateX.value = withTiming(0, settle);
+        runOnJS(resumeAfterDrag)();
+      }
+    }),
+    // Shared values and these callbacks never change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
+  );
+
+  const backdropStyle = useAnimatedStyle(() => ({
+    opacity: open.value * (1 - Math.min(dragY.value / (height * 0.6), 1) * 0.75),
   }));
+  const stageStyle = useAnimatedStyle(() => {
+    const o = open.value;
+    const pulled = 1 - Math.min(dragY.value / height, 1) * 0.5;
+    return {
+      opacity: interpolate(o, [0, 0.35], [0.01, 1], 'clamp'),
+      borderRadius: o < 1 || dragY.value > 0 ? 24 : 0,
+      transform: [
+        { translateX: interpolate(o, [0, 1], [originX.value, dragX.value]) },
+        { translateY: interpolate(o, [0, 1], [originY.value, dragY.value]) },
+        { scale: interpolate(o, [0, 1], [originScale.value, pulled]) },
+      ],
+    };
+  });
+
+  // Person to person is a cube turn, as on Instagram. translateX is the turn (-width..width).
+  // The current story slides with the finger and swings on the edge it shares with the face coming
+  // in: going to the next person it hinges on its right edge and the next person comes in from the
+  // right on their left edge; going back, the reverse. All on the UI thread, nothing re-renders.
+  const animatedContentStyle = useAnimatedStyle(() => {
+    const turn = Math.max(-1, Math.min(1, translateX.value / width));
+    return {
+      transformOrigin: turn < 0 ? 'right center' : 'left center',
+      transform: [
+        { perspective: 1200 },
+        { translateX: translateX.value },
+        { rotateY: `${turn * 90}deg` },
+      ],
+      opacity: 1 - Math.abs(turn) * 0.4,
+    };
+  });
+  const nextFaceStyle = useAnimatedStyle(() => {
+    const turn = holdFace.value === -1 ? -1 : Math.max(-1, Math.min(0, translateX.value / width));
+    return {
+      opacity: turn < 0 ? (0.6 + -turn * 0.4) * faceFade.value : 0,
+      zIndex: turn < 0 ? 2 : 0,
+      transformOrigin: 'left center',
+      transform: [
+        { perspective: 1200 },
+        { translateX: width * (1 + turn) },
+        { rotateY: `${(1 + turn) * 90}deg` },
+      ],
+    };
+  });
+  const prevFaceStyle = useAnimatedStyle(() => {
+    const turn = holdFace.value === 1 ? 1 : Math.max(0, Math.min(1, translateX.value / width));
+    return {
+      opacity: turn > 0 ? (0.6 + turn * 0.4) * faceFade.value : 0,
+      zIndex: turn > 0 ? 2 : 0,
+      transformOrigin: 'right center',
+      transform: [
+        { perspective: 1200 },
+        { translateX: width * (turn - 1) },
+        { rotateY: `${(turn - 1) * 90}deg` },
+      ],
+    };
+  });
+
+  // The faces show the people either side of `faceGroupIndex`. It follows the current person only
+  // after the turn has been put back to 0, so at the swap the face in the middle keeps showing the
+  // person who is arriving until the real story is in place, with no frame of anyone else.
+  const [faceGroupIndex, setFaceGroupIndex] = useState(currentGroupIndex);
+  const moveFacesOn = useCallback(() => setFaceGroupIndex(groupIndexRef.current), []);
+  const faceHeldRef = useRef(false);
+  const releaseFace = useCallback(() => {
+    if (!faceHeldRef.current) return;
+    faceHeldRef.current = false;
+    // A few frames so what just loaded is on screen under the face, then a short fade (the two
+    // look the same, so it reads as nothing happening), then the faces move on, hidden.
+    let frames = 2;
+    const tick = () => {
+      if (--frames > 0) {
+        requestAnimationFrame(tick);
+        return;
+      }
+      faceFade.value = withTiming(0, { duration: 90 }, (finished) => {
+        if (!finished) return;
+        holdFace.value = 0;
+        runOnJS(moveFacesOn)();
+      });
+    };
+    requestAnimationFrame(tick);
+  }, [holdFace, faceFade, moveFacesOn]);
+  // The story's picture is on screen: the cube face held over it can go, and the viewer can open.
+  useEffect(() => {
+    if (!stillReady) return;
+    setShownStill(currentStill);
+    releaseFace();
+    startOpening();
+  }, [stillReady, currentStill, progressKey, releaseFace, startOpening]);
+  const handleVideoReady = useCallback(
+    (durationMs: number | null) => {
+      storyDurationRef.current = durationMs ?? 6000;
+      setReadyKey(progressKeyRef.current);
+      releaseFace();
+    },
+    [releaseFace]
+  );
+  const handleVideoTime = useCallback((seconds: number) => musicRef.current?.setTime(seconds), []);
+  const nextFace = useMemo(() => {
+    const group = orderedGroups[faceGroupIndex + 1];
+    return group ? { story: mapApiStoriesToComponent(group)[0], count: group.stories.length, own: group.user.isOwn, reply: !!token && !group.user.isPage && (canReplyToGroup?.(group) ?? true) } : null;
+  }, [orderedGroups, faceGroupIndex, token, canReplyToGroup]);
+  const prevFace = useMemo(() => {
+    const group = orderedGroups[faceGroupIndex - 1];
+    return group ? { story: mapApiStoriesToComponent(group)[0], count: group.stories.length, own: group.user.isOwn, reply: !!token && !group.user.isPage && (canReplyToGroup?.(group) ?? true) } : null;
+  }, [orderedGroups, faceGroupIndex, token, canReplyToGroup]);
 
   const pausePlay = () => {
-    setIsPaused(p => !p);
+    if (isPaused) {
+      setIsPaused(false);
+    } else {
+      setIsPaused(true);
+    }
   };
 
   const [showReactionAnim, setShowReactionAnim] = useState(false);
   const [lastReaction, setLastReaction] = useState<string | null>(null);
   const reactionAnimValue = useSharedValue(0);
+  // Stories reacted to in this viewing, so the heart stays filled when you come back to one.
+  const [lovedIds, setLovedIds] = useState<Set<string>>(() => new Set());
 
   const reactionAnimStyle = useAnimatedStyle(() => {
     return {
@@ -705,14 +1008,16 @@ const StoryComponent: React.FC<StoryProp> = ({
       if (currentStoryId != null && token && !isOwnStory) {
         setLastReaction(type);
         setShowReactionAnim(true);
+        const id = String(currentStoryId);
+        setLovedIds((prev) => (prev.has(id) ? prev : new Set(prev).add(id)));
         reactionAnimValue.value = withSequence(
           withTiming(1, { duration: 300 }),
-          withDelay(1200, withTiming(0, { duration: 300 })),
+          withDelay(1200, withTiming(0, { duration: 300 }))
         );
-        if (!isFillerStory) reactToStory(String(currentStoryId), type, token).catch(() => {});
+        if (!isFillerStory) reactToStory(id, type, token).catch(() => {});
       }
     },
-    [currentStoryId, token, isOwnStory, reactionAnimValue, isFillerStory],
+    [currentStoryId, token, isOwnStory, reactionAnimValue, isFillerStory]
   );
 
   const handleReaction = useCallback(
@@ -720,7 +1025,7 @@ const StoryComponent: React.FC<StoryProp> = ({
       setShowReactionPicker(false);
       onReact(reactionType);
     },
-    [onReact],
+    [onReact]
   );
 
   const openInsights = useCallback((tab: 'viewers' | 'reactions') => {
@@ -755,27 +1060,47 @@ const StoryComponent: React.FC<StoryProp> = ({
     [currentGroupIndex, currentStoryId],
   );
 
+  // A new story starts its bar from empty.
+  useLayoutEffect(() => {
+    pausedProgress.current = 0;
+    return () => progressAnim.stopAnimation();
+  }, [progressAnim]);
+  // The bar runs only while the story is really showing: not while opening, held, or still loading.
+  const waiting = !contentReady;
   useEffect(() => {
-    if (!isPaused) {
-      runProgressAnimationRef.current();
-    } else {
-      progressAnim.stopAnimation(value => {
-        pausedProgress.current = value;
-      });
+    if (!opened || waiting || closingRef.current) return undefined;
+    if (isPaused) {
+      stopProgress();
+      return undefined;
     }
-  }, [currentStoryIndex, isPaused, progressAnim]);
+    runProgressAnimationRef.current();
+    return undefined;
+  }, [progressAnim, isPaused, opened, waiting, stopProgress]);
 
-  // After a group transition the content is invisible (opacity=0). Once React has rendered the new group, slide it
-  // in from the correct direction and fade it up.
-  useEffect(() => {
-    translateX.value = transitionDir.value * width * 0.18;
-    groupTransitionOpacity.value = withTiming(1, { duration: 260 });
-    translateX.value = withTiming(0, {
-      duration: 300,
-      easing: Easing.out(Easing.cubic),
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  // At the swap the arriving face is in the middle, on top. The real story is put in place under
+  // it (turn back to 0) and the face stays, held, until the real picture or video frame is drawn;
+  // then it goes in one frame. Both look the same, so nothing jumps, blinks or pops in. Only then
+  // do the faces move on to the new person's neighbours (hidden, off the main path).
+  useLayoutEffect(() => {
+    if (faceGroupIndex === currentGroupIndex) return;
+    const arrivedFrom = currentGroupIndex > faceGroupIndex ? -1 : 1;
+    cancelAnimation(faceFade);
+    faceFade.value = 1;
+    holdFace.value = arrivedFrom;
+    faceHeldRef.current = true;
+    translateX.value = 0;
+    const fallback = setTimeout(releaseFace, 1200);
+    return () => clearTimeout(fallback);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentGroupIndex]);
+  // The faces have moved on (hidden): the next turn may start.
+  useLayoutEffect(() => {
+    turning.value = 0;
+    faceFade.value = 1;
+    turningRef.current = false;
+    runQueuedTurn();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [faceGroupIndex, turning, faceFade]);
 
   // Replies go to a person's chat: not on your own story, a page's story or a filler story.
   const canReply = Boolean(
@@ -793,12 +1118,15 @@ const StoryComponent: React.FC<StoryProp> = ({
     if (typing) setShowReactionPicker(false);
   };
 
-  if (!currentStory) return <View style={styles.safeArea} />;
+  if (!currentStory) return <View style={StyleSheet.absoluteFill} />;
 
   return (
-    <View style={styles.safeArea}>
-      {currentStory?.musicUrl ? (
-        <ParallelAudio
+    <View style={StyleSheet.absoluteFill}>
+      <AnimatedRN.View style={[StyleSheet.absoluteFill, styles.backdrop, backdropStyle]} />
+      <AnimatedRN.View style={[styles.stage, stageStyle]}>
+      {currentStory?.musicUrl && opened && faceGroupIndex === currentGroupIndex ? (
+        <StoryMusic
+          ref={musicRef}
           key={`${currentGroupIndex}-${currentStoryIndex}-${currentStory?.id ?? ''}`}
           uri={
             currentStory.musicUrl.startsWith('http')
@@ -809,13 +1137,15 @@ const StoryComponent: React.FC<StoryProp> = ({
           paused={isPaused}
           muted={isMuted}
           mode={currentStory.type === 'video' ? 'follow' : 'loop'}
-          videoTime={storyVideoTime}
           videoPlaying={isVideoReady && !isPaused}
         />
       ) : null}
 
       <GestureDetector gesture={panGesture}>
-        <AnimatedRN.View style={[styles.container, animatedContentStyle]}>
+        {/* Stays put: on the turning layer itself, a swipe made during a turn would miss it. */}
+        <View style={StyleSheet.absoluteFill} collapsable={false}>
+        {/* One flat layer for the graphics chip (as the faces are): turning it moves a single picture. */}
+        <AnimatedRN.View style={[MAIN_LAYER, animatedContentStyle]} renderToHardwareTextureAndroid>
           {showReactionAnim && (
             <AnimatedRN.View style={[local.reactionAnim, reactionAnimStyle]} pointerEvents="none">
               <FastImage
@@ -827,7 +1157,18 @@ const StoryComponent: React.FC<StoryProp> = ({
           )}
 
           <View style={[styles.mediaCard, { top: insets.top, bottom: insets.bottom + 72 }]}>
+            {stills.map((uri) => (
+              <FastImage
+                key={uri}
+                source={{ uri }}
+                style={uri === visibleStill ? mediaFill : UNSEEN_FILL}
+                resizeMode={FastImage.resizeMode.contain}
+                onLoadEnd={() => onStillLoaded(uri)}
+              />
+            ))}
             {currentStory && currentStory.type && renderStoryContent(currentStory)}
+            <StoryScrim />
+            {isSlow ? <ActivityIndicator color="white" size="large" style={StyleSheet.absoluteFill} /> : null}
           </View>
 
           {/* Touch zones first - left/right tap and long-press pause (below buttons) */}
@@ -847,7 +1188,7 @@ const StoryComponent: React.FC<StoryProp> = ({
           </View>
 
           {/* Overlay - progress bar and top bar (pointerEvents none), buttons on top */}
-          <View style={styles.overlay} pointerEvents="box-none">
+          <AnimatedRN.View style={[styles.overlay, chromeStyle]} pointerEvents="box-none">
             {currentStory?.interactive && currentStoryId != null ? (
               <View style={[styles.mediaCard, { top: insets.top, bottom: insets.bottom + 72 }]} pointerEvents="box-none">
                 <ViewerInteractive
@@ -868,10 +1209,14 @@ const StoryComponent: React.FC<StoryProp> = ({
               {stableStories.map((story, index) => (
                 <View key={index} style={styles.progressBarBackground}>
                   <Animated.View
+                    // A fresh bar for each state: a natively driven scale would otherwise stick to the old one.
+                    key={index === currentStoryIndex ? progressKey : index < currentStoryIndex ? 'done' : 'next'}
                     style={[
                       styles.progressBar,
                       {
-                        width: getProgressBarWidth(index, currentStoryIndex),
+                        width: '100%',
+                        transformOrigin: 'left',
+                        transform: [{ scaleX: getProgressBarScale(index, currentStoryIndex) }],
                       },
                     ]}
                   />
@@ -929,7 +1274,7 @@ const StoryComponent: React.FC<StoryProp> = ({
                         onPress: () => {
                           if (!currentStoryId || !token || !currentGroup) return;
                           // Dismiss immediately for instant UX; the screen drops it from the rings and deletes it.
-                          onFinishStory();
+                          requestClose();
                           onDeleteStory?.(currentStoryId, currentGroup);
                         },
                       },
@@ -955,7 +1300,7 @@ const StoryComponent: React.FC<StoryProp> = ({
               >
                 <StoryIcon name={isPaused ? 'play' : 'pause'} color="white" size={22} />
               </TouchableOpacity>
-              <TouchableOpacity onPress={() => onFinishStory()} style={styles.headerButton} accessibilityLabel="Close">
+              <TouchableOpacity onPress={requestClose} style={styles.headerButton} accessibilityLabel="Close">
                 <StoryIcon name="close" color="white" size={27} />
               </TouchableOpacity>
             </View>
@@ -992,7 +1337,11 @@ const StoryComponent: React.FC<StoryProp> = ({
                     accessibilityLabel="Love"
                     style={styles.heartButton}
                   >
-                    <StoryIcon name="heart-outline" size={28} color="white" />
+                    {lovedIds.has(String(currentStoryId)) ? (
+                      <StoryIcon name="heart" size={28} color="#FF3040" />
+                    ) : (
+                      <StoryIcon name="heart-outline" size={28} color="white" />
+                    )}
                   </TouchableOpacity>
                 </>
               )}
@@ -1011,6 +1360,7 @@ const StoryComponent: React.FC<StoryProp> = ({
                 onTypingChange={handleTypingChange}
                 onLove={() => handleReaction('LOVE')}
                 onMoreReactions={() => setShowReactionPicker(p => !p)}
+                loved={lovedIds.has(String(currentStoryId))}
               />
             ) : null}
 
@@ -1028,22 +1378,36 @@ const StoryComponent: React.FC<StoryProp> = ({
                 ))}
               </View>
             )}
-          </View>
+          </AnimatedRN.View>
 
-          <StoryInsightsModal
-            ref={insightsModalRef}
-            storyId={isFillerStory ? undefined : currentStoryId}
-            initialTab={insightsTab}
-            onClose={() => {
-              setIsInsightsOpen(false);
-              setIsPaused(false);
-            }}
-            visible={isInsightsOpen}
-            onCountsChange={handleInsightsCountsChange}
-            onOpenPerson={onOpenPerson}
-          />
+          {isOwnStory ? (
+            <StoryInsightsModal
+              ref={insightsModalRef}
+              storyId={isFillerStory ? undefined : currentStoryId}
+              initialTab={insightsTab}
+              onClose={() => {
+                setIsInsightsOpen(false);
+                setIsPaused(false);
+              }}
+              visible={isInsightsOpen}
+              onCountsChange={handleInsightsCountsChange}
+              onOpenPerson={onOpenPerson}
+            />
+          ) : null}
         </AnimatedRN.View>
+      {opened && nextFace ? (
+        <AnimatedRN.View style={[StyleSheet.absoluteFill, nextFaceStyle]} renderToHardwareTextureAndroid pointerEvents="none">
+          <StoryCubeFace story={nextFace.story} storyCount={nextFace.count} topInset={insets.top} bottomInset={insets.bottom} muted={isMuted} own={nextFace.own} reply={nextFace.reply} />
+        </AnimatedRN.View>
+      ) : null}
+      {opened && prevFace ? (
+        <AnimatedRN.View style={[StyleSheet.absoluteFill, prevFaceStyle]} renderToHardwareTextureAndroid pointerEvents="none">
+          <StoryCubeFace story={prevFace.story} storyCount={prevFace.count} topInset={insets.top} bottomInset={insets.bottom} muted={isMuted} own={prevFace.own} reply={prevFace.reply} />
+        </AnimatedRN.View>
+      ) : null}
+        </View>
       </GestureDetector>
+      </AnimatedRN.View>
     </View>
   );
 };
@@ -1053,11 +1417,11 @@ const StoryComponent: React.FC<StoryProp> = ({
 // carrying a neutral backgroundColor keep the type checker happy without changing the look.
 /** styles.backgroundImage without `resizeMode`, which FastImage takes as a prop, not a style. */
 const mediaFill = { width: '100%' as const, height: '100%' as const, position: 'absolute' as const, backgroundColor: 'transparent' };
+const UNSEEN_FILL = { ...mediaFill, opacity: 0 };
 const reactionGif = { width: 100, height: 100, backgroundColor: 'transparent' };
 
 /** Inline styles from Hopenity's StoryComponent, hoisted. CommonTypography sizes: subHeading3 18, semiRegular 14, small 12. */
 const local = StyleSheet.create({
-  videoCover: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: 'black' },
   textStory: { justifyContent: 'center', alignItems: 'center', paddingHorizontal: 32 },
   textStoryText: { color: 'white', fontSize: 24, fontWeight: '700', textAlign: 'center' },
   pendingIcon: {

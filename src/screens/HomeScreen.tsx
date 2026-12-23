@@ -12,7 +12,8 @@ import {
   Pressable,
 } from 'react-native';
 import Header, { type HeaderChip } from '../components/home/Header';
-import StoryItem from '../components/home/StoryItem';
+import StoryItem, { type StoryOrigin } from '../components/home/StoryItem';
+import HopeSheet from '../components/hope/HopeSheet';
 import ConversationItem from '../components/home/ConversationItem';
 import PageSwitcherModal from '../components/home/PageSwitcherModal';
 import ChithiCard from '../components/home/ChithiCard';
@@ -128,10 +129,17 @@ function withSealedLetters(chats: ConversationSummary[], letters: Chirkut[]): Li
   return out;
 }
 
-const HomeScreen: React.FC<Props> = ({ navigation }) => {
+const HomeScreen: React.FC<Props> = ({ navigation, route }) => {
   const colorss = useColors();
   const t = useT();
   const [officialTick, setOfficialTick] = useState(0);
+  const [hopeOpen, setHopeOpen] = useState(false);
+  const wantsHope = (route.params as { hope?: boolean } | undefined)?.hope === true;
+  useEffect(() => {
+    if (!wantsHope) return;
+    setHopeOpen(true);
+    (navigation as unknown as { setParams: (p: object) => void }).setParams({ hope: undefined });
+  }, [wantsHope, navigation]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const official = useMemo(() => getOfficialAccount(), [officialTick]);
   useEffect(() => {
@@ -499,7 +507,7 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
 
   /** Open the viewer positioned on one specific ring (by ring id). */
   const openStoryViewerFor = useCallback(
-    (ringId: string) => {
+    (ringId: string, origin?: StoryOrigin) => {
       if (storyRings.length === 0) {
         Dialog.alert(t.stories_title, t.no_stories_chats);
         return;
@@ -514,7 +522,7 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
       if (parentNav) {
         (
           parentNav as { navigate: (n: string, p: object) => void }
-        ).navigate('StoryViewer', { ringIndex: idx >= 0 ? idx : 0 });
+        ).navigate('StoryViewer', { ringIndex: idx >= 0 ? idx : 0, origin });
       }
     },
     [storyRings, navigation, t.no_stories_chats, t.stories_title],
@@ -556,8 +564,7 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
       hasStory?: boolean;
       /** All of that story's slides have been viewed — ring shows muted instead of bright. */
       storySeen?: boolean;
-      onPress: () => void;
-      onBadgePress?: () => void;
+      onPress: (origin?: StoryOrigin) => void;
     }> = [
       {
         id: 'my_story',
@@ -566,11 +573,15 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
         isAdd: true,
         hasStory: !!myRing,
         storySeen: myRing ? myRing.slides.every(s => s.isViewed) : false,
-        // Whole card opens your existing story when you have one; the +
-        // badge always opens the composer regardless. No separate second
-        // card for "my story" — one tile does both jobs.
-        onPress: myRing ? () => openStoryViewerFor(myRing.id) : openCreateStory,
-        onBadgePress: openCreateStory,
+        // One circle does both jobs: with a story of your own it asks whether to watch it or add another.
+        onPress: myRing
+          ? origin =>
+              Dialog.alert(t.my_story, undefined, [
+                { text: t.view_story, onPress: () => openStoryViewerFor(myRing.id, origin) },
+                { text: t.add_story, onPress: openCreateStory },
+                { text: t.cancel, style: 'cancel' },
+              ])
+          : openCreateStory,
       },
     ];
     // A friend who is both active/suggested AND has a live story must not
@@ -597,7 +608,7 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
         active: authorId ? onlineByAuthorId.get(authorId) === true : false,
         hasStory: true,
         storySeen: r.slides.every(s => s.isViewed),
-        onPress: () => openStoryViewerFor(r.id),
+        onPress: (origin?: StoryOrigin) => openStoryViewerFor(r.id, origin),
       };
     };
     const rings = friendsRings.map(ringItem);
@@ -615,7 +626,7 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
     }
     items.push(...rings.filter(r => r.storySeen));
     return items;
-  }, [myStoryTile, openCreateStory, myRing, activePeers, navigateInbox, friendsRings, openStoryViewerFor]);
+  }, [myStoryTile, openCreateStory, myRing, activePeers, navigateInbox, friendsRings, openStoryViewerFor, t]);
 
   const renderConversation = useCallback(
     ({ item }: { item: ListRow }) =>
@@ -980,8 +991,7 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
       return (
         <StoryItem
           item={item}
-          onPress={() => latest().onPress()}
-          onBadgePress={item.onBadgePress ? () => latest().onBadgePress?.() : undefined}
+          onPress={origin => latest().onPress(origin)}
         />
       );
     },
@@ -1072,8 +1082,9 @@ const HomeScreen: React.FC<Props> = ({ navigation }) => {
           name: activePage ? activePage.name : profile?.displayName,
         }}
         chips={chips}
-        onHope={() => navigation.navigate('HopeAI')}
+        onHope={() => setHopeOpen(true)}
       />
+      <HopeSheet visible={hopeOpen} userId={String(userId)} onClose={() => setHopeOpen(false)} />
       <View style={styles.container}>
         {activeFilter === 'friends' ? (
           <FlatList<HopenityFriend>

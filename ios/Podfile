@@ -25,6 +25,9 @@ setup_permissions([
   'Notifications',
 ])
 
+# The story camera only takes photos: no frame processors (they need react-native-worklets-core).
+$VCEnableFrameProcessors = false
+
 # @react-native-firebase 27+ pulls the Firebase iOS SDK through Swift Package
 # Manager only, which requires dynamically linked pods.
 use_frameworks! :linkage => :dynamic

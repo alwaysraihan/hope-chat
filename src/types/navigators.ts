@@ -3,7 +3,8 @@ import { NavigatorScreenParams } from '@react-navigation/native';
 import type { ConversationSummary } from '../context/ChatsContext';
 
 type BottomTabNavigatorParamList = {
-  Home: undefined;
+  /** `hope`: open the Hope AI sheet (an official update's button). */
+  Home: { hope?: boolean } | undefined;
   Booking: undefined;
   Menu: undefined;
   Story: undefined;
@@ -126,6 +127,15 @@ type RootStackNavigatorParamList = AuthNavigatorParamList & {
   JoinGroup: { inviteCode: string };
   PremiumCallSetup: undefined;
   MyBookings: undefined;
+  /** Someone you can book, from a card on the Booking tab. */
+  BookingPerson: {
+    userId: string;
+    name: string;
+    image?: string | null;
+    verified?: boolean;
+    role?: string | null;
+    username?: string | null;
+  };
   BookCall: {
     targetUserId: string;
     targetName: string;
@@ -142,7 +152,6 @@ type RootStackNavigatorParamList = AuthNavigatorParamList & {
   /** One চিঠি on its own screen: pass the note (from the list) or its id (from a notification). */
   /** `anonymous`: whether the Chithi being answered was; the reply starts with the same choice. */
   ChithiReply: { id: number; anonymous?: boolean };
-  HopeAI: undefined;
   ChirkutNote: { note?: import('../services/chirkutService').Chirkut; id?: string | number; link?: string | null; accept?: boolean; sealed?: boolean; /** One you sent (from the Sent list). */ sent?: boolean };
   TypingIndicator: undefined;
   BlockedUser: {
@@ -205,7 +214,8 @@ type RootStackNavigatorParamList = AuthNavigatorParamList & {
     sentAtMs?: number;
   };
   /** Full-screen Story viewer (ring index into `setStoryFeedRings` cache). */
-  StoryViewer: { ringIndex: number };
+  /** `origin`: where the tapped story is on screen; the viewer grows out of it and closes back into it. */
+  StoryViewer: { ringIndex: number; origin?: { x: number; y: number; width: number; height: number } };
   /** In-app story creation screen. */
   CreateStory: { initialImageUri?: string } | undefined;
   /** List of blocked people and pages with unblock action. */

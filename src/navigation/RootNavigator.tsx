@@ -21,12 +21,12 @@ import AddGroupMembersScreen from '../screens/AddGroupMembersScreen';
 import JoinGroupScreen from '../screens/JoinGroupScreen';
 import PremiumCallSetupScreen from '../screens/PremiumCallSetupScreen';
 import MyBookingsScreen from '../screens/MyBookingsScreen';
+import BookingPersonScreen from '../screens/BookingPersonScreen';
 import BookCallScreen from '../screens/BookCallScreen';
 import HopeWishScreen from '../screens/HopeWishScreen';
 import ChirkutScreen from '../screens/ChirkutScreen';
 import ChirkutNoteScreen from '../screens/ChirkutNoteScreen';
 import ChithiReplyScreen from '../screens/ChithiReplyScreen';
-import HopeAIScreen from '../screens/HopeAIScreen';
 import ReadReceiptsScreen from '../screens/ReadReceiptsScreen';
 import ForgotPasswordScreen from '../screens/ForgotPasswordScren';
 import LoginScreen from '../screens/LoginScreen';
@@ -152,12 +152,12 @@ const StackNavigator = () => {
       <RootStack.Screen name="JoinGroup" component={JoinGroupScreen} options={{ headerShown: false }} />
       <RootStack.Screen name="PremiumCallSetup" component={PremiumCallSetupScreen} options={{ headerShown: false }} />
       <RootStack.Screen name="MyBookings" component={MyBookingsScreen} options={{ headerShown: false }} />
+      <RootStack.Screen name="BookingPerson" component={BookingPersonScreen} options={{ headerShown: false }} />
       <RootStack.Screen name="BookCall" component={BookCallScreen} options={{ headerShown: false }} />
       <RootStack.Screen name="HopeWish" component={HopeWishScreen} options={{ headerShown: false }} />
       <RootStack.Screen name="Chirkut" component={ChirkutScreen} options={{ headerShown: false }} />
       <RootStack.Screen name="ChirkutNote" component={ChirkutNoteScreen} options={{ headerShown: false }} />
       <RootStack.Screen name="ChithiReply" component={ChithiReplyScreen} options={{ headerShown: false }} />
-      <RootStack.Screen name="HopeAI" component={HopeAIScreen as any} options={{ headerShown: false }} />
       <RootStack.Screen name="ReadReceipts" component={ReadReceiptsScreen} />
       <RootStack.Screen
         name="TypingIndicator"
@@ -185,10 +185,12 @@ const StackNavigator = () => {
       <RootStack.Screen
         name="StoryViewer"
         component={StoryViewerScreen}
+        // See-through with no animation of its own: the viewer grows out of the tapped story and closes back into it.
         options={{
-          presentation: 'fullScreenModal',
-          animation: 'fade',
-          gestureEnabled: true,
+          presentation: 'transparentModal',
+          animation: 'none',
+          gestureEnabled: false,
+          contentStyle: { backgroundColor: 'transparent' },
         }}
       />
       <RootStack.Screen name="CreateStory" component={CreateStoryScreen} />

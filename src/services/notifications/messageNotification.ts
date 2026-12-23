@@ -4,13 +4,14 @@ import notifee, {
   AndroidStyle,
 } from '@notifee/react-native';
 
-import { decryptNotificationBody } from './decryptNotificationBody';
+import { decryptNotificationBody, fetchMissingGroupKey } from './decryptNotificationBody';
 import { readableTimerText } from '../disappearing';
 import { notificationPreviewText } from './notificationPreviewText';
 import { shouldSilenceNotification } from './notificationShared';
 import { getLockScreenPreviews, PRIVATE_PREVIEW_TEXT } from '../v2/notifPrefs';
 import {
   canReplyFromNotification,
+  currentSession,
   isPrivateNotification,
   privateNotificationBody,
   MARK_READ_ACTION_ID,
@@ -341,6 +342,7 @@ export async function displayMessagingNotification(
   // decrypting locally, which is exactly what this does.
   // Nothing is decrypted while previews are off.
   const previews = isDonationRequest || getLockScreenPreviews();
+  if (previews && !isDonationRequest) await fetchMissingGroupKey(data, currentSession()?.token ?? '');
   const decryptedRaw =
     isDonationRequest || !previews ? null : decryptNotificationBody(data);
   const decrypted = decryptedRaw ? readableTimerText(decryptedRaw) : decryptedRaw;
@@ -351,8 +353,8 @@ export async function displayMessagingNotification(
     : decrypted || serverPreviewText(data);
   // Media links, locations, polls and shares get a label, never the wire text.
   const visibleText = notificationPreviewText(rawMessageText);
-  // HopeChat 2.0: previews are OFF by default, so a glance at the lock screen
-  // shows "New message" instead of the words (Settings > Notifications).
+  // Previews turned off (Settings > Notifications): a glance at the lock screen
+  // shows "New message" instead of the words.
   const messageText = previews ? visibleText : PRIVATE_PREVIEW_TEXT;
 
   /**

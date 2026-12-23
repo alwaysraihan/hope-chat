@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { AppState, Platform } from 'react-native';
 import { useAppDispatch, useAppSelector } from '../hooks/redux';
 import {
@@ -67,8 +67,12 @@ const AuthBootstrap = () => {
   const nseUserId = rawNseId === 'me' ? '' : rawNseId;
 
   // Share our user id with the iOS Notification Service Extension (see
-  // notificationShared.ts); cleared on logout.
+  // notificationShared.ts); cleared on logout. Empty at start only means the
+  // login has not loaded yet: it must not wipe what the extension needs.
+  const sharedOnce = useRef(false);
   useEffect(() => {
+    if (!nseUserId && !sharedOnce.current) return;
+    sharedOnce.current = true;
     void syncNotificationSharedStore(nseUserId, getLockScreenPreviews());
   }, [nseUserId]);
 

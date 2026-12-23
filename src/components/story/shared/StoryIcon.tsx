@@ -49,6 +49,7 @@ type Entry = { icon: LucideIcon; filled?: boolean; disc?: boolean };
 const ICONS: Record<string, Entry> = {
   // viewer
   'heart-outline': { icon: Heart },
+  heart: { icon: Heart, filled: true },
   'paper-plane-outline': { icon: Send },
   'cloud-upload-outline': { icon: CloudUpload },
   'musical-notes': { icon: Music },

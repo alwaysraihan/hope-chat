@@ -24,6 +24,8 @@ interface Props {
   onTypingChange: (typing: boolean) => void;
   onLove: () => void;
   onMoreReactions: () => void;
+  /** Already loved in this viewing: the heart shows filled. */
+  loved?: boolean;
 }
 
 export const StoryReplyBar = ({
@@ -35,6 +37,7 @@ export const StoryReplyBar = ({
   onTypingChange,
   onLove,
   onMoreReactions,
+  loved = false,
 }: Props) => {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
@@ -86,9 +89,10 @@ export const StoryReplyBar = ({
             delayLongPress={250}
             accessibilityRole="button"
             accessibilityLabel="Love. Hold for more reactions"
+            accessibilityState={{ selected: loved }}
             style={styles.heartButton}
           >
-            <StoryIcon name="heart-outline" size={28} color="white" />
+            <StoryIcon name={loved ? 'heart' : 'heart-outline'} size={28} color={loved ? '#FF3040' : 'white'} />
           </TouchableOpacity>
         )}
         <TouchableOpacity

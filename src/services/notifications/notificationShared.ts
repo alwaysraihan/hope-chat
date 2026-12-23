@@ -6,14 +6,14 @@
  * thing to decrypt HC1 (DM) and HCG1 (group) pushes: our own user id.
  *  - DM key    = HKDF(sorted(localUserId, senderUserId), chatId)  -> needs our id.
  *  - Group key = HKDF(groupId)                                     -> needs nothing.
- * No derived key, token, roster, or plaintext is ever written here. HC2
- * (double ratchet) is deliberately not decryptable by the extension.
+ * No derived key, token, roster, or plaintext is ever written here. What HC2
+ * and HCG2 need goes in a separate, encrypted file: see nseKeys.ts.
  *
  * `private` lists locked and hidden chats as scoped keys ("v1:5", "v2:9"), nothing
  * else about them: the extension shows generic text for those. `bn` picks its language.
  *
- * `previews` mirrors Settings > Notifications > "Show previews" (off by
- * default). The extension shows the message only when it is true and generic
+ * `previews` mirrors Settings > Notifications > "Show previews" (on
+ * unless turned off). The extension shows the message only when it is true and generic
  * text otherwise, the same rule the Android banner follows.
  */
 import { Platform } from 'react-native';
@@ -76,6 +76,17 @@ export function shouldSilenceNotification(
   return id.length > 0 && mutedIds.includes(id);
 }
 
+/** The keys that let the extension read a message; removed on logout and with previews off. */
+function shareKeys(on: boolean): void {
+  try {
+    // Lazy: this module is also loaded where the encryption stores are not needed.
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    require('./nseKeys').setNseKeySharing(on);
+  } catch {
+    /* banners fall back to "New message" */
+  }
+}
+
 let lastUserId = '';
 let lastPreviews = false;
 let lastMuted: string[] | null = null;
@@ -91,8 +102,11 @@ function currentMuted(): string[] {
   }
 }
 
+/** One file operation at a time: a late delete used to remove the file a sign-in had just written. */
+let queue: Promise<void> = Promise.resolve();
+
 /** Write (or, with a falsy id, remove) the extension's shared file. Best-effort. */
-export async function syncNotificationSharedStore(
+export function syncNotificationSharedStore(
   userId: string | null | undefined,
   previews = false,
   muted?: readonly string[],
@@ -100,17 +114,24 @@ export async function syncNotificationSharedStore(
   lastUserId = String(userId ?? '').trim();
   lastPreviews = previews === true;
   if (muted) lastMuted = [...muted];
-  if (Platform.OS !== 'ios') return;
+  if (Platform.OS !== 'ios') return Promise.resolve();
+  shareKeys(lastUserId.length > 0 && lastPreviews);
+  queue = queue.then(writeSharedFile);
+  return queue;
+}
+
+/** Always writes the newest state, however many changes were queued. */
+async function writeSharedFile(): Promise<void> {
   try {
     const dir = await RNFS.pathForGroup(NSE_APP_GROUP);
     if (!dir) return;
     const path = `${dir}/${NSE_SHARED_FILE}`;
-    const id = String(userId ?? '').trim();
+    const id = lastUserId;
     if (!id) {
       if (await RNFS.exists(path)) await RNFS.unlink(path);
       return;
     }
-    await RNFS.writeFile(path, JSON.stringify(buildNseSharedPayload(id, previews, currentMuted(), currentPrivate(), currentBn())), 'utf8');
+    await RNFS.writeFile(path, JSON.stringify(buildNseSharedPayload(id, lastPreviews, currentMuted(), currentPrivate(), currentBn())), 'utf8');
   } catch {
     // The banner simply keeps the server's text if this cannot be written.
   }

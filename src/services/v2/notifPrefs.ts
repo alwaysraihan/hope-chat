@@ -15,10 +15,10 @@ const K_PREVIEWS = 'lock_screen_previews_v1';
 /** What a banner says while previews are off. */
 export const PRIVATE_PREVIEW_TEXT = 'New message';
 
-/** Previews on the lock screen are OFF unless the person turns them on. */
+/** Banners show the message, as in WhatsApp and Messenger, unless the person turned that off. */
 export function getLockScreenPreviews(): boolean {
   try {
-    return store().getBoolean(K_PREVIEWS) === true;
+    return store().getBoolean(K_PREVIEWS) !== false;
   } catch {
     return false;
   }

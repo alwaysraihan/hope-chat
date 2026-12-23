@@ -1,5 +1,10 @@
 # Message previews in notifications for HC2 / HCG2
 
+> **Changed 2026-12-23:** previews are on unless turned off, and HC2/HCG2 messages are shown too. Android opens them with the
+> app's own code; iOS reads them from an encrypted copy of the receiving keys (`src/services/notifications/nseKeys.ts`,
+> `HopeChatRatchet.swift`) without moving any session. Check with `sh scripts/check-nse-ratchet.sh`. Where the text below
+> disagrees, this note wins.
+
 ## Today
 
 | Envelope | iOS, app closed (Notification Service Extension) | Android, app closed (FCM handler + notifee) |

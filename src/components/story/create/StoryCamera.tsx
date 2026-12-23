@@ -1,16 +1,10 @@
-/**
- * Ported from Hopenity CreateStory/StoryCamera: the screen the story composer opens on — close, the mode rail
- * (Text · Collage · Camera · Music), the newest-photo shortcut to the library, the shutter and the camera flip.
- *
- * HopeChat has no live camera (react-native-vision-camera is not installed), so there is no viewfinder: the shutter
- * opens the system camera (react-native-image-picker launchCamera) facing the chosen side. Hopenity's flash and
- * self-timer only work on its own viewfinder and are left out; Flick is not part of HopeChat.
- */
+/** Ported from Hopenity CreateStory/StoryCamera (without Flick, which is not part of HopeChat). */
 import { CameraRoll, iosReadGalleryPermission } from '@react-native-camera-roll/camera-roll';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
+  Linking,
   PermissionsAndroid,
   Platform,
   Pressable,
@@ -18,7 +12,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import { launchCamera } from 'react-native-image-picker';
+import { Camera, useCameraDevice, useCameraPermission } from 'react-native-vision-camera';
 import { StoryIcon } from '../shared/StoryIcon';
 import { GlassButton, STORY_PINK } from './StoryChrome';
 
@@ -46,7 +40,7 @@ const useLatestPhoto = () => {
           : await PermissionsAndroid.check(
               Number(Platform.Version) >= 33
                 ? PermissionsAndroid.PERMISSIONS.READ_MEDIA_IMAGES
-                : PermissionsAndroid.PERMISSIONS.READ_EXTERNAL_STORAGE,
+                : PermissionsAndroid.PERMISSIONS.READ_EXTERNAL_STORAGE
             );
       if (!granted) return;
       const result = await CameraRoll.getPhotos({ first: 1, assetType: 'Photos' });
@@ -61,16 +55,16 @@ const useLatestPhoto = () => {
   return uri;
 };
 
-/** The story screen opens straight into this; the other ways to make a story sit on the rail below. */
+/** The story screen opens straight into this camera; the other ways to make a story sit on the rail below. */
 export const StoryCamera = ({
+  active,
   onClose,
   onCapture,
   onOpenLibrary,
   onMode,
   children,
 }: {
-  /** Kept for parity with Hopenity's prop list (the live camera paused while the screen was hidden). */
-  active?: boolean;
+  active: boolean;
   onClose: () => void;
   onCapture: (path: string) => void;
   onOpenLibrary: () => void;
@@ -78,44 +72,122 @@ export const StoryCamera = ({
   /** Overlay above the mode rail (the chosen music). */
   children?: React.ReactNode;
 }) => {
+  const camera = useRef<Camera>(null);
+  const { hasPermission, requestPermission } = useCameraPermission();
   const [position, setPosition] = useState<'back' | 'front'>('back');
+  const [flash, setFlash] = useState(false);
   const [capturing, setCapturing] = useState(false);
+  // Self-timer: off, 3 or 10 seconds. `count` is the countdown while it runs.
+  const [delay, setDelay] = useState<0 | 3 | 10>(0);
+  const [count, setCount] = useState(0);
+  const device = useCameraDevice(position);
   const latest = useLatestPhoto();
 
+  useEffect(() => {
+    if (!hasPermission) void requestPermission();
+    // Ask once when the camera opens; the button below covers a "no".
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const ready = hasPermission && !!device;
+
   const shoot = useCallback(async () => {
-    if (capturing) return;
+    if (!camera.current || capturing) return;
     setCapturing(true);
     try {
-      const res = await launchCamera({
-        mediaType: 'photo',
-        cameraType: position,
-        saveToPhotos: false,
-        presentationStyle: 'fullScreen',
+      const photo = await camera.current.takePhoto({
+        flash: flash && device?.hasFlash ? 'on' : 'off',
+        enableShutterSound: true,
       });
-      const uri = res.assets?.[0]?.uri;
-      if (!res.didCancel && uri) onCapture(uri);
+      onCapture(photo.path.startsWith('file://') ? photo.path : `file://${photo.path}`);
     } catch {
       // the shutter stays usable
     } finally {
       setCapturing(false);
     }
-  }, [capturing, onCapture, position]);
+  }, [capturing, flash, device?.hasFlash, onCapture]);
+
+  useEffect(() => {
+    if (!active) setCount(0);
+  }, [active]);
+
+  useEffect(() => {
+    if (!count) return;
+    const id = setTimeout(() => {
+      setCount(count - 1);
+      if (count === 1) void shoot();
+    }, 1000);
+    return () => clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [count]);
+
+  const pressShutter = () => {
+    if (count) setCount(0);
+    else if (delay) setCount(delay);
+    else void shoot();
+  };
 
   return (
     <View style={styles.fill}>
-      <View style={styles.unavailable}>
-        <StoryIcon name="camera-outline" size={44} color="rgba(255,255,255,0.7)" />
-        <Text style={styles.unavailableText}>Tap the shutter to take a story photo</Text>
-      </View>
+      {ready ? (
+        <Camera
+          ref={camera}
+          style={StyleSheet.absoluteFill}
+          device={device}
+          isActive={active}
+          photo
+        />
+      ) : (
+        <View style={styles.unavailable}>
+          <StoryIcon name="camera-outline" size={44} color="rgba(255,255,255,0.7)" />
+          <Text style={styles.unavailableText}>
+            {hasPermission ? 'No camera on this device' : 'Allow the camera to take a story photo'}
+          </Text>
+          {!hasPermission ? (
+            <Pressable
+              onPress={() => {
+                void requestPermission().then((granted) => {
+                  if (!granted) void Linking.openSettings();
+                });
+              }}
+              accessibilityRole="button"
+              style={styles.allow}
+            >
+              <Text style={styles.allowText}>Allow camera</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      )}
 
       <View style={styles.top}>
         <GlassButton icon="close" label="Close" onPress={onClose} />
+        <View style={styles.topRight}>
+          {ready && device?.hasFlash ? (
+            <GlassButton
+              icon={flash ? 'flash' : 'flash-off'}
+              label={flash ? 'Flash on' : 'Flash off'}
+              onPress={() => setFlash((v) => !v)}
+            />
+          ) : null}
+          {ready ? (
+            <GlassButton
+              icon={delay ? `${delay}s` : 'timer-outline'}
+              label={delay ? `Timer ${delay} seconds` : 'Timer off'}
+              onPress={() => setDelay((d) => (d === 0 ? 3 : d === 3 ? 10 : 0))}
+            />
+          ) : null}
+        </View>
       </View>
+      {count ? (
+        <View style={styles.countdown} pointerEvents="none">
+          <Text style={styles.countdownText}>{count}</Text>
+        </View>
+      ) : null}
 
       <View style={styles.bottom} pointerEvents="box-none">
         {children}
         <View style={styles.rail}>
-          {MODES.map(m => (
+          {MODES.map((m) => (
             <Pressable
               key={m.key}
               onPress={() => onMode(m.key)}
@@ -142,18 +214,20 @@ export const StoryCamera = ({
             )}
           </Pressable>
           <Pressable
-            onPress={() => void shoot()}
-            disabled={capturing}
+            onPress={pressShutter}
+            disabled={!ready || capturing}
             accessibilityRole="button"
-            accessibilityLabel="Take photo"
-            style={styles.shutter}
+            accessibilityLabel={count ? 'Cancel timer' : 'Take photo'}
+            style={[styles.shutter, !ready && styles.dim]}
           >
-            <View style={styles.shutterCore}>{capturing ? <ActivityIndicator color={STORY_PINK} /> : null}</View>
+            <View style={styles.shutterCore}>
+              {capturing ? <ActivityIndicator color={STORY_PINK} /> : null}
+            </View>
           </Pressable>
           <GlassButton
             icon="camera-reverse"
-            label={position === 'back' ? 'Use the front camera' : 'Use the back camera'}
-            onPress={() => setPosition(p => (p === 'back' ? 'front' : 'back'))}
+            label="Switch camera"
+            onPress={() => setPosition((p) => (p === 'back' ? 'front' : 'back'))}
           />
         </View>
       </View>
@@ -172,6 +246,8 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   unavailableText: { color: 'rgba(255,255,255,0.8)', fontSize: 15, textAlign: 'center' },
+  allow: { paddingHorizontal: 20, paddingVertical: 11, borderRadius: 22, backgroundColor: STORY_PINK },
+  allowText: { color: '#FFFFFF', fontWeight: '700' },
   top: {
     position: 'absolute',
     top: 12,
@@ -180,6 +256,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
   },
+  topRight: { flexDirection: 'row', gap: 8 },
+  countdown: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
+  countdownText: { color: '#FFFFFF', fontSize: 96, fontWeight: '800', textShadowColor: 'rgba(0,0,0,0.5)', textShadowRadius: 16 },
   bottom: { position: 'absolute', left: 0, right: 0, bottom: 18, alignItems: 'center', gap: 18 },
   rail: { flexDirection: 'row', gap: 22 },
   mode: {
@@ -225,4 +304,5 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  dim: { opacity: 0.4 },
 });

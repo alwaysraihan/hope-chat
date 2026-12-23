@@ -56,7 +56,12 @@ export type CallBooking = {
   cancelReason?: string | null;
   refundedAmount?: number | null;
   refundedAt?: string | null;
+  /** Names and photos, when the server sends them. */
+  caller?: BookingPerson | null;
+  callee?: BookingPerson | null;
 };
+
+export type BookingPerson = { id: string; name: string | null; avatarUrl: string | null };
 
 function bearer(token: string) {
   return `Bearer ${token.replace(/^Bearer\s+/i, '').trim()}`;
@@ -93,6 +98,30 @@ export async function fetchUserPremiumProfile(userId: string): Promise<PremiumCa
   } catch {
     return null;
   }
+}
+
+export type PublicPerson = { cover: string | null; bio: string; followers: number; location: string | null };
+
+/** Their public Hopenity profile: cover photo, bio, followers. Null when it can't be read. */
+export async function fetchPublicPerson(userId: string, token?: string | null): Promise<PublicPerson | null> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/v1/users/${encodeURIComponent(userId)}`, token ? { headers: { Authorization: bearer(token) } } : undefined);
+    if (!res.ok) return null;
+    return mapPublicPerson((await res.json())?.responseObject);
+  } catch {
+    return null;
+  }
+}
+
+export function mapPublicPerson(u: any): PublicPerson | null {
+  if (!u) return null;
+  const covers = Array.isArray(u.cover_photos) ? u.cover_photos : [];
+  return {
+    cover: covers.find((x: unknown) => typeof x === 'string' && x.startsWith('http')) ?? null,
+    bio: typeof u.bio === 'string' ? u.bio.trim() : '',
+    followers: Number(u.followers_count) > 0 ? Number(u.followers_count) : 0,
+    location: typeof u.location === 'string' && u.location.trim() ? u.location.trim() : null,
+  };
 }
 
 export async function savePremiumProfile(
@@ -318,6 +347,31 @@ export async function fetchMyBookingsOrNull(
     return Array.isArray(json?.responseObject) ? json.responseObject : [];
   } catch (e) {
     if (__DEV__) console.warn('[bookings] load failed', role, String(e));
+    return null;
+  }
+}
+
+/**
+ * One page of my bookings, latest scheduled first. `before` is the cursor of the last one we have.
+ * Null when it could not load. A server without paging ignores both and sends everything it has.
+ */
+export async function fetchBookingsPage(
+  role: 'caller' | 'callee',
+  token: string,
+  limit: number,
+  before?: string,
+): Promise<CallBooking[] | null> {
+  try {
+    const q = `role=${role}&limit=${limit}${before ? `&before=${encodeURIComponent(before)}` : ''}`;
+    const res = await fetch(`${BASE}/bookings?${q}`, { headers: { Authorization: bearer(token) } });
+    if (!res.ok) {
+      if (__DEV__) console.warn('[bookings] page failed', role, res.status);
+      return null;
+    }
+    const json = await res.json();
+    return Array.isArray(json?.responseObject) ? json.responseObject : [];
+  } catch (e) {
+    if (__DEV__) console.warn('[bookings] page failed', role, String(e));
     return null;
   }
 }

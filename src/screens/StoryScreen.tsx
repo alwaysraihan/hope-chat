@@ -20,6 +20,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import LinearGradient from 'react-native-linear-gradient';
 import { Camera, Plus } from 'lucide-react-native';
+import type { StoryOrigin } from '../components/home/StoryItem';
 import { EmptyState, ErrorState, IconButton, LargeTitleHeader } from '../ui';
 import FastImage from '@d11/react-native-fast-image';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
@@ -270,7 +271,7 @@ const StoriesScreen = () => {
   }, [conversations, apiRings, t.add_story, isMyRing]);
 
   const onTile = useCallback(
-    (tile: Tile) => {
+    (tile: Tile, origin?: StoryOrigin) => {
       if (tile.isAdd) {
         stackNav?.navigate('CreateStory');
         return;
@@ -279,10 +280,19 @@ const StoriesScreen = () => {
       setStoryFeedRings(rings);
       stackNav.navigate('StoryViewer', {
         ringIndex: Math.min(tile.ringIndex, rings.length - 1),
+        origin,
       });
     },
     [rings, stackNav],
   );
+
+  // The viewer opens out of the tapped card, so it needs to know where that is.
+  const tileRefs = useRef(new Map<string, React.ComponentRef<typeof View>>());
+  const openTile = (tile: Tile) => {
+    const el = tileRefs.current.get(tile.id);
+    if (!el) return onTile(tile);
+    el.measureInWindow((x, y, width, height) => onTile(tile, width > 0 ? { x, y, width, height } : undefined));
+  };
 
   const renderTile: ListRenderItem<Tile> = ({ item }) => {
     if (item.isAdd) {
@@ -318,8 +328,12 @@ const StoriesScreen = () => {
 
     return (
       <TouchableOpacity
+        ref={el => {
+          if (el) tileRefs.current.set(item.id, el);
+          else tileRefs.current.delete(item.id);
+        }}
         style={styles.tile}
-        onPress={() => onTile(item)}
+        onPress={() => openTile(item)}
         activeOpacity={0.9}
         accessibilityLabel={`Story ${item.name}`}
       >

@@ -8,8 +8,9 @@
  * Telegram display plaintext notifications without the server ever seeing
  * plaintext.
  *
- * Everything here must work in the headless notification context: no React, no
- * network, and only storage that is readable from a background JS context.
+ * Everything here must work in the headless notification context: no React, and
+ * only storage that is readable from a background JS context. The network is
+ * used for one thing only, a group key still waiting in our mailbox.
  *  - DM keys derive from the two user ids + conversation id — purely local.
  *  - Group keys derive from the cached member list in MMKV, which ChatsContext
  *    warms for every visible group when the chat list loads.
@@ -24,6 +25,9 @@ import {
   maybeDecryptContent,
 } from '../e2ee/conversationCrypto';
 import { decryptGroupForChat } from '../e2ee/groupKeyring';
+import { syncSenderKeys } from '../e2ee/groupSenderKeys';
+import { cachedPeerDeviceId } from '../e2ee/peerSession';
+import { decryptIncoming } from '../e2ee/secureMessaging';
 import { readPlaintext } from '../e2ee/sessionStore';
 import { parseDocumentWire } from '../v2/documentWire';
 
@@ -68,14 +72,21 @@ function decryptedBody(
   if (!chatId) return null;
 
   try {
-    // HC2 — the real E2EE format. The ratchet is deliberately NOT run here: its
-    // keys are single-use and ordered, so decrypting in the notification
-    // context would consume a key the chat thread still needs and desync the
-    // session. If the thread has already decrypted this message the plaintext
-    // cache has it; otherwise the placeholder stands until the app opens.
+    // HC2 / HCG2 — the real E2EE formats, whose keys are single-use. This is
+    // the same call the thread makes, in the same JS process, with the same
+    // ids: it saves the advanced session AND the text under the message id, so
+    // the thread later reads that text instead of needing the key again.
+    // Without a message id the text could not be saved, so nothing is opened.
+    // (The iOS extension is a separate process and only ever reads: see nseKeys.ts.)
     if (cipher.startsWith('HC2:') || cipher.startsWith('HCG2:')) {
       const messageId = String(data.messageId ?? data.message_id ?? '').trim();
-      return messageId ? readPlaintext(messageId) : null;
+      if (!messageId) return null;
+      const sender = String(data.sender_user_id ?? data.senderUserId ?? '').trim();
+      decryptIncoming(messageId, chatId, cachedPeerDeviceId(sender) ?? '', cipher, undefined, {
+        senderUserId: sender,
+      });
+      // Only a real decrypt is saved; every failure text is not.
+      return readPlaintext(messageId);
     }
 
     if (cipher.startsWith(GROUP_PREFIX)) {
@@ -97,6 +108,20 @@ function decryptedBody(
     // Key derivation or decryption failed — keep the placeholder.
   }
   return null;
+}
+
+/**
+ * A group message whose sender key has not reached this phone yet: the key is
+ * normally waiting in our mailbox. Fetches it, but never holds the banner back long.
+ */
+export async function fetchMissingGroupKey(data: Record<string, string>, token: string): Promise<void> {
+  if (!token || !String(data.cipher ?? '').trim().startsWith('HCG2:') || decryptedBody(data) != null) return;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([
+    syncSenderKeys(token).then(() => undefined, () => undefined),
+    new Promise<void>(resolve => { timer = setTimeout(resolve, 4000); }),
+  ]);
+  clearTimeout(timer);
 }
 
 /** The decrypted text to show; a document shows its name, never its link. */

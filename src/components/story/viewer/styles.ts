@@ -12,10 +12,13 @@ const styles = StyleSheet.create({
     position: 'absolute',
     resizeMode: 'cover',
   },
-  safeArea: {
-    flex: 1,
-    // backgroundColor: 'red',
+  backdrop: {
     backgroundColor: 'black',
+  },
+  stage: {
+    flex: 1,
+    backgroundColor: 'black',
+    overflow: 'hidden',
   },
   progressBarContainer: {
     flexDirection: 'row',

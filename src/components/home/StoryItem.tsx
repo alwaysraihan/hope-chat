@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { Plus } from 'lucide-react-native';
 import LinearGradient from 'react-native-linear-gradient';
 import { themedStyles, colors, fonts, colorss } from '../../theme';
 import { useColors } from '../../context/ThemeContext';
@@ -20,6 +21,9 @@ const COL_W = RING_W + 8;
 // Same ring as Hopenity's circle stories, so a story looks the same in both apps.
 const UNSEEN_GRADIENT = ['#FF4E8C', '#FF4E8C', '#FF7AA8'];
 const SEEN_GRADIENT = ['#D9D9E0', '#D9D9E0', '#D9D9E0'];
+
+/** Where the tapped circle is on screen: the story opens out of it. */
+export type StoryOrigin = { x: number; y: number; width: number; height: number };
 
 type StoryLike = {
   isAdd?: boolean;
@@ -61,14 +65,16 @@ function StoryFrame({ item }: { item: StoryLike }) {
 const StoryItem = ({
   item,
   onPress,
-  onBadgePress,
 }: {
   item: StoryLike;
-  onPress?: () => void;
-  /** "+" badge tap, when it should do something different from the main
-   * tap (e.g. main tap views an existing story, badge always adds a new one). */
-  onBadgePress?: () => void;
+  onPress?: (origin?: StoryOrigin) => void;
 }) => {
+  const circle = useRef<React.ComponentRef<typeof View>>(null);
+  const press = () => {
+    if (!onPress) return;
+    if (!item.hasStory || !circle.current) onPress();
+    else circle.current.measureInWindow((x, y, width, height) => onPress({ x, y, width, height }));
+  };
   const initial = (item.name ?? '?').trim().charAt(0).toUpperCase() || '?';
   // The stylesheet's colour is the static light theme; follow the live theme so
   // names stay readable (white) in dark mode.
@@ -76,15 +82,17 @@ const StoryItem = ({
   const pageBg = themeColors.background;
   const nameStyle = [styles.recentName, { color: themeColors.textPrimary }];
 
-  // "Your story" — own avatar with a + badge, opens the story composer.
+  // "My story": own photo with a light shade and a small + on the bottom edge of the circle.
   if (item.isAdd) {
     return (
       <TouchableOpacity
         style={styles.recentItem}
-        onPress={onPress}
+        onPress={press}
         activeOpacity={0.7}
+        accessibilityRole="button"
+        accessibilityLabel={item.hasStory ? 'My story. View it or add another' : 'Add to my story'}
       >
-        <View style={styles.avatarWrap}>
+        <View ref={circle} collapsable={false} style={styles.avatarWrap}>
           <StoryFrame item={item} />
           {item.avatarUrl ? (
             <FastImage
@@ -96,13 +104,10 @@ const StoryItem = ({
               <Text style={styles.initialText}>{initial}</Text>
             </View>
           )}
-          <TouchableOpacity
-            style={[styles.addBadge, { borderColor: pageBg }]}
-            onPress={onBadgePress ?? onPress}
-            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-          >
-            <Text style={styles.addIcon}>+</Text>
-          </TouchableOpacity>
+          <View style={styles.addShade} />
+          <View style={[styles.addPlus, { borderColor: pageBg }]}>
+            <Plus size={12} color="#FFFFFF" strokeWidth={3.4} />
+          </View>
         </View>
         <Text style={nameStyle} numberOfLines={1}>
           {item.name ?? 'You'}
@@ -112,8 +117,8 @@ const StoryItem = ({
   }
 
   return (
-    <TouchableOpacity style={styles.recentItem} onPress={onPress}>
-      <View style={styles.avatarWrap}>
+    <TouchableOpacity style={styles.recentItem} onPress={press}>
+      <View ref={circle} collapsable={false} style={styles.avatarWrap}>
         <StoryFrame item={item} />
         {item.avatarUrl ? (
           <FastImage
@@ -213,23 +218,26 @@ const styles = themedStyles(() => StyleSheet.create({
     backgroundColor: colors.online,
     borderWidth: 2.5,
   },
-  addBadge: {
+  addShade: {
     position: 'absolute',
-    bottom: 2,
-    right: 2,
-    width: 20,
-    height: 20,
-    borderRadius: 10,
+    top: (RING_H - IMG_H) / 2,
+    left: (RING_W - IMG_W) / 2,
+    width: IMG_W,
+    height: IMG_H,
+    borderRadius: IMG_R,
+    backgroundColor: 'rgba(0,0,0,0.15)',
+  },
+  addPlus: {
+    position: 'absolute',
+    bottom: -1,
+    left: (RING_W - 22) / 2,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
     backgroundColor: colorss.primary,
+    borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 2,
-  },
-  addIcon: {
-    fontSize: 14,
-    color: '#ffffff',
-    fontWeight: fonts.bold,
-    lineHeight: 16,
   },
 }));
 

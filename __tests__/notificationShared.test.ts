@@ -56,6 +56,19 @@ describe('notification extension shared store', () => {
     expect(mockFs.writeFile).not.toHaveBeenCalled();
   });
 
+  it('a sign-in right after a sign-out keeps its file', async () => {
+    const calls: string[] = [];
+    (mockFs.unlink as jest.Mock).mockImplementationOnce(async () => {
+      await new Promise(r => setTimeout(r, 10));
+      calls.push('unlink');
+    });
+    (mockFs.writeFile as jest.Mock).mockImplementation(async () => void calls.push('write'));
+    const out = syncNotificationSharedStore('');
+    await Promise.resolve();
+    await Promise.all([out, syncNotificationSharedStore('u-1', true)]);
+    expect(calls[calls.length - 1]).toBe('write');
+  });
+
   it('does nothing on android and never throws', async () => {
     Platform.OS = 'android';
     await syncNotificationSharedStore('u');

@@ -1,0 +1,89 @@
+# HopeChat 2.0: Android setup and test guide (Windows)
+
+The app has been built and checked on iPhone only. **This version has never been built on Android**, so step 1 is a clean build. The new native package is `react-native-vision-camera` 4.7.3 (live camera in Create story).
+
+## 1. Set up
+
+| Need | Version |
+|---|---|
+| Node | 22.11 or newer |
+| JDK | 17 (`JAVA_HOME` set) |
+| Android SDK | Platform 36, Build-Tools 36.0.0 |
+| NDK | 27.1.12297006 (Android Studio > SDK Manager > SDK Tools > Show package details) |
+| CMake | the one SDK Manager offers |
+
+- Set `ANDROID_HOME` to `C:\Users\<you>\AppData\Local\Android\Sdk` and add `platform-tools` to `Path`.
+- Clone to a **short path** such as `C:\dev\hope-chat`. Long paths break native builds on Windows. Also run `git config --global core.longpaths true`.
+- Ask Raihan privately for the `.env` file and put it in the project folder. `.env.example` lists the names. Never commit it.
+- Use a **real phone** for camera, calls and notifications. An emulator needs a Google Play image to receive notifications.
+
+## 2. Install and run
+
+Run these one at a time in the project folder:
+
+```bash
+git checkout main
+git pull
+npm install
+npx react-native start
+```
+
+`npm install` also applies the files in `patches/`; it must end without a patch error. Then, in a second terminal with the phone connected (`adb devices` shows it):
+
+```bash
+npm run android
+```
+
+To make an APK instead: `npm run android:apk:debug`. The file is `android\app\build\outputs\apk\debug\app-debug.apk`. A debug APK still needs `npx react-native start` running, and `adb reverse tcp:8081 tcp:8081`.
+
+If the build fails: run `cd android` then `gradlew.bat clean`, delete `android\app\.cxx`, and build again. Uninstall any Play Store copy of HopeChat first, because the signatures differ.
+
+## 3. Test
+
+Use two accounts on two phones, both on this version. Write pass or fail, phone model and Android version for each.
+
+**Notifications (most important).** Close the receiving phone's app first.
+- [ ] 1:1 text, Bangla text, emoji: the banner shows the **real words**, not "New message"
+- [ ] Photo, video, voice, location, sticker: a clear label, never a link or code
+- [ ] Group message: group name, sender and the real words. Also the very first message after joining a group
+- [ ] Five quick messages: all readable. Open the chat: **every message is readable there too**, none says it can't be opened
+- [ ] Same checks with the phone locked, after a restart, and with the app force-stopped (Android delivers nothing after Force stop until the app is opened; that is normal)
+- [ ] Muted chat: no sound. Locked or hidden chat: only "New message", no name
+- [ ] Settings > Notifications & sounds > Show message previews off: "New message" only
+- [ ] Reply, Mark as read and Mute from the banner
+- [ ] Tapping the banner opens the right chat
+
+**Story camera (new).**
+- [ ] First use asks for camera and microphone; refusing shows a button to allow it
+- [ ] Photo, video with sound, switch camera, flash, 3 and 10 second timer
+- [ ] Text story, then close it: the camera fills the screen again
+- [ ] Post a story, view it, reply, react; My Story + button; swipe between people
+
+**Rest of the app.**
+- [ ] Sign in, and sign in through the Hopenity app
+- [ ] Send text, photo, video, file, voice; edit, delete, react, pin
+- [ ] Audio and video call: ringing with the app closed, accept, decline, screen locked
+- [ ] Booking: scroll the list to load more, search, open a person, profile photo and cover
+- [ ] Chithi: write, reply anonymously and with your name, Sent list, open the original from an answered one
+- [ ] Hope AI button: opens the "coming soon" sheet
+- [ ] HopeChat updates: each button opens the right screen; Hopenity links open the Hopenity app
+- [ ] Themes, wallpapers, word effects, dark mode, Bangla, large text
+- [ ] Back button and back gesture on every sheet and full-screen page; keyboard never covers the text box
+
+## 4. Prompt for Claude Code
+
+```text
+You are working on HopeChat (React Native 0.89) on Windows, branch main. Read docs/android-test-guide.md first.
+
+1. Set up and build the Android debug app. It has never been built on Android with react-native-vision-camera 4.7.3 and
+   patches/, so expect native build problems. Fix the cause with the smallest change. Don't change the React Native
+   version and don't break iOS: put package fixes in patches/ with patch-package.
+2. Run it on the connected phone and go through section 3 with me, starting with Notifications. For notification
+   problems read src/services/notifications/decryptNotificationBody.ts and messageNotification.ts.
+3. For each failure: find the cause, fix it, and add a test where one is possible. Run npx jest and npx tsc --noEmit
+   (55 type errors are already there; don't add any).
+
+Rules: never print, commit or share .env or signing passwords. Never log message text or encryption keys. Don't rename or
+remove anything the current public app version uses. Work on a new branch android/2.0-fixes and don't push to main. End with
+a short table: check, pass or fail, fix, phone model.
+```

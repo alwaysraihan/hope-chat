@@ -162,6 +162,11 @@ export function generateOneTimePreKeys(count = ONE_TIME_PREKEY_BATCH): OneTimePr
   return made;
 }
 
+/** Every one-time prekey still held, without consuming any. */
+export function heldOneTimePreKeys(): OneTimePreKey[] {
+  return readOneTime();
+}
+
 /** Find the private half of a one-time prekey a peer consumed. */
 export function takeOneTimePreKey(id: number): Uint8Array | null {
   const all = readOneTime();

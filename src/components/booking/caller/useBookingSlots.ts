@@ -11,14 +11,10 @@ import {
   type PremiumCallProfile,
 } from '../../../services/premiumCallService';
 import { getDeviceTimezone, getLocalMidnightAsUTC, getWeekdayInTimezone } from '../../../utils/timezone';
+import { DURATION_OPTIONS } from './durations';
 import { generateSlotsWithTaken, type SlotEntry } from './slots';
 
-export const DURATION_OPTIONS = [
-  { minutes: 5, label: '5 min', priceKey: 'price5min' as const },
-  { minutes: 15, label: '15 min', priceKey: 'price10min' as const },
-  { minutes: 30, label: '30 min', priceKey: 'price30min' as const },
-  { minutes: 60, label: '1 hour', priceKey: 'price60min' as const },
-];
+export { DURATION_OPTIONS };
 
 /** UTC-based ISO date string (used for API calls: the API stores UTC). */
 function isoDate(d: Date): string {

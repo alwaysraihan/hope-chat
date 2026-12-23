@@ -73,6 +73,7 @@
     "react-native-video": "^6.20.0",
     "react-native-video-trim": "^8.3.5",
     "react-native-view-shot": "^6.4.0",
+    "react-native-vision-camera": "^4.7.3",
     "react-native-voip-push-notification": "^3.4.0",
     "react-native-webview": "^14.0.1",
     "react-native-worklets": "^0.14.1",

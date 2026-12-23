@@ -26,7 +26,7 @@ import {
   View,
 } from 'react-native';
 import { launchImageLibrary } from 'react-native-image-picker';
-import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
+import { KeyboardAvoidingView, KeyboardController } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Video, { type VideoRef } from 'react-native-video';
 import { captureRef } from 'react-native-view-shot';
@@ -469,7 +469,12 @@ const CreateStoryScreen: React.FC<Props> = ({ navigation, route }) => {
 
     let shareMedia = media;
     if (backgroundMode) {
-      Keyboard.dismiss();
+      // Wait for the keyboard to close and the canvas to grow back, or the picture is only as tall as what was left above it.
+      if (KeyboardController.isVisible()) {
+        await KeyboardController.dismiss();
+        await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+        await new Promise<void>(resolve => setTimeout(resolve, 60));
+      }
       const uri = await captureRef(textCanvasRef, {
         format: 'jpg',
         quality: 0.92,
@@ -590,15 +595,19 @@ const CreateStoryScreen: React.FC<Props> = ({ navigation, route }) => {
     navigation.goBack();
   }, [navigation, stopComposerPlayback]);
 
-  // The cross goes back to the camera.
+  // The cross goes back to the camera, or leaves when another screen handed the picture in (a Chithi, say).
   const handleDiscard = useCallback(() => {
+    if (initialImageUri) {
+      handleClose();
+      return;
+    }
     handleRemove();
     setBackgroundMode(false);
     setDrawing(null);
     setTextFont('classic');
     overlays.clear();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [handleRemove, overlays.clear]);
+  }, [initialImageUri, handleClose, handleRemove, overlays.clear]);
 
   const handleOverlayTap = useCallback((item: Overlay) => {
     if (item.kind === 'text') setTextEditing({ item });
@@ -665,7 +674,14 @@ const CreateStoryScreen: React.FC<Props> = ({ navigation, route }) => {
         />
       ) : null}
 
-      <KeyboardAvoidingView behavior="padding" enabled={backgroundMode} style={styles.fill}>
+      {/* Its own view for text: turned off while the keyboard is still closing, it kept the room it had
+          made for the keyboard and left the camera at half height. */}
+      <KeyboardAvoidingView
+        key={backgroundMode ? 'text' : 'canvas'}
+        behavior="padding"
+        enabled={backgroundMode}
+        style={styles.fill}
+      >
         <View style={styles.stage} onLayout={e => setStageHeight(e.nativeEvent.layout.height)}>
           {inCamera ? (
             <StoryCamera

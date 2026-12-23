@@ -4,11 +4,13 @@ import {
   FlatList,
   Pressable,
   RefreshControl,
-  ScrollView,
+  SectionList,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
+import { CalendarCheck, Inbox as InboxIcon } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { launchImageLibrary } from 'react-native-image-picker';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -22,7 +24,6 @@ import {
 import { useChats } from '../context/ChatsContext';
 import { openHopenityProfile } from '../services/hopenityLinking';
 import {
-  fetchMyBookingsOrNull,
   confirmBooking,
   rejectBooking,
   completeBooking,
@@ -40,8 +41,10 @@ import {
 } from '../services/chatService';
 import { currencyForCountry, convertFromUSD } from '../utils/currency';
 import { useColors, type AppColors } from '../context/ThemeContext';
-import { Avatar, Button, Group, NavHeader, SectionLabel } from '../ui';
-import { StatusChip } from '../components/booking/browse/StatusChip';
+import { Button, EmptyState, ErrorState, NavHeader } from '../ui';
+import { BookingRow } from '../components/booking/browse/BookingRow';
+import { byMonth, type MonthSection } from '../components/booking/browse/bookingPages';
+import { useBookingPages } from '../components/booking/browse/useBookingPages';
 import { NextCallCard } from '../components/booking/browse/NextCallCard';
 import { ReceivedCard, type PeerInfo } from '../components/booking/browse/ReceivedCard';
 import { statusWord, isWishPastDue } from '../components/booking/browse/status';
@@ -70,12 +73,10 @@ export default function MyBookingsScreen({ navigation }: Props) {
 
   const [activeTab, setActiveTab] = useState<Tab>('booked');
   const [sub, setSub] = useState<Sub>('upcoming');
-  const [bookedList, setBookedList] = useState<CallBooking[]>([]);
-  const [receivedList, setReceivedList] = useState<CallBooking[]>([]);
-  const [loadingBooked, setLoadingBooked] = useState(true);
-  const [loadFailed, setLoadFailed] = useState(false);
-  const [loadingReceived, setLoadingReceived] = useState(true);
-  const [receivedFailed, setReceivedFailed] = useState(false);
+  const booked = useBookingPages('caller', token);
+  const received = useBookingPages('callee', token);
+  const { items: bookedList, refresh: refreshBooked } = booked;
+  const { items: receivedList, setItems: setReceivedList, refresh: refreshReceived } = received;
   const [refreshing, setRefreshing] = useState(false);
 
   // Cache of peer name/avatar by userId — fed from cached conversations first,
@@ -90,71 +91,41 @@ export default function MyBookingsScreen({ navigation }: Props) {
     null,
   );
 
-  const loadBooked = useCallback(async () => {
-    if (!token) return;
-    try {
-      const data = await fetchMyBookingsOrNull('caller', token);
-      setLoadFailed(data == null);
-      if (data == null) return;
-      setBookedList(
-        data.sort(
-          (a, b) =>
-            new Date(b.scheduledAt).getTime() -
-            new Date(a.scheduledAt).getTime(),
-        ),
-      );
-    } catch {
-      setLoadFailed(true);
-    } finally {
-      setLoadingBooked(false);
-    }
-  }, [token]);
+  const reload = useCallback(() => Promise.all([refreshBooked(), refreshReceived()]), [refreshBooked, refreshReceived]);
 
-  const loadReceived = useCallback(async () => {
-    if (!token) return;
-    try {
-      const data = await fetchMyBookingsOrNull('callee', token);
-      setReceivedFailed(data == null);
-      if (data == null) {
-        setLoadingReceived(false);
-        return;
-      }
-      setReceivedList(
-        data.sort(
-          (a, b) =>
-            new Date(b.scheduledAt).getTime() -
-            new Date(a.scheduledAt).getTime(),
-        ),
-      );
-    } catch {
-      setReceivedFailed(true);
-    }
-    setLoadingReceived(false);
-  }, [token]);
-
-  useEffect(() => {
-    loadBooked();
-    loadReceived();
-  }, [loadBooked, loadReceived]);
+  // Also on return, so a call cancelled, moved or rated on the next screen shows its new status.
+  useFocusEffect(
+    useCallback(() => {
+      void reload();
+    }, [reload]),
+  );
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    await Promise.all([loadBooked(), loadReceived()]);
+    await reload();
     setRefreshing(false);
-  }, [loadBooked, loadReceived]);
+  }, [reload]);
 
   // ── Resolve peer name/avatar for booking cards.
   // Prefer the cached conversation (no network call); fall back to a one-time
   // lookup for peers we don't have a chat with locally yet (booking creation
   // already opens/creates the chat, so this should be rare).
+  const fromBookings = useMemo(() => {
+    const m: Record<string, PeerInfo> = {};
+    for (const b of [...bookedList, ...receivedList])
+      for (const p of [b.caller, b.callee]) if (p?.name) m[p.id] = { name: p.name, avatarUrl: p.avatarUrl };
+    return m;
+  }, [bookedList, receivedList]);
+
   const getPeerInfo = useCallback(
     (peerId: string): PeerInfo | undefined => {
+      if (fromBookings[peerId]) return fromBookings[peerId];
       const fromConvo = conversations.find(cv => cv.peerUserId === peerId);
       if (fromConvo)
         return { name: fromConvo.name, avatarUrl: fromConvo.avatarUrl ?? null };
       return peerInfoMap[peerId];
     },
-    [conversations, peerInfoMap],
+    [conversations, peerInfoMap, fromBookings],
   );
 
   useEffect(() => {
@@ -267,7 +238,7 @@ export default function MyBookingsScreen({ navigation }: Props) {
         setAcceptingId(null);
       }
     },
-    [token, acceptingId],
+    [token, acceptingId, setReceivedList],
   );
 
   // ── Reject booking
@@ -306,7 +277,7 @@ export default function MyBookingsScreen({ navigation }: Props) {
         ],
       );
     },
-    [token, rejectingId],
+    [token, rejectingId, setReceivedList],
   );
 
   // ── Hope Wish: pick video, upload, send as message, mark complete
@@ -368,12 +339,15 @@ export default function MyBookingsScreen({ navigation }: Props) {
         },
       );
     },
-    [token, uploadingBookingId, resolveChatInfo, navigation],
+    [token, uploadingBookingId, resolveChatInfo, navigation, setReceivedList],
   );
 
-  const currentList = activeTab === 'booked' ? bookedList : receivedList;
-  const currentLoading =
-    activeTab === 'booked' ? loadingBooked : loadingReceived;
+  // Requests that still need an answer come first.
+  const receivedSorted = useMemo(() => {
+    const waiting = (b: CallBooking) => b.status === 'PENDING' && new Date(b.scheduledAt).getTime() > now;
+    return [...receivedList.filter(waiting), ...receivedList.filter(b => !waiting(b))];
+  }, [receivedList, now]);
+  const waitingCount = receivedList.filter(b => b.status === 'PENDING' && new Date(b.scheduledAt).getTime() > now).length;
 
   // Booked tab sections.
   const upcoming = useMemo(
@@ -403,38 +377,33 @@ export default function MyBookingsScreen({ navigation }: Props) {
     return openChat(b, 'booked');
   };
 
-  const bookedRow = (b: CallBooking, k: number) => {
+  const bookedRow = (b: CallBooking, index: number, count: number) => {
     const info = getPeerInfo(b.calleeId);
     const st = statusWord(b, c, viewerCurrency);
     const when = new Date(b.scheduledAt);
     const refunded = b.refundedAmount ? convertFromUSD(b.refundedAmount, viewerCurrency).display : null;
     const day = `${fmtDay(when)}, ${fmtTime(when)}`;
-    const title = info?.name ?? (b.isHopeWish ? 'Creator' : 'Hopenity user');
-    const subText =
+    const line =
       b.status === 'NO_SHOW' ? `${fmtDay(when)} · ${refunded ?? 'Full amount'} refunded`
       : b.status === 'CANCELLED' ? `${fmtDay(when)}${refunded ? ` · ${refunded} refunded` : ''}`
-      : b.status === 'COMPLETED' && !b.isHopeWish ? `${fmtDay(when)} · rate this call`
-      : b.isHopeWish && b.status === 'CONFIRMED' ? `Hope Wish · ${isWishPastDue(b) ? 'was due' : 'video due'} ${fmtDay(when)}`
-      : b.isHopeWish ? `Hope Wish · ${fmtDay(when)}`
+      : b.status === 'COMPLETED' && !b.isHopeWish ? `${day} · tap to rate`
+      : b.isHopeWish && b.status === 'CONFIRMED' ? `${isWishPastDue(b) ? 'Was due' : 'Due'} ${fmtDay(when)}`
+      : b.isHopeWish ? fmtDay(when)
       : day;
     return (
-      <Pressable
-        key={b.id}
+      <BookingRow
+        name={info?.name ?? (b.isHopeWish ? 'Creator' : 'Hopenity user')}
+        uri={info?.avatarUrl}
+        what={b.isHopeWish ? 'Hope Wish video' : `Video call · ${b.durationMinutes} min${b.callType === 'group' ? ' · Group' : ''}`}
+        when={line}
+        chip={{ kind: st.kind, label: st.label }}
+        price={b.totalAmount > 0 ? convertFromUSD(b.totalAmount, viewerCurrency).display : null}
+        wish={b.isHopeWish}
+        first={index === 0}
+        last={index === count - 1}
+        busy={openingBookingId === b.id}
         onPress={() => rowPress(b)}
-        accessibilityRole="button"
-        accessibilityLabel={`${title}. ${subText}. ${st.label}`}
-        style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 12, minHeight: 64, backgroundColor: pressed ? c.surface2 : 'transparent' })}
-      >
-        {k > 0 ? <View style={{ position: 'absolute', top: 0, left: 70, right: 0, height: 0.5, backgroundColor: c.hairline }} /> : null}
-        <Avatar uri={info?.avatarUrl} name={info?.name} size={44} />
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={{ fontSize: 15.5, fontWeight: '700', color: c.textPrimary }} numberOfLines={1}>{title}</Text>
-          <Text style={{ fontSize: 13.5, color: c.textSecondary }} numberOfLines={2}>{subText}</Text>
-          <View style={{ alignSelf: 'flex-start', marginTop: 6 }}>
-            <StatusChip kind={st.kind} label={st.label} />
-          </View>
-        </View>
-      </Pressable>
+      />
     );
   };
 
@@ -463,44 +432,30 @@ export default function MyBookingsScreen({ navigation }: Props) {
     );
   })() : null;
 
-  const bookedBody = (
-    <>
-      {sub === 'upcoming' ? (
-        <>
-          {heroCard}
-          {later.length ? (
-            <>
-              <SectionLabel>{hero ? 'Later' : 'Upcoming'}</SectionLabel>
-              <Group>{later.map(bookedRow)}</Group>
-            </>
-          ) : null}
-          {wishesActive.length ? (
-            <>
-              <SectionLabel>Hope Wishes in progress</SectionLabel>
-              <Group>{wishesActive.map(bookedRow)}</Group>
-            </>
-          ) : null}
-          {!hero && !later.length && !wishesActive.length ? emptyBox('No upcoming bookings', 'When you book a call or Hope Wish, it will appear here.') : null}
-        </>
-      ) : earlier.length ? (
-        <>
-          <SectionLabel>Earlier</SectionLabel>
-          <Group>{earlier.map(bookedRow)}</Group>
-        </>
-      ) : (
-        emptyBox('Nothing yet', 'Finished calls and refunds show up here.')
-      )}
-    </>
+  const sections = useMemo<MonthSection[]>(
+    () =>
+      sub === 'past'
+        ? byMonth(earlier)
+        : [
+            ...(later.length ? [{ title: hero ? 'Later' : 'Upcoming', data: later }] : []),
+            ...(wishesActive.length ? [{ title: 'Hope Wishes in progress', data: wishesActive }] : []),
+          ],
+    [sub, earlier, later, hero, wishesActive],
   );
 
-  function emptyBox(title: string, body: string) {
-    return (
-      <View style={s.empty}>
-        <Text style={s.emptyTitle}>{title}</Text>
-        <Text style={s.emptySub}>{body}</Text>
-      </View>
-    );
-  }
+  /** Under a list: a spinner while the next page loads, or a way to try again. */
+  const footer = (pages: typeof booked) =>
+    pages.loadingMore ? (
+      <ActivityIndicator style={s.footer} color={c.primary} />
+    ) : pages.moreFailed ? (
+      <Pressable onPress={() => void pages.loadMore()} accessibilityRole="button" style={s.moreFailed}>
+        <Text style={{ fontSize: 14, fontWeight: '600', color: c.primaryStrong }}>Couldn’t load more. Try again</Text>
+      </Pressable>
+    ) : undefined;
+  const next = (pages: typeof booked) => () => {
+    if (pages.more && !pages.moreFailed) void pages.loadMore();
+  };
+  const emptyIcon = <CalendarCheck size={34} color={c.textSecondary} />;
 
   return (
     <View style={s.safe}>
@@ -511,8 +466,8 @@ export default function MyBookingsScreen({ navigation }: Props) {
         <View style={s.segWrap}>
           {(
             [
-              { key: 'booked', label: 'Booked', count: bookedList.length },
-              { key: 'received', label: 'Received', count: receivedList.length },
+              { key: 'booked', label: 'Booked', count: 0 },
+              { key: 'received', label: 'Received', count: waitingCount },
             ] as { key: Tab; label: string; count: number }[]
           ).map(({ key, label, count }) => (
             <Pressable
@@ -524,7 +479,7 @@ export default function MyBookingsScreen({ navigation }: Props) {
             >
               <Text style={[s.segText, activeTab === key && { color: c.textPrimary }]}>
                 {label}
-                {count > 0 ? ` (${count})` : ''}
+                {count > 0 ? ` · ${count} new` : ''}
               </Text>
             </Pressable>
           ))}
@@ -547,34 +502,54 @@ export default function MyBookingsScreen({ navigation }: Props) {
         </View>
       ) : null}
 
-      {currentLoading ? (
+      {(activeTab === 'booked' ? booked : received).loading ? (
         <View style={s.center}>
           <ActivityIndicator size="large" color={c.primary} />
           <Text style={s.loadingText}>Loading bookings…</Text>
         </View>
       ) : activeTab === 'booked' ? (
-        <ScrollView
+        <SectionList
+          key={sub}
+          sections={sections}
+          keyExtractor={b => String(b.id)}
+          renderItem={({ item, index, section }) => bookedRow(item, index, section.data.length)}
+          renderSectionHeader={({ section }) => (
+            <Text style={s.month} accessibilityRole="header">{section.title}</Text>
+          )}
+          stickySectionHeadersEnabled={false}
+          ListHeaderComponent={sub === 'upcoming' ? heroCard ?? undefined : undefined}
+          ListFooterComponent={footer(booked)}
+          onEndReached={next(booked)}
+          onEndReachedThreshold={0.5}
+          initialNumToRender={10}
           contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}
           showsVerticalScrollIndicator={false}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={c.primary} />}
-        >
-          {loadFailed && !bookedList.length ? (
-            <View style={s.empty}>
-              <Text style={s.emptyTitle}>Couldn’t load your bookings</Text>
-              <Text style={s.emptySub}>Check your connection and try again.</Text>
-              <Button
-                variant="secondary"
-                title="Try again"
-                onPress={() => { setLoadingBooked(true); loadBooked(); }}
-                style={{ marginTop: 14, alignSelf: 'center', minWidth: 160 }}
+          ListEmptyComponent={
+            booked.failed && !bookedList.length ? (
+              <ErrorState
+                title="Couldn’t load your bookings"
+                onRetry={() => { booked.setLoading(true); void refreshBooked(); }}
               />
-            </View>
-          ) : bookedBody}
-        </ScrollView>
+            ) : booked.loadingMore || (sub === 'upcoming' && hero) ? undefined : sub === 'upcoming' ? (
+              <EmptyState
+                icon={emptyIcon}
+                title="No upcoming bookings"
+                body="When you book a call or Hope Wish, it will appear here."
+                action={<Button title="Find someone to book" onPress={() => navigation.navigate('BottomTab', { screen: 'Booking' } as any)} />}
+              />
+            ) : (
+              <EmptyState icon={emptyIcon} title="Nothing yet" body="Finished calls and refunds show up here." />
+            )
+          }
+        />
       ) : (
         <FlatList
-          data={currentList}
+          data={receivedSorted}
           keyExtractor={item => String(item.id)}
+          onEndReached={next(received)}
+          onEndReachedThreshold={0.5}
+          ListFooterComponent={footer(received)}
           renderItem={({ item }) => {
             const peerId = item.callerId;
             return (
@@ -599,18 +574,18 @@ export default function MyBookingsScreen({ navigation }: Props) {
           showsVerticalScrollIndicator={false}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={c.primary} />}
           ListEmptyComponent={
-            receivedFailed ? (
-              <View style={s.empty}>
-                <Text style={s.emptyTitle}>Couldn’t load your requests</Text>
-                <Text style={s.emptySub}>Check your connection and try again.</Text>
-                <Button
-                  variant="secondary"
-                  title="Try again"
-                  onPress={() => { setLoadingReceived(true); loadReceived(); }}
-                  style={{ marginTop: 14, alignSelf: 'center', minWidth: 160 }}
-                />
-              </View>
-            ) : emptyBox('No requests yet', 'When someone books a call with you, it will appear here.')
+            received.failed ? (
+              <ErrorState
+                title="Couldn’t load your requests"
+                onRetry={() => { received.setLoading(true); void refreshReceived(); }}
+              />
+            ) : (
+              <EmptyState
+                icon={<InboxIcon size={34} color={c.textSecondary} />}
+                title="No requests yet"
+                body="When someone books a call with you, it will appear here."
+              />
+            )
           }
         />
       )}
@@ -630,7 +605,7 @@ const sFunc = (c: AppColors) =>
     list: { paddingTop: 4, paddingBottom: 40 },
     center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10 },
     loadingText: { fontSize: 14, color: c.textSecondary },
-    empty: { alignItems: 'center', paddingHorizontal: 40, paddingTop: 70, gap: 10 },
-    emptyTitle: { fontSize: 16, fontWeight: '700', color: c.textPrimary, textAlign: 'center' },
-    emptySub: { fontSize: 13, color: c.textSecondary, textAlign: 'center', lineHeight: 19 },
+    month: { fontSize: 13, fontWeight: '600', color: c.textSecondary, paddingHorizontal: 28, paddingTop: 14, paddingBottom: 8 },
+    footer: { paddingVertical: 20 },
+    moreFailed: { minHeight: 48, alignItems: 'center', justifyContent: 'center', marginTop: 8 },
   });

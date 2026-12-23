@@ -9,6 +9,7 @@ import { OfficialAvatar, OfficialBadge } from '../components/official/OfficialAv
 import { clearChatNotification } from '../services/notifications/messageNotification';
 import MediaPreviewModal from '../components/message/ImagePreviewModal';
 import { officialTarget } from '../services/v2/officialLinks';
+import { setPendingPeerLink } from '../services/peerDeepLink';
 import { Toast } from '../components/Toast';
 import UpdateCard from '../components/official/UpdateCard';
 import {
@@ -52,6 +53,11 @@ export default function OfficialChatScreen() {
     const failed = () => Toast.error("Couldn't open this link.");
     if (!to) return void Toast.info('Update HopeChat to open this.');
     if (to.kind === 'screen') return void nav.navigate(to.name, to.params);
+    if (to.kind === 'chat') {
+      // The chat list opens it: that finds the existing chat or starts one.
+      nav.navigate('BottomTab', { screen: 'Home' });
+      return setPendingPeerLink({ peerId: to.peerId, displayName: to.name });
+    }
     if (to.kind === 'web') return void Linking.openURL(to.web).catch(failed);
     Linking.canOpenURL(to.app)
       .then(ok => Linking.openURL(ok ? to.app : to.web))

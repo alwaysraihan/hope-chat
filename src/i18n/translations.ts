@@ -37,6 +37,8 @@ const translations = {
     stories_title:       'Stories',
     stories_sub:         'Tap + Story to share yours',
     add_story:           'Add story',
+    my_story:            'My story',
+    view_story:          'View story',
 
     // ── Settings ───────────────────────────────────────────────────────────
     settings:                   'Settings',
@@ -348,6 +350,8 @@ const translations = {
     stories_title:       'স্টোরি',
     stories_sub:         'শেয়ার করতে + Story চাপুন',
     add_story:           'স্টোরি যোগ করুন',
+    my_story:            'আমার স্টোরি',
+    view_story:          'স্টোরি দেখুন',
 
     // ── Settings ───────────────────────────────────────────────────────────
     settings:                   'সেটিংস',
