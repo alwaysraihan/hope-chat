@@ -60,8 +60,9 @@ import {
   type GroupCallState,
 } from '../services/groupService';
 import { callSocket } from '../services/callSocket';
-import { fetchChatTheme } from '../services/userSettingsService';
-import { getEffectiveAppearance, getConvAppearance, setConvAppearance } from '../services/chatPrefs';
+import { fetchChatReadReceipts, fetchChatTheme } from '../services/userSettingsService';
+import { getEffectiveAppearance, getConvAppearance, setConvAppearance, areChatReceiptsOn, setChatReceiptsOn } from '../services/chatPrefs';
+import { withoutSeen } from '../services/chatReceipts';
 import { Toast } from '../components/Toast';
 import { THEME_1, THEME_2, THEME_3, THEME_4, THEME_5 } from '../assets';
 import { formatLastSeenLine } from '../utils/formatLastSeen';
@@ -534,6 +535,27 @@ const InboxScreenInner: React.FC<
     };
   }, [token, conversation.id, themeIsV2]);
 
+  // Read receipts for this chat: the local copy at once (re-read on focus, after chat settings), then the
+  // server's, which another device may have changed. Off means no "Seen" here, cached messages included.
+  const [receiptsOn, setReceiptsOn] = useState(() => areChatReceiptsOn(conversation.id, themeIsV2));
+  useFocusEffect(
+    useCallback(() => {
+      setReceiptsOn(areChatReceiptsOn(conversation.id, themeIsV2));
+    }, [conversation.id, themeIsV2]),
+  );
+  useEffect(() => {
+    if (!token || !conversation.id) return undefined;
+    let cancelled = false;
+    void fetchChatReadReceipts(conversation.id, token, themeIsV2).then(remote => {
+      if (cancelled || remote === null) return;
+      setChatReceiptsOn(conversation.id, themeIsV2, remote);
+      setReceiptsOn(remote);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [token, conversation.id, themeIsV2]);
+
   // The peer changed the shared theme while this thread is open: apply it now,
   // not on the next visit.
   useEffect(() => {
@@ -824,6 +846,7 @@ const InboxScreenInner: React.FC<
         <SendPop active={isOwn && !!ext.pending}>
         <ChatMessageBox
           {...props}
+          currentMessage={receiptsOn ? props.currentMessage : withoutSeen(raw)}
           position={position}
           isGroup={conversation.isGroup}
           refreshTrigger={refreshTrigger}
@@ -856,6 +879,7 @@ const InboxScreenInner: React.FC<
       hopenityProfile?.userId,
       conversation.peerUserId,
       conversation.isGroup,
+      receiptsOn,
     ],
   );
 

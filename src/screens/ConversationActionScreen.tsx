@@ -82,6 +82,7 @@ import { useAppSelector as useSel } from '../hooks/redux';
 import { selectHopenityProfile } from '../redux/features/auth/authSlice';
 import { sendReport } from '../services/reportAbuse';
 import ReportSheet from '../components/chatinfo/ReportSheet';
+import ReadReceiptsRow from '../components/chatinfo/ReadReceiptsRow';
 import { Toast } from '../components/Toast';
 
 import { Dialog } from '../components/AppDialog';
@@ -519,6 +520,7 @@ const ConversationActionScreen: React.FC<Props> = ({ navigation, route }) => {
         <SectionLabel>Privacy & safety</SectionLabel>
         <Group>
           <Row first icon={tile(Timer, '')} iconBg="#3A3A44" title="Disappearing messages" onPress={() => navigation.navigate('DisappearingMessages', { conversationId, isGroup: !!isGroup, peerUserId: peerUserId ? String(peerUserId) : undefined, isV1Chat: !!isV1Chat })} />
+          <ReadReceiptsRow conversationId={conversationId} v2={useV2Block} />
           <Row icon={tile(KeyRound, '')} iconBg={colorss.success} title="Verify encryption" onPress={() => navigation.navigate('SafetyNumber', { peerUserId, peerName: conversationName })} />
           {!isGroup ? <Row icon={tile(ShieldCheck, '')} iconBg="#0A84FF" title="Message permissions" onPress={() => navigation.navigate('MessagePermissions')} /> : null}
           {!isGroup ? <Row icon={tile(TypeIcon, '')} iconBg="#8E8E99" title="Typing indicator" onPress={() => navigation.navigate('TypingIndicator')} /> : null}

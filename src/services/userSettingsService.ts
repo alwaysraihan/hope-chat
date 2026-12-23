@@ -303,6 +303,52 @@ export async function saveChatTheme(
   }
 }
 
+/** This user's read receipts switch for one chat; null when it could not be read. */
+export async function fetchChatReadReceipts(
+  conversationId: string,
+  token: string,
+  v2?: boolean,
+): Promise<boolean | null> {
+  if (!token) return null;
+  try {
+    const res = await fetch(
+      `${API_BASE_URL}/api/v1/chats/${encodeURIComponent(conversationId)}/read-receipts${sharedPrefScope(v2)}`,
+      { headers: { Authorization: bearer(token) } },
+    );
+    if (!res.ok) return null;
+    const json = await res.json().catch(() => null);
+    const enabled = (json?.responseObject ?? json?.data ?? json)?.enabled;
+    return typeof enabled === 'boolean' ? enabled : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function patchChatReadReceipts(
+  conversationId: string,
+  enabled: boolean,
+  token: string,
+  v2?: boolean,
+): Promise<boolean> {
+  if (!token) return false;
+  try {
+    const res = await fetch(
+      `${API_BASE_URL}/api/v1/chats/${encodeURIComponent(conversationId)}/read-receipts${sharedPrefScope(v2)}`,
+      {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: bearer(token),
+        },
+        body: JSON.stringify({ enabled }),
+      },
+    );
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
 /** Set or clear a nickname for a peer in a conversation. */
 export async function saveNickname(
   conversationId: string,
