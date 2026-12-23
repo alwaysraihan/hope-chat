@@ -7,6 +7,7 @@ import { useColors } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { useT } from '../../hooks/useT';
 import { Button } from '../../ui';
+import { skipWhileClosed } from '../../ui/skipWhileClosed';
 import { coordsText, formatClock, locationText, type LatLng } from '../../services/location/geo';
 import { locate, openLocationSettings, type LocateFailure } from '../../services/location/locate';
 import type { StartLiveResult } from '../../services/location/liveStore';
@@ -26,13 +27,15 @@ type Props = {
   onStartLive?: (coords: LatLng, plan: LivePlan['id']) => Promise<StartLiveResult>;
 };
 
-export default function LocationPicker(props: Props) {
+function LocationPicker(props: Props) {
   return (
     <Modal visible={props.visible} animationType="slide" onRequestClose={props.onClose} statusBarTranslucent navigationBarTranslucent>
       <SafeAreaProvider>{props.visible ? <PickerBody {...props} /> : null}</SafeAreaProvider>
     </Modal>
   );
 }
+
+export default React.memo(LocationPicker, skipWhileClosed);
 
 function PickerBody({ onClose, onSendOnce, onStartLive }: Props) {
   const c = useColors();

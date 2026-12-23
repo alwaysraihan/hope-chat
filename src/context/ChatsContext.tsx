@@ -204,6 +204,10 @@ type ChatsActions = Pick<ChatsContextValue, 'setConversations' | 'reloadConversa
 
 const ChatsActionsContext = createContext<ChatsActions | null>(null);
 
+/** Only the number on the Chats tab: with `useChats` every message anywhere rebuilt all the tabs. */
+const UnreadChatsContext = createContext(0);
+export const useUnreadChatCount = (): number => useContext(UnreadChatsContext);
+
 export function useChatsActions(): ChatsActions {
   const ctx = useContext(ChatsActionsContext);
   if (!ctx) {
@@ -1900,9 +1904,16 @@ export function ChatsProvider({ children }: { children: React.ReactNode }) {
     [reloadConversations],
   );
 
+  const unreadChats = useMemo(
+    () => shownConversations.filter(c => !c.needsAcceptance && (c.unreadCount ?? 0) > 0).length,
+    [shownConversations],
+  );
+
   return (
     <ChatsActionsContext.Provider value={actions}>
-      <ChatsContext.Provider value={value}>{children}</ChatsContext.Provider>
+      <UnreadChatsContext.Provider value={unreadChats}>
+        <ChatsContext.Provider value={value}>{children}</ChatsContext.Provider>
+      </UnreadChatsContext.Provider>
     </ChatsActionsContext.Provider>
   );
 }

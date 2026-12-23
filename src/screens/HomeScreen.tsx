@@ -13,7 +13,7 @@ import {
   Pressable,
 } from 'react-native';
 import Header, { type HeaderChip } from '../components/home/Header';
-import StoryItem, { type StoryOrigin } from '../components/home/StoryItem';
+import StoryItem, { sameTile, type StoryOrigin } from '../components/home/StoryItem';
 import HopeSheet from '../components/hope/HopeSheet';
 import ConversationItem from '../components/home/ConversationItem';
 import PageSwitcherModal from '../components/home/PageSwitcherModal';
@@ -984,6 +984,14 @@ const HomeScreen: React.FC<Props> = ({ navigation, route }) => {
 
   // StoryItem only repaints when what it shows changes, so its handlers look up
   // the newest tile at press time instead of keeping the first one.
+  // The same tiles keep the same array, so a new message does not walk through every story.
+  const shownStrip = useRef(combinedStripItems);
+  const stripItems = useMemo(() => {
+    const was = shownStrip.current;
+    const same = was.length === combinedStripItems.length && was.every((x, i) => sameTile({ item: x }, { item: combinedStripItems[i] }));
+    if (!same) shownStrip.current = combinedStripItems;
+    return shownStrip.current;
+  }, [combinedStripItems]);
   const stripRef = useRef(combinedStripItems);
   stripRef.current = combinedStripItems;
   const renderStoryItem = useCallback(
@@ -1010,8 +1018,10 @@ const HomeScreen: React.FC<Props> = ({ navigation, route }) => {
           <View style={styles.storySection}>
             <View style={styles.storyStripRow}>
               <FlatList
-                data={combinedStripItems}
+                data={stripItems}
                 renderItem={renderStoryItem}
+                initialNumToRender={6}
+                windowSize={5}
                 keyExtractor={item => item.id}
                 horizontal
                 showsHorizontalScrollIndicator={false}
@@ -1026,13 +1036,10 @@ const HomeScreen: React.FC<Props> = ({ navigation, route }) => {
     ),
     [
       activePage,
-      combinedStripItems,
-      activeFilter,
-      navigation,
+      stripItems,
+      renderStoryItem,
       showStoryStrips,
       styles,
-      official,
-      colorss,
     ],
   );
 
@@ -1052,7 +1059,7 @@ const HomeScreen: React.FC<Props> = ({ navigation, route }) => {
     [openFriendChat, styles.friendName, styles.friendRow, colorss.surface],
   );
 
-  const chips: HeaderChip[] = TABS.filter(
+  const chips = useMemo<HeaderChip[]>(() => TABS.filter(
     tab =>
       // A page has no friends of its own, and no message-request queue.
       !(activePage && (tab.key === 'friends' || tab.key === 'requests')),
@@ -1070,10 +1077,11 @@ const HomeScreen: React.FC<Props> = ({ navigation, route }) => {
         setActiveFilter(tab.key);
       },
     };
-  });
+  }), [activePage, pendingRequestCount, unreadChatCount, activeFilter, navigation]);
 
-  return (
-    <View style={styles.safeArea}>
+  // Elements kept as they are while the list below changes, so a new message redraws its row and nothing else.
+  const topBar = useMemo(
+    () => (
       <Header
         onSearch={() => navigation.navigate('Search')}
         onNewChat={() => navigation.navigate('NewChat')}
@@ -1085,7 +1093,22 @@ const HomeScreen: React.FC<Props> = ({ navigation, route }) => {
         chips={chips}
         onHope={() => setHopeOpen(true)}
       />
-      <HopeSheet visible={hopeOpen} userId={String(userId)} onClose={() => setHopeOpen(false)} />
+    ),
+    [navigation, activePage, profile?.avatarUrl, profile?.displayName, chips],
+  );
+  const hopeSheet = useMemo(
+    () => <HopeSheet visible={hopeOpen} userId={String(userId)} onClose={() => setHopeOpen(false)} />,
+    [hopeOpen, userId],
+  );
+  const switcher = useMemo(
+    () => <PageSwitcherModal visible={switcherOpen} onClose={() => setSwitcherOpen(false)} />,
+    [switcherOpen],
+  );
+
+  return (
+    <View style={styles.safeArea}>
+      {topBar}
+      {hopeSheet}
       <View style={styles.container}>
         {activeFilter === 'friends' ? (
           <FlatList<HopenityFriend>
@@ -1173,7 +1196,7 @@ const HomeScreen: React.FC<Props> = ({ navigation, route }) => {
           />
         )}
       </View>
-      <PageSwitcherModal visible={switcherOpen} onClose={() => setSwitcherOpen(false)} />
+      {switcher}
       {sp.sheets}
     </View>
   );

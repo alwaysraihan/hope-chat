@@ -85,7 +85,6 @@ const MAX_BUBBLE_WIDTH = SCREEN_WIDTH * 0.76;
 
 type ChatMessageBoxProps = {
   onPressReactions?: () => void;
-  refreshTrigger?: number;
   isGroup?: boolean;
   /** Called when the sender avatar/name is tapped in a group message. */
   onSenderPress?: (userId: string, name: string) => void;

@@ -591,6 +591,7 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
           chatId={String(threadId)}
           groupName={threadName}
           onClose={() => setShowPoll(false)}
+          sealOutgoing={sealOutgoing}
         />
       ) : null}
       <SchedulePicker

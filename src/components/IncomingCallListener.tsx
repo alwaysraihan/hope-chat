@@ -722,7 +722,8 @@ const IncomingCallListener = () => {
           }
         }
       } catch (e) {
-        console.warn('[HopeChat] FCM getToken / register', e);
+        // Normal until iOS has registered the phone (and always on a simulator without push): retried below.
+        if ((e as { code?: string })?.code !== 'messaging/unregistered') console.warn('[HopeChat] FCM getToken / register', e);
       }
 
       if (ok) return;
@@ -761,7 +762,7 @@ const IncomingCallListener = () => {
           );
           // Guard: if a call_cancelled FCM already arrived in-process, don't
           // join a dead LiveKit room.
-          if (!parsed || isCallCancelled(parsed.liveKitRoom)) {
+          if (!parsed || isCallCancelled(parsed.liveKitRoom, parsed.sentAtMs)) {
             if (__DEV__) console.log('[HopeChat DEBUG][fg] pending auto-accept dropped', { parsed, cancelled: parsed && isCallCancelled(parsed.liveKitRoom) });
             return;
           }
@@ -1106,7 +1107,7 @@ const IncomingCallListener = () => {
       // needs to feed the app's own ring state (missed-call bookkeeping,
       // duplicate-suppression) the same way an FCM `incoming_call` push does.
       const parsed = parseIncomingCallPayload(data);
-      if (parsed && !isCallCancelled(parsed.liveKitRoom)) {
+      if (parsed && !isCallCancelled(parsed.liveKitRoom, parsed.sentAtMs)) {
         navigateIncomingCall(parsed);
       }
     });

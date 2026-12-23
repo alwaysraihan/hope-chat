@@ -1,12 +1,13 @@
 import React from 'react';
 import SheetModal from '../../ui/SheetModal';
+import { skipWhileClosed } from '../../ui/skipWhileClosed';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { X } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColors } from '../../context/ThemeContext';
 
 /** Shared bottom sheet shell for the Phase 6 sheets (scrim tap closes, title is a header for screen readers). */
-export default function SheetFrame({
+function SheetFrame({
   visible,
   title,
   onClose,
@@ -38,3 +39,5 @@ export default function SheetFrame({
     </SheetModal>
   );
 }
+
+export default React.memo(SheetFrame, skipWhileClosed);

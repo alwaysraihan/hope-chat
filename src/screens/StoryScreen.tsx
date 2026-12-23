@@ -108,6 +108,51 @@ type Tile = {
   ringIndex: number;
 };
 
+const NO_RINGS: StoryRing[] = [];
+
+type PersonRowProps = {
+  person: ConversationSummary;
+  label: string;
+  styles: ReturnType<typeof stylesFunc>;
+  dotBorder: string;
+  onOpen: (c: ConversationSummary) => void;
+};
+
+/** One person under the stories. Redrawn only when what it shows changes, not on every message. */
+const PersonRow = React.memo(
+  function PersonRow({ person, label, styles, dotBorder, onOpen }: PersonRowProps) {
+    return (
+      <TouchableOpacity style={styles.person} onPress={() => onOpen(person)} activeOpacity={0.7} accessibilityLabel={`Chat with ${person.name}`}>
+        <View>
+          {person.avatarUrl ? (
+            <FastImage source={{ uri: person.avatarUrl }} style={styles.personImg} />
+          ) : (
+            <View style={[styles.personImg, styles.avatarFall]}>
+              <Text style={styles.avatarChr}>{(person.name || '?').charAt(0).toUpperCase()}</Text>
+            </View>
+          )}
+          {person.isOnline ? <View style={[styles.personDot, { borderColor: dotBorder }]} /> : null}
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.personName} numberOfLines={1}>{person.name}</Text>
+          {label ? <Text style={[styles.personSub, person.isOnline && { color: '#22C55E' }]}>{label}</Text> : null}
+        </View>
+      </TouchableOpacity>
+    );
+  },
+  (a, b) =>
+    // Everything shown, and everything opening the chat uses.
+    a.person.id === b.person.id &&
+    a.person.name === b.person.name &&
+    a.person.avatarUrl === b.person.avatarUrl &&
+    a.person.isOnline === b.person.isOnline &&
+    a.person.peerUserId === b.person.peerUserId &&
+    a.label === b.label &&
+    a.styles === b.styles &&
+    a.dotBorder === b.dotBorder &&
+    a.onOpen === b.onOpen,
+);
+
 const StoriesScreen = () => {
   const t = useT();
   const { colors } = useAppTheme();
@@ -138,7 +183,6 @@ const StoriesScreen = () => {
   }, [userId]);
 
   const loadStories = useCallback(async () => {
-    setRefreshing(true);
     try {
       const fetched = await fetchStoryFeedOrThrow(token);
       setFeedState('ok');
@@ -149,10 +193,14 @@ const StoriesScreen = () => {
     } catch {
       // Keep whatever is already shown; an empty feed with a failed load shows an error, never "No stories yet".
       setFeedState('error');
-    } finally {
-      setRefreshing(false);
     }
   }, [token, userId]);
+
+  // The spinner is for a pull only: on every return to this tab it pushed the whole grid down.
+  const pullToRefresh = useCallback(() => {
+    setRefreshing(true);
+    void loadStories().finally(() => setRefreshing(false));
+  }, [loadStories]);
 
   // A story deleted from the viewer only updated the viewer's own local
   // cache — this screen keeps an independent copy of the feed, so without
@@ -232,9 +280,14 @@ const StoriesScreen = () => {
     [activePage, userId, giftedChatUser?._id],
   );
 
+  // Prefer real API rings; fall back to conversation-derived placeholder rings. With real ones the chat
+  // list is not used here, so a new message must not rebuild every story card.
+  const hasApiRings = apiRings.length > 0;
+  const convRings = useMemo(
+    () => (hasApiRings ? NO_RINGS : storyRingsFromConversations(conversations)),
+    [hasApiRings, conversations],
+  );
   const { rings, tiles } = useMemo(() => {
-    // Prefer real API rings; fall back to conversation-derived placeholder rings
-    const convRings = storyRingsFromConversations(conversations);
     const source: StoryRing[] = apiRings.length > 0 ? apiRings : convRings;
     // Own story first so a freshly posted one is never buried mid-grid.
     const others = source.filter(r => !isMyRing(r));
@@ -268,7 +321,7 @@ const StoriesScreen = () => {
       });
     });
     return { rings: ringsList, tiles: list };
-  }, [conversations, apiRings, t.add_story, isMyRing]);
+  }, [convRings, apiRings, t.add_story, isMyRing]);
 
   const onTile = useCallback(
     (tile: Tile, origin?: StoryOrigin) => {
@@ -418,27 +471,12 @@ const StoriesScreen = () => {
     [stackNav, localUserId],
   );
 
-  const renderPerson: ListRenderItem<ConversationSummary> = ({ item }) => {
-    const label = activeLabel(item);
-    return (
-      <TouchableOpacity style={styles.person} onPress={() => openChat(item)} activeOpacity={0.7} accessibilityLabel={`Chat with ${item.name}`}>
-        <View>
-          {item.avatarUrl ? (
-            <FastImage source={{ uri: item.avatarUrl }} style={styles.personImg} />
-          ) : (
-            <View style={[styles.personImg, styles.avatarFall]}>
-              <Text style={styles.avatarChr}>{(item.name || '?').charAt(0).toUpperCase()}</Text>
-            </View>
-          )}
-          {item.isOnline ? <View style={[styles.personDot, { borderColor: colors.background }]} /> : null}
-        </View>
-        <View style={{ flex: 1 }}>
-          <Text style={styles.personName} numberOfLines={1}>{item.name}</Text>
-          {label ? <Text style={[styles.personSub, item.isOnline && { color: '#22C55E' }]}>{label}</Text> : null}
-        </View>
-      </TouchableOpacity>
-    );
-  };
+  const renderPerson: ListRenderItem<ConversationSummary> = useCallback(
+    ({ item }) => (
+      <PersonRow person={item} label={activeLabel(item)} styles={styles} dotBorder={colors.background} onOpen={openChat} />
+    ),
+    [styles, colors.background, openChat],
+  );
 
   const hasRealStories = apiRings.length > 0;
   const storiesNote =
@@ -450,13 +488,22 @@ const StoriesScreen = () => {
       <EmptyState title="No stories yet" body="When your friends share stories, they show up here." />
     ) : null;
 
-  const header = (
-    <View>
+  const grid = useMemo(
+    () => (
       <View style={styles.grid}>
         {tiles.map(tl => (
           <React.Fragment key={tl.id}>{renderTile({ item: tl, index: 0, separators: null as any })}</React.Fragment>
         ))}
       </View>
+    ),
+    // renderTile only uses these.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [tiles, styles, colors, myAvatar, onTile],
+  );
+
+  const header = (
+    <View>
+      {grid}
       {people.length > 0 ? storiesNote : null}
       <Text style={styles.section}>{activeCount > 0 ? `Active now (${activeCount})` : 'Your people'}</Text>
     </View>
@@ -481,7 +528,7 @@ const StoriesScreen = () => {
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
-            onRefresh={loadStories}
+            onRefresh={pullToRefresh}
             tintColor={colors.primary}
           />
         }

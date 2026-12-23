@@ -11,14 +11,8 @@ import CustomTabBar, { TAB_LABELS } from '../components/CustomTabBar';
 import { BottomTabNavigatorParamList } from '../types/navigators';
 import { useLanguage } from '../context/LanguageContext';
 import { useColors } from '../context/ThemeContext';
-import { useChats } from '../context/ChatsContext';
+import { useUnreadChatCount } from '../context/ChatsContext';
 import { lockLeaveChatsSessions } from '../services/v2/chatLock';
-
-/** Chats with unread messages, the prototype's badge on the Chats tab. */
-export function useUnreadChatCount(): number {
-  const { conversations } = useChats();
-  return React.useMemo(() => conversations.filter(c => !c.needsAcceptance && (c.unreadCount ?? 0) > 0).length, [conversations]);
-}
 
 /**
  * HopeChat 2.0 tab bar.

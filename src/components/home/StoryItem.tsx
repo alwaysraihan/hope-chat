@@ -242,7 +242,7 @@ const styles = themedStyles(() => StyleSheet.create({
 }));
 
 /** Redraw only when what the tile shows changes (handlers are rebuilt on every list refresh). */
-function sameTile(a: { item: StoryLike }, b: { item: StoryLike }): boolean {
+export function sameTile(a: { item: StoryLike }, b: { item: StoryLike }): boolean {
   const x = a.item;
   const y = b.item;
   return (

@@ -3542,7 +3542,6 @@ function isVideoAsset(asset: {
             ? { right: Math.max(10, CHAT_SCREEN_WIDTH - pageX - w) }
             : { left: Math.max(10, pageX) }),
         };
-        console.log(trayStyle);
         setReactionTrayStyle(trayStyle);
         openTray();
       });

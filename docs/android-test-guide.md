@@ -71,6 +71,12 @@ Use two accounts on two phones, both on this version. Write pass or fail, phone 
   message turns into the other person's small photo within about a second. Other person on the chat list: it stays a tick until
   they open the chat. With read receipts off on either side, it stays a tick
 - [ ] Audio and video call: ringing with the app closed, accept, decline, screen locked
+- [ ] **Sound in both directions**, in audio and video calls: also check that the phone that *answered* is heard. Mute and
+  unmute, speaker and earpiece, Bluetooth
+- [ ] **Call again at once:** hang up, cancel or decline, then call the same person within 5 seconds: the other phone rings
+- [ ] Hang up from each side: both screens close and the chat shows one call card with the right length
+- [ ] **Speed:** scroll the chat list and a long chat, open and close the attach menu, send ten messages quickly: no stutter,
+  and the lists don't jump
 - [ ] Call from the chat header, a profile, Group info and the long-press menu: the other phone rings and both hear each other
 - [ ] Add a third person during a 1:1 call; join a group call already running
 - [ ] **Encryption (two phones, both on this version; the backend with encrypted uploads must be live).** New Android code:

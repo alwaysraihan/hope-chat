@@ -1,6 +1,7 @@
 import React from 'react';
 import { Modal, Pressable, StyleSheet } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
+import { skipWhileClosed } from './skipWhileClosed';
 import Animated, { Easing, SlideInDown } from 'react-native-reanimated';
 
 const RISE = SlideInDown.duration(280).easing(Easing.out(Easing.cubic));
@@ -10,7 +11,7 @@ const RISE = SlideInDown.duration(280).easing(Easing.out(Easing.cubic));
  * corners never show the bright page. The dim fades while only the sheet slides, and the sheet
  * stays above the keyboard.
  */
-export default function SheetModal({ visible, onClose, children }: { visible: boolean; onClose: () => void; children: React.ReactNode }) {
+function SheetModal({ visible, onClose, children }: { visible: boolean; onClose: () => void; children: React.ReactNode }) {
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} accessibilityViewIsModal statusBarTranslucent navigationBarTranslucent>
       {/* Hidden from screen readers: it spans the screen and would cover the sheet's own buttons.
@@ -22,6 +23,8 @@ export default function SheetModal({ visible, onClose, children }: { visible: bo
     </Modal>
   );
 }
+
+export default React.memo(SheetModal, skipWhileClosed);
 
 const styles = StyleSheet.create({
   dim: { backgroundColor: 'rgba(0,0,0,0.45)' },
