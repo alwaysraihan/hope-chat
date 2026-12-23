@@ -22,6 +22,7 @@ import CallStatusBanner from './src/components/CallStatusBanner';
 import AppErrorBoundary from './src/components/AppErrorBoundary';
 import { ToastContainer } from './src/components/Toast';
 import { DialogHost } from './src/components/AppDialog';
+import ReportHost from './src/components/chatinfo/ReportHost';
 import { refreshExchangeRates } from './src/utils/currency';
 import { startAppConfigSync } from './src/services/appConfig';
 import TermsGate from './src/components/TermsGate';
@@ -432,6 +433,7 @@ const NavigationWithAuthKey = () => {
       <SystemBars style={isDark ? 'light' : 'dark'} />
       <AppInner />
       <DialogHost />
+      <ReportHost />
       <ToastContainer />
     </NavigationContainer>
   );

@@ -7,9 +7,8 @@ import { Group, Row } from '../../ui';
 
 /**
  * Block and Report as two separate choices in one sheet, so nobody reports by
- * accident. Reporting says only what is really sent today: the report goes to
- * HopeChat for review. Chat messages are NOT attached yet (see reportAbuse.ts:
- * the report carries the person and chat id only).
+ * accident. The report goes to HopeChat for review; the next sheet
+ * (ReportSheet) asks before any messages are attached.
  */
 export default function BlockReportSheet({
   visible,
