@@ -5,6 +5,7 @@ import { useColors } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { useT } from '../../hooks/useT';
 import { coordsText, formatClock, openPosition, parseLocationText, type LatLng } from '../../services/location/geo';
+import { cachedPlaceName, geocodeKey, reverseGeocode } from '../../services/geocode';
 import { stopLive, useLiveShare } from '../../services/location/liveStore';
 import { Dialog } from '../AppDialog';
 import { Toast } from '../Toast';
@@ -45,15 +46,32 @@ function Card({ coords, title, lines, live, isOwn, onPress, onLongPress, onStop 
   );
 }
 
+/** The place's name from this phone's own geocoder; null while looking or when there is none. */
+function usePlaceName(coords: LatLng | null, label?: string): string | null {
+  const key = coords && !label ? geocodeKey(coords.lat, coords.lng) : null;
+  const [found, setFound] = useState<{ key: string; name: string | null } | null>(null);
+  useEffect(() => {
+    if (!key) return;
+    let on = true;
+    const [lat, lng] = key.split(',').map(Number);
+    void reverseGeocode(lat!, lng!).then(name => { if (on) setFound({ key, name }); });
+    return () => { on = false; };
+  }, [key]);
+  if (label) return label;
+  if (!coords || !key) return null;
+  return found?.key === key ? found.name : cachedPlaceName(coords.lat, coords.lng);
+}
+
 /** A one-time location. */
 export function LocationBubble({ coords, label, ...common }: Common & { coords: LatLng | null; label?: string }) {
   const t = useT();
   const [open, setOpen] = useState(false);
   const title = t.loc_location;
+  const place = usePlaceName(coords, label);
   return (
     <>
-      <Card {...common} coords={coords} title={title} lines={[label || (coords ? coordsText(coords) : t.loc_unavailable)]} onPress={() => setOpen(true)} />
-      {coords && open ? <LocationViewer visible onClose={() => setOpen(false)} coords={coords} title={title} detail={label} /> : null}
+      <Card {...common} coords={coords} title={title} lines={[place || (coords ? coordsText(coords) : t.loc_unavailable)]} onPress={() => setOpen(true)} />
+      {coords && open ? <LocationViewer visible onClose={() => setOpen(false)} coords={coords} title={title} detail={place ?? undefined} /> : null}
     </>
   );
 }

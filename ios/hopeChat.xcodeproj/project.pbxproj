@@ -25,6 +25,7 @@
 		AB1C00000000000000000008 /* NotificationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB1C00000000000000000004 /* NotificationService.swift */; };
 		AB1C00000000000000000009 /* HopeChatCrypto.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB1C00000000000000000005 /* HopeChatCrypto.swift */; };
 		AB1C0000000000000000000A /* HopeChatNotificationService.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = AB1C00000000000000000002 /* HopeChatNotificationService.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		A1B010071A68108700A75F01 /* HopeChatGeocoder.m in Sources */ = {isa = PBXBuildFile; fileRef = A1B010081A68108700A75F01 /* HopeChatGeocoder.m */; };
 		ABA14F58CFAB8FAB39BDAB77 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = E704C8F461E42C5D73F6BB3E /* SceneDelegate.swift */; };
 		C2B0F0020000000000000001 /* Galada-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = C2B0F0010000000000000001 /* Galada-Regular.ttf */; };
 		C2B0F0020000000000000002 /* Caveat-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = C2B0F0010000000000000002 /* Caveat-Regular.ttf */; };
@@ -96,6 +97,7 @@
 		AB1C00000000000000000006 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		AB1C00000000000000000007 /* HopeChatNotificationService.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = HopeChatNotificationService.entitlements; sourceTree = "<group>"; };
 		AEC7473696E719AACA0201D1 /* HopeChatReplyRelay.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = HopeChatReplyRelay.swift; path = hopeChat/HopeChatReplyRelay.swift; sourceTree = "<group>"; };
+		A1B010081A68108700A75F01 /* HopeChatGeocoder.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; name = HopeChatGeocoder.m; path = hopeChat/HopeChatGeocoder.m; sourceTree = "<group>"; };
 		C2B0F0010000000000000001 /* Galada-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; name = "Galada-Regular.ttf"; path = "../assets/fonts/Galada-Regular.ttf"; sourceTree = SOURCE_ROOT; };
 		C2B0F0010000000000000002 /* Caveat-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; name = "Caveat-Regular.ttf"; path = "../assets/fonts/Caveat-Regular.ttf"; sourceTree = SOURCE_ROOT; };
 		C2B0F0010000000000000003 /* Atma-SemiBold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; name = "Atma-SemiBold.ttf"; path = "../assets/fonts/Atma-SemiBold.ttf"; sourceTree = SOURCE_ROOT; };
@@ -150,6 +152,7 @@
 				FA02ABCD1A68108700A75B9A /* CrossAppAuthStorage.m */,
 				A1B010021A68108700A75F01 /* HopeChatCallRingtone.m */,
 				A1B010061A68108700A75F01 /* HopeChatTorch.m */,
+				A1B010081A68108700A75F01 /* HopeChatGeocoder.m */,
 				13B07FB61A68108700A75B9A /* Info.plist */,
 				81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */,
 				13B07FB81A68108700A75B9A /* PrivacyInfo.xcprivacy */,
@@ -534,6 +537,7 @@
 				FA01ABCD1A68108700A75B9A /* CrossAppAuthStorage.m in Sources */,
 				A1B010011A68108700A75F01 /* HopeChatCallRingtone.m in Sources */,
 				A1B010051A68108700A75F01 /* HopeChatTorch.m in Sources */,
+				A1B010071A68108700A75F01 /* HopeChatGeocoder.m in Sources */,
 				ABA14F58CFAB8FAB39BDAB77 /* SceneDelegate.swift in Sources */,
 				844943C72940AE1AFB0156EA /* HopeChatReplyRelay.swift in Sources */,
 			);
