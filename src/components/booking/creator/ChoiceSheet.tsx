@@ -30,8 +30,10 @@ export function ChoiceSheet<T extends string | number>({
   const insets = useSafeAreaInsets();
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' }} onPress={onClose}>
+      <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' }} onPress={onClose} accessible={false}>
         <Pressable
+          accessible={false}
+          onAccessibilityEscape={onClose}
           onPress={() => undefined}
           style={{ backgroundColor: c.cardBg, borderTopLeftRadius: radius.card, borderTopRightRadius: radius.card, paddingBottom: insets.bottom + 12 }}
         >

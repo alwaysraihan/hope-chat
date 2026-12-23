@@ -28,8 +28,8 @@ export default function SendWithEffectSheet({ visible, text, audience = 'them', 
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={close}>
-      <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' }} onPress={close} accessibilityLabel="Close" accessibilityRole="button">
-        <Pressable onPress={e => e.stopPropagation?.()} accessible={false} style={{ backgroundColor: c.background, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingBottom: 28, maxHeight: '88%', overflow: 'hidden' }}>
+      <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' }} onPress={close} accessible={false}>
+        <Pressable onAccessibilityEscape={close} onPress={e => e.stopPropagation?.()} accessible={false} style={{ backgroundColor: c.background, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingBottom: 28, maxHeight: '88%', overflow: 'hidden' }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingTop: 14, paddingBottom: 10 }}>
             <Text style={{ flex: 1, color: c.textPrimary, fontSize: 18, fontWeight: '800' }} accessibilityRole="header">{picked ? `${picked.name} preview` : 'Send with effect'}</Text>
             <Pressable onPress={close} accessibilityRole="button" accessibilityLabel="Close" style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>

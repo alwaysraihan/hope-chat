@@ -64,8 +64,8 @@ export function ApplyThemeSheet({ visible, theme, canScope, isGroup, onClose, on
   ];
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' }} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close">
-        <Pressable onPress={e => e.stopPropagation?.()} accessible={false} style={{ backgroundColor: c.background, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingBottom: 28 }}>
+      <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' }} onPress={onClose} accessible={false}>
+        <Pressable onAccessibilityEscape={onClose} onPress={e => e.stopPropagation?.()} accessible={false} style={{ backgroundColor: c.background, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingBottom: 28 }}>
           <Text style={{ color: c.textPrimary, fontSize: 18, fontWeight: '800', padding: 18 }} accessibilityRole="header">{`Use ${theme.name}`}</Text>
           <View style={{ marginHorizontal: 14, borderRadius: 18, backgroundColor: c.cardBg, overflow: 'hidden' }}>
             {opts.filter(o => canScope || o[0] === 'all').map(([k, t, s], i) => (

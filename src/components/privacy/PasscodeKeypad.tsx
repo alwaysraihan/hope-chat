@@ -63,13 +63,11 @@ export function PasscodeKeypad({
   onDelete,
   disabled,
   onBio,
-  bioLabel = "Face ID isn't available in this build yet",
 }: {
   onDigit: (d: string) => void;
   onDelete: () => void;
   disabled?: boolean;
   onBio?: () => void;
-  bioLabel?: string;
 }) {
   const c = useColors();
   const key = (label: string, node: React.ReactNode, onPress?: () => void, a11y?: string, off?: boolean) => (
@@ -100,7 +98,8 @@ export function PasscodeKeypad({
         <View key={i} style={{ flexDirection: 'row', gap: 22 }}>{row.map(digit)}</View>
       ))}
       <View style={{ flexDirection: 'row', gap: 22 }}>
-        {key('bio', <ScanFace size={26} color={onBio ? c.textPrimary : c.textTertiary} />, onBio, onBio ? 'Use Face ID or fingerprint' : bioLabel, !onBio)}
+        {/* No Face ID here (setup, or the device has none): an empty slot, not a dead key. */}
+        {onBio ? key('bio', <ScanFace size={26} color={c.textPrimary} />, onBio, 'Use Face ID or fingerprint') : <View style={{ width: 72 }} />}
         {digit('0')}
         {key('del', <Delete size={26} color={c.textPrimary} />, onDelete, 'Delete last digit')}
       </View>

@@ -37,7 +37,7 @@ export const type = {
   body: { fontSize: 15.5, lineHeight: 21 } as TextStyle,
   sub: { fontSize: 14, lineHeight: 19 } as TextStyle,
   caption: { fontSize: 12.5, lineHeight: 16 } as TextStyle,
-  sectionLabel: { fontSize: 13, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.3 } as TextStyle,
+  sectionLabel: { fontSize: 13, fontWeight: '600' } as TextStyle,
 };
 
 /** Online dot / success green used across avatars. */

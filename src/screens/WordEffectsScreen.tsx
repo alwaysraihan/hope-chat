@@ -127,8 +127,8 @@ const WordEffectsScreen: React.FC<Props> = ({ navigation }) => {
       </KeyboardAvoidingView>
 
       <Modal visible={showPicker} transparent animationType="slide" onRequestClose={() => setShowPicker(false)}>
-        <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' }} onPress={() => setShowPicker(false)} accessibilityRole="button" accessibilityLabel="Close emoji picker">
-          <Pressable onPress={e => e.stopPropagation?.()} accessible={false} style={{ backgroundColor: c.cardBg, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingTop: 14, paddingBottom: 24 }}>
+        <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' }} onPress={() => setShowPicker(false)} accessible={false}>
+          <Pressable onAccessibilityEscape={() => setShowPicker(false)} onPress={e => e.stopPropagation?.()} accessible={false} style={{ backgroundColor: c.cardBg, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingTop: 14, paddingBottom: 24 }}>
             <Text style={{ fontSize: 17, fontWeight: '700', color: c.textPrimary, textAlign: 'center', marginBottom: 10 }} accessibilityRole="header">Pick an emoji</Text>
             <EmojiPanel hideTone height={380} onPick={e => { pickEmoji(e); setShowPicker(false); setTimeout(() => wordRef.current?.focus(), 150); }} />
           </Pressable>

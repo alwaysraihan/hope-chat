@@ -4,6 +4,7 @@ import { Pin as PinIcon, Users } from 'lucide-react-native';
 import { useColors } from '../../hooks/useColors';
 import { Group, Row, SectionLabel, type } from '../../ui';
 import { Toast } from '../Toast';
+import { Segments } from '../privacy/parts';
 import { RadioMark } from './Choice';
 import { GroupSheet, SheetButtons, SheetTitle } from './GroupSheet';
 import { PIN_DURATIONS, getPins, pinFailureCopy, pinMessage, type PinDuration, type PinScope } from '../../services/v2/pinnedMessages';
@@ -107,9 +108,8 @@ export function PinSheet({ visible, chatId, isGroup, canPin = true, adminNames =
         </>
       )}
       <SectionLabel>Keep it pinned for</SectionLabel>
-      <Group>
-        {PIN_DURATIONS.map((d, i) => <Row key={d.id} first={i === 0} title={d.label} chevron={false} onPress={() => setDuration(d.id)} right={<RadioMark on={duration === d.id} />} />)}
-      </Group>
+      <Segments options={PIN_DURATIONS.map(d => ({ value: d.id, label: d.label }))} value={duration} onChange={v => setDuration(v as PinDuration)} />
+      <View style={{ height: 10 }} />
       <SheetButtons primary={{ title: isGroup || scope === 'EVERYONE' ? 'Pin for everyone' : 'Pin for me', onPress: () => submit(), loading: busy }} secondary={{ title: 'Cancel', onPress: close }} />
     </GroupSheet>
   );

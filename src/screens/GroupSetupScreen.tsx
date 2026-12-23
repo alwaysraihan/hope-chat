@@ -1,7 +1,11 @@
 import React, { useState } from 'react';
 import { View, Text, TextInput, Pressable, ScrollView, Image } from 'react-native';
+import { Toast } from '../components/Toast';
+import { Choice } from '../components/group/Choice';
+import { updateGroupPermissions, type Who } from '../services/v2/groupAdmin';
+import { StepBar } from '../components/privacy/parts';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
-import { NavHeader, Button } from '../ui';
+import { NavHeader, Button, SectionLabel } from '../ui';
 import { useColors } from '../hooks/useColors';
 import { Camera } from 'lucide-react-native';
 import { launchImageLibrary } from 'react-native-image-picker';
@@ -10,12 +14,14 @@ import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { RootStackNavigatorParamList } from '../types/navigators';
 import { useAppSelector } from '../hooks/redux';
 import { selectAuthToken } from '../redux/features/auth/authSlice';
-import { createGroup, uploadGroupPhoto } from '../services/groupService';
+import { createGroup, uploadGroupPhoto, updateGroupInfo } from '../services/groupService';
 import { useChats } from '../context/ChatsContext';
 import type { ConversationSummary } from '../context/ChatsContext';
 
 import { Dialog } from '../components/AppDialog';
 type Props = NativeStackScreenProps<RootStackNavigatorParamList, 'GroupSetup'>;
+
+const ADD: { id: Who; title: string }[] = [{ id: 'ALL', title: 'Everyone in the group' }, { id: 'ADMINS', title: 'Only admins' }];
 
 const GroupSetupScreen: React.FC<Props> = ({ navigation, route }) => {
   const colorss = useColors();
@@ -26,6 +32,7 @@ const GroupSetupScreen: React.FC<Props> = ({ navigation, route }) => {
   const [groupName, setGroupName] = useState('');
   const [photoUri, setPhotoUri] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [whoCanAdd, setWhoCanAdd] = useState<Who>('ADMINS'); // the server's own default
 
   const handlePickPhoto = async () => {
     const res = await launchImageLibrary({
@@ -58,6 +65,16 @@ const GroupSetupScreen: React.FC<Props> = ({ navigation, route }) => {
       if (!result) {
         Dialog.alert('Error', 'Could not create the group. Please try again.');
         return;
+      }
+
+      // The group exists now, so a failure here is only worth a note: both can be changed later in Group info.
+      const [photoSaved, addSaved] = await Promise.all([
+        !photoUri ? true : resolvedPhotoUrl ? updateGroupInfo(result.groupId, { photoUrl: resolvedPhotoUrl }, token) : false,
+        whoCanAdd === 'ADMINS' ? true : updateGroupPermissions(result.groupId, { whoCanAdd }).then(r => r.ok),
+      ]);
+      if (!photoSaved) resolvedPhotoUrl = undefined;
+      if (!photoSaved || !addSaved) {
+        Toast.error(!photoSaved ? 'Group created, but the photo was not saved. Add it in Group info.' : 'Group created, but “Everyone can add people” was not saved. Set it in Group permissions.');
       }
 
       // Build a seed so InboxGate can render immediately without waiting
@@ -108,7 +125,8 @@ const GroupSetupScreen: React.FC<Props> = ({ navigation, route }) => {
 
   return (
     <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: colorss.background }}>
-      <NavHeader title="New group" subtitle="Step 2 of 2" onBack={() => navigation.goBack()} />
+      <NavHeader title="New group" onBack={() => navigation.goBack()} />
+      <StepBar step={2} total={2} label="Name the group" />
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 40 }}>
         <View style={{ alignItems: 'center', paddingTop: 8, paddingBottom: 18 }}>
           <Pressable onPress={handlePickPhoto} accessibilityRole="button" accessibilityLabel="Add photo">
@@ -137,6 +155,9 @@ const GroupSetupScreen: React.FC<Props> = ({ navigation, route }) => {
         </View>
 
         <Text style={{ color: colorss.textSecondary, fontSize: 13, textAlign: 'center', marginTop: 14, paddingHorizontal: 24 }}>{preview}</Text>
+
+        <SectionLabel>Who can add people</SectionLabel>
+        <Choice options={ADD} value={whoCanAdd} onChange={setWhoCanAdd} />
 
         <Button
           title={`Create group · ${selectedUserIds.length + 1} people`}

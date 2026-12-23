@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { View, Text, Pressable, ScrollView, ActivityIndicator } from 'react-native';
+import { StepBar } from '../components/privacy/parts';
 import { Check, X } from 'lucide-react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 
@@ -40,7 +41,7 @@ export const NewGroupScreen: React.FC<Props> = ({ navigation }) => {
     <View style={{ flex: 1, backgroundColor: c.cardBg }}>
       <NavHeader
         title="New group"
-        subtitle="Step 1 of 2"
+        background={c.cardBg}
         onBack={() => navigation.goBack()}
         right={
           <Pressable onPress={handleNext} disabled={selectedIds.length === 0} hitSlop={8} accessibilityRole="button">
@@ -50,8 +51,9 @@ export const NewGroupScreen: React.FC<Props> = ({ navigation }) => {
           </Pressable>
         }
       />
+      <StepBar step={1} total={2} label="Choose people" />
       {selectedContacts.length > 0 && (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 12, paddingHorizontal: 16, paddingBottom: 12 }}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, flexShrink: 0 }} contentContainerStyle={{ gap: 12, paddingHorizontal: 16, paddingTop: 2, paddingBottom: 12 }}>
           {selectedContacts.map(x => (
             <Pressable key={x.userId} onPress={() => toggleContact(x.userId)} style={{ width: 58, alignItems: 'center' }} accessibilityLabel={`Remove ${x.name}`}>
               <Avatar uri={x.avatarUrl} name={x.name} size={54} />

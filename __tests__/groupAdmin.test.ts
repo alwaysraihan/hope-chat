@@ -1,11 +1,17 @@
 import { detectPreset, presetRights, rightsSummary, roleOf, muteLabel, slowLabel, inviteSummary, DEFAULT_RIGHTS } from '../src/services/v2/groupAdmin';
 import { activePins, nextPinIndex, expiryLabel, type Pin } from '../src/services/v2/pinnedMessages';
+import { normalizeGroupInfo } from '../src/services/groupService';
 
 describe('groupAdmin helpers', () => {
   it('roles', () => {
     expect(roleOf('a', 'a', true)).toBe('OWNER');
     expect(roleOf('b', 'a', true)).toBe('ADMIN');
     expect(roleOf('c', 'a', false)).toBe('MEMBER');
+  });
+  it('reads the names the server really uses, so the creator is the owner and the photo shows', () => {
+    const g = normalizeGroupInfo({ id: 7, groupName: 'G', groupPhotoUrl: 'https://x/p.webp', createdByUserId: 'a', members: [{ userId: 'a', isAdmin: true }] });
+    expect(g).toMatchObject({ id: '7', name: 'G', photoUrl: 'https://x/p.webp', createdBy: 'a' });
+    expect(roleOf('a', g.createdBy, true)).toBe('OWNER');
   });
   it('presets round trip; defaults are custom', () => {
     expect(detectPreset(presetRights('Helper'))).toBe('Helper');

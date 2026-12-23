@@ -27,7 +27,8 @@ export type CreateGroupResult = {
   conversationId: string;
 } | null;
 
-function normalizeGroupInfo(raw: Record<string, unknown>): GroupInfo {
+/** Exported for tests. The server sends groupName, groupPhotoUrl and createdByUserId. */
+export function normalizeGroupInfo(raw: Record<string, unknown>): GroupInfo {
   const rawMembers = (raw.members ?? raw.participants ?? []) as Record<string, unknown>[];
   const members: GroupMember[] = rawMembers.map(m => ({
     userId: String(m.userId ?? m.user_id ?? m.id ?? ''),
@@ -40,9 +41,9 @@ function normalizeGroupInfo(raw: Record<string, unknown>): GroupInfo {
   return {
     id: String(raw.id),
     name: (raw.name ?? raw.groupName ?? '') as string,
-    photoUrl: (raw.photoUrl ?? raw.photo ?? raw.image ?? null) as string | null | undefined,
+    photoUrl: (raw.groupPhotoUrl ?? raw.photoUrl ?? raw.photo ?? raw.image ?? null) as string | null | undefined,
     members,
-    createdBy: (raw.createdBy ?? raw.created_by) as string | undefined,
+    createdBy: (raw.ownerUserId ?? raw.createdByUserId ?? raw.createdBy ?? raw.created_by) as string | undefined,
     createdAt: (raw.createdAt ?? raw.created_at) as string | undefined,
   };
 }

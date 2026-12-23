@@ -21,8 +21,8 @@ export default function ReactionPicker({ visible, onClose, onPick, quick, mine =
   const choose = (e: string) => { onPick(e); onClose(); };
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' }} onPress={onClose} accessibilityLabel="Close reactions" accessibilityRole="button">
-        <Pressable onPress={e => e.stopPropagation?.()} style={{ backgroundColor: c.cardBg, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingBottom: 24 }} accessible={false}>
+      <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' }} onPress={onClose} accessible={false}>
+        <Pressable onAccessibilityEscape={onClose} onPress={e => e.stopPropagation?.()} style={{ backgroundColor: c.cardBg, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingBottom: 24 }} accessible={false}>
           <View style={{ width: 40, height: 4, borderRadius: 2, backgroundColor: c.hairline, alignSelf: 'center', marginTop: 10 }} />
           <Text style={{ color: c.textPrimary, fontSize: 17, fontWeight: '700', textAlign: 'center', marginVertical: 12 }} accessibilityRole="header">React</Text>
           <View style={{ flexDirection: 'row', justifyContent: 'space-around', paddingHorizontal: 12, marginBottom: 10 }}>

@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useAfterClose } from '../../../ui/useAfterClose';
 import { BarChart3, ShoppingCart, Package, Camera, Image as ImageIcon, Mic, ShoppingBag, MapPin, FileText } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColors } from '../../../context/ThemeContext';
@@ -74,10 +75,11 @@ const AttachSheet: React.FC<AttachSheetProps> = ({
     [colors, bottom],
   );
 
+  const { afterClose, onDismiss } = useAfterClose();
+
   const items = [
-    // Only actions that work today. Post, Chithi, Ask for help, Poll and
-    // Location are in the prototype but not built yet (backend guide §3), so
-    // they are deliberately absent rather than dead.
+    // Only actions that work today. Post, Chithi and Ask for help are in the
+    // prototype but not built yet, so they are absent rather than dead.
     { key: 'photos', label: 'Photos', Icon: ImageIcon, run: onPhotos, tint: colors.success, ink: colors.success },
     { key: 'camera', label: 'Camera', Icon: Camera, run: onCamera, tint: '#0A84FF', ink: '#0A84FF' },
     { key: 'voice', label: 'Voice', Icon: Mic, run: onVoice, tint: colors.warning, ink: colors.warning },
@@ -90,9 +92,9 @@ const AttachSheet: React.FC<AttachSheetProps> = ({
   ];
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable style={s.backdrop} onPress={onClose}>
-        <Pressable style={s.sheet} onPress={() => {}}>
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} onDismiss={onDismiss}>
+      <Pressable style={s.backdrop} onPress={onClose} accessible={false}>
+        <Pressable style={s.sheet} onPress={() => {}} accessible={false} onAccessibilityEscape={onClose}>
           <View style={s.grabber} />
           <View style={s.grid}>
             {items.map(({ key, label, Icon, run, tint, ink }) => (
@@ -102,9 +104,8 @@ const AttachSheet: React.FC<AttachSheetProps> = ({
                 accessibilityRole="button"
                 accessibilityLabel={label}
                 onPress={() => {
+                  afterClose(run);
                   onClose();
-                  // let the modal dismiss before opening pickers/sheets
-                  setTimeout(run, 250);
                 }}
               >
                 <View style={[s.tile, { backgroundColor: tint + '24' }]}>

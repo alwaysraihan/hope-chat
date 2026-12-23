@@ -205,6 +205,18 @@ export function liveLocationSystemPreview(content: unknown, own: boolean, lang: 
   return null;
 }
 
+// The other lines the server writes itself. Each already names the person, so "You: Raihan pinned a message" said it twice.
+const ACTOR_LINE = /^.+? (pinned a message|changed the theme|closed a poll|changed the group permissions|reset the invite link|joined via invite link|joined the group|left the call)$/;
+const NEUTRAL_LINE = /^(?:Call ended|.+? is (?:now (?:an admin|the group owner)|no longer an admin))$/;
+
+export function serverLinePreview(content: unknown, own: boolean): string | null {
+  if (typeof content !== 'string') return null;
+  const text = content.trim();
+  if (NEUTRAL_LINE.test(text)) return text;
+  const actor = ACTOR_LINE.exec(text);
+  return actor ? (own ? `You ${actor[1]}` : text) : null;
+}
+
 /**
  * Chat-list subtitle. In a group, someone else's message gets their first name
  * ("Raihan: 📷 Sent a photo") and your own gets "You: ". System lines and
@@ -220,6 +232,8 @@ export function formatChatListPreview(
   const own = !!sender0 && normalizeChatUserId(sender0) === local0;
   const live = liveLocationSystemPreview(last.content, own);
   if (live) return live;
+  const line = serverLinePreview(last.content, own);
+  if (line) return line;
   const typed = typedKindPreview(last, own);
   if (typed) {
     if (typed.noPrefix) return typed.text;

@@ -194,7 +194,7 @@ export default function ChatUnlockScreen({ navigation, route }: Props) {
         ) : null}
       </View>
       <View style={{ flex: 1, justifyContent: 'center' }}>
-        <PasscodeKeypad onDigit={add} onDelete={del} disabled={paused} onBio={useBio && !paused ? () => void tryBiometric() : undefined} bioLabel={t.lock_bio_off.replace('{method}', bio.label)} />
+        <PasscodeKeypad onDigit={add} onDelete={del} disabled={paused} onBio={useBio && !paused ? () => void tryBiometric() : undefined} />
       </View>
       <BottomBar>
         <TextLink label={t.lock_forgot} onPress={() => navigation.navigate('ChatLockReset', { kind: 'chat', chatId, chatName })} />

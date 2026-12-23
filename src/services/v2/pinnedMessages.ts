@@ -11,7 +11,7 @@ export const PIN_DURATIONS: { id: PinDuration; label: string; ms: number | null 
   { id: 'forever', label: 'Forever', ms: null },
 ];
 export type Pin = {
-  messageId: string; text: string; senderName: string; pinnedByName: string;
+  messageId: string; text: string; senderName: string; pinnedByName: string; pinnedById?: string;
   scope: PinScope; expiresAt: number | null; createdAt: number;
 };
 export type PinFailure = 'unavailable' | 'denied' | 'limit' | 'offline' | 'blocked' | 'deleted' | 'not_found' | 'failed';
@@ -92,6 +92,7 @@ export async function fetchPins(chatId: string, peerUserId?: string, v1?: boolea
       text: pinPreviewText(String(p.preview ?? ''), chatId, String(p.messageId), peerUserId),
       senderName: String(p.senderName ?? ''),
       pinnedByName: String(p.pinnedByName ?? ''),
+      pinnedById: p.pinnedById ? String(p.pinnedById) : undefined,
       scope: p.scope === 'SELF' ? 'SELF' : 'EVERYONE',
       expiresAt: p.expiresAt ? new Date(p.expiresAt).getTime() : null,
       createdAt: p.createdAt ? new Date(p.createdAt).getTime() : Date.now(),

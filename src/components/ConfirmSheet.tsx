@@ -28,8 +28,8 @@ const ConfirmSheet: React.FC<Props> = ({
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
-      <Pressable style={styles.backdrop} onPress={onCancel}>
-        <Pressable style={styles.sheet} onPress={evt => evt.stopPropagation?.()}>
+      <Pressable style={styles.backdrop} onPress={onCancel} accessible={false}>
+        <Pressable accessible={false} onAccessibilityEscape={onCancel} style={styles.sheet} onPress={evt => evt.stopPropagation?.()}>
           <View style={styles.handle} />
           <Text style={styles.title}>{title}</Text>
           {message ? <Text style={styles.message}>{message}</Text> : null}

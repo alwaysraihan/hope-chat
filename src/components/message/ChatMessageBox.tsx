@@ -784,6 +784,8 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
             <DownloadPlaceholder label="Photo" sizeBytes={media.size} onPress={() => setMediaForced(true)} />
           ) : (
           <MediaTouchable
+            accessibilityRole="imagebutton"
+            accessibilityLabel="Photo"
             onPress={() =>
               !media.uploading && imageUri && openPreview(imageUri, 'image')
             }

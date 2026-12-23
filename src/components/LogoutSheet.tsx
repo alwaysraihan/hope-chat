@@ -37,8 +37,8 @@ const LogoutSheet: React.FC<Props> = ({ visible, onClose, onConfirm }) => {
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={close}>
-      <Pressable style={styles.backdrop} onPress={close}>
-        <Pressable style={styles.sheet} onPress={e => e.stopPropagation?.()}>
+      <Pressable style={styles.backdrop} onPress={close} accessible={false}>
+        <Pressable accessible={false} onAccessibilityEscape={close} style={styles.sheet} onPress={e => e.stopPropagation?.()}>
           <View style={styles.handle} />
           {confirmRemove ? (
             <>

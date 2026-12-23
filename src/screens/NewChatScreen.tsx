@@ -129,7 +129,7 @@ export default function NewChatScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: c.cardBg }}>
-      <NavHeader title="New message" onBack={() => nav.goBack()} />
+      <NavHeader title="New message" background={c.cardBg} onBack={() => nav.goBack()} />
       <View style={{ paddingTop: 8 }}>
         <SearchField placeholder="To: name or @username" value={query} onChangeText={setQuery} autoCorrect={false} autoCapitalize="none" />
       </View>

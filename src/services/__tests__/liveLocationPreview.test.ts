@@ -1,4 +1,4 @@
-import { formatChatListPreview, liveLocationSystemPreview } from '../chatMessagePreview';
+import { formatChatListPreview, liveLocationSystemPreview, serverLinePreview } from '../chatMessagePreview';
 
 describe('live location system lines in the chat list', () => {
   it('reads "You stopped…" for your own, with no "You:" prefix', () => {
@@ -19,4 +19,13 @@ describe('live location system lines in the chat list', () => {
   it('leaves other text alone', () => {
     expect(liveLocationSystemPreview('hello', true, 'en')).toBeNull();
   });
+});
+
+it('names the person once on lines the server writes', () => {
+  expect(serverLinePreview('Raihan Sarkar pinned a message', true)).toBe('You pinned a message');
+  expect(serverLinePreview('Raihan Sarkar pinned a message', false)).toBe('Raihan Sarkar pinned a message');
+  expect(serverLinePreview('Sadia is now an admin', true)).toBe('Sadia is now an admin');
+  expect(serverLinePreview('Call ended', false)).toBe('Call ended');
+  expect(serverLinePreview('I will call you later', true)).toBeNull();
+  expect(formatChatListPreview({ content: 'Call ended', senderId: '9' } as any, '1', { isGroup: true, senderName: 'Raihan Sarkar' } as any)).toBe('Call ended');
 });

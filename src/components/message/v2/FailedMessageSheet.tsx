@@ -83,10 +83,9 @@ const FailedMessageSheet: React.FC<FailedMessageSheetProps> = ({
       <Pressable
         style={s.backdrop}
         onPress={onClose}
-        accessibilityRole="button"
-        accessibilityLabel="Close"
+        accessible={false}
       >
-        <Pressable style={s.sheet} onPress={() => {}} accessible={false}>
+        <Pressable style={s.sheet} onPress={() => {}} accessible={false} onAccessibilityEscape={onClose}>
           <View style={s.grabber} />
           <Text style={s.title} accessibilityRole="header">
             Message not sent

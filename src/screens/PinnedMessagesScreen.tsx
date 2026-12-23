@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { Clock, Lock, Pin as PinIcon } from 'lucide-react-native';
@@ -7,6 +7,10 @@ import { Avatar, Button, EmptyState, ErrorState, Group, NavHeader, type } from '
 import { Dialog } from '../components/AppDialog';
 import { Toast } from '../components/Toast';
 import { callSocket } from '../services/callSocket';
+import { fetchGroupInfo } from '../services/groupService';
+import { useAppSelector } from '../hooks/redux';
+import { selectAuthToken, selectHopenityProfile } from '../redux/features/auth/authSlice';
+import { normalizeChatUserId } from '../utils/chatUserId';
 import { expiryLabel, fetchPins, scopeLabel, unpinAll, unpinMessage, type Pin } from '../services/v2/pinnedMessages';
 
 /**
@@ -19,6 +23,15 @@ const PinnedMessagesScreen = ({ navigation, route }: any) => {
   const { chatId = '', kind = 'DM', canUnpin = true, isV1Chat: v1 = false, peerUserId } = route.params ?? {};
   const [pins, setPins] = useState<Pin[] | null>(null);
   const [failed, setFailed] = useState(false);
+  const token = useAppSelector(selectAuthToken);
+  const myId = normalizeChatUserId(useAppSelector(selectHopenityProfile)?.userId);
+  // Pins carry names only, so a group's photos come from its member list.
+  const [photos, setPhotos] = useState<Record<string, string>>({});
+  useEffect(() => {
+    if (kind !== 'GROUP' || !token) return;
+    void fetchGroupInfo(String(chatId), token).then(g => g && setPhotos(Object.fromEntries(g.members.flatMap(m => (m.name && m.image ? [[m.name, m.image]] : [])))));
+  }, [chatId, kind, token]);
+  const pinnedBy = (p: Pin) => (p.pinnedById && myId && normalizeChatUserId(p.pinnedById) === myId ? 'you' : p.pinnedByName);
   const load = useCallback(() => fetchPins(chatId, peerUserId, v1).then(r => { if (r.ok) { setPins(r.pins); setFailed(false); } else setFailed(true); }), [chatId, peerUserId, v1]);
   useFocusEffect(useCallback(() => {
     void load();
@@ -47,13 +60,13 @@ const PinnedMessagesScreen = ({ navigation, route }: any) => {
           <Group style={{ marginTop: 8 }}>
             {pins.map((p, i) => (
               <View key={p.messageId} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10, padding: 12, borderTopWidth: i ? 0.5 : 0, borderTopColor: c.hairline }}>
-                <Avatar name={p.senderName} size={40} />
+                <Avatar uri={photos[p.senderName]} name={p.senderName} size={40} />
                 <Pressable accessibilityRole="button" accessibilityLabel={`${p.senderName}: ${p.text}. Go to message`} onPress={() => jump(p)} style={{ flex: 1, minWidth: 0 }}>
                   <Text style={[type.rowTitle, { color: c.textPrimary }]} numberOfLines={1}>{p.senderName}</Text>
                   <Text style={{ fontSize: 15, color: c.textPrimary, marginTop: 2 }} numberOfLines={3}>{p.text}</Text>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4 }}>
                     {p.scope === 'SELF' ? <Lock size={12} color={c.textSecondary} /> : <Clock size={12} color={c.textSecondary} />}
-                    <Text style={[type.caption, { color: c.textSecondary, flex: 1 }]}>{`${kind === 'DM' ? scopeLabel(p) : `Pinned by ${p.pinnedByName}`} · ${expiryLabel(p.expiresAt)}`}</Text>
+                    <Text style={[type.caption, { color: c.textSecondary, flex: 1 }]}>{`${kind === 'DM' ? scopeLabel(p) : `Pinned by ${pinnedBy(p)}`} · ${expiryLabel(p.expiresAt)}`}</Text>
                   </View>
                 </Pressable>
                 {canUnpin || p.scope === 'SELF' ? <Button title="Unpin" size="sm" variant="secondary" onPress={() => unpin(p)} style={{ minWidth: 64 }} /> : null}
