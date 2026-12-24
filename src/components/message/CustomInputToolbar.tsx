@@ -41,6 +41,7 @@ import ProductPickerSheet from '../shop/ProductPickerSheet';
 import { useShopCatalogue } from '../shop/useShopCatalogue';
 import { useNavigation } from '@react-navigation/native';
 import { useInbox } from '../../context/InboxContext';
+import { isDoubleSend, reconcileAfterSend, type PendingClear } from './composerSendRace';
 import { ExtendedMessage } from '../types/chat';
 import { themedStyles, colorss } from '../../theme';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -245,20 +246,32 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
    * twice. One send per short window, and the text ref is cleared synchronously
    * so a second tap in the same frame finds nothing to send.
    */
-  const lastSendAtRef = useRef(0);
-  const SEND_GUARD_MS = 700;
-  const claimSend = useCallback(() => {
+  // A different message sent straight after the last one is let through: only a repeat of the
+  // same text (or the 👍 that takes Send's place) inside the window is a double tap.
+  const lastSendRef = useRef<{ text: string; at: number } | null>(null);
+  const claimSend = useCallback((text = '') => {
     const now = Date.now();
-    if (now - lastSendAtRef.current < SEND_GUARD_MS) return false;
-    lastSendAtRef.current = now;
+    if (isDoubleSend(text, lastSendRef.current, now)) return false;
+    lastSendRef.current = { text, at: now };
     return true;
   }, []);
+  const pendingClearRef = useRef<PendingClear | null>(null);
   const handleSendPress = useCallback(() => {
-    const t = textRef.current.trim();
-    if (!t || !claimSend()) return;
+    const raw = textRef.current;
+    const t = raw.trim();
+    if (!t || !claimSend(t)) return;
     textRef.current = '';
+    pendingClearRef.current = { text: raw, at: Date.now() };
     onSendRef.current?.({ text: t }, true);
   }, [claimSend]);
+  // Every keystroke from the field passes here. textRef is set right away, not on the next
+  // render, so a send tapped straight after the last letter sends the whole message.
+  const handleChangeText = useCallback((incoming: string) => {
+    const { text: next, pending } = reconcileAfterSend(incoming, pendingClearRef.current, Date.now());
+    pendingClearRef.current = pending;
+    textRef.current = next;
+    onChangeTextRef.current?.(next);
+  }, []);
   const handleQuickReactionPress = useCallback(() => {
     if (!claimSend()) return;
     onSendRef.current?.({ text: quickReaction || '👍' }, true);
@@ -414,7 +427,7 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
           <TextInput
             {...props.textInputProps}
             value={props.text}
-            onChangeText={props.textInputProps?.onChangeText}
+            onChangeText={handleChangeText}
             onFocus={e => {
               setShowEmojiPicker(false); // the keyboard takes the tray's place
               props.textInputProps?.onFocus?.(e);
@@ -539,7 +552,7 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
             height={isKeyboardVisible ? 190 : 290}
             onEmoji={appendEmoji}
             onSticker={st => {
-              if (claimSend()) onSendRef.current?.({ text: st.glyph }, false);
+              if (claimSend(st.glyph)) onSendRef.current?.({ text: st.glyph }, false);
             }}
             onGif={() => Toast.info('GIFs cannot be sent yet.')}
             onOpenStore={() => {

@@ -1025,7 +1025,7 @@ const InboxScreenInner: React.FC<
   const inputLocked = sentRequestLocked || !bookingMessagingEnabled;
   const myChatId = normalizeChatUserId(user?._id) || 'me';
   const myChatName = typeof user?.name === 'string' ? user.name : undefined;
-  const chatKeyboardOffset = chatTopY == null ? insets.top + 60 : chatTopY + (Platform.OS === 'android' ? insets.top : 0);
+  const chatKeyboardOffset = chatTopY == null ? insets.top + 60 : chatTopY;
   // One element for the whole message list. gifted-chat rebuilds every row whenever it is drawn, so it
   // is drawn only when something it shows changes, not when a sheet opens or the header updates.
   const messageList = useMemo(
@@ -1135,10 +1135,9 @@ const InboxScreenInner: React.FC<
         // Measured window-y of the chat body (see chatTopY). `automaticOffset`
         // (Sep 29) mis-measured the chat's window position and left the
         // input toolbar under the keyboard.
-        // Android: measureInWindow's y starts BELOW the status bar, while
-        // keyboard-controller's screen height (which this offset is
-        // subtracted from) includes it — add it back, or the composer sits
-        // a status-bar-height under the keyboard.
+        // The app is edge-to-edge on every Android version (Theme.EdgeToEdge), so measureInWindow's y
+        // already counts the status bar, as keyboard-controller's screen height does. Adding the
+        // status bar again left an empty strip of that height between the composer and the keyboard.
         keyboardAvoidingViewProps={{
           keyboardVerticalOffset: chatKeyboardOffset,
         }}

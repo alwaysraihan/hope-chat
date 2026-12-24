@@ -65,6 +65,7 @@ import {
 import { useAppDispatch, useAppSelector } from '../hooks/redux';
 import { resetReplayTo, setReplayTo } from '../redux/features/inbox/inboxSlice';
 import { ExtendedMessage } from '../components/types/chat';
+import { mergePendingMessages } from './mergePendingMessages';
 import { RELOAD_CHAT_LIST_EVENT, useChatsActions } from './ChatsContext';
 import {
   deleteHopenityChatMessage,
@@ -89,7 +90,6 @@ import { normalizeChatUserId } from '../utils/chatUserId';
 import {
   DELETED_TEXT,
   INTRO_MESSAGE_ID,
-  createdAtMs,
   isServerEchoOfPending,
   mergeFetchedAsc,
   mergeIntroDesc,
@@ -1405,10 +1405,7 @@ export function InboxProvider({
           const serverIds = new Set(mergedAsc.map(m => String(m._id)));
           const pendingToKeep = prev.filter(m => keepPending(m, serverIds));
           const fresh = keepDeliveryUpgrades(prev, mergedAsc);
-          if (pendingToKeep.length === 0) return fresh;
-          const combined = [...fresh, ...pendingToKeep];
-          combined.sort((a, b) => createdAtMs(a.createdAt) - createdAtMs(b.createdAt));
-          return combined;
+          return mergePendingMessages(fresh, pendingToKeep);
         });
         
         setHasMore(
