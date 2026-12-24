@@ -273,9 +273,15 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
     onChangeTextRef.current?.(next);
   }, []);
   const handleQuickReactionPress = useCallback(() => {
+    // The 👍 sits where Send goes. A tap that lands before the screen has caught up with the
+    // typing (a busy phone) still finds the text here, and sends that instead of a 👍.
+    if (textRef.current.trim()) {
+      handleSendPress();
+      return;
+    }
     if (!claimSend()) return;
     onSendRef.current?.({ text: quickReaction || '👍' }, true);
-  }, [claimSend, quickReaction]);
+  }, [claimSend, quickReaction, handleSendPress]);
 
   // Collapse the composer back down once the text is cleared (e.g. after send)
   useEffect(() => {

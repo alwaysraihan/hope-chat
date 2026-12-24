@@ -66,6 +66,7 @@ import { useAppDispatch, useAppSelector } from '../hooks/redux';
 import { resetReplayTo, setReplayTo } from '../redux/features/inbox/inboxSlice';
 import { ExtendedMessage } from '../components/types/chat';
 import { mergePendingMessages } from './mergePendingMessages';
+import { waitForTurn } from './waitForTurn';
 import { RELOAD_CHAT_LIST_EVENT, useChatsActions } from './ChatsContext';
 import {
   deleteHopenityChatMessage,
@@ -1438,6 +1439,8 @@ export function InboxProvider({
   // (text, voice, media) awaits this first. Single-flight: quick double sends
   // share one accept call.
   const acceptFlightRef = useRef<Promise<boolean> | null>(null);
+  /** Tail of the text-send queue; see deliverMessage. */
+  const sendChainRef = useRef<Promise<void>>(Promise.resolve());
   const ensureRequestAccepted = useCallback((): Promise<boolean> => {
     if (!needsAcceptanceRef.current) return Promise.resolve(true);
     if (!_conversationId || !token) return Promise.resolve(false);
@@ -2352,7 +2355,14 @@ export function InboxProvider({
     (stamped: ExtendedMessage, replyToIdIn: string | number | null) => {
       if (!_conversationId || !token) return;
           const plain = String(stamped.text ?? '');
+          // Messages reach the server in the order they were sent: each one is sealed straight
+          // away but posted only after the one before it has been answered. Posted in parallel,
+          // a later message sometimes got there first and the other person read them out of order.
+          const before = sendChainRef.current;
+          let release!: () => void;
+          sendChainRef.current = new Promise<void>(r => { release = r; });
           void (async () => {
+          try {
           if (!(await ensureRequestAccepted())) {
             updateMessage(stamped._id, { pending: false, failed: true });
             return;
@@ -2365,7 +2375,8 @@ export function InboxProvider({
             return;
           }
           const wire = sealedWire;
-          sendHopenityChatMessageResult(_conversationId, wire, token, activePage?.id ?? null, useV2Messages, replyToId, null, stamped._id)
+          await waitForTurn(before);
+          await sendHopenityChatMessageResult(_conversationId, wire, token, activePage?.id ?? null, useV2Messages, replyToId, null, stamped._id)
             .then(({ message: res, refusal }) => {
               if (!res) {
                 updateMessage(stamped._id, { pending: false, failed: true });
@@ -2407,6 +2418,12 @@ export function InboxProvider({
               console.error('[InboxProvider] send message error:', err);
               updateMessage(stamped._id, { pending: false, failed: true });
             });
+          } catch {
+            updateMessage(stamped._id, { pending: false, failed: true });
+          } finally {
+            await waitForTurn(before);
+            release();
+          }
           })();
     },
     [
