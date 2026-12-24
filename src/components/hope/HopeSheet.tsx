@@ -49,8 +49,11 @@ const HELPS: { Icon: LucideIcon; tab: Two; ask: Two; head: Two; lines: Line[]; f
   },
 ];
 
-/** Middle of Hope's eyes, measured from the top of the sheet. */
+/** Middle of Hope's eyes, measured from the top of the sheet (normal, and on a short phone). */
 const EYE_Y = 84;
+const EYE_Y_SHORT = 54;
+/** Below this window height (dp) the top of the sheet tightens so it all fits, as on a 640 dp phone. */
+const SHORT_SCREEN = 720;
 const LOOK = { damping: 18, stiffness: 220, mass: 0.6 };
 
 /** Introduces Hope, says plainly that it is not live, and offers one action. */
@@ -60,7 +63,9 @@ export default function HopeSheet({ visible, userId, onClose }: { visible: boole
   const bn = useLanguage().lang === 'bn';
   const L = (en: string, b: string) => (bn ? b : en);
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
+  const short = height < SHORT_SCREEN;
+  const eyeY = short ? EYE_Y_SHORT : EYE_Y;
   /** Just asked, in this visit. Opened again later, the sheet introduces Hope as usual. */
   const [done, setDone] = useState(false);
   const [listed, setListed] = useState(false);
@@ -79,7 +84,7 @@ export default function HopeSheet({ visible, userId, onClose }: { visible: boole
     const aim = (px: number, py: number) => {
       'worklet';
       const dx = px - width / 2;
-      const dy = py - EYE_Y;
+      const dy = py - eyeY;
       // Full turn once the finger is a little away; gentler when it is right on the face.
       const d = Math.max(Math.hypot(dx, dy), 90);
       x.value = withSpring(dx / d, LOOK);
@@ -90,7 +95,7 @@ export default function HopeSheet({ visible, userId, onClose }: { visible: boole
       .onTouchesMove(e => { const t = e.allTouches[0]; if (t) aim(t.x, t.y); })
       .onTouchesUp(e => { if (e.numberOfTouches === 0) on.value = withDelay(700, withTiming(0, { duration: 350 })); })
       .onTouchesCancelled(() => { on.value = withDelay(700, withTiming(0, { duration: 350 })); });
-  }, [width, x, y, on]);
+  }, [width, eyeY, x, y, on]);
   useEffect(() => { if (visible) { setDone(false); setListed(isOnHopeList(userId)); setCheer(0); setPick(0); } }, [visible, userId]);
 
   return (
@@ -117,18 +122,18 @@ export default function HopeSheet({ visible, userId, onClose }: { visible: boole
           onLayout={e => { const box = e.nativeEvent.layout.height; setSizes(s => ({ ...s, box })); }}
           onContentSizeChange={(_w, content) => setSizes(s => ({ ...s, content }))}
         >
-          <View style={{ alignItems: 'center', paddingHorizontal: 24, paddingTop: 26 }}>
+          <View style={{ alignItems: 'center', paddingHorizontal: 24, paddingTop: short ? 10 : 26 }}>
             <Pressable onPress={() => setCheer(n => n + 1)} accessible={false}>
-              <HopeCharacter size={84} cheer={cheer} gaze={gaze} />
+              <HopeCharacter size={short ? 56 : 84} cheer={cheer} gaze={gaze} />
             </Pressable>
-            <Text accessibilityRole="header" style={{ marginTop: 16, fontSize: 24, fontWeight: '800', letterSpacing: bn ? 0 : -0.8, color: c.textPrimary }}>{done ? L('See you soon!', 'শিগগিরই দেখা হবে!') : L('Hi, I’m Hope', 'হাই, আমি হোপ')}</Text>
+            <Text accessibilityRole="header" style={{ marginTop: short ? 8 : 16, fontSize: 24, fontWeight: '800', letterSpacing: bn ? 0 : -0.8, color: c.textPrimary }}>{done ? L('See you soon!', 'শিগগিরই দেখা হবে!') : L('Hi, I’m Hope', 'হাই, আমি হোপ')}</Text>
             <Text style={{ marginTop: 1, color: c.primary, fontSize: 14, fontWeight: '700' }}>{done ? L('Saved on this phone', 'এই ফোনে সেভ হয়েছে') : L('Coming soon', 'শিগগিরই আসছে')}</Text>
             <Text accessibilityLiveRegion="polite" style={{ marginTop: 4, fontSize: 14.5, lineHeight: 21, color: c.textSecondary, textAlign: 'center' }}>
               {done ? L('I’ll be right here in your search bar when I’m ready.', 'তৈরি হলে আমাকে এখানেই, সার্চ বারে পাবে।') : L('I’ll help with your everyday chats.', 'তোমার প্রতিদিনের চ্যাটে সাহায্য করব।')}
             </Text>
           </View>
           {/* One example, laid out like a chat with Hope. The fixed height keeps the sheet still between examples. */}
-          <View style={{ marginTop: 14, marginHorizontal: 16, minHeight: 170 }}>
+          <View style={{ marginTop: short ? 8 : 14, marginHorizontal: 16, minHeight: 170 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
               <Text style={{ fontSize: 13, color: c.textSecondary }}>{L('Example', 'উদাহরণ')}</Text>
               <Animated.View key={`ask-${pick}`} entering={FadeIn.duration(160)} style={{ flexShrink: 1, borderRadius: 20, borderBottomRightRadius: 6, backgroundColor: c.primary, paddingHorizontal: 14, paddingVertical: 9 }}>
@@ -170,17 +175,19 @@ export default function HopeSheet({ visible, userId, onClose }: { visible: boole
             <Lock size={14} color={c.textSecondary} style={{ marginTop: 2 }} />
             <Text style={{ flexShrink: 1, fontSize: 13, lineHeight: 18, color: c.textSecondary }}>{L('Hope will only see the chats you share with it.', 'যে চ্যাট তুমি শেয়ার করবে, হোপ শুধু সেটাই দেখবে।')}</Text>
           </View>
-          <View style={{ marginTop: done || listed ? 8 : 12, marginHorizontal: 16 }}>
-            {done || listed ? (
-              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7 }}>
-                <Check size={18} color={c.primary} strokeWidth={2.6} />
-                <Text style={{ flexShrink: 1, fontSize: 15, fontWeight: '600', color: c.textPrimary }}>{L('You’ll see it here when Hope is ready', 'হোপ তৈরি হলে এখানেই দেখতে পাবে')}</Text>
-              </View>
-            ) : (
-              <Button title={L('Show me when Hope is ready', 'হোপ তৈরি হলে দেখাও')} onPress={() => { joinHopeList(userId); setDone(true); setCheer(n => n + 1); }} />
-            )}
-          </View>
         </ScrollView>
+        {/* Outside the scroll area, so the one action is always on screen, even on a short phone or with
+            Bangla or large text: only the example above scrolls then. */}
+        <View style={{ marginTop: done || listed ? 8 : 12, marginHorizontal: 16 }}>
+          {done || listed ? (
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7 }}>
+              <Check size={18} color={c.primary} strokeWidth={2.6} />
+              <Text style={{ flexShrink: 1, fontSize: 15, fontWeight: '600', color: c.textPrimary }}>{L('You’ll see it here when Hope is ready', 'হোপ তৈরি হলে এখানেই দেখতে পাবে')}</Text>
+            </View>
+          ) : (
+            <Button title={L('Show me when Hope is ready', 'হোপ তৈরি হলে দেখাও')} onPress={() => { joinHopeList(userId); setDone(true); setCheer(n => n + 1); }} />
+          )}
+        </View>
       </View>
       </GestureDetector>
       </GestureHandlerRootView>
