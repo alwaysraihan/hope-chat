@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Send, X } from 'lucide-react-native';
+import { ScreenBars } from '../../../ui/ScreenBars';
 import { useT } from '../../../hooks/useT';
 import { formatBytes } from '../../../services/v2/storage';
 import { fileKind } from '../../../services/v2/chatFiles';
@@ -37,6 +38,7 @@ export default function DocumentPreviewSheet({ document, onCancel, onSend }: Pro
 
   return (
     <Modal visible animationType="slide" onRequestClose={onCancel}>
+      <ScreenBars icons="light" />
       {/* "padding" overwrites this view's own paddingBottom, so the safe area goes on the child. With the
           keyboard up the child ends above the home indicator and its bottom inset becomes zero by itself. */}
       <KeyboardAvoidingView behavior="padding" style={s.root}>

@@ -8,7 +8,6 @@ import {
   ActivityIndicator,
   StyleSheet,
   Image,
-  StatusBar,
   Platform,
   DeviceEventEmitter,
 } from 'react-native';
@@ -23,9 +22,10 @@ import {
 } from 'react-native-gifted-chat';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Lock as LockIcon, Phone as PhoneIcon, TriangleAlert, Video as VideoIcon } from 'lucide-react-native';
+import { ScreenBars } from '../ui/ScreenBars';
 import { looksLikeSpam } from '../utils/spamCheck';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { useFocusEffect, useIsFocused } from '@react-navigation/native';
+import { useFocusEffect } from '@react-navigation/native';
 
 import { InboxProvider, useInbox } from '../context/InboxContext';
 import { RequestCard, SentRequestNote, REQUEST_MESSAGE_LIMIT, confirmDeleteRequest } from '../components/message/RequestCard';
@@ -142,7 +142,6 @@ const InboxScreenInner: React.FC<
     () => chatPalette(appColors, hasBackdrop ? { dark: chatDark, bubbleOut } : null),
     [appColors, hasBackdrop, chatDark, bubbleOut],
   );
-  const focused = useIsFocused();
   const t = useT();
   const acceptStyles = useMemo(() => StyleSheet.create({
     banner: {
@@ -1154,7 +1153,7 @@ const InboxScreenInner: React.FC<
 
   return (
     <ChatPaletteProvider colors={colorss} isDark={chatDark} overPicture={hasBackdrop}>
-    {focused && chatDark !== appDark ? <StatusBar barStyle={chatDark ? 'light-content' : 'dark-content'} /> : null}
+    {chatDark !== appDark ? <ScreenBars icons={chatDark ? 'light' : 'dark'} /> : null}
     <View
       style={{
         flex: 1,

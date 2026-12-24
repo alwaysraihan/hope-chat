@@ -2,7 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import { Linking } from 'react-native';
 import { NavigationContainer, DarkTheme, DefaultTheme } from '@react-navigation/native';
 import RootNavigator from './src/navigation/RootNavigator';
-import { SystemBars } from 'react-native-edge-to-edge';
+import { AppBars } from './src/ui/ScreenBars';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -431,7 +431,7 @@ const NavigationWithAuthKey = () => {
         BootSplash.hide({ fade: true });
       }}
     >
-      <SystemBars style={isDark ? 'light' : 'dark'} />
+      <AppBars icons={isDark ? 'light' : 'dark'} />
       <AppInner />
       <DialogHost />
       <ReportHost />

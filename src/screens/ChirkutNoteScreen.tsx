@@ -20,7 +20,6 @@ import {
   Platform,
   Pressable,
   ScrollView,
-  StatusBar,
   StyleSheet,
   Text,
   TextInput,
@@ -344,7 +343,6 @@ const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
 
   return (
     <View style={[s.root, { backgroundColor: bg }]}>
-      <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
       <NavHeader
         title={label}
         onBack={() => navigation.goBack()}

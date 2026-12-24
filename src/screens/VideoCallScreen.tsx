@@ -1,3 +1,4 @@
+import { ScreenBars } from '../ui/ScreenBars';
 import { useCallBarMute } from '../hooks/useCallBarMute';
 import { useEncryptedCallRoom } from '../services/livekit/callEncryption';
 import EncryptedCallLine from '../components/calls/EncryptedCallLine';
@@ -1640,6 +1641,7 @@ const VideoCallScreen: React.FC<Props> = ({ navigation, route }) => {
 
   return (
     <>
+    <ScreenBars icons="light" />
     <View style={styles.container}>
       {loading ? (
         <View style={styles.centerWrap}>

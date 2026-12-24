@@ -5,14 +5,13 @@
  * chat (friends only), and deletes go through storyEvents so every mounted rail drops the story at once.
  */
 import { BottomSheetModalProvider } from '@gorhom/bottom-sheet';
-import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Linking, Pressable, StatusBar, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { ScreenBars } from '../ui/ScreenBars';
 import StoryComponent from '../components/story/viewer/StoryComponent';
 import { ringToGroup, type StoryViewerGroup } from '../components/story/viewer/storyGroups';
-import { useAppTheme } from '../context/ThemeContext';
 import { getStoryFeedRings, setStoryFeedRings, type StoryRing } from '../data/storyFeedCache';
 import { useAppSelector } from '../hooks/redux';
 import {
@@ -38,15 +37,7 @@ const StoryViewerScreen: React.FC<Props> = ({ navigation, route }) => {
   const token = useAppSelector(selectAuthToken);
   const profile = useAppSelector(selectHopenityProfile);
   const activePage = useAppSelector(selectActivePage);
-  const { isDark } = useAppTheme();
 
-  // White status bar icons over the story while this screen is in front.
-  useFocusEffect(
-    useCallback(() => {
-      StatusBar.setBarStyle('light-content');
-      return () => StatusBar.setBarStyle(isDark ? 'light-content' : 'dark-content');
-    }, [isDark]),
-  );
 
   const isOwnRing = useCallback(
     (ring: StoryRing) =>
@@ -150,7 +141,7 @@ const StoryViewerScreen: React.FC<Props> = ({ navigation, route }) => {
     // would open underneath it.
     <BottomSheetModalProvider>
       <View style={styles.shell}>
-        <StatusBar barStyle="light-content" />
+        <ScreenBars icons="light" />
         <StoryComponent
           onFinishStory={finishOnce}
           storyGroups={groups}
