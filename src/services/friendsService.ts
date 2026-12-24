@@ -137,3 +137,81 @@ export async function fetchFriendshipStatus(
     return null;
   }
 }
+
+export type Friendship = {
+  /** 'ACCEPTED', 'PENDING' or 'NONE'. */
+  status: string;
+  id?: number;
+  requesterId?: string;
+};
+
+/** The relationship row with one user. Null when it couldn't be read. */
+export async function fetchFriendship(userId: string, token: string | null): Promise<Friendship | null> {
+  if (!userId || !token) return null;
+  try {
+    const res = await fetch(
+      `${API_BASE_URL}/api/v1/friendships/status/${encodeURIComponent(userId)}`,
+      { headers: { Authorization: `Bearer ${token}` } },
+    );
+    if (res.status === 404) return { status: 'NONE' };
+    if (!res.ok) return null;
+    const json = await res.json();
+    const row = json?.responseObject ?? json;
+    if (typeof row?.status !== 'string') return null;
+    return {
+      status: row.status.toUpperCase(),
+      id: typeof row.id === 'number' ? row.id : undefined,
+      requesterId: typeof row.requesterId === 'string' ? row.requesterId : undefined,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export type FriendRequestResult = 'friends' | 'removed';
+
+/**
+ * Accept or reject a friend request from `actorUserId`. Resolves with what is now
+ * true (also when it was already handled elsewhere); throws when nothing changed
+ * and the request is still waiting.
+ */
+export async function respondToFriendRequest(p: {
+  action: 'accept' | 'reject';
+  actorUserId: string;
+  friendshipId?: number | null;
+  token: string | null;
+}): Promise<FriendRequestResult> {
+  const { action, actorUserId, token } = p;
+  const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` };
+  const accept = async (friendshipId: number) => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/v1/friendships/accept`, {
+        method: 'PATCH',
+        headers,
+        body: JSON.stringify({ friendshipId }),
+      });
+      return res.ok;
+    } catch {
+      return false;
+    }
+  };
+
+  if (action === 'accept' && p.friendshipId && (await accept(p.friendshipId))) return 'friends';
+
+  // Reject always looks first: DELETE on an accepted row would unfriend them.
+  const now = await fetchFriendship(actorUserId, token);
+  if (!now) throw new Error('friend request: status unknown');
+  if (now.status === 'ACCEPTED') return 'friends';
+  const theirs = now.status === 'PENDING' && (!now.requesterId || now.requesterId === actorUserId);
+  if (!theirs || !now.id) {
+    if (now.status === 'PENDING' && !now.id) throw new Error('friend request: no id');
+    return 'removed';
+  }
+  if (action === 'accept') {
+    if (await accept(now.id)) return 'friends';
+  } else {
+    const res = await fetch(`${API_BASE_URL}/api/v1/friendships/${now.id}`, { method: 'DELETE', headers });
+    if (res.ok || res.status === 404) return 'removed';
+  }
+  throw new Error('friend request: refused');
+}

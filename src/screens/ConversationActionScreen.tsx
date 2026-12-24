@@ -1,4 +1,5 @@
 import { startCall } from '../services/startCall';
+import { useT } from '../hooks/useT';
 import { chatSupportsEncryptedMedia } from '../services/e2ee/sealForChat';
 import { shouldEncryptOutgoingMessages } from '../services/chatPrefs';
 import React, { useEffect, useMemo, useState } from 'react';
@@ -84,6 +85,7 @@ type Props = NativeStackScreenProps<RootStackNavigatorParamList, 'ConversationAc
 
 const ConversationActionScreen: React.FC<Props> = ({ navigation, route }) => {
   const colorss = useColors();
+  const t = useT();
   const styles = useMemo(() => StyleSheet.create({
     sheet: { flex: 1, backgroundColor: colorss.background },
     name: { fontSize: 22, fontWeight: '800', letterSpacing: -0.4, color: colorss.textPrimary, marginTop: 10 },
@@ -489,7 +491,7 @@ const ConversationActionScreen: React.FC<Props> = ({ navigation, route }) => {
         <SectionLabel>Customise</SectionLabel>
         <Group>
           <Row first icon={tile(Palette, '')} iconBg={colorss.primary} title="Theme" onPress={() => navigation.navigate('Theme', { conversationId })} />
-          <Row icon={tile(Smile, '')} iconBg={colorss.warning} title="Word effects · all chats" subtitle="Applies to every chat, not just this one" onPress={() => navigation.navigate('WordEffects')} />
+          <Row icon={tile(Smile, '')} iconBg={colorss.warning} title={t.we_all_chats} subtitle={t.we_all_chats_sub} onPress={() => navigation.navigate('WordEffects')} />
           {!isGroup ? <Row icon={tile(ThumbsUp, '')} iconBg="#FFC83D" title="Quick reaction" onPress={() => navigation.navigate('Reactions', { conversationId })} /> : null}
           {!isGroup ? <Row icon={tile(AtSign, '')} iconBg="#7C5CFF" title="Nicknames" onPress={() => navigation.navigate('Nicknames', { conversationId })} /> : null}
           {isGroup ? <Row icon={tile(UserPlus, '')} iconBg="#7C5CFF" title="Add members" onPress={handleAddMembers} /> : null}

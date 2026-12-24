@@ -1,8 +1,9 @@
 import React from 'react';
-import { Image, Pressable, ScrollView, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
 import { ChevronDown, Mail, SquarePen } from 'lucide-react-native';
 
-const WORDMARK = require('../../assets/hopechat-wordmark.png');
+import Wordmark from './Wordmark';
+import SwipeRail from '../tabs/SwipeRail';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColors } from '../../context/ThemeContext';
 import { useIsFocused, useNavigation } from '@react-navigation/native';
@@ -21,10 +22,13 @@ type HeaderProps = {
   chips: HeaderChip[];
   /** Opens Hope, the AI agent that sits at the end of the search bar. */
   onHope?: () => void;
+  /** The chat list is refreshing: the wordmark plays its sweep. */
+  refreshing?: boolean;
+  onWordmarkPress?: () => void;
 };
 
 /** HopeChat 2.0 Chats header: large title, inbox switcher, new chat, search, filter chips. */
-const Header = ({ onSearch, onNewChat, onSwitchInbox, switchAvatar, chips, onHope }: HeaderProps) => {
+const Header = ({ onSearch, onNewChat, onSwitchInbox, switchAvatar, chips, onHope, refreshing, onWordmarkPress }: HeaderProps) => {
   const c = useColors();
   // Hope rests while another tab or screen is in front.
   const focused = useIsFocused();
@@ -34,8 +38,8 @@ const Header = ({ onSearch, onNewChat, onSwitchInbox, switchAvatar, chips, onHop
     <View style={{ paddingTop: insets.top + 6, backgroundColor: c.white }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', paddingLeft: 8, paddingRight: 12, minHeight: 44 }}>
         {/* HopeChat wordmark (brand artwork, 1453×409). */}
-        <View style={{ flex: 1, paddingLeft: 10 }} accessible accessibilityRole="header" accessibilityLabel="HopeChat">
-          <Image source={WORDMARK} style={{ height: 30, width: 30 * (1453 / 409) }} resizeMode="contain" />
+        <View style={{ flex: 1, paddingLeft: 10, alignItems: 'flex-start', zIndex: 2 }}>
+          <Wordmark refreshing={refreshing} onPress={onWordmarkPress} />
         </View>
         <IconButton onPress={() => nav.navigate('Chirkut')} label="Chithi inbox" icon={<Mail size={22} color={c.textPrimary} strokeWidth={1.9} />} />
         <IconButton onPress={onNewChat} label="New message" icon={<SquarePen size={21} color={c.textPrimary} strokeWidth={1.9} />} />
@@ -66,11 +70,13 @@ const Header = ({ onSearch, onNewChat, onSwitchInbox, switchAvatar, chips, onHop
           </Pressable>
         ) : null}
       </View>
+      <SwipeRail>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 16, paddingBottom: 8 }}>
         {chips.map(ch => (
           <Chip key={ch.key} label={ch.label} active={ch.active} onPress={ch.onPress} />
         ))}
       </ScrollView>
+      </SwipeRail>
       </View>
     </View>
   );

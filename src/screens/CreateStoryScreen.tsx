@@ -38,6 +38,7 @@ import {
   type StoryCollageHandle,
 } from '../components/story/create/StoryCollageComposer';
 import { StoryCamera, type StoryMode } from '../components/story/create/StoryCamera';
+import { PostLinkHint } from '../components/story/create/PostLinkHint';
 import {
   DestinationBar,
   GlassButton,
@@ -768,6 +769,8 @@ const CreateStoryScreen: React.FC<Props> = ({ navigation, route }) => {
                 />
                 {overlayLayer}
               </View>
+              {/* Outside the canvas, so it is never drawn into the story's picture. */}
+              <PostLinkHint text={caption} />
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}

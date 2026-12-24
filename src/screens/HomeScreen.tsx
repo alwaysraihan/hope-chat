@@ -18,6 +18,7 @@ import HopeSheet from '../components/hope/HopeSheet';
 import ConversationItem from '../components/home/ConversationItem';
 import ChatMenuSheet from '../components/home/ChatMenuSheet';
 import PageSwitcherModal from '../components/home/PageSwitcherModal';
+import SwipeRail from '../components/tabs/SwipeRail';
 import ChithiCard from '../components/home/ChithiCard';
 import { useSealedChithi } from '../components/home/useSealedChithi';
 import type { Chirkut } from '../services/chirkutService';
@@ -1009,7 +1010,7 @@ const HomeScreen: React.FC<Props> = ({ navigation, route }) => {
       <>
         {showStoryStrips ? (
           <View style={styles.storySection}>
-            <View style={styles.storyStripRow}>
+            <SwipeRail style={styles.storyStripRow}>
               <FlatList
                 data={stripItems}
                 renderItem={renderStoryItem}
@@ -1021,7 +1022,7 @@ const HomeScreen: React.FC<Props> = ({ navigation, route }) => {
                 style={styles.storyStripFlex}
                 contentContainerStyle={styles.storiesListInner}
               />
-            </View>
+            </SwipeRail>
           </View>
         ) : null}
         {activePage ? null : <HistoryNotice />}
@@ -1072,6 +1073,14 @@ const HomeScreen: React.FC<Props> = ({ navigation, route }) => {
     };
   }), [activePage, pendingRequestCount, unreadChatCount, activeFilter, navigation]);
 
+  const chatList = useRef<FlatList<ListRow>>(null);
+  const friendList = useRef<FlatList<HopenityFriend>>(null);
+  const scrollToTop = useCallback(() => {
+    chatList.current?.scrollToOffset({ offset: 0, animated: true });
+    friendList.current?.scrollToOffset({ offset: 0, animated: true });
+  }, []);
+  const refreshing = manualRefreshing || listLoading || (activeFilter === 'friends' && friendsLoading);
+
   // Elements kept as they are while the list below changes, so a new message redraws its row and nothing else.
   const topBar = useMemo(
     () => (
@@ -1085,9 +1094,11 @@ const HomeScreen: React.FC<Props> = ({ navigation, route }) => {
         }}
         chips={chips}
         onHope={() => setHopeOpen(true)}
+        refreshing={refreshing}
+        onWordmarkPress={scrollToTop}
       />
     ),
-    [navigation, activePage, profile?.avatarUrl, profile?.displayName, chips],
+    [navigation, activePage, profile?.avatarUrl, profile?.displayName, chips, refreshing, scrollToTop],
   );
   const hopeSheet = useMemo(
     () => <HopeSheet visible={hopeOpen} userId={String(userId)} onClose={() => setHopeOpen(false)} />,
@@ -1105,6 +1116,7 @@ const HomeScreen: React.FC<Props> = ({ navigation, route }) => {
       <View style={styles.container}>
         {activeFilter === 'friends' ? (
           <FlatList<HopenityFriend>
+            ref={friendList}
             data={friends}
             renderItem={renderFriend}
             keyExtractor={item => `friend_${item.userId}`}
@@ -1144,6 +1156,7 @@ const HomeScreen: React.FC<Props> = ({ navigation, route }) => {
           />
         ) : (
           <FlatList<ListRow>
+            ref={chatList}
             data={filteredConversations}
             renderItem={renderConversation}
             keyExtractor={item => ('chithi' in item ? `chithi_${item.chithi.id}` : 'ad' in item ? `ad_${item.ad.adId}` : 'official' in item ? 'official' : String(item.id))}

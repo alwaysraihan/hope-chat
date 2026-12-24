@@ -13,13 +13,15 @@ type Props = {
   onClose: () => void;
   /** removeFromDevice=true => also forget this account on this device. */
   onConfirm: (removeFromDevice: boolean) => void;
+  /** Logging out in order to use another account: say so. */
+  switching?: boolean;
 };
 
 /**
  * Messenger-style logout sheet: two clear choices, and a second confirm step
  * before anything is removed from the device.
  */
-const LogoutSheet: React.FC<Props> = ({ visible, onClose, onConfirm }) => {
+const LogoutSheet: React.FC<Props> = ({ visible, onClose, onConfirm, switching }) => {
   const { colors } = useAppTheme();
   const styles = useMemo(() => stylesFunc(colors), [colors]);
   const t = useT();
@@ -83,8 +85,9 @@ const LogoutSheet: React.FC<Props> = ({ visible, onClose, onConfirm }) => {
             <>
               <Avatar uri={profile?.avatarUrl ?? null} name={name} size={56} />
               <Text style={styles.title}>
-                {t.logout_sheet_title.replace('{name}', name)}
+                {(switching ? t.switch_account_title : t.logout_sheet_title).replace('{name}', () => name)}
               </Text>
+              {switching && <Text style={styles.body}>{t.switch_account_note}</Text>}
               {unsaved > 0 && <Text style={[styles.body, { color: colors.error }]}>{t.logout_unsaved}</Text>}
 
               <Pressable

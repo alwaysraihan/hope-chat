@@ -10,12 +10,14 @@ import {
 import {
   readPersistedHopenityUser,
   subscribePersistedHopenityUser,
+  userIdFromBlob,
 } from '../services/hopenitySharedAuth';
 import { normalizeHopenityPersistedBlob } from '../services/hopenitySessionNormalize';
-import { isAutoLoginAcked } from '../services/chatPrefs';
+import { clearOwnAccount, getOwnAccount, isAutoLoginAcked } from '../services/chatPrefs';
 import { syncNotificationSharedStore } from '../services/notifications/notificationShared';
-import { saveAccountFromBlob } from '../services/savedAccounts';
+import { saveAccountFromBlob, savedBlobFor } from '../services/savedAccounts';
 import { getLockScreenPreviews } from '../services/v2/notifPrefs';
+import { clearOtherAccountRequest, otherAccountRequested } from '../services/otherAccountSignIn';
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
 
@@ -76,6 +78,11 @@ const AuthBootstrap = () => {
     void syncNotificationSharedStore(nseUserId, getLockScreenPreviews());
   }, [nseUserId]);
 
+  // Signed in again, by any route: "another account" is settled.
+  useEffect(() => {
+    if (loggedIn) clearOtherAccountRequest();
+  }, [loggedIn]);
+
   // Remember this account on the device (secure store) so the login screen can
   // offer "Continue as {name}" after logout. Re-runs on token refresh.
   useEffect(() => {
@@ -89,6 +96,15 @@ const AuthBootstrap = () => {
   // that tap calls markAutoLoginAcked() so every subsequent start is instant.
   useEffect(() => {
     if (loggedIn) return;
+    const own = getOwnAccount();
+    if (own) {
+      // Signed in here with their own choice of account: bring that one back, never Hopenity's.
+      void savedBlobFor(own).then(saved => {
+        const blob = normalizeHopenityPersistedBlob(saved);
+        if (getOwnAccount() === own && isStructurallyValidJwt(blob?.token)) dispatch(setHopenitySession({ blob: blob! }));
+      });
+      return;
+    }
     if (!isAutoLoginAcked()) return; // first time — let LoginScreen show the confirmation
     const blob = tryReadBlob();
     if (blob) dispatch(setHopenitySession({ blob }));
@@ -105,6 +121,8 @@ const AuthBootstrap = () => {
     if (!loggedIn) return undefined;
     return subscribePersistedHopenityUser(raw => {
       const blob = normalizeHopenityPersistedBlob(raw);
+      const own = getOwnAccount();
+      if (own && userIdFromBlob(blob) !== own) return; // Hopenity changed; this account was chosen here
       const hasToken =
         !!blob?.token &&
         typeof blob.token === 'string' &&
@@ -124,8 +142,11 @@ const AuthBootstrap = () => {
   useEffect(() => {
     if (loggedIn) return undefined;
     return subscribePersistedHopenityUser(raw => {
+      // Someone is typing another account: Hopenity refreshing its token must not sign the old one back in.
+      if (otherAccountRequested()) return;
       const blob = normalizeHopenityPersistedBlob(raw);
       if (!isStructurallyValidJwt(blob?.token)) return;
+      clearOwnAccount();
       dispatch(setHopenitySession({ blob: blob! }));
     });
   }, [loggedIn, dispatch]);
@@ -139,7 +160,7 @@ const AuthBootstrap = () => {
     if (Platform.OS !== 'android') return;
 
     const sub = AppState.addEventListener('change', nextState => {
-      if (nextState !== 'active') return;
+      if (nextState !== 'active' || getOwnAccount()) return;
       // AppState.addEventListener only fires on CHANGES (background→foreground),
       // not on the initial 'active' state at mount — so no guard needed.
       const blob = tryReadBlob();

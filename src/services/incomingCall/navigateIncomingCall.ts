@@ -145,6 +145,11 @@ function schedulePendingFlush(): void {
   }, 100);
 }
 
+/** A ring is waiting for the navigator: nothing may sit in front of it. */
+export function hasPendingIncomingCall(): boolean {
+  return pendingIncoming != null;
+}
+
 export function consumePendingIncomingCall(): void {
   if (!navigationRef.isReady() || !pendingIncoming) return;
   clearPendingFlushTimer();

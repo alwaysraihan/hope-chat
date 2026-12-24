@@ -44,7 +44,8 @@ import {
 } from '../services/hopenityLinking';
 import { PLAY_STORE_WEB_URL, HOPENITY_PACKAGE_ID } from '../constants/hopenity';
 import { useT } from '../hooks/useT';
-import { markAutoLoginAcked } from '../services/chatPrefs';
+import { markAutoLoginAcked, setOwnAccount } from '../services/chatPrefs';
+import { otherAccountRequested } from '../services/otherAccountSignIn';
 import {
   consumePendingAuthLink,
   onAuthDeepLink,
@@ -121,8 +122,9 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
           (navigation as unknown as { navigate: (n: string, p?: object) => void }).navigate('EmailLogin', { prefill: acc.identifier });
           return;
         }
-        persistHopenityUser(blob);
         markAutoLoginAcked();
+        if (userIdFromBlob(live) !== acc.userId) setOwnAccount(acc.userId);
+        persistHopenityUser(blob);
         dispatch(setHopenitySession({ blob }));
       } finally {
         setBusyId(null);
@@ -207,6 +209,11 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
     markAutoLoginAcked();
     dispatch(setHopenitySession({ blob: normalized }));
   }, [dispatch]);
+
+  // "Log in to another account": go straight to the email form. Back returns here.
+  useEffect(() => {
+    if (otherAccountRequested()) navigation.navigate('EmailLogin');
+  }, [navigation]);
 
   // Consume any auth deep link that was queued before this screen mounted.
   useEffect(() => {

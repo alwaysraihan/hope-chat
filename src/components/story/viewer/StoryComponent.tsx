@@ -13,10 +13,12 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import {
   ActivityIndicator,
   Animated,
+  AppState,
   BackHandler,
   Dimensions,
   Image,
   Keyboard,
+  type LayoutRectangle,
   Pressable,
   StyleSheet,
   Text,
@@ -65,6 +67,11 @@ import { StoryMusic, type StoryMusicHandle } from './StoryMusic';
 import { StoryReplyBar } from './StoryReplyBar';
 import { StoryScrim } from './StoryScrim';
 import { StoryVideo } from './StoryVideo';
+import { StoryPostEmbed } from './StoryPostEmbed';
+import { useT } from '../../../hooks/useT';
+import { openHopenityPost } from '../../../services/hopenityLinking';
+import { fetchHopenityPost } from '../../../services/hopenityPostService';
+import { findPostLink } from '../../../utils/postLinks';
 
 import { Dialog } from '../../AppDialog';
 const afterPaint = (fn: () => void) => {
@@ -294,6 +301,7 @@ const StoryComponent: React.FC<StoryProp> = ({
   onDeleteStory,
 }) => {
   const insets = useSafeAreaInsets();
+  const t = useT();
 
   // Ordered groups: viewed groups move to end
   const [orderedGroups, setOrderedGroups] = useState<StoryViewerGroup[]>(() =>
@@ -407,6 +415,11 @@ const StoryComponent: React.FC<StoryProp> = ({
   const [isPaused, setIsPaused] = useState(false);
   const pausedByBlurRef = useRef(false);
   const currentStory = stableStories[currentStoryIndex];
+  // A text story that links a Hopenity post shows the post (see StoryPostEmbed).
+  const currentContent = currentStory?.type === 'text' ? currentStory.content : null;
+  const postLink = useMemo(() => findPostLink(currentContent), [currentContent]);
+  const hasPostLink = !!postLink;
+  const [postCard, setPostCard] = useState<{ key: string; rect: LayoutRectangle } | null>(null);
   // The session-wide mute choice (shared with feed videos): muting one story or video mutes the next, until unmuted.
   const [isMuted, toggleSessionMute] = useSessionMuted();
   const musicRef = useRef<StoryMusicHandle>(null);
@@ -441,7 +454,7 @@ const StoryComponent: React.FC<StoryProp> = ({
   const stillReady = !currentStill || loadedStills.has(currentStill);
   // Not loaded yet: the last picture may stay for a blink, never longer (it belongs to another story).
   const [slowKey, setSlowKey] = useState<string | null>(null);
-  const contentReady = stillReady && (currentStory?.type !== 'video' || isVideoReady);
+  const contentReady = stillReady && ((currentStory?.type !== 'video' && !hasPostLink) || isVideoReady);
   const contentReadyRef = useRef(contentReady);
   contentReadyRef.current = contentReady;
   const isSlow = slowKey === progressKey && !contentReady;
@@ -602,6 +615,24 @@ const StoryComponent: React.FC<StoryProp> = ({
         );
       }
       case 'text':
+        if (postLink) {
+          return (
+            <StoryPostEmbed
+              key={progressKey}
+              link={postLink}
+              backgroundColor={story.background_color ?? '#0084FF'}
+              onCardLayout={rect => setPostCard({ key: progressKey, rect })}
+              video={{
+                canLoad: opened,
+                paused: isPaused,
+                muted: isMuted || hasMusic,
+                repeat: hasMusic,
+                videoRef,
+                onReady: handleVideoReady,
+              }}
+            />
+          );
+        }
         return (
           <View style={[styles.backgroundImage, local.textStory, { backgroundColor: story.background_color ?? '#0084FF' }]}>
             <Text style={local.textStoryText}>{story.content ?? ''}</Text>
@@ -635,7 +666,7 @@ const StoryComponent: React.FC<StoryProp> = ({
   const runProgressAnimation = useCallback(() => {
     // Dynamic duration based on story type (text/image: 6s, video: actual duration)
     const baseDuration =
-      currentStory?.type === 'image' || currentStory?.type === 'text'
+      currentStory?.type === 'image' || (currentStory?.type === 'text' && !hasPostLink)
         ? 6000
         : storyDurationRef.current;
     // A story with music stays up long enough to hear it (a short video loops under it).
@@ -651,7 +682,7 @@ const StoryComponent: React.FC<StoryProp> = ({
         goToNextStory();
       }
     });
-  }, [currentStory?.type, currentStory?.musicUrl, goToNextStory, progressAnim]);
+  }, [currentStory?.type, currentStory?.musicUrl, hasPostLink, goToNextStory, progressAnim]);
 
   const runProgressAnimationRef = useRef(runProgressAnimation);
 
@@ -979,6 +1010,33 @@ const StoryComponent: React.FC<StoryProp> = ({
     return group ? { story: mapApiStoriesToComponent(group)[0], count: group.stories.length, own: group.user.isOwn, reply: !!token && !group.user.isPage && (canReplyToGroup?.(group) ?? true) } : null;
   }, [orderedGroups, faceGroupIndex, token, canReplyToGroup]);
 
+  // The post opens in Hopenity: the story waits, and goes on when HopeChat is back in front.
+  const pausedForPostRef = useRef(false);
+  const cardHeldRef = useRef(false);
+  const openPost = (postId: string) => {
+    pausedForPostRef.current = true;
+    setIsPaused(true);
+    openHopenityPost(postId).catch(() => undefined);
+  };
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', state => {
+      if (state !== 'active' || !pausedForPostRef.current) return;
+      pausedForPostRef.current = false;
+      setIsPaused(false);
+    });
+    return () => sub.remove();
+  }, []);
+  // The posts linked by the stories next in line are fetched ahead.
+  const upcomingContents = [stableStories[currentStoryIndex + 1], nextFace?.story, prevFace?.story]
+    .map(s => (s?.type === 'text' ? s.content : ''))
+    .join('\n\n');
+  useEffect(() => {
+    upcomingContents.split('\n\n').forEach(content => {
+      const link = findPostLink(content);
+      if (link) void fetchHopenityPost(link.postId);
+    });
+  }, [upcomingContents]);
+
   const pausePlay = () => {
     if (isPaused) {
       setIsPaused(false);
@@ -1189,6 +1247,31 @@ const StoryComponent: React.FC<StoryProp> = ({
 
           {/* Overlay - progress bar and top bar (pointerEvents none), buttons on top */}
           <AnimatedRN.View style={[styles.overlay, chromeStyle]} pointerEvents="box-none">
+            {postLink && postCard?.key === progressKey ? (
+              <View style={[styles.mediaCard, { top: insets.top, bottom: insets.bottom + 72 }]} pointerEvents="box-none">
+                <Pressable
+                  onPress={() => openPost(postLink.postId)}
+                  onLongPress={() => {
+                    cardHeldRef.current = true;
+                    handlePressIn();
+                  }}
+                  onPressOut={() => {
+                    if (!cardHeldRef.current) return;
+                    cardHeldRef.current = false;
+                    handlePressOut();
+                  }}
+                  accessibilityRole="link"
+                  accessibilityLabel={t.post_open_hopenity}
+                  style={{
+                    position: 'absolute',
+                    left: postCard.rect.x,
+                    top: postCard.rect.y,
+                    width: postCard.rect.width,
+                    height: postCard.rect.height,
+                  }}
+                />
+              </View>
+            ) : null}
             {currentStory?.interactive && currentStoryId != null ? (
               <View style={[styles.mediaCard, { top: insets.top, bottom: insets.bottom + 72 }]} pointerEvents="box-none">
                 <ViewerInteractive

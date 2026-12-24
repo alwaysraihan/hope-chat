@@ -24,7 +24,7 @@ export type AudioOutputDevice = {
 };
 
 const KIND_LABEL: Record<AudioOutputKind, string> = {
-  earpiece: 'Phone',
+  earpiece: 'Phone earpiece',
   speaker: 'Speaker',
   wired: 'Headphones',
   bluetooth: 'Bluetooth',

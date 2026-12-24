@@ -10,7 +10,7 @@ import {
   View,
 } from 'react-native';
 import FastImage from '@d11/react-native-fast-image';
-import { Check, X } from 'lucide-react-native';
+import { Check, UserPlus, X } from 'lucide-react-native';
 
 import { useColors } from '../../context/ThemeContext';
 import { IC_PROFILE } from '../../assets';
@@ -22,6 +22,9 @@ import {
   setActivePage,
 } from '../../redux/features/auth/authSlice';
 import { fetchMyPages, type OwnedPage } from '../../services/pageService';
+import LogoutSheet from '../LogoutSheet';
+import { useT } from '../../hooks/useT';
+import { switchToOtherAccount } from '../../services/otherAccountSignIn';
 
 type Props = {
   visible: boolean;
@@ -38,6 +41,8 @@ export default function PageSwitcherModal({ visible, onClose }: Props) {
 
   const [pages, setPages] = useState<OwnedPage[]>([]);
   const [loading, setLoading] = useState(false);
+  const t = useT();
+  const [leaving, setLeaving] = useState(false);
 
   useEffect(() => {
     if (!visible || !token) return;
@@ -58,7 +63,14 @@ export default function PageSwitcherModal({ visible, onClose }: Props) {
 
   const isPersonal = activePage === null;
 
+  // The sheet closes first: two modals at once do not stack reliably on iOS.
+  const askOtherAccount = () => {
+    onClose();
+    setTimeout(() => setLeaving(true), 250);
+  };
+
   return (
+    <>
     <SheetModal visible={visible} onClose={onClose}>
       <View style={styles.sheet}>
         <View style={styles.handle} />
@@ -70,7 +82,7 @@ export default function PageSwitcherModal({ visible, onClose }: Props) {
           </TouchableOpacity>
         </View>
 
-        <ScrollView bounces={false} contentContainerStyle={{ paddingBottom: 8 }}>
+        <ScrollView bounces={false} style={styles.list} contentContainerStyle={{ paddingBottom: 8 }}>
         {/* Personal account row */}
         <TouchableOpacity
           style={[styles.row, isPersonal && styles.rowActive]}
@@ -120,8 +132,31 @@ export default function PageSwitcherModal({ visible, onClose }: Props) {
           <Text style={styles.empty}>You don't have any pages yet.</Text>
         )}
         </ScrollView>
+        {/* Outside the list, so it is in reach however many pages there are. */}
+        <TouchableOpacity
+          style={[styles.row, styles.footer]}
+          onPress={askOtherAccount}
+          activeOpacity={0.7}
+          accessibilityRole="button"
+          accessibilityLabel={t.switch_account_cta}
+        >
+          <View style={[styles.avatar, styles.addIcon]}>
+            <UserPlus size={22} color={colorss.primary} />
+          </View>
+          <Text style={[styles.name, styles.info]}>{t.switch_account_cta}</Text>
+        </TouchableOpacity>
       </View>
     </SheetModal>
+    <LogoutSheet
+      visible={leaving}
+      switching
+      onClose={() => setLeaving(false)}
+      onConfirm={removeFromDevice => {
+        setLeaving(false);
+        switchToOtherAccount(dispatch, removeFromDevice);
+      }}
+    />
+    </>
   );
 }
 
@@ -176,6 +211,9 @@ const makeStyles = (colorss: ReturnType<typeof useColors>) => StyleSheet.create(
     borderRadius: 24,
     backgroundColor: colorss.backgroundDeep,
   },
+  list: { flexShrink: 1 },
+  footer: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colorss.border },
+  addIcon: { alignItems: 'center', justifyContent: 'center', backgroundColor: colorss.primaryTint },
   info: { flex: 1 },
   name: {
     fontSize: 15,

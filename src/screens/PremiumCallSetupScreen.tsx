@@ -19,12 +19,12 @@ import {
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import {
   Clock,
-  Info,
   Plus,
   Trash2,
   CalendarClock,
   Settings,
   ChevronDown,
+  X,
 } from 'lucide-react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 
@@ -52,20 +52,13 @@ import {
   rateFromUSD,
 } from '../utils/currency';
 
+import { useT } from '../hooks/useT';
 import { Dialog } from '../components/AppDialog';
 type Props = NativeStackScreenProps<RootStackNavigatorParamList, 'PremiumCallSetup'>;
 type Tab = 'availability' | 'pricing' | 'about';
 type Day = 'monday' | 'tuesday' | 'wednesday' | 'thursday' | 'friday' | 'saturday' | 'sunday';
 
-const DAYS: { key: Day; label: string }[] = [
-  { key: 'monday',    label: 'Monday'    },
-  { key: 'tuesday',   label: 'Tuesday'   },
-  { key: 'wednesday', label: 'Wednesday' },
-  { key: 'thursday',  label: 'Thursday'  },
-  { key: 'friday',    label: 'Friday'    },
-  { key: 'saturday',  label: 'Saturday'  },
-  { key: 'sunday',    label: 'Sunday'    },
-];
+const DAYS: Day[] = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
 
 // Default for the first slot when a day is first enabled — 1 hour is a
 // reasonable starting point; the creator adjusts from there.
@@ -211,6 +204,7 @@ function TimePickerModal({
   onConfirm: (hhmm: string) => void;
   onClose: () => void;
 }) {
+  const t = useT().pcs;
   const [hStr, mStr] = initialValue.split(':');
   const [hour, setHour] = useState<number>(parseInt(hStr ?? '9', 10));
   const [minute, setMinute] = useState<number>(
@@ -233,7 +227,7 @@ function TimePickerModal({
       <View style={tpm.sheet}>
         <View style={tpm.handle} />
         <Text style={tpm.title}>
-          Select time · {formatTime(`${padZ(hour)}:${padZ(minute)}`)}
+          {t.selectTime} · {formatTime(`${padZ(hour)}:${padZ(minute)}`)}
         </Text>
 
         <View style={tpm.columnsWrap}>
@@ -262,7 +256,7 @@ function TimePickerModal({
 
         <View style={tpm.actions}>
           <TouchableOpacity style={tpm.cancelBtn} onPress={onClose}>
-            <Text style={tpm.cancelText}>Cancel</Text>
+            <Text style={tpm.cancelText}>{t.cancel}</Text>
           </TouchableOpacity>
           <TouchableOpacity
             style={tpm.confirmBtn}
@@ -271,7 +265,7 @@ function TimePickerModal({
               onClose();
             }}
           >
-            <Text style={tpm.confirmText}>Set time</Text>
+            <Text style={tpm.confirmText}>{t.setTime}</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -329,24 +323,25 @@ function SlotRow({
   onRemove: () => void;
 }) {
   const c = useColors();
+  const t = useT().pcs;
   const [pickerTarget, setPickerTarget] = useState<'start' | 'end' | null>(null);
   const pill = {
     flex: 1, flexDirection: 'row' as const, alignItems: 'center' as const, justifyContent: 'center' as const, gap: 5,
-    borderRadius: radius.sm, paddingVertical: 9, backgroundColor: c.primaryTint,
+    borderRadius: radius.sm, minHeight: 44, backgroundColor: c.primaryTint,
   };
   return (
     <>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingBottom: 10 }}>
-        <TouchableOpacity style={pill} onPress={() => setPickerTarget('start')} activeOpacity={0.7}>
+        <TouchableOpacity style={pill} accessibilityRole="button" accessibilityLabel={`${t.startTime}: ${formatTime(slot.start)}`} onPress={() => setPickerTarget('start')} activeOpacity={0.7}>
           <Clock size={13} color={c.primary} />
           <Text style={{ fontSize: 13, fontWeight: '700', color: c.primary }}>{formatTime(slot.start)}</Text>
         </TouchableOpacity>
         <Text style={{ color: c.textSecondary, fontSize: 16 }}>→</Text>
-        <TouchableOpacity style={pill} onPress={() => setPickerTarget('end')} activeOpacity={0.7}>
+        <TouchableOpacity style={pill} accessibilityRole="button" accessibilityLabel={`${t.endTime}: ${formatTime(slot.end)}`} onPress={() => setPickerTarget('end')} activeOpacity={0.7}>
           <Clock size={13} color={c.primary} />
           <Text style={{ fontSize: 13, fontWeight: '700', color: c.primary }}>{formatTime(slot.end)}</Text>
         </TouchableOpacity>
-        <TouchableOpacity onPress={onRemove} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+        <TouchableOpacity onPress={onRemove} accessibilityRole="button" accessibilityLabel={t.removeTime} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
           <Trash2 size={16} color={c.error} />
         </TouchableOpacity>
       </View>
@@ -369,51 +364,91 @@ function SlotRow({
 
 // ─── PriceTile: one length, one price ────────────────────────────────────────
 
-function PriceTile({
+export function PriceTile({
   label,
   /** Value in LOCAL currency units (already converted for display). */
   value,
   symbol,
   onChange,
+  full,
 }: {
   label: string;
   value: number | null;
   symbol: string;
   onChange: (v: number | null) => void;
+  /** Take the whole row instead of half of it. */
+  full?: boolean;
 }) {
   const c = useColors();
-  return (
-    <View style={{ flex: 1, borderRadius: 14, backgroundColor: c.surface, paddingVertical: 8, alignItems: 'center' }}>
-      <Text style={{ fontSize: 12, color: c.textSecondary }}>{label}</Text>
-      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-        <Text style={{ fontSize: 14, fontWeight: '700', color: c.textPrimary }}>{symbol}</Text>
-        <TextInput
-          value={value != null ? String(Math.round(value)) : ''}
-          onChangeText={t => {
-            const n = parseFloat(t.replace(/,/g, ''));
-            onChange(Number.isFinite(n) && n >= 0 ? n : null);
-          }}
-          style={{ minWidth: 34, maxWidth: 56, paddingVertical: 2, paddingHorizontal: 2, fontSize: 15, fontWeight: '700', color: c.textPrimary, textAlign: 'center' }}
-          keyboardType="numeric"
-          placeholder="Off"
-          placeholderTextColor={c.textTertiary}
-          returnKeyType="done"
-        />
-      </View>
-    </View>
-  );
-}
+  const t = useT().pcs;
+  const ref = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const [editing, setEditing] = useState(false);
+  const active = editing || value != null;
 
-function summarise(slots: DaySlot[]): string {
-  if (!slots.length) return 'Off';
-  if (slots.length === 1) return `${formatTime(slots[0].start)} – ${formatTime(slots[0].end)}`;
-  return `${slots.length} time ranges`;
+  // The whole tile opens the price box. A box that kept focus with the keyboard
+  // closed will not reopen it, so let go first.
+  const open = () => {
+    if (!active) { setEditing(true); return; }
+    if (ref.current?.isFocused()) ref.current.blur();
+    ref.current?.focus();
+  };
+
+  return (
+    <Pressable
+      onPress={open}
+      accessible={!active}
+      accessibilityRole="button"
+      accessibilityLabel={`${t.setPrice}: ${label}`}
+      style={{ flexBasis: full ? '100%' : '46%', flexGrow: 1, minHeight: 92, borderRadius: 16, backgroundColor: c.surface, padding: 10, justifyContent: 'space-between', borderWidth: 1.5, borderColor: editing ? c.primary : 'transparent' }}
+    >
+      <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: 28 }}>
+        <Text style={{ flex: 1, fontSize: 13, fontWeight: '600', color: c.textSecondary }}>{label}</Text>
+        {value != null ? (
+          <Pressable
+            onPress={() => { ref.current?.blur(); setEditing(false); onChange(null); }}
+            accessibilityRole="button"
+            accessibilityLabel={`${t.clearPrice}: ${label}`}
+            hitSlop={10}
+            style={{ width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: c.cardBg }}
+          >
+            <X size={15} color={c.textSecondary} />
+          </Pressable>
+        ) : null}
+      </View>
+      {active ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40 }}>
+          <Text style={{ fontSize: 14, fontWeight: '700', color: c.textSecondary }}>{symbol}</Text>
+          <TextInput
+            ref={ref}
+            autoFocus={editing && value == null}
+            value={value != null ? String(Math.round(value)) : ''}
+            onChangeText={text => {
+              const n = parseFloat(text.replace(/,/g, ''));
+              onChange(Number.isFinite(n) && n >= 0 ? n : null);
+            }}
+            onFocus={() => setEditing(true)}
+            onBlur={() => setEditing(false)}
+            accessibilityLabel={`${t.price}: ${label}`}
+            style={{ flex: 1, minWidth: 0, padding: 0, fontSize: 22, fontWeight: '800', color: c.textPrimary }}
+            keyboardType="numeric"
+            returnKeyType="done"
+          />
+        </View>
+      ) : (
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, minHeight: 40, borderRadius: 20, backgroundColor: c.primaryTint }}>
+          <Plus size={16} color={c.primary} />
+          <Text style={{ fontSize: 14, fontWeight: '700', color: c.primary }}>{t.setPrice}</Text>
+        </View>
+      )}
+    </Pressable>
+  );
 }
 
 // ─── Main screen ──────────────────────────────────────────────────────────────
 
 export default function PremiumCallSetupScreen({ navigation }: Props) {
   const c = useColors();
+  const t = useT().pcs;
   const [openDay, setOpenDay] = useState<Day | null>(null);
   const token   = useAppSelector(selectAuthToken);
   const profile = useAppSelector(selectHopenityProfile);
@@ -433,6 +468,7 @@ export default function PremiumCallSetupScreen({ navigation }: Props) {
   const [activeTab, setActiveTab] = useState<Tab>('availability');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
 
   const [isEnabled, setIsEnabled] = useState(false);
   const [anytime, setAnytime] = useState(false);
@@ -526,6 +562,7 @@ export default function PremiumCallSetupScreen({ navigation }: Props) {
   const handleSave = async () => {
     if (!token) return;
     setSaving(true);
+    setSaveFailed(false);
     // Convert local-currency inputs back to USD before persisting to DB.
     // timezone is deliberately excluded — the premium-calls backend does not
     // have this column yet. Re-add once the server migration is deployed.
@@ -541,18 +578,19 @@ export default function PremiumCallSetupScreen({ navigation }: Props) {
     setSaving(false);
 
     if (ok) {
-      Dialog.alert('Saved', 'Your premium call profile has been updated.');
+      Dialog.alert(t.saved, t.savedBody);
       navigation.goBack();
       return;
     }
 
+    setSaveFailed(true);
+
     // 500 = backend service is down or DB migration is pending — not a user error.
     if (status === 500 || status === 0) {
       Dialog.alert(
-        '⚠️ Service temporarily unavailable',
-        'The Premium Calls service is currently experiencing issues on the server. ' +
-        'Your changes have not been lost — please try again in a few minutes.',
-        [{ text: 'OK' }],
+        t.serverTitle,
+        t.serverBody,
+        [{ text: t.ok }],
       );
       return;
     }
@@ -564,15 +602,15 @@ export default function PremiumCallSetupScreen({ navigation }: Props) {
 
     if (isVerificationError) {
       Dialog.alert(
-        '✅ Verification required',
-        message ?? 'You must be a verified user to enable premium calls.',
+        t.verifyTitle,
+        message ?? t.verifyBody,
         [
-          { text: 'Get Verified', onPress: () => void openHopenityBestEffort().catch(() => undefined) },
-          { text: 'OK', style: 'cancel' },
+          { text: t.getVerified, onPress: () => void openHopenityBestEffort().catch(() => undefined) },
+          { text: t.ok, style: 'cancel' },
         ],
       );
     } else {
-      Dialog.alert('Could not save', message ?? 'Something went wrong. Please try again.');
+      Dialog.alert(t.failTitle, message ?? t.failBody);
     }
   };
 
@@ -587,16 +625,20 @@ export default function PremiumCallSetupScreen({ navigation }: Props) {
   const card = { marginHorizontal: 14, marginBottom: 12, borderRadius: radius.card, backgroundColor: c.cardBg, padding: 14 } as const;
   const h2 = { fontSize: 16, fontWeight: '700' as const, color: c.textPrimary };
   const sub = { fontSize: 13, color: c.textSecondary, marginTop: 2 };
+  // Rows bring their own side padding, so pull them out to the card's edges.
+  const bleed = { marginHorizontal: -14 };
+  const dayName = { fontSize: 14.5, fontWeight: '700' as const, color: c.textPrimary };
+  const link = { fontSize: 13.5, fontWeight: '700' as const, color: c.primary };
   const input = { borderRadius: radius.md, backgroundColor: c.surface, paddingHorizontal: 12, color: c.textPrimary, fontSize: 14 };
 
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
       <NavHeader
-        title="Calls & wishes"
+        title={t.title}
         onBack={() => navigation.goBack()}
         right={
           <Button
-            title="Save"
+            title={t.save}
             variant="plain"
             size="sm"
             loading={saving}
@@ -606,13 +648,13 @@ export default function PremiumCallSetupScreen({ navigation }: Props) {
         }
       />
 
-      {serviceDown && (
-        <View style={{ backgroundColor: 'rgba(255,159,10,0.16)', paddingHorizontal: 14, paddingVertical: 10 }}>
-          <Text style={{ fontSize: 13, color: c.warning, lineHeight: 18 }}>
-            ⚠️ Premium Calls service is temporarily unavailable. Saving is disabled until the server is restored.
+      {serviceDown || saving || saveFailed ? (
+        <View accessibilityLiveRegion="polite" style={{ backgroundColor: saving ? c.primaryTint : 'rgba(255,159,10,0.16)', paddingHorizontal: 14, paddingVertical: 10 }}>
+          <Text style={{ fontSize: 13, color: saving ? c.textPrimary : c.warning, lineHeight: 18 }}>
+            {serviceDown ? t.down : saving ? t.saving : t.notSaved}
           </Text>
         </View>
-      )}
+      ) : null}
 
       <KeyboardAwareScrollView
         style={{ flex: 1 }}
@@ -624,74 +666,85 @@ export default function PremiumCallSetupScreen({ navigation }: Props) {
       >
         {/* Paid video calls: toggle + price per length */}
         <View style={card}>
-          <Row
-            first
-            title="Paid video calls"
-            subtitle="People book and pay before the call"
-            toggle={{ value: isEnabled, onChange: setIsEnabled }}
-          />
-          <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
-            <PriceTile label="5 min" symbol={symbol} value={price5} onChange={setPrice5} />
-            <PriceTile label="10 min" symbol={symbol} value={price10} onChange={setPrice10} />
-            <PriceTile label="30 min" symbol={symbol} value={price30} onChange={setPrice30} />
-            <PriceTile label="1 hour" symbol={symbol} value={price60} onChange={setPrice60} />
+          <View style={bleed}>
+            <Row
+              first
+              title={t.paidTitle}
+              subtitle={t.paidSub}
+              toggle={{ value: isEnabled, onChange: setIsEnabled }}
+            />
           </View>
-          <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-start', marginTop: 12 }}>
-            <Info size={14} color={c.primary} style={{ marginTop: 2 }} />
-            <Text style={{ flex: 1, fontSize: 12, color: c.textSecondary, lineHeight: 18 }}>
-              Leave a length empty to turn it off. Prices in {currency}. The platform retains 15 %, you receive 85 % after each completed call. Payments are processed in USD; callers see prices in their own currency.
+          {isEnabled ? (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
+              <PriceTile label={t.min5} symbol={symbol} value={price5} onChange={setPrice5} />
+              <PriceTile label={t.min10} symbol={symbol} value={price10} onChange={setPrice10} />
+              <PriceTile label={t.min30} symbol={symbol} value={price30} onChange={setPrice30} />
+              <PriceTile label={t.hour1} symbol={symbol} value={price60} onChange={setPrice60} />
+            </View>
+          ) : (
+            <Text style={[sub, { marginTop: 4 }]}>
+              {[price5, price10, price30, price60].some(p => p != null) ? t.paidKept : t.paidOff}
             </Text>
-          </View>
+          )}
         </View>
 
         {/* Your week */}
         <View style={card}>
-          <Text style={h2}>Your week</Text>
-          <Text style={[sub, { marginBottom: 6 }]}>
-            {`Times are in ${formatTimezoneLabel(getDeviceTimezone())}. People only see these hours, minus calls already booked and your breaks.`}
-          </Text>
-          <Row
-            first
-            title="Available anytime"
-            subtitle="Show as available 24/7"
-            toggle={{ value: anytime, onChange: setAnytime }}
-          />
-          {!anytime && DAYS.map(({ key, label }) => {
+          <Text style={h2}>{t.week}</Text>
+          <Text style={sub}>{t.weekSub.replace('{zone}', formatTimezoneLabel(getDeviceTimezone()))}</Text>
+          <View style={bleed}>
+            <Row
+              first
+              title={t.anytime}
+              subtitle={t.anytimeSub}
+              toggle={{ value: anytime, onChange: setAnytime }}
+            />
+          </View>
+          {!anytime && DAYS.map(key => {
             const slots = schedule[key] ?? [];
-            const open = openDay === key;
+            const open = openDay === key && slots.length > 0;
+            const label = t[key];
             return (
-              <View key={key}>
-                <TouchableOpacity
-                  activeOpacity={0.7}
-                  onPress={() => setOpenDay(open ? null : key)}
-                  style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 40 }}
-                >
-                  <Text style={{ width: 40, fontSize: 14, fontWeight: '700', color: c.textPrimary }}>{label.slice(0, 3)}</Text>
-                  <View style={{ flex: 1, height: 10, borderRadius: 5, backgroundColor: c.surface, overflow: 'hidden' }}>
-                    {slots.map((sl, i) => {
-                      const [sh, sm] = sl.start.split(':').map(Number);
-                      const [eh, em] = sl.end.split(':').map(Number);
-                      const s0 = (sh * 60 + sm) / 1440;
-                      const e0 = (eh * 60 + em) / 1440;
-                      return (
-                        <View
-                          key={i}
-                          style={{ position: 'absolute', top: 0, bottom: 0, left: `${s0 * 100}%`, width: `${Math.max(e0 - s0, 0.02) * 100}%`, borderRadius: 5, backgroundColor: c.primary }}
-                        />
-                      );
-                    })}
+              <View key={key} style={{ borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.hairline, paddingVertical: 8 }}>
+                {slots.length === 0 ? (
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                    <Text style={dayName}>{label}</Text>
+                    <Pressable
+                      onPress={() => { toggleDay(key); setOpenDay(key); }}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${t.addHours}: ${label}`}
+                      style={{ flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 40, paddingHorizontal: 14, borderRadius: 20, backgroundColor: c.primaryTint }}
+                    >
+                      <Plus size={15} color={c.primary} />
+                      <Text style={link}>{t.addHours}</Text>
+                    </Pressable>
                   </View>
-                  <Text style={{ fontSize: 12.5, color: c.textSecondary, width: 140, textAlign: 'right' }} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>{summarise(slots)}</Text>
-                  <ChevronDown size={16} color={c.textTertiary} style={{ transform: [{ rotate: open ? '180deg' : '0deg' }] }} />
-                </TouchableOpacity>
+                ) : (
+                  <Pressable
+                    onPress={() => setOpenDay(open ? null : key)}
+                    accessibilityRole="button"
+                    accessibilityState={{ expanded: open }}
+                    accessibilityLabel={`${t.editHours}: ${label}, ${slots.map(sl => `${formatTime(sl.start)} – ${formatTime(sl.end)}`).join(', ')}`}
+                    style={{ minHeight: 44, justifyContent: 'center', gap: 6 }}
+                  >
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                      <Text style={[dayName, { flex: 1 }]}>{label}</Text>
+                      <ChevronDown size={18} color={c.textTertiary} style={{ transform: [{ rotate: open ? '180deg' : '0deg' }] }} />
+                    </View>
+                    {!open ? (
+                      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                        {slots.map((sl, i) => (
+                          <View key={i} style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 14, backgroundColor: c.surface }}>
+                            <Text style={{ fontSize: 12.5, fontWeight: '600', color: c.textPrimary }}>{`${formatTime(sl.start)} – ${formatTime(sl.end)}`}</Text>
+                          </View>
+                        ))}
+                      </View>
+                    ) : null}
+                  </Pressable>
+                )}
 
                 {open && (
-                  <View style={{ borderRadius: radius.lg, backgroundColor: c.surface, marginBottom: 6, paddingTop: 10 }}>
-                    <Row
-                      first
-                      title={`Open on ${label}`}
-                      toggle={{ value: slots.length > 0, onChange: () => toggleDay(key) }}
-                    />
+                  <View style={{ marginTop: 6, marginHorizontal: -14 }}>
                     {slots.map((slot, idx) => (
                       <SlotRow
                         key={idx}
@@ -700,12 +753,15 @@ export default function PremiumCallSetupScreen({ navigation }: Props) {
                         onRemove={() => removeSlot(key, idx)}
                       />
                     ))}
-                    {slots.length > 0 && (
-                      <TouchableOpacity onPress={() => addSlot(key)} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 14, paddingBottom: 12 }}>
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', paddingHorizontal: 14, gap: 8 }}>
+                      <Pressable onPress={() => addSlot(key)} accessibilityRole="button" style={{ flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 44 }}>
                         <Plus size={14} color={c.primary} />
-                        <Text style={{ fontSize: 13, color: c.primary, fontWeight: '600' }}>Add slot</Text>
-                      </TouchableOpacity>
-                    )}
+                        <Text style={link}>{t.addTime}</Text>
+                      </Pressable>
+                      <Pressable onPress={() => { toggleDay(key); setOpenDay(null); }} accessibilityRole="button" style={{ minHeight: 44, justifyContent: 'center' }}>
+                        <Text style={[link, { color: c.error }]}>{t.dayOff}</Text>
+                      </Pressable>
+                    </View>
                   </View>
                 )}
               </View>
@@ -715,24 +771,23 @@ export default function PremiumCallSetupScreen({ navigation }: Props) {
 
         {/* Hope Wish */}
         <View style={card}>
-          <Text style={h2}>Hope Wish videos</Text>
-          <Text style={[sub, { marginBottom: 10 }]}>Fans can request a personalised video message from you.</Text>
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            <PriceTile label="Per video wish" symbol={symbol} value={wishPrice} onChange={setWishPrice} />
-            <View style={{ flex: 3 }} />
+          <Text style={h2}>{t.wishTitle}</Text>
+          <Text style={[sub, { marginBottom: 10 }]}>{t.wishSub}</Text>
+          <View style={{ flexDirection: 'row' }}>
+            <PriceTile full label={t.wishPer} symbol={symbol} value={wishPrice} onChange={setWishPrice} />
           </View>
         </View>
 
         {/* About */}
         <View style={card}>
-          <Text style={h2}>Expertise</Text>
-          <Text style={[sub, { marginBottom: 10 }]}>Tags that describe your skills (tap to remove).</Text>
+          <Text style={h2}>{t.expertise}</Text>
+          <Text style={[sub, { marginBottom: 10 }]}>{t.expertiseSub}</Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
             {expertise.map(tag => (
               <TouchableOpacity
                 key={tag}
                 style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: c.primaryTint, borderRadius: 20, paddingHorizontal: 12, paddingVertical: 6 }}
-                onPress={() => setExpertise(prev => prev.filter(t => t !== tag))}
+                onPress={() => setExpertise(prev => prev.filter(x => x !== tag))}
               >
                 <Text style={{ fontSize: 13, color: c.primary, fontWeight: '600' }}>{tag}</Text>
                 <Text style={{ fontSize: 12, color: c.primary }}> ✕</Text>
@@ -744,25 +799,25 @@ export default function PremiumCallSetupScreen({ navigation }: Props) {
               value={expertiseInput}
               onChangeText={setExpertiseInput}
               style={[input, { flex: 1, height: 44 }]}
-              placeholder="e.g. Software, Marketing, Design…"
+              placeholder={t.expertiseHint}
               placeholderTextColor={c.textTertiary}
               onSubmitEditing={addExpertise}
               returnKeyType="done"
             />
-            <TouchableOpacity style={{ width: 44, height: 44, borderRadius: radius.md, backgroundColor: c.primary, alignItems: 'center', justifyContent: 'center' }} onPress={addExpertise}>
+            <TouchableOpacity style={{ width: 44, height: 44, borderRadius: radius.md, backgroundColor: c.primary, alignItems: 'center', justifyContent: 'center' }} onPress={addExpertise} accessibilityRole="button" accessibilityLabel={t.addTag}>
               <Plus size={18} color="#fff" />
             </TouchableOpacity>
           </View>
 
-          <Text style={[h2, { marginTop: 18 }]}>About your service</Text>
-          <Text style={[sub, { marginBottom: 10 }]}>Tell callers what to expect (max 300 characters).</Text>
+          <Text style={[h2, { marginTop: 18 }]}>{t.about}</Text>
+          <Text style={[sub, { marginBottom: 10 }]}>{t.aboutSub}</Text>
           <TextInput
             value={bio}
             onChangeText={setBio}
             style={[input, { minHeight: 110, padding: 12 }]}
             multiline
             maxLength={300}
-            placeholder="e.g. I help founders build their first product. Book a call for hands-on advice on tech, growth, or fundraising."
+            placeholder={t.aboutHint}
             placeholderTextColor={c.textTertiary}
             textAlignVertical="top"
           />
@@ -770,8 +825,8 @@ export default function PremiumCallSetupScreen({ navigation }: Props) {
         </View>
 
         <Group>
-          <Row first {...tile(Settings, '#8E8E99')} title="Booking rules" subtitle="Auto-confirm, breaks, refunds" onPress={() => navigation.navigate('BookingRules')} />
-          <Row {...tile(CalendarClock, c.success)} title="Your bookings" subtitle="Today, money and what needs you" onPress={() => navigation.navigate('CreatorDashboard')} />
+          <Row first {...tile(Settings, '#8E8E99')} title={t.rules} subtitle={t.rulesSub} onPress={() => navigation.navigate('BookingRules')} />
+          <Row {...tile(CalendarClock, c.success)} title={t.bookings} subtitle={t.bookingsSub} onPress={() => navigation.navigate('CreatorDashboard')} />
         </Group>
 
         <View style={{ height: 48 }} />

@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Linking,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -47,7 +46,8 @@ import {
   setActivePage,
 } from '../redux/features/auth/authSlice';
 import { useLanguage } from '../context/LanguageContext';
-import { openHopenityBestEffort } from '../services/hopenityLinking';
+import { openHopenityBestEffort, openHoppiShop } from '../services/hopenityLinking';
+import VerifiedBadge from '../components/VerifiedBadge';
 import { useT } from '../hooks/useT';
 import { performLogout } from '../services/logout';
 import LogoutSheet from '../components/LogoutSheet';
@@ -56,20 +56,6 @@ import { selectAuthToken } from '../redux/features/auth/authSlice';
 import { useAppTheme } from '../context/ThemeContext';
 import { Avatar, Chip, Group, LargeTitleHeader, Row, SectionLabel } from '../ui';
 import { useTabBarSpace } from '../components/CustomTabBar';
-
-// Open the Hoppi app root. hopenityLinking only has product/seller helpers, so
-// this mirrors its openHoppiPath: custom scheme first, web as the fallback.
-async function openHoppiBestEffort(): Promise<void> {
-  try {
-    if (await Linking.canOpenURL('hopenity://hoppi.live/')) {
-      await Linking.openURL('hopenity://hoppi.live/');
-      return;
-    }
-  } catch {
-    /* fall through */
-  }
-  await Linking.openURL('https://hoppi.live/').catch(() => undefined);
-}
 
 type Props = CompositeScreenProps<
   BottomTabScreenProps<BottomTabNavigatorParamList, 'Menu'>,
@@ -135,7 +121,8 @@ const MenuScreen: React.FC<Props> = ({ navigation }) => {
           alignItems: 'center',
           gap: 12,
         },
-        profileName: { fontSize: 17, fontWeight: '700', color: colors.textPrimary },
+        nameRow: { flexDirection: 'row', alignItems: 'center' },
+        profileName: { flexShrink: 1, fontSize: 17, fontWeight: '700', color: colors.textPrimary },
         profileSub: { fontSize: 13, color: colors.textSecondary, marginTop: 2 },
         switcherPanel: {
           marginHorizontal: 14,
@@ -212,10 +199,13 @@ const MenuScreen: React.FC<Props> = ({ navigation }) => {
             size={58}
           />
           <View style={{ flex: 1 }}>
-            <Text style={styles.profileName} numberOfLines={1}>
-              {currentName}
-              {isVerified ? '  ✓' : ''}
-            </Text>
+            <View style={styles.nameRow}>
+              <Text style={styles.profileName} numberOfLines={1}>
+                {currentName}
+              </Text>
+              {/* The verification is the person's, so a page name never carries it. */}
+              {isVerified && !activePage ? <VerifiedBadge size={16} /> : null}
+            </View>
             <Text style={styles.profileSub} numberOfLines={1}>
               {activePage ? 'Page · tap to switch' : 'Personal · tap to switch'}
             </Text>
@@ -391,7 +381,7 @@ const MenuScreen: React.FC<Props> = ({ navigation }) => {
               {activePage ? 'Followers, Feed, Circle' : 'Feed, Feels, Circle'}
             </Text>
           </Pressable>
-          <Pressable style={styles.familyCard} onPress={() => void openHoppiBestEffort()}>
+          <Pressable style={styles.familyCard} onPress={() => void openHoppiShop()}>
             <Text style={styles.familyNameHoppi}>hoppi</Text>
             <Text style={styles.familySub}>Shop and sell</Text>
           </Pressable>

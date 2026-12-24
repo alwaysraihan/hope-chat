@@ -21,6 +21,8 @@ export type CallRecord = {
   missed: boolean;
   startedAt: number;
   durationSec?: number;
+  /** Server word for a call that did not happen: missed, declined, no_answer, cancelled. */
+  status?: string;
 };
 
 const HOUR = 3600_000;
@@ -45,6 +47,7 @@ export function mapCallItem(x: any): CallRecord | null {
     missed: direction === 'incoming' && (x.missed === true || status === 'missed' || status === 'no_answer'),
     startedAt: Number.isFinite(startedAt) ? startedAt : 0,
     durationSec: Number.isFinite(durationSec) && durationSec > 0 ? durationSec : undefined,
+    ...(status && status !== 'completed' ? { status } : null),
   };
 }
 

@@ -19,6 +19,8 @@ import ChatThreadIntroCard from './ChatThreadIntroCard';
 import AudioPlayer from './AudioPlayer';
 import { ProductCardPreview } from './ProductCardPreview';
 import { PostCardPreview } from './PostCardPreview';
+import { openHopenityPost } from '../../services/hopenityLinking';
+import { findPostLink } from '../../utils/postLinks';
 import { normalizeHopenityWireContent } from '../../services/chatMessagePreview';
 import DonationRequestBubble from './DonationRequestBubble';
 import BookingCardBubble from './BookingCardBubble';
@@ -48,6 +50,7 @@ import { useWindowDimensions } from 'react-native';
 import { useAppTheme } from '../../context/ThemeContext';
 import { splitMentions } from '../../utils/mentions';
 import { splitPreviewIcon } from '../home/previewIcon';
+import { CallIcon, callFromText, callVisual } from '../call/callVisual';
 import { Ban, Phone, PhoneMissed, Video as VideoIcon } from 'lucide-react-native';
 import { groupCallSystemText, parseGroupCallLine } from '../../utils/groupCallLine';
 
@@ -136,13 +139,10 @@ function findProductLink(
   }
   return { url: m[0].replace(/\s+$/, ''), slug };
 }
-// /post/:id and /post_id/:id both reach a post; feels are posts too.
-const HOPENITY_POST_RE =
-  /^https?:\/\/(www\.)?hopenity\.com\/(?:post|post_id|feels)\/([a-zA-Z0-9_-]+)/i;
-
+// Only a link that IS a post link, not one that merely carries it (see findPostLink).
 function extractPostId(url: string): string | null {
-  const m = url.match(HOPENITY_POST_RE);
-  return m ? m[2] : null;
+  const link = findPostLink(url);
+  return link && !link.before ? link.postId : null;
 }
 
 function isHopenityUrl(url: string): boolean {
@@ -934,22 +934,14 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
       detail = 'No answer';
     }
     const missed = !callerSide && (callLog.icon === 'callMissed' || /^missed\b/i.test(callTitle));
-    const unanswered = !missed && /no answer|declined|cancel/i.test(detail);
     const video = /video/i.test(callLog.text);
-    // Missed: red. Not picked up: grey. A call that happened: green.
-    const tone = missed
-      ? colors.error
-      : unanswered
-        ? colors.textSecondary
-        : isDark
-          ? '#1FB37A'
-          : '#14895C';
-    const tint = missed
-      ? 'rgba(229,36,58,0.13)'
-      : unanswered
-        ? colors.surface2
-        : 'rgba(31,179,122,0.15)';
-    const CardIcon = missed ? PhoneMissed : callerSide ? (video ? VideoIcon : Phone) : CallLogIcon;
+    const visual = callFromText(rawText, isOwn) ?? {
+      outcome: missed ? ('missed' as const) : isOwn ? ('outgoing' as const) : ('incoming' as const),
+      media: video ? ('video' as const) : ('audio' as const),
+    };
+    // Icon and colour per outcome, the same as in Alerts and Calls.
+    const tone = callVisual(visual.outcome, visual.media, isDark).color;
+    const tint = `${tone}22`;
     const subtitle = !detail
       ? ''
       : /^\d+:\d{2}(:\d{2})?$/.test(detail)
@@ -973,7 +965,7 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
               accessibilityLabel={[callTitle, subtitle].filter(Boolean).join(', ')}
             >
               <View style={[styles.callIcon, { backgroundColor: tint }]}>
-                <CardIcon size={20} strokeWidth={2.2} color={tone} accessible={false} />
+                <CallIcon {...visual} size={20} strokeWidth={2.2} isDark={isDark} />
               </View>
               <View style={styles.callCardText}>
                 <Text
@@ -1109,8 +1101,9 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
           {postId ? (
             <PostCardPreview
               postId={postId}
+              url={postUrl!}
               isDark={isDark}
-              onPress={() => handleLinkPress(postUrl!)}
+              onPress={() => void openHopenityPost(postId).catch(() => undefined)}
             />
           ) : null}
           {productSlug ? (

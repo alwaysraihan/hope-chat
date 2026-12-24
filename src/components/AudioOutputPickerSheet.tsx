@@ -1,7 +1,8 @@
 import React from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Bluetooth, Cast, Check, Headphones, Phone, Volume2 } from 'lucide-react-native';
+import { Bluetooth, Cast, Check, Ear, Headphones, Volume2 } from 'lucide-react-native';
+import { useT } from '../hooks/useT';
 import type { AudioOutputDevice, AudioOutputKind } from '../hooks/useCallAudio';
 
 type Props = {
@@ -11,8 +12,8 @@ type Props = {
   onClose: () => void;
 };
 
-const ICONS: Record<AudioOutputKind, typeof Phone> = {
-  earpiece: Phone,
+const ICONS: Record<AudioOutputKind, typeof Ear> = {
+  earpiece: Ear,
   speaker: Volume2,
   wired: Headphones,
   bluetooth: Bluetooth,
@@ -22,10 +23,22 @@ const ICONS: Record<AudioOutputKind, typeof Phone> = {
 /** iOS action-sheet style list of the call's audio outputs. */
 export const AudioOutputPickerSheet: React.FC<Props> = ({ visible, outputs, onSelect, onClose }) => {
   const insets = useSafeAreaInsets();
+  const t = useT();
+  // A Bluetooth device keeps its own name ("AirPods Pro").
+  const labelOf = (d: AudioOutputDevice) =>
+    d.id === 'bluetooth' && d.label !== 'Bluetooth'
+      ? d.label
+      : {
+          earpiece: t.audio_earpiece,
+          speaker: t.audio_speaker,
+          wired: t.audio_headphones,
+          bluetooth: t.audio_bluetooth,
+          route_picker: t.audio_route_picker,
+        }[d.id];
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <View style={styles.root}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close audio output picker" />
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel={t.audio_close} />
         <View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 10) }]}>
           <View style={styles.group}>
             {outputs.map((item, index) => {
@@ -36,12 +49,12 @@ export const AudioOutputPickerSheet: React.FC<Props> = ({ visible, outputs, onSe
                   onPress={() => onSelect(item)}
                   accessibilityRole="button"
                   accessibilityState={{ selected: item.isActive }}
-                  accessibilityLabel={item.label}
+                  accessibilityLabel={labelOf(item)}
                   style={({ pressed }) => [styles.row, index > 0 && styles.divider, pressed && styles.pressed]}
                 >
                   <Icon size={22} color="#FFFFFF" />
                   <Text style={styles.label} numberOfLines={1}>
-                    {item.label}
+                    {labelOf(item)}
                   </Text>
                   {item.isActive ? <Check size={20} color="#FF4E8C" /> : null}
                 </Pressable>
@@ -53,7 +66,7 @@ export const AudioOutputPickerSheet: React.FC<Props> = ({ visible, outputs, onSe
             accessibilityRole="button"
             style={({ pressed }) => [styles.group, styles.cancel, pressed && styles.pressed]}
           >
-            <Text style={styles.cancelText}>Cancel</Text>
+            <Text style={styles.cancelText}>{t.audio_cancel}</Text>
           </Pressable>
         </View>
       </View>

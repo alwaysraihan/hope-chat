@@ -12,6 +12,8 @@ import VerifiedBadge from '../../VerifiedBadge';
 import { StoryIcon } from '../shared/StoryIcon';
 import type { ViewerStory } from './StoryComponent';
 import styles from './styles';
+import { findPostLink } from '../../../utils/postLinks';
+import { StoryPostEmbed } from './StoryPostEmbed';
 import { StoryScrim } from './StoryScrim';
 
 interface Props {
@@ -36,11 +38,14 @@ const mediaUri = (story: ViewerStory): string | null => {
 export const StoryCubeFace = memo(({ story, storyCount, topInset, bottomInset, muted, own, reply }: Props) => {
   if (!story) return <View style={styles.container} />;
   const uri = mediaUri(story);
+  const postLink = story.type === 'text' ? findPostLink(story.content) : null;
   return (
     <View style={styles.container} pointerEvents="none">
       {/* Same box as the real story's media card, so the picture does not move at the swap. */}
       <View style={[styles.mediaCard, { top: topInset, bottom: bottomInset + 72 }]}>
-      {story.type === 'text' ? (
+      {postLink ? (
+        <StoryPostEmbed link={postLink} backgroundColor={story.background_color ?? '#0084FF'} />
+      ) : story.type === 'text' ? (
         <View
           style={[
             styles.backgroundImage,

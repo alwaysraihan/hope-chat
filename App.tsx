@@ -27,7 +27,8 @@ import { refreshExchangeRates } from './src/utils/currency';
 import { startAppConfigSync } from './src/services/appConfig';
 import TermsGate from './src/components/TermsGate';
 import { navigationRef } from './src/navigation/navigationRef';
-import { consumePendingIncomingCall } from './src/services/incomingCall/navigateIncomingCall';
+import { consumePendingIncomingCall, hasPendingIncomingCall } from './src/services/incomingCall/navigateIncomingCall';
+import { hideSplash } from './src/utils/hideSplash';
 
 // ─── Pending screen-navigation store ─────────────────────────────────────────
 // Deep links that arrive during cold-start store their params here so they can
@@ -51,7 +52,6 @@ function flushPendingScreenNav(): void {
   if (!navigationRef.isReady()) return;
   (navigationRef as any).navigate(nav.screen, nav.params);
 }
-import BootSplash from 'react-native-bootsplash';
 import { setPendingPeerLink } from './src/services/peerDeepLink';
 import {
   isAuthDeepLink,
@@ -424,11 +424,13 @@ const NavigationWithAuthKey = () => {
       ref={navigationRef}
       theme={navTheme}
       onReady={() => {
+        const ringing = hasPendingIncomingCall();
         consumePendingIncomingCall();
         // Flush any screen nav that arrived while the bundle was still loading
         // (cold-start Book Call / Hope Wish / PremiumCallSetup deep links).
         flushPendingScreenNav();
-        BootSplash.hide({ fade: true });
+        // The splash and its circle fade into the app; a ringing call shows at once.
+        hideSplash(ringing || /call/i.test(navigationRef.getCurrentRoute()?.name ?? ''));
       }}
     >
       <AppBars icons={isDark ? 'light' : 'dark'} />

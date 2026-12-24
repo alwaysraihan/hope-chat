@@ -44,6 +44,8 @@ import {
 import { useCallAudio, type AudioOutputKind } from '../hooks/useCallAudio';
 import AudioOutputPickerSheet from '../components/AudioOutputPickerSheet';
 import { acquireCallAudio, releaseCallAudio } from '../components/call/callAudioSession';
+import { describeAudioControl } from '../components/call/callAudioRoute';
+import { useT } from '../hooks/useT';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { activateKeepAwake, deactivateKeepAwake } from '../utils/keepAwake';
 import { StackActions } from '@react-navigation/native';
@@ -165,8 +167,6 @@ const audioRouteIcon = (route: AudioOutputKind | null) => (color: string, size: 
       ? Bluetooth
       : route === 'wired'
       ? Headphones
-      : route === 'earpiece'
-      ? Phone
       : Volume2;
   return <Icon size={size} color={color} />;
 };
@@ -677,6 +677,7 @@ function AndroidConnectedCallStage({
   waitingLabel?: string;
   reconnecting?: boolean;
 }) {
+  const t = useT();
   const room = useRoomContext();
   const { localParticipant, isMicrophoneEnabled } = useLocalParticipant();
   // Speaker unless Bluetooth / wired is connected (see callAudioRoute).
@@ -747,6 +748,7 @@ function AndroidConnectedCallStage({
   );
 
   const activeKind = audio.activeId;
+  const speaker = describeAudioControl(activeKind, audio.outputs.find(o => o.id === 'bluetooth')?.label, t);
 
   const showAndroidVideoNotice = useCallback(() => {
     Dialog.alert(
@@ -817,8 +819,8 @@ function AndroidConnectedCallStage({
           {
             key: 'audio',
             icon: audioRouteIcon(activeKind),
-            accessibilityLabel: 'Choose audio output',
-            active: activeKind !== null && activeKind !== 'earpiece',
+            accessibilityLabel: speaker.a11y,
+            active: speaker.on,
             onPress: openAudioPicker,
           },
           {
@@ -893,6 +895,7 @@ function VideoStage({
   waitingLabel?: string;
   reconnecting?: boolean;
 }) {
+  const t = useT();
   const room = useRoomContext();
   const {
     localParticipant,
@@ -1044,6 +1047,7 @@ function VideoStage({
     [audio],
   );
   const videoActiveKind = audio.activeId;
+  const speaker = describeAudioControl(videoActiveKind, audio.outputs.find(o => o.id === 'bluetooth')?.label, t);
 
   const [mainIsLocal, setMainIsLocal] = useState(false);
   const [facingUser, setFacingUser] = useState(true);
@@ -1490,8 +1494,8 @@ function VideoStage({
               {
                 key: 'audio',
                 icon: audioRouteIcon(videoActiveKind),
-                accessibilityLabel: 'Choose audio output',
-                active: videoActiveKind !== null && videoActiveKind !== 'earpiece',
+                accessibilityLabel: speaker.a11y,
+                active: speaker.on,
                 onPress: openAudioPicker,
               },
               {

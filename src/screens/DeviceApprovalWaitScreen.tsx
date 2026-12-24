@@ -7,11 +7,12 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { useAppDispatch } from '../hooks/redux';
+import { setOwnAccount } from '../services/chatPrefs';
 import { setHopenitySession } from '../redux/features/auth/authSlice';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { PublicStackNavigatorParamList } from '../types/navigators';
 import { fetchDeviceApprovalStatus } from '../services/deviceApproval';
-import { persistHopenityUser } from '../services/hopenitySharedAuth';
+import { persistHopenityUser, userIdFromBlob } from '../services/hopenitySharedAuth';
 import { markAutoLoginAcked } from '../services/chatPrefs';
 import { normalizeHopenityPersistedBlob } from '../services/hopenitySessionNormalize';
 import { useColors } from '../hooks/useColors';
@@ -96,6 +97,7 @@ const DeviceApprovalWaitScreen: React.FC<Props> = ({ navigation, route }) => {
         return;
       }
 
+      setOwnAccount(userIdFromBlob(blob));
       persistHopenityUser(blob);
       // Typing the password is the confirmation: stay signed in after a restart or an update.
       markAutoLoginAcked();
