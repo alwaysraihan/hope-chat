@@ -35,12 +35,14 @@ import {
 import { beginCallTransition } from '../services/callTransitionGuard';
 import {
   notifyCallEndedByRoom,
+  notifyCallHandledHere,
   notifyPeerCallRejected,
 } from '../services/invitePeerToHopeChatCall';
 import {
   isCallCancelled,
   markCallAnswered,
   markCallCancelled,
+  wasCallHandledElsewhere,
 } from '../services/incomingCall/navigateIncomingCall';
 import { store } from '../redux/store';
 import { ensureCallPermissions } from '../utils/permissions';
@@ -97,6 +99,7 @@ const IncomingCallScreen: React.FC<Props> = ({ navigation, route }) => {
     // Group calls: one member declining must NOT cancel the call — other members
     // can still answer, so only dismiss locally.
     const token = store.getState().auth.token;
+    if (isGroupCall) void notifyCallHandledHere({ token, liveKitRoom, outcome: 'declined' });
     // Room-keyed, so a decline still reaches the caller when the invite carried
     // no conversationId. It previously required one, and a payload without it
     // silently skipped this call entirely — the caller then rang for the full
@@ -173,6 +176,11 @@ const IncomingCallScreen: React.FC<Props> = ({ navigation, route }) => {
         }
         return;
       }
+      void notifyCallHandledHere({
+        token: store.getState().auth.token,
+        liveKitRoom,
+        outcome: 'answered',
+      });
       try {
         if (active && active.liveKitRoom !== liveKitRoom) {
           beginCallTransition(800);
@@ -280,6 +288,8 @@ const IncomingCallScreen: React.FC<Props> = ({ navigation, route }) => {
   useEffect(() => {
     const sub = navigation.addListener('beforeRemove', () => {
       if (acceptedRef.current) return;
+      // Taken on another of this person's devices: not a missed call.
+      if (liveKitRoom && wasCallHandledElsewhere(liveKitRoom, sentAtMs)) return;
       if (conversationId?.trim() && callerId?.trim()) {
         emitCallOutcome({
           conversationId: conversationId.trim(),
@@ -291,7 +301,7 @@ const IncomingCallScreen: React.FC<Props> = ({ navigation, route }) => {
       }
     });
     return sub;
-  }, [navigation, callKind, conversationId, callerId, displayName]);
+  }, [navigation, callKind, conversationId, callerId, displayName, liveKitRoom, sentAtMs]);
 
   useEffect(() => {
     // Ring pulse is decoration only: stay still when Reduce Motion is on.

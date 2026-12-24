@@ -21,7 +21,9 @@ import { useAppSelector } from '../hooks/redux';
 import { selectHopeChatLoggedIn, setActivePage } from '../redux/features/auth/authSlice';
 import { store } from '../redux/store';
 import {
+  BACKGROUND_CALL_CANCELLED_EVENT,
   CALL_CANCELLED_MESSAGE_TYPE,
+  readCallHandled,
   INCOMING_CALL_MESSAGE_TYPE,
   callPayloadSentAtMs,
   normalizeFcmData,
@@ -34,6 +36,9 @@ import {
   markCallCancelled,
   markCallAnswered,
   isCallCancelled,
+  isCallAnswered,
+  markCallHandledElsewhere,
+  wasCallHandledElsewhere,
 } from '../services/incomingCall/navigateIncomingCall';
 import {
   cancelAndroidIncomingCallNotification,
@@ -77,7 +82,9 @@ import {
 import { StackActions, CommonActions } from '@react-navigation/native';
 import { emitCallOutcome } from '../services/callOutcomeBus';
 import {
+  CALL_TAKEN_HERE_EVENT,
   notifyCallEndedByRoom,
+  notifyCallHandledHere,
   notifyCallRinging,
   notifyPeerCallRejected,
 } from '../services/invitePeerToHopeChatCall';
@@ -143,17 +150,49 @@ const pendingVoipCalls = new Map<string, Record<string, string>>();
  * End the native CallKit ring for a cancelled call. Nothing ever did: a call
  * reported to CallKit from a VoIP push kept ringing on the iPhone after the
  * caller hung up, because only the app's own ringtone/notification were torn
- * down. Reason 2 = CXCallEndedReasonRemoteEnded.
+ * down.
  */
-function endCallKitCallsForRoom(liveKitRoom?: string): void {
+const CALLKIT_ENDED = { remote: 2, answered: 4, declined: 5 } as const; // CXCallEndedReason
+function endCallKitCallsForRoom(
+  liveKitRoom?: string,
+  why: keyof typeof CALLKIT_ENDED = 'remote',
+): void {
   if (Platform.OS !== 'ios' || !liveKitRoom) return;
   for (const [uuid, data] of pendingVoipCalls) {
     if ((data.liveKitRoom || data.room) !== liveKitRoom) continue;
     pendingVoipCalls.delete(uuid);
     try {
-      RNCallKeep.reportEndCallWithUUID(uuid, 2);
+      RNCallKeep.reportEndCallWithUUID(uuid, CALLKIT_ENDED[why]);
     } catch { /* CallKit may already have ended it */ }
   }
+}
+
+/**
+ * `call_cancelled`, from the socket or a push: the other side ended the call, or this person took it
+ * on another of their devices.
+ */
+function handleCallCancelled(data: Record<string, string>): void {
+  const room = data.liveKitRoom || data.room;
+  const handled = readCallHandled(data);
+  if (handled?.byThisDevice) return;
+  // Withdraw a call-waiting offer if that caller gave up before we answered.
+  if (room) emitCallWaitingCleared(room);
+  if (handled) {
+    // Only the ring stops. A live call on this phone is never touched.
+    if (room) markCallHandledElsewhere(room, callPayloadSentAtMs(data));
+    stopIncomingCallRingtone();
+    void cancelAndroidIncomingCallNotification();
+  } else {
+    if (room) markCallCancelled(room, callPayloadSentAtMs(data));
+    // Stop every ringing/ongoing surface immediately before anything else.
+    clearAllCallNotifications();
+  }
+  endCallKitCallsForRoom(room, handled?.outcome);
+  dismissIncomingCallIfShowing(room);
+  if (!handled) endActiveCallIfMatchesRoom(room);
+  // Kill any buffered navigation that hasn't fired yet — prevents the
+  // IncomingCallScreen from opening after nav becomes ready.
+  clearPendingIncomingCall(room);
 }
 
 /**
@@ -175,6 +214,11 @@ async function acceptCallDirectly(parsed: ReturnType<typeof parseIncomingCallPay
   void cancelAndroidIncomingCallNotification();
   // Later copies of this invite (socket/FCM/VoIP) must not ring mid-call.
   if (parsed.liveKitRoom) markCallAnswered(parsed.liveKitRoom, parsed.sentAtMs);
+  void notifyCallHandledHere({
+    token: store.getState().auth.token,
+    liveKitRoom: parsed.liveKitRoom,
+    outcome: 'answered',
+  });
 
   const isGroupRing = Boolean(parsed.isGroupCall && parsed.groupName);
   const params = {
@@ -471,6 +515,10 @@ function processRejectPayload(raw: Record<string, string>): void {
   // and the caller kept ringing until the 60s timeout. Telling the server is the
   // part that must never be skipped, so it now runs off the room alone.
   const token = store.getState().auth.token;
+  // A reject saved in the background is replayed on the next open: too late, it could stop a newer ring.
+  if (parsed.isGroupCall && Date.now() - (parsed.sentAtMs ?? 0) < 60_000) {
+    void notifyCallHandledHere({ token, liveKitRoom: parsed.liveKitRoom, outcome: 'declined' });
+  }
   if (token && parsed.liveKitRoom && !parsed.isGroupCall) {
     // Room-keyed: the server resolves the peer from the room it recorded at
     // invite time, so no conversationId is required.
@@ -658,18 +706,19 @@ const IncomingCallListener = () => {
     });
 
     const unsubCancelled = callSocket.onCallCancelled(data => {
-      const cancelledRoom = data.liveKitRoom || data.room;
-      // Withdraw a call-waiting offer if that caller gave up before we answered.
-      if (cancelledRoom) emitCallWaitingCleared(cancelledRoom);
-      if (cancelledRoom) markCallCancelled(cancelledRoom, callPayloadSentAtMs(data));
-      clearAllCallNotifications();
-      endCallKitCallsForRoom(cancelledRoom);
-      dismissIncomingCallIfShowing(cancelledRoom);
-      endActiveCallIfMatchesRoom(cancelledRoom);
-      clearPendingIncomingCall(cancelledRoom);
+      handleCallCancelled(data);
     });
 
+    // A push that arrived while the app was in the background (the socket may be asleep).
+    const bgCancelled = DeviceEventEmitter.addListener(BACKGROUND_CALL_CANCELLED_EVENT, handleCallCancelled);
+    // Answered in the app: the same call's CallKit ring on this iPhone must stop as well.
+    const takenHere = DeviceEventEmitter.addListener(CALL_TAKEN_HERE_EVENT, (room: string) =>
+      endCallKitCallsForRoom(room, 'answered'),
+    );
+
     return () => {
+      bgCancelled.remove();
+      takenHere.remove();
       unsubIncoming();
       unsubCancelled();
       callSocket.disconnect();
@@ -873,17 +922,7 @@ const IncomingCallListener = () => {
           data.cancelled === '1' ||
           data.cancelled === 'true';
         if (isCancelled) {
-          const cancelledRoom = data.liveKitRoom || data.room;
-          if (cancelledRoom) emitCallWaitingCleared(cancelledRoom);
-          if (cancelledRoom) markCallCancelled(cancelledRoom, callPayloadSentAtMs(data));
-          // Stop every ringing/ongoing surface immediately before anything else.
-          clearAllCallNotifications();
-          endCallKitCallsForRoom(cancelledRoom);
-          dismissIncomingCallIfShowing(cancelledRoom);
-          endActiveCallIfMatchesRoom(cancelledRoom);
-          // Kill any buffered pending navigation that hasn't fired yet — prevents
-          // the IncomingCallScreen from opening after nav becomes ready.
-          clearPendingIncomingCall(cancelledRoom);
+          handleCallCancelled(data);
           return;
         }
 
@@ -1107,9 +1146,15 @@ const IncomingCallListener = () => {
       // needs to feed the app's own ring state (missed-call bookkeeping,
       // duplicate-suppression) the same way an FCM `incoming_call` push does.
       const parsed = parseIncomingCallPayload(data);
-      if (parsed && !isCallCancelled(parsed.liveKitRoom, parsed.sentAtMs)) {
-        navigateIncomingCall(parsed);
+      if (!parsed) return;
+      const { liveKitRoom, sentAtMs } = parsed;
+      if (isCallCancelled(liveKitRoom, sentAtMs) || isCallAnswered(liveKitRoom, sentAtMs)) {
+        // The ring push lost the race: iOS has already started ringing for a call that is over.
+        const taken = isCallAnswered(liveKitRoom, sentAtMs) || wasCallHandledElsewhere(liveKitRoom, sentAtMs);
+        endCallKitCallsForRoom(liveKitRoom, taken ? 'answered' : 'remote');
+        return;
       }
+      navigateIncomingCall(parsed);
     });
 
     const answerSub = RNCallKeep.addEventListener('answerCall', ({ callUUID }) => {

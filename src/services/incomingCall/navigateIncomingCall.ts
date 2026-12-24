@@ -91,6 +91,23 @@ export function isCallAnswered(liveKitRoom: string, sentAtMs?: number): boolean 
   return Date.now() - e.at < ANSWERED_UNDATED_SUPPRESSION_MS;
 }
 
+/** Rooms whose ring was answered or declined on another of this person's devices, and when. */
+const handledElsewhereRooms = new Map<string, number>();
+
+/** Stops this ring like a cancel, and remembers that it was not a missed call. */
+export function markCallHandledElsewhere(liveKitRoom: string, atMs: number = Date.now()): void {
+  if (!liveKitRoom) return;
+  handledElsewhereRooms.set(liveKitRoom, Math.max(handledElsewhereRooms.get(liveKitRoom) ?? 0, atMs));
+  markCallCancelled(liveKitRoom, atMs);
+}
+
+/** True when this very ring (not a later call in the same room) was handled on another device. */
+export function wasCallHandledElsewhere(liveKitRoom: string, sentAtMs?: number): boolean {
+  const at = handledElsewhereRooms.get(liveKitRoom);
+  if (at == null) return false;
+  return sentAtMs != null ? sentAtMs <= at : Date.now() - at < UNDATED_SUPPRESSION_MS;
+}
+
 /** Clear the cancel record — used when we knowingly start a new call in this room. */
 export function clearCallCancelled(liveKitRoom: string): void {
   cancelledRooms.delete(liveKitRoom);

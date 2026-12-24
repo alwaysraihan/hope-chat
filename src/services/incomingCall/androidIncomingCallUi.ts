@@ -67,6 +67,8 @@ export async function displayAndroidIncomingCallNotification(
       callerId: parsed.callerId ?? '',
       conversationId: parsed.conversationId ?? '',
       avatarUrl: parsed.avatarUrl ?? '',
+      // When it rang: tells a cancel or "answered elsewhere" for this call from one for an older call.
+      ts: parsed.sentAtMs != null ? String(parsed.sentAtMs) : '',
       // Group fields — a notification tap re-parses this data, so the ring
       // screen keeps the group identity even on cold start.
       isGroupCall: isGroupRing ? 'true' : '',

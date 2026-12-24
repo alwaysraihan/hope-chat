@@ -1,4 +1,8 @@
+import { DeviceEventEmitter } from 'react-native';
+
 import { API_BASE_URL } from '../config/env';
+import { RING_DEVICE_ID } from './incomingCall/payload';
+import { currentFcmToken } from './registerFcmDeviceToken';
 import { takeTalkSeconds } from './livekit/activeCallStatusBus';
 
 function bearer(accessToken: string): string {
@@ -144,6 +148,44 @@ export async function notifyCallRinging(params: {
     });
   } catch (e) {
     if (__DEV__) console.warn('[HopeChat] hopechat-call-ringing network', e);
+  }
+}
+
+/** Emitted when a call is answered here, so an iPhone's own CallKit ring for it stops too. */
+export const CALL_TAKEN_HERE_EVENT = 'hopechat:call_taken_here_v1';
+
+/**
+ * Answered (or a group ring declined) on this phone: the server stops this person's OTHER phones.
+ * A 1:1 decline needs no call here, the server does it from the decline itself. Fire-and-forget.
+ */
+export async function notifyCallHandledHere(params: {
+  token: string | null | undefined;
+  liveKitRoom: string | undefined;
+  outcome: 'answered' | 'declined';
+}): Promise<void> {
+  const room = String(params.liveKitRoom ?? '').trim();
+  if (!room) return;
+  if (params.outcome === 'answered') DeviceEventEmitter.emit(CALL_TAKEN_HERE_EVENT, room);
+  const auth = params.token ? bearer(params.token) : '';
+  if (!auth) return;
+  try {
+    const base = API_BASE_URL.replace(/\/+$/, '');
+    await fetch(`${base}/api/v1/chats/hopechat-call-handled`, {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+        Authorization: auth,
+      },
+      body: JSON.stringify({
+        liveKitRoom: room,
+        outcome: params.outcome,
+        deviceId: RING_DEVICE_ID,
+        fcmToken: currentFcmToken(),
+      }),
+    });
+  } catch (e) {
+    if (__DEV__) console.warn('[HopeChat] hopechat-call-handled network', e);
   }
 }
 
