@@ -12,6 +12,7 @@ import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { PublicStackNavigatorParamList } from '../types/navigators';
 import { fetchDeviceApprovalStatus } from '../services/deviceApproval';
 import { persistHopenityUser } from '../services/hopenitySharedAuth';
+import { markAutoLoginAcked } from '../services/chatPrefs';
 import { normalizeHopenityPersistedBlob } from '../services/hopenitySessionNormalize';
 import { useColors } from '../hooks/useColors';
 import { Smartphone } from 'lucide-react-native';
@@ -96,6 +97,8 @@ const DeviceApprovalWaitScreen: React.FC<Props> = ({ navigation, route }) => {
       }
 
       persistHopenityUser(blob);
+      // Typing the password is the confirmation: stay signed in after a restart or an update.
+      markAutoLoginAcked();
       dispatch(setHopenitySession({ blob }));
       setStatusMessage('Device approved. Signing you in...');
     } catch (error: any) {

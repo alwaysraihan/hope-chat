@@ -16,6 +16,7 @@ import { Button, NavHeader } from '../ui';
 import { useAppDispatch } from '../hooks/redux';
 import { setHopenitySession } from '../redux/features/auth/authSlice';
 import { persistHopenityUser } from '../services/hopenitySharedAuth';
+import { markAutoLoginAcked } from '../services/chatPrefs';
 import { normalizeHopenityPersistedBlob } from '../services/hopenitySessionNormalize';
 import { API_BASE_URL } from '../config/env';
 import { extractLoginSessionBlob } from '../utils/extractLoginSession';
@@ -126,6 +127,8 @@ const EmailLoginScreen: React.FC<Props> = ({ navigation, route }) => {
       }
 
       persistHopenityUser(blob);
+      // Typing the password is the confirmation: stay signed in after a restart or an update.
+      markAutoLoginAcked();
       dispatch(setHopenitySession({ blob }));
     } catch (error: any) {
       Dialog.alert(
