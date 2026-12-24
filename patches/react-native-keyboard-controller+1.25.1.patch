@@ -1,0 +1,15 @@
+diff --git a/node_modules/react-native-keyboard-controller/android/src/main/java/com/reactnativekeyboardcontroller/modules/statusbar/StatusBarManagerCompatModuleImpl.kt b/node_modules/react-native-keyboard-controller/android/src/main/java/com/reactnativekeyboardcontroller/modules/statusbar/StatusBarManagerCompatModuleImpl.kt
+index c1e3c69..4163375 100644
+--- a/node_modules/react-native-keyboard-controller/android/src/main/java/com/reactnativekeyboardcontroller/modules/statusbar/StatusBarManagerCompatModuleImpl.kt
++++ b/node_modules/react-native-keyboard-controller/android/src/main/java/com/reactnativekeyboardcontroller/modules/statusbar/StatusBarManagerCompatModuleImpl.kt
+@@ -111,6 +111,10 @@ class StatusBarManagerCompatModuleImpl(
+     UiThreadUtil.runOnUiThread {
+       getController()?.isAppearanceLightStatusBars = style == "dark-content"
+     }
++    // HopeChat: the line above reaches only the activity window. React Native's own module also
++    // updates open Modal windows (a full-screen Modal copies the icon colour once, when it opens),
++    // so a dark Modal kept dark icons on black. Only the icon colour changes here, nothing else.
++    original.setStyle(style)
+   }
+ 
+   fun getConstants(): MutableMap<String, Any>? = original.getConstants()

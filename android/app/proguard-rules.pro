@@ -93,3 +93,10 @@
 -keep class com.antonkarpenko.ffmpegkit.AbiDetect {
     native <methods>;
 }
+
+# react-native-keyboard-controller looks up React Native's StatusBarModule by name and calls it by
+# reflection (patches/react-native-keyboard-controller+*.patch relies on setStyle reaching open Modals).
+-keep class com.facebook.react.modules.statusbar.StatusBarModule {
+    <init>(com.facebook.react.bridge.ReactApplicationContext);
+    public *;
+}

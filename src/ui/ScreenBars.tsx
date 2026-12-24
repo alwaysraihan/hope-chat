@@ -19,7 +19,7 @@ function apply() {
   queued = setImmediate(() => {
     queued = null;
     const icons = currentBarIcons();
-    // Reaches open modals too, which are separate windows on Android.
+    // Reaches open modals too, which are separate windows on Android (needs the keyboard-controller patch).
     StatusBar.setBarStyle(icons === 'light' ? 'light-content' : 'dark-content', true);
     if (Platform.OS === 'android') SystemBars.setStyle({ navigationBar: icons });
   });
