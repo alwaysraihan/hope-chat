@@ -1,6 +1,7 @@
 import React from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import CallButton from './CallButton';
+import { callControlLayout } from './callControlLayout';
 
 export type VideoControl = {
   key: string;
@@ -14,9 +15,16 @@ export type VideoControl = {
 /** Video-call controls: one row of round buttons, never wrapping. */
 const VideoControlsBar: React.FC<{ controls: VideoControl[] }> = ({ controls }) => {
   const { width } = useWindowDimensions();
-  const size = width >= 390 ? 56 : 52;
+  const { size, gap, marginH, padH } = callControlLayout(Math.min(width, 520), controls.length, 56);
   return (
-    <View style={styles.bar} accessibilityRole="toolbar">
+    <View
+      style={[
+        styles.bar,
+        { columnGap: gap, marginHorizontal: marginH, paddingHorizontal: padH },
+        width > 520 && { width: 520, alignSelf: 'center' },
+      ]}
+      accessibilityRole="toolbar"
+    >
       {controls.map(c => (
         <CallButton
           key={c.key}
@@ -35,10 +43,9 @@ const VideoControlsBar: React.FC<{ controls: VideoControl[] }> = ({ controls }) 
 const styles = StyleSheet.create({
   bar: {
     flexDirection: 'row',
-    justifyContent: 'space-evenly',
+    justifyContent: 'center',
     alignItems: 'center',
     paddingVertical: 12,
-    marginHorizontal: 6,
     marginBottom: 6,
     borderRadius: 40,
     backgroundColor: 'rgba(0,0,0,0.45)',

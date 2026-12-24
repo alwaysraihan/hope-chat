@@ -7,11 +7,12 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { useAppDispatch } from '../hooks/redux';
+import { setOwnAccount } from '../services/chatPrefs';
 import { setHopenitySession } from '../redux/features/auth/authSlice';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { PublicStackNavigatorParamList } from '../types/navigators';
 import { fetchDeviceApprovalStatus } from '../services/deviceApproval';
-import { persistHopenityUser } from '../services/hopenitySharedAuth';
+import { persistHopenityUser, userIdFromBlob } from '../services/hopenitySharedAuth';
 import { normalizeHopenityPersistedBlob } from '../services/hopenitySessionNormalize';
 import { useColors } from '../hooks/useColors';
 import { Smartphone } from 'lucide-react-native';
@@ -95,6 +96,7 @@ const DeviceApprovalWaitScreen: React.FC<Props> = ({ navigation, route }) => {
         return;
       }
 
+      setOwnAccount(userIdFromBlob(blob));
       persistHopenityUser(blob);
       dispatch(setHopenitySession({ blob }));
       setStatusMessage('Device approved. Signing you in...');

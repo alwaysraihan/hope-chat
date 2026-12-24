@@ -14,8 +14,9 @@ import { AppColors } from '../context/ThemeContext';
 import { useColors } from '../hooks/useColors';
 import { Button, NavHeader } from '../ui';
 import { useAppDispatch } from '../hooks/redux';
+import { setOwnAccount } from '../services/chatPrefs';
 import { setHopenitySession } from '../redux/features/auth/authSlice';
-import { persistHopenityUser } from '../services/hopenitySharedAuth';
+import { persistHopenityUser, userIdFromBlob } from '../services/hopenitySharedAuth';
 import { normalizeHopenityPersistedBlob } from '../services/hopenitySessionNormalize';
 import { API_BASE_URL } from '../config/env';
 import { extractLoginSessionBlob } from '../utils/extractLoginSession';
@@ -125,6 +126,7 @@ const EmailLoginScreen: React.FC<Props> = ({ navigation, route }) => {
         return;
       }
 
+      setOwnAccount(userIdFromBlob(blob));
       persistHopenityUser(blob);
       dispatch(setHopenitySession({ blob }));
     } catch (error: any) {

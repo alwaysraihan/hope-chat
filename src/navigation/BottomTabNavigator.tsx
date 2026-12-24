@@ -1,6 +1,5 @@
 import React from 'react';
 import { Platform } from 'react-native';
-import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeBottomTabNavigator } from '@react-navigation/bottom-tabs/unstable';
 import HomeScreen from '../screens/HomeScreen';
 import MenuScreen from '../screens/MenuScreen';
@@ -8,6 +7,8 @@ import StoryScreen from '../screens/StoryScreen';
 import NotificationsScreen from '../screens/NotificationsScreen';
 import BookingScreen from '../screens/BookingScreen';
 import CustomTabBar, { TAB_LABELS } from '../components/CustomTabBar';
+import { createSwipeTabNavigator } from './SwipeTabs';
+import SwipeTabScreen from './SwipeTabScreen';
 import { BottomTabNavigatorParamList } from '../types/navigators';
 import { useLanguage } from '../context/LanguageContext';
 import { useColors } from '../context/ThemeContext';
@@ -24,11 +25,12 @@ import { lockLeaveChatsSessions } from '../services/v2/chatLock';
  * contentInsetAdjustmentBehavior="automatic" on their main list so the last
  * rows clear the bar.
  *
- * Android: the JS CustomTabBar, drawn as the prototype's floating pill.
+ * Android: the JS CustomTabBar, drawn as the prototype's floating pill, over a swipeable pager (SwipeTabs).
+ * iOS swipes through SwipeTabScreen, since the system tab bar cannot be paged.
  */
 
 const NativeTab = createNativeBottomTabNavigator<BottomTabNavigatorParamList>();
-const JsTab = createBottomTabNavigator<BottomTabNavigatorParamList>();
+const JsTab = createSwipeTabNavigator();
 
 // SF Symbols matching the lucide icons used on Android / in the prototype.
 const SF: Record<keyof BottomTabNavigatorParamList, [string, string]> = {
@@ -54,6 +56,8 @@ const SCREENS: { name: keyof BottomTabNavigatorParamList; component: React.Compo
   { name: 'Menu', component: MenuScreen },
 ];
 
+const ORDER = SCREENS.map(s => s.name);
+
 function IOSTabs() {
   const { lang } = useLanguage();
   const c = useColors();
@@ -61,6 +65,11 @@ function IOSTabs() {
   return (
     <NativeTab.Navigator
       screenListeners={relockOnOtherTab}
+      screenLayout={({ children, navigation, route }) => (
+        <SwipeTabScreen navigation={navigation} routeName={route.name} order={ORDER}>
+          {children}
+        </SwipeTabScreen>
+      )}
       screenOptions={{
         headerShown: false,
         tabBarActiveTintColor: c.primary,
@@ -92,7 +101,7 @@ function IOSTabs() {
 
 function AndroidTabs() {
   return (
-    <JsTab.Navigator tabBar={props => <CustomTabBar {...props} />} screenListeners={relockOnOtherTab} screenOptions={{ headerShown: false }}>
+    <JsTab.Navigator tabBar={(props: React.ComponentProps<typeof CustomTabBar>) => <CustomTabBar {...props} />} screenListeners={relockOnOtherTab} screenOptions={{ headerShown: false }}>
       {SCREENS.map(({ name, component }) => (
         <JsTab.Screen key={name} name={name} component={component} />
       ))}

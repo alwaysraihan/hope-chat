@@ -16,12 +16,13 @@ import {
   RefreshControl,
   DeviceEventEmitter,
   ActivityIndicator,
+  Pressable,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import LinearGradient from 'react-native-linear-gradient';
 import { Camera, Plus } from 'lucide-react-native';
 import type { StoryOrigin } from '../components/home/StoryItem';
-import { EmptyState, ErrorState, IconButton, LargeTitleHeader } from '../ui';
+import { EmptyState, ErrorState, LargeTitleHeader } from '../ui';
 import FastImage from '@d11/react-native-fast-image';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -153,9 +154,35 @@ const PersonRow = React.memo(
     a.onOpen === b.onOpen,
 );
 
+/** The header's way straight into the live camera. */
+function CameraButton({ isDark, label, onPress }: { isDark: boolean; label: string; onPress: () => void }) {
+  // Opaque, so the glyph's outline and lens can be cut out in the button's own colour.
+  const soft = isDark ? '#3A1F2C' : '#FFE4EF';
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      hitSlop={6}
+      style={({ pressed }) => ({
+        width: 46,
+        height: 46,
+        borderRadius: 23,
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: soft,
+        opacity: pressed ? 0.75 : 1,
+        transform: [{ scale: pressed ? 0.92 : 1 }],
+      })}
+    >
+      <Camera size={27} color={soft} fill="#FF4E8C" strokeWidth={1.6} />
+    </Pressable>
+  );
+}
+
 const StoriesScreen = () => {
   const t = useT();
-  const { colors } = useAppTheme();
+  const { colors, isDark } = useAppTheme();
   const styles = useMemo(() => stylesFunc(colors), [colors]);
   const navigation = useNavigation();
   const { conversations } = useChats();
@@ -513,7 +540,7 @@ const StoriesScreen = () => {
     <View style={styles.safe}>
       <LargeTitleHeader
         title={t.stories_title}
-        right={<IconButton icon={<Camera size={22} color={colors.textPrimary} />} onPress={() => stackNav?.navigate('CreateStory')} label="Create story" />}
+        right={<CameraButton isDark={isDark} label={t.story_camera} onPress={() => stackNav?.navigate('CreateStory')} />}
       />
       <FlatList
         data={people}

@@ -80,6 +80,12 @@ export async function listSavedAccounts(): Promise<SavedAccount[]> {
   return [...v.accounts].sort((a, b) => b.savedAt - a.savedAt);
 }
 
+/** The saved session of one account, if this phone still has it. */
+export async function savedBlobFor(userId: string): Promise<HopenityPersistedUserBlob | null> {
+  const v = await readVault();
+  return v.accounts.find(a => a.userId === userId)?.blob ?? null;
+}
+
 /** Save or refresh the account for a successful login. Clears its removal tombstone. */
 export function saveAccountFromBlob(
   blob: HopenityPersistedUserBlob | null,

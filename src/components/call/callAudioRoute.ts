@@ -136,3 +136,27 @@ export function planCallRoute(p: {
     connected,
   };
 }
+
+/**
+ * The in-call audio button. It is always a speaker control: "Speaker" whether it
+ * is off (earpiece) or on. A headset or Bluetooth device shows its own name.
+ */
+export function describeAudioControl(
+  active: CallRoute | 'route_picker' | null,
+  deviceName: string | undefined,
+  t: {
+    audio_speaker: string;
+    audio_headphones: string;
+    audio_bluetooth: string;
+    audio_a11y_on: string;
+    audio_a11y_off: string;
+    audio_a11y_device: string;
+  },
+): { icon: 'speaker' | 'wired' | 'bluetooth'; label: string; on: boolean; a11y: string } {
+  if (active === 'bluetooth' || active === 'wired') {
+    const label = active === 'wired' ? t.audio_headphones : deviceName && deviceName !== 'Bluetooth' ? deviceName : t.audio_bluetooth;
+    return { icon: active, label, on: true, a11y: t.audio_a11y_device.replace('{name}', label) };
+  }
+  const on = active === 'speaker';
+  return { icon: 'speaker', label: t.audio_speaker, on, a11y: on ? t.audio_a11y_on : t.audio_a11y_off };
+}

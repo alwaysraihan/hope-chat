@@ -26,7 +26,6 @@ import {
   Headphones,
   Mic,
   MicOff,
-  Phone as PhoneIcon,
   UserPlus,
   Video as VideoIcon,
   Volume2,
@@ -35,6 +34,8 @@ import {
 import { useCallAudio, type AudioOutputKind } from '../hooks/useCallAudio';
 import AudioOutputPickerSheet from '../components/AudioOutputPickerSheet';
 import { acquireCallAudio, releaseCallAudio } from '../components/call/callAudioSession';
+import { describeAudioControl } from '../components/call/callAudioRoute';
+import { useT } from '../hooks/useT';
 import CallButton, { CALL_RED } from '../components/call/CallButton';
 import CallBackdrop from '../components/call/CallBackdrop';
 import CallHeader from '../components/call/CallHeader';
@@ -135,6 +136,7 @@ function AudioCallGate({
   onAddPeople?: () => void;
 })
  {
+  const t = useT();
   const room = useRoomContext();
   const cs = useConnectionState(room);
   const { tryEmitOutgoingWithoutConnect } = useOutgoingCallWithoutConnect(
@@ -516,7 +518,7 @@ function AudioCallGate({
         <CallControlsBar>
           <CallButton
             icon={c => <PhoneOff size={26} color={c} />}
-            label="End"
+            label={t.call_ctl_end}
             tone="end"
             accessibilityLabel="End call"
             onPress={() => {
@@ -576,6 +578,7 @@ function AudioStage({
   peerIsRinging?: boolean;
   reconnecting?: boolean;
 }) {
+  const t = useT();
   const room = useRoomContext();
   const participants = useParticipants();
   const remotes = useRemoteParticipants();
@@ -643,24 +646,12 @@ function AudioStage({
   );
 
   const activeKind = audio.activeId;
-  const activeIcon = (c: string) =>
-    activeKind === 'bluetooth' ? (
-      <Bluetooth size={26} color={c} />
-    ) : activeKind === 'wired' ? (
-      <Headphones size={26} color={c} />
-    ) : activeKind === 'speaker' ? (
-      <Volume2 size={26} color={c} />
-    ) : (
-      <PhoneIcon size={26} color={c} />
-    );
-  const activeLabel =
-    activeKind === 'bluetooth'
-      ? 'Bluetooth'
-      : activeKind === 'wired'
-      ? 'Headphones'
-      : activeKind === 'speaker'
-      ? 'Speaker'
-      : 'Phone';
+  const speaker = describeAudioControl(
+    activeKind,
+    audio.outputs.find(o => o.id === 'bluetooth')?.label,
+    t,
+  );
+  const SpeakerIcon = speaker.icon === 'bluetooth' ? Bluetooth : speaker.icon === 'wired' ? Headphones : Volume2;
 
   return (
     <SafeAreaView style={styles.shell} edges={['top']}>
@@ -738,19 +729,15 @@ function AudioStage({
 
       <CallControlsBar>
         <CallButton
-          icon={activeIcon}
-          label={activeLabel}
-          active={
-            activeKind === 'speaker' ||
-            activeKind === 'bluetooth' ||
-            activeKind === 'wired'
-          }
+          icon={c => <SpeakerIcon size={26} color={c} />}
+          label={speaker.label}
+          active={speaker.on}
           onPress={openAudioPicker}
-          accessibilityLabel={`Audio output, currently ${activeLabel}. Tap to choose another.`}
+          accessibilityLabel={speaker.a11y}
         />
         <CallButton
           icon={c => <VideoIcon size={26} color={c} />}
-          label="Video"
+          label={t.call_ctl_video}
           onPress={onSwitchToVideo}
           disabled={isRinging}
           accessibilityLabel="Switch to video call"
@@ -763,7 +750,7 @@ function AudioStage({
               <MicOff size={26} color={c} />
             )
           }
-          label="Mute"
+          label={t.call_ctl_mute}
           active={!isMicrophoneEnabled}
           onPress={toggleMic}
           accessibilityLabel="Mute microphone"
@@ -771,14 +758,14 @@ function AudioStage({
         {onAddPeople && !isRinging && (
           <CallButton
             icon={c => <UserPlus size={26} color={c} />}
-            label="Add"
+            label={t.call_ctl_add}
             onPress={onAddPeople}
             accessibilityLabel="Add people to call"
           />
         )}
         <CallButton
           icon={c => <PhoneOff size={26} color={c} />}
-          label="End"
+          label={t.call_ctl_end}
           tone="end"
           onPress={onEnd}
           accessibilityLabel="End call"

@@ -6,9 +6,10 @@
  * grey incoming one.
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useContext, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Pressable,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -16,53 +17,116 @@ import {
 } from 'react-native';
 import FastImage from '@d11/react-native-fast-image';
 import { CalendarDays, ExternalLink, MapPin, Play, Users } from 'lucide-react-native';
+import { NavigationContext } from '@react-navigation/native';
+import Video from 'react-native-video';
 
-import {
-  fetchHopenityPost,
-  type HopenityPost,
-} from '../../services/hopenityPostService';
+import { useHopenityPost } from '../../hooks/useHopenityPost';
+import { useT } from '../../hooks/useT';
+import { useAutoDownload } from '../../services/v2/interactive';
+import type { HopenityPost } from '../../services/hopenityPostService';
 import { themedStyles, colorss } from '../../theme';
 
 interface Props {
   postId: string;
+  /** The link as sent, shown when the post itself cannot be. */
+  url: string;
   onPress: () => void;
   isDark?: boolean;
 }
 
-export const PostCardPreview: React.FC<Props> = ({ postId, onPress, isDark }) => {
-  const [post, setPost] = useState<HopenityPost | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [failed, setFailed] = useState(false);
+// One inline video at a time.
+let stopPlaying: (() => void) | null = null;
 
-  useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    fetchHopenityPost(postId)
-      .then(p => {
-        if (cancelled) return;
-        if (p) setPost(p);
-        else setFailed(true);
-      })
-      .catch(() => {
-        if (!cancelled) setFailed(true);
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [postId]);
+/** A video post plays inside the card after a tap (never by itself), and stops when the chat is left. */
+function CardMedia({ post }: { post: HopenityPost }) {
+  const t = useT();
+  const autoPhoto = useAutoDownload('photo');
+  const [wanted, setWanted] = useState(false);
+  const [playing, setPlaying] = useState(false);
+  const [paused, setPaused] = useState(false);
+  const navigation = useContext(NavigationContext);
+  const stop = useRef(() => setPlaying(false)).current;
+  useEffect(() => navigation?.addListener('blur', stop), [navigation, stop]);
+  useEffect(
+    () => () => {
+      if (stopPlaying === stop) stopPlaying = null;
+    },
+    [stop],
+  );
 
-  // A deleted or private post should leave the plain link, not an error card.
-  if (failed) return null;
+  const videoUrl = post.mediaType === 'VIDEO' ? post.videoUrl : null;
+  const showPoster = autoPhoto || wanted;
+  if (post.sensitive || (!post.thumbnailUrl && !videoUrl)) return null;
+
+  const press = () => {
+    if (playing) {
+      setPaused(p => !p);
+    } else if (videoUrl) {
+      stopPlaying?.();
+      stopPlaying = stop;
+      setPaused(false);
+      setPlaying(true);
+    } else {
+      setWanted(true);
+    }
+  };
+  // A photo that is already showing opens the post like the rest of the card.
+  if (!videoUrl && showPoster) {
+    return (
+      <FastImage
+        source={{ uri: post.thumbnailUrl! }}
+        style={styles.media}
+        resizeMode={FastImage.resizeMode.cover}
+      />
+    );
+  }
+
+  return (
+    <Pressable
+      onPress={press}
+      accessibilityRole="button"
+      accessibilityLabel={videoUrl ? (playing && !paused ? t.post_pause : t.post_play) : t.post_load_photo}
+      style={[styles.mediaBox, playing && styles.mediaPlaying]}
+    >
+      {playing && videoUrl ? (
+        <Video
+          source={{ uri: videoUrl }}
+          style={StyleSheet.absoluteFill}
+          resizeMode="contain"
+          paused={paused}
+          playInBackground={false}
+          playWhenInactive={false}
+          onEnd={stop}
+          onError={stop}
+        />
+      ) : showPoster && post.thumbnailUrl ? (
+        <FastImage source={{ uri: post.thumbnailUrl }} style={styles.media} resizeMode={FastImage.resizeMode.cover} />
+      ) : null}
+      {!playing || paused ? (
+        <View style={styles.playBadge}>
+          {videoUrl ? (
+            <View style={styles.playCircle}>
+              <Play size={20} color="#fff" fill="#fff" />
+            </View>
+          ) : (
+            <Text style={styles.loadText}>{t.post_load_photo}</Text>
+          )}
+        </View>
+      ) : null}
+    </Pressable>
+  );
+}
+
+export const PostCardPreview: React.FC<Props> = ({ postId, url, onPress, isDark }) => {
+  const t = useT();
+  const post = useHopenityPost(postId);
 
   const cardBg = isDark ? '#1E1E2E' : '#FFFFFF';
   const cardBorder = isDark ? '#33334A' : '#E6E6EF';
   const titleColor = isDark ? '#F0F0F0' : '#111827';
   const subColor = isDark ? '#9A9AB0' : '#6B7280';
 
-  if (loading) {
+  if (post === undefined) {
     return (
       <View style={[styles.card, { backgroundColor: cardBg, borderColor: cardBorder }]}>
         <ActivityIndicator size="small" color={colorss.primary} style={styles.spinner} />
@@ -70,12 +134,25 @@ export const PostCardPreview: React.FC<Props> = ({ postId, onPress, isDark }) =>
     );
   }
 
-  const isVideo = post?.mediaType === 'VIDEO';
+  // Private, deleted, blocked or not reachable: say so and keep the link (the bubble may show nothing else).
+  if (post === null) {
+    return (
+      <TouchableOpacity
+        style={[styles.card, styles.info, { backgroundColor: cardBg, borderColor: cardBorder }]}
+        onPress={onPress}
+        activeOpacity={0.85}
+        accessibilityRole="link"
+      >
+        <Text style={[styles.caption, { color: subColor }]}>{t.post_unavailable}</Text>
+        <Text style={[styles.caption, { color: colorss.primary }]} numberOfLines={2}>{url}</Text>
+      </TouchableOpacity>
+    );
+  }
 
   if (post?.hangout) {
     const h = post.hangout;
     const when = formatWhen(h.startsAt);
-    const cover = h.coverUrl ?? post.thumbnailUrl;
+    const cover = post.sensitive ? null : h.coverUrl ?? post.thumbnailUrl;
     return (
       <TouchableOpacity
         style={[styles.card, styles.hangoutCard, { backgroundColor: cardBg, borderColor: cardBorder }]}
@@ -138,20 +215,7 @@ export const PostCardPreview: React.FC<Props> = ({ postId, onPress, isDark }) =>
       onPress={onPress}
       activeOpacity={0.85}
     >
-      {post?.thumbnailUrl ? (
-        <View>
-          <FastImage
-            source={{ uri: post.thumbnailUrl }}
-            style={styles.media}
-            resizeMode={FastImage.resizeMode.cover}
-          />
-          {isVideo ? (
-            <View style={styles.playBadge}>
-              <Play size={16} color="#fff" fill="#fff" />
-            </View>
-          ) : null}
-        </View>
-      ) : null}
+      <CardMedia key={post.id} post={post} />
 
       <View style={styles.info}>
         {post?.authorName ? (
@@ -174,9 +238,13 @@ export const PostCardPreview: React.FC<Props> = ({ postId, onPress, isDark }) =>
           </Text>
         ) : null}
 
+        {post.sensitive ? (
+          <Text style={[styles.caption, { color: subColor }]}>{t.post_sensitive}</Text>
+        ) : null}
+
         <View style={styles.viewBtn}>
           <ExternalLink size={12} color="#fff" />
-          <Text style={styles.viewBtnText}>View post</Text>
+          <Text style={styles.viewBtnText}>{t.post_view}</Text>
         </View>
         <Text style={[styles.domain, { color: subColor }]} numberOfLines={1}>
         Hopenity
@@ -209,7 +277,18 @@ const styles = themedStyles(() => StyleSheet.create({
     shadowRadius: 3,
   },
   spinner: { padding: 16 },
-  media: { width: '100%', height: 130 },
+  media: { width: '100%', height: 130, backgroundColor: 'transparent' },
+  mediaBox: { width: '100%', height: 130, backgroundColor: '#000' },
+  mediaPlaying: { height: 260 },
+  playCircle: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: 'rgba(0,0,0,0.55)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  loadText: { color: '#fff', fontSize: 12.5, fontWeight: '700' },
   playBadge: {
     position: 'absolute',
     left: 0,

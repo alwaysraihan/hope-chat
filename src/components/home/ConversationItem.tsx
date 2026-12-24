@@ -2,8 +2,9 @@ import React, { useMemo } from 'react';
 import { View, Text, Pressable } from 'react-native';
 import VerifiedBadge from '../VerifiedBadge';
 import { BellOff, Pin, Phone, PhoneMissed, Video, Image as ImageIcon, Mic, Headphones, FileText, Heart, Droplet, Utensils, Package, Reply, Ban, CalendarCheck, Paperclip, MapPin, UserRound } from 'lucide-react-native';
+import { CallIcon, callFromText } from '../call/callVisual';
 import { splitPreviewIcon, type PreviewIconKey } from './previewIcon';
-import { useColors } from '../../context/ThemeContext';
+import { useColors, useAppTheme } from '../../context/ThemeContext';
 import { Avatar, CountBadge } from '../../ui';
 
 const ICONS: Record<PreviewIconKey, React.ComponentType<any>> = {
@@ -66,6 +67,11 @@ const ConversationItem = ({
   const unread = item.unreadCount > 0;
   const bold = unread || item.isUnread;
   const split = useMemo(() => splitPreviewIcon(item.preview), [item.preview]);
+  const call =
+    split.icon === 'call' || split.icon === 'callMissed' || split.icon === 'video'
+      ? callFromText(split.text, split.prefix === 'You: ')
+      : null;
+  const { isDark } = useAppTheme();
   const PIcon = split.icon ? ICONS[split.icon] : null;
   const previewColor = item.isTyping ? c.primaryStrong : bold ? c.textPrimary : c.textSecondary;
   const label = `${item.name}, ${item.isTyping ? 'typing' : split.prefix + split.text}${unread ? `, ${item.unreadCount} unread` : ''}, ${item.time}`;
@@ -101,7 +107,7 @@ const ConversationItem = ({
           {!item.isTyping && split.prefix && (previewIconNode || PIcon) ? (
             <Text style={{ fontSize: 14, color: previewColor }}>{split.prefix.trim()}</Text>
           ) : null}
-          {item.isTyping ? null : previewIconNode ?? (PIcon ? <PIcon size={15} color={previewColor} strokeWidth={2} /> : null)}
+          {item.isTyping ? null : previewIconNode ?? (call ? <CallIcon {...call} size={15} isDark={isDark} /> : PIcon ? <PIcon size={15} color={previewColor} strokeWidth={2} /> : null)}
           <Text
             style={{
               flex: 1,

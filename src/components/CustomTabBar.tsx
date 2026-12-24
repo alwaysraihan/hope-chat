@@ -1,5 +1,5 @@
 import React, { memo, useCallback, useEffect } from 'react';
-import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -43,6 +43,9 @@ const ICONS: Record<string, React.ComponentType<{ color: string; size: number; s
 };
 
 type TabItemProps = {
+  index: number;
+  /** Highlight position in tabs, when a swipe drives it. */
+  indicator?: SharedValue<number>;
   routeKey: string;
   name: string;
   label: string;
@@ -62,6 +65,8 @@ type TabItemProps = {
 
 /** One tab. Memoised: a tab only re-renders when its own focus/badge changes. */
 const TabItem = memo(function TabItem({
+  index,
+  indicator,
   routeKey,
   name,
   label,
@@ -85,10 +90,10 @@ const TabItem = memo(function TabItem({
   useEffect(() => {
     on.value = withTiming(focused ? 1 : 0, { duration: 220 });
   }, [focused, on]);
-  const pillStyle = useAnimatedStyle(() => ({
-    opacity: on.value,
-    transform: [{ scaleX: 0.7 + 0.3 * on.value }, { scaleY: 0.85 + 0.15 * on.value }],
-  }));
+  const pillStyle = useAnimatedStyle(() => {
+    const v = indicator ? Math.max(0, 1 - Math.abs(indicator.value - index)) : on.value;
+    return { opacity: v, transform: [{ scaleX: 0.7 + 0.3 * v }, { scaleY: 0.85 + 0.15 * v }] };
+  });
   const contentStyle = useAnimatedStyle(() => ({ transform: [{ scale: press.value }] }));
 
   return (
@@ -134,7 +139,7 @@ const TabItem = memo(function TabItem({
   );
 });
 
-const CustomTabBar: React.FC<BottomTabBarProps> = ({ state, navigation }) => {
+const CustomTabBar: React.FC<BottomTabBarProps & { indicator?: SharedValue<number> }> = ({ state, navigation, indicator }) => {
   const { lang } = useLanguage();
   const colors = useColors();
 
@@ -179,6 +184,8 @@ const CustomTabBar: React.FC<BottomTabBarProps> = ({ state, navigation }) => {
         return (
           <TabItem
             key={route.key}
+            index={index}
+            indicator={indicator}
             routeKey={route.key}
             name={route.name}
             label={label}

@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, Text, View } from 'react-native';
-import { Phone, Video } from 'lucide-react-native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
 import type { RootStackNavigatorParamList } from '../types/navigators';
@@ -9,20 +8,20 @@ import { Avatar, ChipRow, EmptyState, ErrorState, NavHeader, type } from '../ui'
 import {
   fetchCallHistory,
   sortAndFilterCalls,
-  callSummary,
   formatCallWhen,
   type CallFilter,
   type CallRecord,
 } from '../services/v2/callHistory';
+import { CallIcon, callOutcomeLabel, callOutcomeOfRecord, callVisual } from '../components/call/callVisual';
+import { useT } from '../hooks/useT';
 
 // Route "CallHistory" (no params) is registered by the navigation owner.
 type Props = { navigation: NativeStackNavigationProp<RootStackNavigatorParamList> };
 
-const MISSED_LIGHT = '#D3122B'; // 5.4:1 on white; colors.error is too light for text on white
-
 const CallHistoryScreen: React.FC<Props> = ({ navigation }) => {
   const colors = useColors();
   const { isDark } = useAppTheme();
+  const t = useT();
   const [calls, setCalls] = useState<CallRecord[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [filter, setFilter] = useState<CallFilter>('all');
@@ -40,7 +39,7 @@ const CallHistoryScreen: React.FC<Props> = ({ navigation }) => {
   useEffect(() => load(), [load]);
 
   const rows = useMemo(() => sortAndFilterCalls(calls ?? [], filter), [calls, filter]);
-  const missedColor = isDark ? colors.error : MISSED_LIGHT;
+  const missedColor = callVisual('missed', 'audio', isDark).color;
 
   // The chat header's call button rings the peer (permission check, invite,
   // room), so a call back opens that chat with the same button one tap away.
@@ -51,14 +50,14 @@ const CallHistoryScreen: React.FC<Props> = ({ navigation }) => {
   );
 
   const renderItem = ({ item: c }: { item: CallRecord }) => {
-    const KindIcon = c.kind === 'video' ? Video : Phone;
-    const summary = callSummary(c);
+    const outcome = callOutcomeOfRecord(c);
+    const summary = callOutcomeLabel(outcome, c.kind, t);
     const when = formatCallWhen(c.startedAt);
     return (
       <Pressable
         onPress={() => callBack(c)}
         accessibilityRole="button"
-        accessibilityLabel={`${c.name}, ${summary}, ${when}. Double tap to open the chat and call back.`}
+        accessibilityLabel={`${c.name}, ${summary}, ${when}. ${t.calls_row_hint}`}
         style={({ pressed }) => ({
           flexDirection: 'row',
           alignItems: 'center',
@@ -74,7 +73,7 @@ const CallHistoryScreen: React.FC<Props> = ({ navigation }) => {
             {c.name}
           </Text>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 2 }}>
-            <KindIcon size={13} color={c.missed ? missedColor : colors.textSecondary} />
+            <CallIcon outcome={outcome} media={c.kind} size={14} isDark={isDark} />
             <Text style={[type.sub, { color: c.missed ? missedColor : colors.textSecondary }]}>{summary}</Text>
           </View>
         </View>
@@ -85,11 +84,11 @@ const CallHistoryScreen: React.FC<Props> = ({ navigation }) => {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.cardBg }}>
-      <NavHeader title="Calls" onBack={() => navigation.goBack()} background={colors.cardBg} />
+      <NavHeader title={t.calls_title} onBack={() => navigation.goBack()} background={colors.cardBg} />
       <ChipRow
         items={[
-          { key: 'all', label: 'All' },
-          { key: 'missed', label: 'Missed' },
+          { key: 'all', label: t.calls_all },
+          { key: 'missed', label: t.call_missed },
         ]}
         active={filter}
         onChange={k => setFilter(k as CallFilter)}
@@ -105,8 +104,8 @@ const CallHistoryScreen: React.FC<Props> = ({ navigation }) => {
           renderItem={renderItem}
           ListEmptyComponent={
             <EmptyState
-              title={filter === 'missed' ? 'No missed calls' : 'No calls yet'}
-              body={filter === 'missed' ? undefined : 'Calls you make and receive will show up here.'}
+              title={filter === 'missed' ? t.calls_none_missed : t.calls_none}
+              body={filter === 'missed' ? undefined : t.calls_none_body}
             />
           }
         />

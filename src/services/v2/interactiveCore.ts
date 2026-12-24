@@ -332,7 +332,17 @@ export function createDownloadGate(load: () => DataSaverSettings) {
 /* ───────── Quick replies ───────── */
 
 export const QUICK_REPLY_LIMIT = 10;
-export const DEFAULT_QUICK_REPLIES = ['Namaz porchhi, pore call dibo', 'Meeting e achhi, pore bolchi', 'Ok, dhonnobad', 'Ami ekhon busy, pore kotha boli'];
+export const DEFAULT_QUICK_REPLIES = ['Ekhon namaz porbo, pore call dibo', 'Meeting e achhi, pore bolchi', 'Ok, dhonnobad', 'Ami ekhon busy, pore kotha boli'];
+
+const OLD_NAMAZ_REPLY = 'Namaz porchhi, pore call dibo';
+
+/** Swap the old, wrong default for the new one. Only an exact, untouched copy: anything the user edited stays. */
+export function migrateQuickReplies(list: string[]): string[] {
+  const next = DEFAULT_QUICK_REPLIES[0];
+  if (!list.includes(OLD_NAMAZ_REPLY)) return list;
+  if (list.includes(next)) return list.filter(s => s !== OLD_NAMAZ_REPLY);
+  return list.map(s => (s === OLD_NAMAZ_REPLY ? next : s));
+}
 
 export function cleanQuickReplies(list: string[]): string[] {
   return list.map(s => s.trim()).filter(Boolean).slice(0, QUICK_REPLY_LIMIT);

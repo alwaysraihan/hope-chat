@@ -5,7 +5,7 @@ import { enc, mapFailure, v2Request, type V2Reply } from './v2Http';
 import { readIndex, upsertIndex } from '../search/searchIndexStore';
 import {
   CatchUpMessage, CatchUpSummary, DataSaverSettings, DEFAULT_DATA_SAVER, DEFAULT_QUICK_REPLIES, IndexedMessage,
-  Member, PollData, createDownloadGate, SearchKind, shouldAutoDownload, buildCatchUp, cleanQuickReplies, searchIndex, QUICK_REPLY_LIMIT,
+  Member, PollData, createDownloadGate, SearchKind, shouldAutoDownload, buildCatchUp, cleanQuickReplies, migrateQuickReplies, searchIndex, QUICK_REPLY_LIMIT,
 } from './interactiveCore';
 
 export * from './interactiveCore';
@@ -209,10 +209,18 @@ export async function syncReminders(): Promise<boolean> {
 /* ───────── Quick replies (local, §15.11) ───────── */
 
 export function getQuickReplies(): string[] {
-  return read<string[]>('quick', DEFAULT_QUICK_REPLIES);
+  const stored = read<string[] | null>('quick', null);
+  if (!stored) return DEFAULT_QUICK_REPLIES;
+  if (read('quickMigrated', false)) return stored;
+  // Once only, so a reply the user later types by hand is never rewritten.
+  const next = migrateQuickReplies(stored);
+  write('quick', next);
+  write('quickMigrated', true);
+  return next;
 }
 export function setQuickReplies(list: string[]) {
   write('quick', cleanQuickReplies(list));
+  write('quickMigrated', true);
 }
 export { QUICK_REPLY_LIMIT };
 

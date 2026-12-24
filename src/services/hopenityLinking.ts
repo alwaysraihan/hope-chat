@@ -1,6 +1,5 @@
 import { Linking, Platform } from 'react-native';
 import {
-  HOPENITY_PACKAGE_ID,
   HOPENITY_IOS_SCHEME,
   PLAY_STORE_MARKET_URL,
   PLAY_STORE_WEB_URL,
@@ -9,7 +8,6 @@ import {
 } from '../constants/hopenity';
 import { hopenityProfileUrl } from '../utils/peerProfile';
 
-const ANDROID_LAUNCH_INTENT = `intent://hopenity.com/#Intent;scheme=hopenity;package=${HOPENITY_PACKAGE_ID};end`;
 const ANDROID_HOPENITY_URI = 'hopenity://hopenity.com/';
 // Special path Hopenity handles to send the auth token back to HopeChat.
 // When Hopenity receives this deep link it calls openHopeChat() which fires
@@ -28,24 +26,33 @@ export async function canOpenHopenity(): Promise<boolean> {
   }
 }
 
-export async function openHopenityBestEffort(): Promise<void> {
-  const candidates =
-    Platform.OS === 'ios'
-      ? [HOPENITY_IOS_SCHEME]
-      : [ANDROID_HOPENITY_URI, `${HOPENITY_PACKAGE_ID}://`, ANDROID_LAUNCH_INTENT];
-
-  for (const url of candidates) {
-    try {
-      const ok = await Linking.canOpenURL(url);
-      if (ok) {
-        await Linking.openURL(url);
-        return;
-      }
-    } catch {
-      /* try next */
-    }
+/**
+ * Open a link and report whether anything took it. Never ask canOpenURL first:
+ * Android 11+ package visibility and iOS LSApplicationQueriesSchemes make it
+ * answer "no" for apps that are installed.
+ */
+async function tryOpen(url: string): Promise<boolean> {
+  try {
+    await Linking.openURL(url);
+    return true;
+  } catch {
+    return false;
   }
+}
+
+/** Open the Hopenity app; its store page when it is not installed. */
+export async function openHopenityBestEffort(): Promise<void> {
+  if (await tryOpen(ANDROID_HOPENITY_URI)) return;
   await openPlayStore();
+}
+
+/**
+ * The hoppi shop inside the Hopenity app (Hopenity routes hopenity://hoppi.live/
+ * to its own shop screen); the hoppi.live website when Hopenity is not installed.
+ */
+export async function openHoppiShop(): Promise<void> {
+  if (await tryOpen('hopenity://hoppi.live/')) return;
+  await tryOpen('https://hoppi.live/');
 }
 
 /**
@@ -91,7 +98,7 @@ export async function openPlayStore(): Promise<void> {
  * Always tries the `hopenity://` custom scheme first, on both platforms.
  * Hopenity registers it in CFBundleURLSchemes (iOS) and an intent-filter
  * (Android), and Hope Chat lists it under LSApplicationQueriesSchemes so
- * canOpenURL can actually see it.
+ * the OS lets Hope Chat hand links to it.
  *
  * The HTTPS URL is only a fallback. Relying on it to open the app means relying
  * on Universal Links, which need a valid apple-app-site-association served as
@@ -103,20 +110,8 @@ async function openHopenityPath(path: string): Promise<void> {
   const webUrl = `https://hopenity.com/${clean}`;
   const deepLink = `hopenity://hopenity.com/${clean}`;
 
-  try {
-    if (await Linking.canOpenURL(deepLink)) {
-      await Linking.openURL(deepLink);
-      return;
-    }
-  } catch {
-    /* fall through to the web URL */
-  }
-
-  try {
-    await Linking.openURL(webUrl);
-  } catch {
-    /* nothing else to try */
-  }
+  if (await tryOpen(deepLink)) return;
+  await tryOpen(webUrl);
 }
 
 /**
@@ -167,20 +162,8 @@ async function openHoppiPath(path: string): Promise<void> {
   const webUrl = `https://hoppi.live/${clean}`;
   const deepLink = `hopenity://hoppi.live/${clean}`;
 
-  try {
-    if (await Linking.canOpenURL(deepLink)) {
-      await Linking.openURL(deepLink);
-      return;
-    }
-  } catch {
-    /* fall through */
-  }
-
-  try {
-    await Linking.openURL(webUrl);
-  } catch {
-    /* nothing else to try */
-  }
+  if (await tryOpen(deepLink)) return;
+  await tryOpen(webUrl);
 }
 
 export async function openHoppiProduct(ref: string | number): Promise<void> {

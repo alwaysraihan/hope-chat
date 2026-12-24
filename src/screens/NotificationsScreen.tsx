@@ -16,7 +16,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { BellOff, CalendarDays, Mail, Phone, Users } from 'lucide-react-native';
+import { BellOff, CalendarDays, Mail, Users } from 'lucide-react-native';
 import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import type { CompositeScreenProps } from '@react-navigation/native';
 import { useFocusEffect } from '@react-navigation/native';
@@ -37,6 +37,10 @@ import {
 } from '../services/offlineCache';
 import { API_BASE_URL } from '../config/env';
 import { useT } from '../hooks/useT';
+import type { Translations } from '../i18n/translations';
+import { respondToFriendRequest, type FriendRequestResult } from '../services/friendsService';
+import { Toast } from '../components/Toast';
+import { CallIcon, callVisual, parseMissedCallAlert } from '../components/call/callVisual';
 import { AppColors, useAppTheme } from '../context/ThemeContext';
 import { Button, ChipRow, ErrorState, LargeTitleHeader } from '../ui';
 import { fetchMockAlerts, type MockAlert } from '../services/v2/alerts';
@@ -67,6 +71,7 @@ type NotifItem = {
   post?: { id?: number; content?: string };
   comment?: { content?: string };
   friendship_status?: string;
+  friendship_id?: number | null;
 };
 
 // ─── Skeleton ─────────────────────────────────────────────────────────────────
@@ -141,7 +146,7 @@ function relativeTime(iso: string): string {
   return `${Math.floor(diff / 604800)}w`;
 }
 
-function notifMessage(n: NotifItem): string {
+function notifMessage(n: NotifItem, t: Translations): string {
   const name = n.actor?.name ?? 'Someone';
   switch (n.type) {
     case 'POST_LIKE':
@@ -155,9 +160,9 @@ function notifMessage(n: NotifItem): string {
     case 'PAGE_FOLLOW':
       return `${name} followed your page.`;
     case 'FRIEND_REQUEST':
-      return `${name} sent you a friend request.`;
+      return t.friend_sent_you.replace('{name}', name);
     case 'FRIEND_REQUEST_ACCEPTED':
-      return `${name} accepted your friend request.`;
+      return t.friend_accepted_you.replace('{name}', name);
     case 'MESSAGE':
       return `${name} sent you a message.`;
     case 'BLOOD_REQUEST':
@@ -228,6 +233,8 @@ function RichText({ text, style, bold }: { text: string; style: any; bold: any }
   );
 }
 
+const requestKey = (n: NotifItem) => `${n.actor?.user_id}:${n.friendship_id ?? ''}`;
+
 // ─── API helpers ──────────────────────────────────────────────────────────────
 
 async function apiFetch(url: string, token: string | null, init?: RequestInit) {
@@ -281,6 +288,43 @@ const NotificationsScreen: React.FC<Props> = ({ navigation }) => {
   const [refreshing, setRefreshing] = useState(false);
   const [filter, setFilter] = useState('all');
   const [mocks, setMocks] = useState<MockAlert[]>([]);
+  // Friend requests answered from this list, keyed by sender and request.
+  const [answered, setAnswered] = useState<Record<string, FriendRequestResult>>({});
+  const inFlight = useRef(new Set<string>());
+  const { isDark } = useAppTheme();
+
+  const respond = useCallback(
+    async (item: NotifItem, action: 'accept' | 'reject') => {
+      const actorUserId = item.actor?.user_id;
+      if (!actorUserId) return;
+      const key = requestKey(item);
+      if (inFlight.current.has(key)) return;
+      inFlight.current.add(key);
+      // Shown at once; taken back if the server refuses.
+      setAnswered(prev => ({ ...prev, [key]: action === 'accept' ? 'friends' : 'removed' }));
+      try {
+        const result = await respondToFriendRequest({ action, actorUserId, friendshipId: item.friendship_id, token });
+        setAnswered(prev => ({ ...prev, [key]: result }));
+        if (result === 'friends') {
+          setItems(prev => {
+            const next = prev.map(n => (n.type === 'FRIEND_REQUEST' && requestKey(n) === key ? { ...n, friendship_status: 'ACCEPTED' } : n));
+            writeNotificationsCache(userId, next);
+            return next;
+          });
+        }
+      } catch {
+        setAnswered(prev => {
+          const next = { ...prev };
+          delete next[key];
+          return next;
+        });
+        Toast.show(t.friend_failed, 'error');
+      } finally {
+        inFlight.current.delete(key);
+      }
+    },
+    [token, userId, t],
+  );
   // HopeChat alerts (missed calls, bookings): refetched every time the tab is
   // shown, since the tab stays mounted and a missed call can land any time.
   useFocusEffect(
@@ -397,17 +441,28 @@ const NotificationsScreen: React.FC<Props> = ({ navigation }) => {
     ({ item: row }: { item: AlertRow }) => {
       if (row.mock) {
         const m = row.mock;
+        const missed = m.category === 'calls' ? parseMissedCallAlert(m.text) : null;
+        const tint = missed ? callVisual('missed', missed.media, isDark).color : null;
         return (
           <View style={styles.item}>
-            <View style={[styles.avatar, { backgroundColor: colors.primaryTint, alignItems: 'center', justifyContent: 'center' }]}>
-              {React.createElement({ calls: Phone, bookings: CalendarDays, requests: Users, chithi: Mail }[m.category], { size: 22, color: colors.primary })}
+            <View style={[styles.avatar, { backgroundColor: tint ? `${tint}22` : colors.primaryTint, alignItems: 'center', justifyContent: 'center' }]}>
+              {m.category === 'calls' ? (
+                <CallIcon outcome="missed" media={missed?.media ?? 'audio'} size={22} isDark={isDark} />
+              ) : (
+                React.createElement({ bookings: CalendarDays, requests: Users, chithi: Mail }[m.category], { size: 22, color: colors.primary })
+              )}
             </View>
             <View style={styles.itemBody}>
-              <RichText text={m.text} style={styles.itemMsg} bold={{ fontWeight: '700' }} />
+              <RichText
+                text={
+                  missed
+                    ? (missed.media === 'video' ? t.alert_missed_video : t.alert_missed_call).replace('{name}', `*${missed.name}*`)
+                    : m.text
+                } style={styles.itemMsg} bold={{ fontWeight: '700' }} />
               <Text style={styles.itemTime}>{relativeTime(row.createdAt)}</Text>
             </View>
             <Button
-              title={m.actionLabel}
+              title={missed ? t.call_back : m.actionLabel}
               size="sm"
               variant={m.tone === 'primary' ? 'primary' : 'secondary'}
               onPress={() => (navigation as any).navigate(m.route, m.params)}
@@ -416,11 +471,18 @@ const NotificationsScreen: React.FC<Props> = ({ navigation }) => {
         );
       }
       const item = row.real!;
+      // Accept / Reject needs the sender's id; a row without it keeps "Review".
+      const isRequest = item.type === 'FRIEND_REQUEST' && !!item.actor?.user_id;
+      const outcome = !isRequest
+        ? null
+        : answered[requestKey(item)] ?? (item.friendship_status === 'ACCEPTED' ? 'friends' : null);
       return (
         <TouchableOpacity
           style={[styles.item, !item.is_read && styles.itemUnread]}
           activeOpacity={0.75}
           onPress={() => handlePress(item)}
+          // Otherwise a screen reader cannot reach Accept and Reject inside the row.
+          accessible={!isRequest}
         >
           <View style={styles.avatarWrap}>
             <FastImage
@@ -433,23 +495,36 @@ const NotificationsScreen: React.FC<Props> = ({ navigation }) => {
           <View style={styles.itemBody}>
             <Text
               style={[styles.itemMsg, !item.is_read && styles.itemMsgUnread]}
-              numberOfLines={2}
+              numberOfLines={isRequest ? 3 : 2}
             >
-              {notifMessage(item)}
+              {notifMessage(item, t)}
             </Text>
             <Text
               style={[styles.itemTime, !item.is_read && styles.itemTimeUnread]}
             >
               {relativeTime(item.created_at)}
             </Text>
+            {outcome ? (
+              <Text style={styles.requestState} accessibilityLiveRegion="polite">
+                {outcome === 'friends' ? t.friend_now : t.friend_removed}
+              </Text>
+            ) : isRequest ? (
+              // Under the text, so 320pt phones and Bangla have room.
+              <View style={styles.requestActions}>
+                <Button title={t.friend_accept} size="sm" variant="primary" style={styles.requestButton} onPress={() => void respond(item, 'accept')} />
+                <Button title={t.friend_reject} size="sm" variant="secondary" style={styles.requestButton} onPress={() => void respond(item, 'reject')} />
+              </View>
+            ) : null}
           </View>
-          <Button title={row.category === 'requests' ? 'Review' : 'View'} size="sm" variant="secondary" onPress={() => handlePress(item)} />
+          {isRequest ? null : (
+            <Button title={row.category === 'requests' ? 'Review' : 'View'} size="sm" variant="secondary" onPress={() => handlePress(item)} />
+          )}
         </TouchableOpacity>
       );
     },
     // styles: without it a theme switch kept the old theme's text colours
     // (dark text on a black background).
-    [handlePress, styles, colors, navigation],
+    [handlePress, styles, colors, navigation, answered, respond, t, isDark],
   );
 
   // ── Skeleton ── (only when loading with no cached data to show)
@@ -590,6 +665,21 @@ const stylesFunc = (colorss: AppColors) =>
     itemTimeUnread: {
       color: colorss.primary,
       fontWeight: '600',
+    },
+    requestActions: {
+      flexDirection: 'row',
+      gap: 8,
+      marginTop: 8,
+    },
+    requestButton: {
+      flex: 1,
+      maxWidth: 160,
+      paddingHorizontal: 8,
+    },
+    requestState: {
+      fontSize: 13,
+      color: colorss.textSecondary,
+      marginTop: 6,
     },
     empty: {
       flex: 1,

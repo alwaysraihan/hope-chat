@@ -1,7 +1,7 @@
 import React from 'react';
 import { Image } from 'react-native';
-import { ShieldCheck } from 'lucide-react-native';
 import { useColors } from '../../context/ThemeContext';
+import VerifiedBadge from '../VerifiedBadge';
 
 const OFFICIAL_LOGO = require('../../assets/hopechat-official.png');
 
@@ -17,8 +17,7 @@ export function OfficialAvatar({ size = 54 }: { size?: number }) {
   );
 }
 
-/** Pink verified shield after the name. */
+/** The same verification badge every verified account carries. */
 export function OfficialBadge({ size = 15 }: { size?: number }) {
-  const c = useColors();
-  return <ShieldCheck size={size} color={c.primary} fill={c.primaryTint} style={{ marginLeft: 3 }} />;
+  return <VerifiedBadge size={size} />;
 }

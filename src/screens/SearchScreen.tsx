@@ -5,6 +5,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
+import VerifiedBadge from '../components/VerifiedBadge';
 import { useColors } from '../hooks/useColors';
 import { isChatHidden, isChatLocked, matchesSecretCode, usePrivacyVersion } from '../services/v2/chatLock';
 import { formatWhen, highlightParts } from '../services/v2/interactive';
@@ -49,6 +50,7 @@ import { API_BASE_URL } from '../config/env';
 import { useChats, type ConversationSummary } from '../context/ChatsContext';
 import { ErrorState } from '../ui';
 import { useT } from '../hooks/useT';
+import { useFocusAfterTransition } from '../hooks/useFocusAfterTransition';
 import { getOrCreatePeerChat } from '../services/chatService';
 import {
   addToSearchHistory,
@@ -184,6 +186,7 @@ const CHATS_TO_REFRESH = 5;
 // --- Screen -------------------------------------------------------------------
 
 const SearchScreen: React.FC<Props> = ({ navigation }) => {
+  const inputRef = useFocusAfterTransition(navigation);
   const { colors } = useAppTheme();
   const styles = stylesFunc(colors);
   const t = useT();
@@ -406,10 +409,12 @@ const SearchScreen: React.FC<Props> = ({ navigation }) => {
           {item.isOnline && <View style={styles.onlineDot} />}
         </View>
         <View style={{ flex: 1 }}>
-          <Text style={styles.userName} numberOfLines={1}>
-            {item.name}
-            {item.isVerified ? '  ✓' : ''}
-          </Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+            <Text style={[styles.userName, { flexShrink: 1 }]} numberOfLines={1}>
+              {item.name}
+            </Text>
+            {item.isVerified ? <VerifiedBadge size={14} /> : null}
+          </View>
           {item.username ? (
             <Text style={styles.userSub} numberOfLines={1}>
               @{item.username}
@@ -493,6 +498,7 @@ const SearchScreen: React.FC<Props> = ({ navigation }) => {
     return (
       <SafeAreaView style={styles.screen} edges={['top', 'left', 'right']}>
         <Header
+          inputRef={inputRef}
           query={query}
           onChangeQuery={setQuery}
           onBack={() => navigation.goBack()}
@@ -589,6 +595,7 @@ const SearchScreen: React.FC<Props> = ({ navigation }) => {
   return (
     <SafeAreaView style={styles.screen} edges={['top', 'left', 'right']}>
       <Header
+        inputRef={inputRef}
         query={query}
         onChangeQuery={setQuery}
         onBack={() => navigation.goBack()}
@@ -698,10 +705,12 @@ const SearchScreen: React.FC<Props> = ({ navigation }) => {
 // --- Header sub-component -----------------------------------------------------
 
 function Header({
+  inputRef,
   query,
   onChangeQuery,
   onBack,
 }: {
+  inputRef: React.RefObject<React.ComponentRef<typeof TextInput> | null>;
   query: string;
   onChangeQuery: (v: string) => void;
   onBack: () => void;
@@ -717,6 +726,7 @@ function Header({
       <View style={styles.searchBox}>
         <SearchIcon size={18} color={colors.textSecondary} />
         <TextInput
+          ref={inputRef}
           style={styles.input}
           placeholder={t.search_messages_people}
           placeholderTextColor={colors.textSecondary}

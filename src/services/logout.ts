@@ -30,6 +30,7 @@ import { userIdFromBlob } from './hopenitySharedAuth';
 import { clearAutoLoginAck } from './chatPrefs';
 import { clearOfflineCacheForLogout } from './offlineCache';
 import { stopAllLiveShares } from './location/liveStore';
+import { clearQuickUsage } from './v2/quickSuggestStore';
 import { clearSearchIndex } from './search/searchIndexStore';
 import { syncNotificationSharedStore } from './notifications/notificationShared';
 import { clearAllE2eeData } from './e2ee/sessionStore';
@@ -131,6 +132,7 @@ export function performLogout(
   //    leaving them on disk keeps one person's chat history on a shared phone.
   clearOfflineCacheForLogout();
   clearSearchIndex();
+  clearQuickUsage(); // which quick replies were picked, and when
   // The iOS notification extension's file (user id, muted, locked and hidden chat keys).
   void syncNotificationSharedStore('');
 

@@ -89,11 +89,30 @@ export function setDarkMode(v: boolean): void {
 export function isAutoLoginAcked(): boolean {
   return prefs().getBoolean(K_AUTO_LOGIN_ACKED) === true;
 }
+/** Signed in by following Hopenity's session on this phone. */
 export function markAutoLoginAcked(): void {
   prefs().set(K_AUTO_LOGIN_ACKED, true);
+  prefs().remove(K_OWN_ACCOUNT);
 }
 export function clearAutoLoginAck(): void {
   prefs().remove(K_AUTO_LOGIN_ACKED);
+  prefs().remove(K_OWN_ACCOUNT);
+}
+
+/**
+ * The account chosen in HopeChat itself (email login, or a saved account that is not Hopenity's current one).
+ * While set, Hopenity's session on this phone must not replace it.
+ */
+const K_OWN_ACCOUNT = 'auth.ownAccount';
+export function getOwnAccount(): string {
+  return prefs().getString(K_OWN_ACCOUNT) ?? '';
+}
+export function setOwnAccount(userId: string): void {
+  if (!userId || userId === 'me') return;
+  prefs().set(K_OWN_ACCOUNT, userId);
+}
+export function clearOwnAccount(): void {
+  prefs().remove(K_OWN_ACCOUNT);
 }
 
 export type AppLanguage = 'en' | 'bn';
