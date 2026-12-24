@@ -2,6 +2,7 @@ import { createMMKV, type MMKV } from 'react-native-mmkv';
 import type { ConversationSummary } from '../context/ChatsContext';
 import type { ExtendedMessage } from '../components/types/chat';
 import type { StoryRing } from '../data/storyFeedCache';
+import { settleStalePending } from './stalePending';
 
 let _storage: MMKV | null = null;
 function storage(): MMKV {
@@ -73,7 +74,7 @@ export function readThreadMessagesCache(
   try {
     const parsed = JSON.parse(raw) as unknown;
     if (!Array.isArray(parsed)) return null;
-    return parsed.map(m => reviveMessage(m as ExtendedMessage));
+    return settleStalePending(parsed.map(m => reviveMessage(m as ExtendedMessage)));
   } catch {
     return null;
   }
