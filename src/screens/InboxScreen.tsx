@@ -10,7 +10,10 @@ import {
   Image,
   Platform,
   DeviceEventEmitter,
+  type LayoutChangeEvent,
 } from 'react-native';
+import { useWindowDimensions as useKeyboardWindowDimensions } from 'react-native-keyboard-controller';
+import { chatKeyboardOffset as chatKeyboardOffsetFor } from '../utils/chatKeyboardOffset';
 import {
   Day,
   GiftedChat,
@@ -215,7 +218,11 @@ const InboxScreenInner: React.FC<
   // up behind the keyboard by exactly that much. Measured instead.
   const chatHostRef = useRef<View>(null);
   const [chatTopY, setChatTopY] = useState<number | null>(null);
-  const measureChatTop = useCallback(() => {
+  const [chatHostHeight, setChatHostHeight] = useState<number | null>(null);
+  const { height: contentHeight } = useKeyboardWindowDimensions();
+  const measureChatTop = useCallback((e?: LayoutChangeEvent) => {
+    const h = e?.nativeEvent?.layout?.height;
+    if (h != null && Number.isFinite(h)) setChatHostHeight(prev => (prev === h ? prev : h));
     chatHostRef.current?.measureInWindow((_x, y) => {
       if (Number.isFinite(y)) setChatTopY(prev => (prev === y ? prev : y));
     });
@@ -1025,7 +1032,11 @@ const InboxScreenInner: React.FC<
   const inputLocked = sentRequestLocked || !bookingMessagingEnabled;
   const myChatId = normalizeChatUserId(user?._id) || 'me';
   const myChatName = typeof user?.name === 'string' ? user.name : undefined;
-  const chatKeyboardOffset = chatTopY == null ? insets.top + 60 : chatTopY;
+  const chatKeyboardOffset = chatKeyboardOffsetFor({
+    contentHeight,
+    hostHeight: chatHostHeight,
+    fallbackTop: chatTopY ?? insets.top + 60,
+  });
   // One element for the whole message list. gifted-chat rebuilds every row whenever it is drawn, so it
   // is drawn only when something it shows changes, not when a sheet opens or the header updates.
   const messageList = useMemo(
@@ -1135,9 +1146,7 @@ const InboxScreenInner: React.FC<
         // Measured window-y of the chat body (see chatTopY). `automaticOffset`
         // (Sep 29) mis-measured the chat's window position and left the
         // input toolbar under the keyboard.
-        // The app is edge-to-edge on every Android version (Theme.EdgeToEdge), so measureInWindow's y
-        // already counts the status bar, as keyboard-controller's screen height does. Adding the
-        // status bar again left an empty strip of that height between the composer and the keyboard.
+        // Worked out from sizes, not from the chat's screen position: see utils/chatKeyboardOffset.
         keyboardAvoidingViewProps={{
           keyboardVerticalOffset: chatKeyboardOffset,
         }}
