@@ -119,6 +119,12 @@ Use two accounts on two phones, both on this version. Write pass or fail, phone 
 - [ ] HopeChat updates: each button opens the right screen; Hopenity links open the Hopenity app
 - [ ] Word effects: send "Congratulations": the pieces rise over the whole chat on both phones, also with the keyboard open
 - [ ] Group: change its name, photo or theme: the person who did it sees that line too, never "Sent before you signed in"
+- [ ] **Chat lock with face or fingerprint (real phone).** New Android code, never built: `HopeChatBiometricModule.kt`.
+  - Face saved with the normal front camera and no fingerprint: a locked chat's lock settings show "Face or fingerprint" and it
+    turns on after one scan. Leave the chat, open it again: your face opens it; "Use passcode" goes to the keypad
+  - Face **and** fingerprint saved: either one opens it. A lock that used a fingerprint before the update still opens with it
+  - Nothing saved, or a phone that keeps face unlock for its lock screen only: the switch is off and says to add a fingerprint
+  - Hidden chats settings: camera face unlock alone is not accepted, a fingerprint is
 - [ ] Themes, wallpapers, dark mode, Bangla, large text
 - [ ] Back button and back gesture on every sheet and full-screen page; keyboard never covers the text box
 

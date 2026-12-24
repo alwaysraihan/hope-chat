@@ -11,6 +11,7 @@ class CrossAppAuthPackage : ReactPackage {
       CrossAppAuthModule(reactContext),
       HopeChatCallRingtoneModule(reactContext),
       HopeChatOverlayPermissionModule(reactContext),
+      HopeChatBiometricModule(reactContext),
       HopeChatTorchModule(reactContext),
       HopeChatGeocoderModule(reactContext),
       HopeChatSecureModule(reactContext),

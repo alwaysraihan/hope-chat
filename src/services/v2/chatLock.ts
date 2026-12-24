@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { NativeModules, Platform } from 'react-native';
 import { createMMKV } from 'react-native-mmkv';
 import * as Keychain from 'react-native-keychain';
 import { hmac } from '@noble/hashes/hmac.js';
@@ -634,7 +635,36 @@ export async function biometryKind(): Promise<'face' | 'touch' | 'other' | null>
   }
 }
 export const biometricsAvailable = async (): Promise<boolean> => (await biometryKind()) != null;
-export const BIOMETRIC_UNAVAILABLE_TEXT = "Face ID or fingerprint isn't set up on this device";
+
+/**
+ * Android, chat locks only: the phone's own window, which also accepts face unlock with a normal camera.
+ * The keychain takes "strong" biometrics only, so that face unlock was refused. Hidden chats stay strict.
+ */
+type PhoneBiometric = { isAvailable(): Promise<boolean>; authenticate(title: string, cancel: string): Promise<boolean> };
+const phoneBio = (): PhoneBiometric | null =>
+  Platform.OS === 'android' ? ((NativeModules.HopeChatBiometric as PhoneBiometric | undefined) ?? null) : null;
+const phoneBioReady = async (): Promise<boolean> => {
+  try {
+    return (await phoneBio()?.isAvailable()) === true;
+  } catch {
+    return false;
+  }
+};
+/** What a chat lock can use: 'phone' is the Android window above. */
+export async function chatBiometryKind(): Promise<Awaited<ReturnType<typeof biometryKind>> | 'phone'> {
+  return (await phoneBioReady()) ? 'phone' : biometryKind();
+}
+/** Locks turned on with that window. Older ones keep their fingerprint token until they are turned on again. */
+const K_PHONE_BIO = 'phone_bio_v1';
+const phoneBioKeys = (): string[] => readJson<string[]>(K_PHONE_BIO, []);
+
+export const BIOMETRIC_UNAVAILABLE_TEXT = Platform.OS === 'android'
+  ? "No fingerprint or face that apps can use. Add a fingerprint in your phone's settings. Some phones keep face unlock for the lock screen only."
+  : "Set up Face ID or Touch ID in your phone's settings first.";
+export const CAMERA_FACE_TEXT = 'Uses the face or fingerprint saved on your phone. A fingerprint is safer: a photo can fool some face unlocks.';
+export const HIDDEN_BIOMETRIC_UNAVAILABLE_TEXT = Platform.OS === 'android'
+  ? "Hidden chats need a fingerprint. Add one in your phone's settings."
+  : BIOMETRIC_UNAVAILABLE_TEXT;
 const bioService = (key: string) => `${BIO_SERVICE}.${key}`;
 const BIO_OPTIONS = { accessControl: Keychain.ACCESS_CONTROL.BIOMETRY_ANY, accessible: Keychain.ACCESSIBLE.WHEN_PASSCODE_SET_THIS_DEVICE_ONLY } as const;
 
@@ -642,6 +672,12 @@ const bioKeys = (key: string): string[] => (key === HIDDEN_BIO_KEY ? [key] : key
 /** Stores a random token behind the biometric prompt. Reading it back later is the unlock. */
 export async function enableBiometric(key: string): Promise<boolean> {
   try {
+    if (key !== HIDDEN_BIO_KEY && (await phoneBioReady())) {
+      // Shown once now, so a lock is never left relying on a window that does not work on this phone.
+      if ((await phoneBio()?.authenticate('Turn on face or fingerprint', 'Cancel')) !== true) return false;
+      writeJson(K_PHONE_BIO, [...new Set([...phoneBioKeys(), ...bioKeys(key)])]);
+      return true;
+    }
     if (!(await biometricsAvailable())) return false;
     let ok = true;
     for (const k of bioKeys(key)) {
@@ -655,6 +691,8 @@ export async function enableBiometric(key: string): Promise<boolean> {
 }
 export async function disableBiometric(key: string): Promise<void> {
   const services = bioKeys(key);
+  const left = phoneBioKeys().filter(k => !services.includes(k));
+  if (left.length !== phoneBioKeys().length) writeJson(K_PHONE_BIO, left);
   // The token older builds saved by bare id goes too, unless the other system's lock still uses it.
   if (key !== HIDDEN_BIO_KEY && !lockedKeys(rawChatId(key)).some(k => !services.includes(k))) services.push(rawChatId(key));
   for (const k of services) {
@@ -668,6 +706,9 @@ export async function disableBiometric(key: string): Promise<void> {
 /** Shows the system prompt. Cancelled or failed means { ok: false }: the caller falls back to the keypad without a message. */
 export async function authenticateBiometric(key: string, reason: string): Promise<{ ok: boolean }> {
   try {
+    if (key !== HIDDEN_BIO_KEY && phoneBioKeys().includes(activeKey(key))) {
+      return { ok: (await phoneBio()?.authenticate(reason, 'Use passcode')) === true };
+    }
     // A missing item returns false without a prompt, so the older bare-id token is tried next.
     const services = key === HIDDEN_BIO_KEY ? [key] : [activeKey(key), rawChatId(key)];
     for (const k of services) {
