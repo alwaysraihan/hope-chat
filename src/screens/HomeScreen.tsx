@@ -16,6 +16,7 @@ import Header, { type HeaderChip } from '../components/home/Header';
 import StoryItem, { sameTile, type StoryOrigin } from '../components/home/StoryItem';
 import HopeSheet from '../components/hope/HopeSheet';
 import ConversationItem from '../components/home/ConversationItem';
+import ChatMenuSheet from '../components/home/ChatMenuSheet';
 import PageSwitcherModal from '../components/home/PageSwitcherModal';
 import ChithiCard from '../components/home/ChithiCard';
 import { useSealedChithi } from '../components/home/useSealedChithi';
@@ -180,6 +181,9 @@ const HomeScreen: React.FC<Props> = ({ navigation, route }) => {
     [allConversations, privacyVersion],
   );
   const activePage = useAppSelector(state => state.auth.activePage);
+  /** The chat being pressed and held. */
+  const [menuFor, setMenuFor] = useState<ConversationSummary | null>(null);
+  const closeMenu = useCallback(() => setMenuFor(null), []);
   const sp = useSponsoredAd({
     enabled: !activePage,
     onPrefs: () => navigation.navigate('AdPreferences'),
@@ -655,8 +659,8 @@ const HomeScreen: React.FC<Props> = ({ navigation, route }) => {
       <ConversationItem
         item={
           isChatLocked(lockKeyOf(item)) && !isChatUnlocked(lockKeyOf(item))
-            ? { ...item, pinned: !!item.pinned, preview: 'Locked chat', unreadCount: 0, isUnread: false, isTyping: false }
-            : { ...item, pinned: !!item.pinned }
+            ? { ...item, pinned: !!item.pinned, muted: !!item.isMuted, preview: 'Locked chat', unreadCount: 0, isUnread: false, isTyping: false }
+            : { ...item, pinned: !!item.pinned, muted: !!item.isMuted }
         }
         previewIconNode={
           isChatLocked(lockKeyOf(item)) && !isChatUnlocked(lockKeyOf(item)) ? (
@@ -664,17 +668,7 @@ const HomeScreen: React.FC<Props> = ({ navigation, route }) => {
           ) : undefined
         }
         onPress={() => navigateInbox(item)}
-        onLongPress={() =>
-          navigation.navigate('ConversationAction', {
-            conversationId: item.id,
-            conversationName: item.name,
-            isGroup: !!item.isGroup,
-            isV1Chat: item.isV1Chat,
-            isMuted: false,
-            isPinned: !!item.pinned,
-            peerUserId: item.peerUserId ?? undefined,
-          })
-        }
+        onLongPress={() => setMenuFor(item)}
       />
     ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1198,6 +1192,7 @@ const HomeScreen: React.FC<Props> = ({ navigation, route }) => {
       </View>
       {switcher}
       {sp.sheets}
+      <ChatMenuSheet chat={menuFor} onClose={closeMenu} navigation={navigation as any} />
     </View>
   );
 };

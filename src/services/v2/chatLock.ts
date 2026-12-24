@@ -513,7 +513,13 @@ export function hasSecretCode(): boolean {
   return !!readSecretCode() || readJson<boolean>(K_SECRET_SET, false);
 }
 export function setSecretCode(code: string): void {
-  const secret = hashSecret(code);
+  saveSecretCode(hashSecret(code));
+}
+/** setSecretCode without freezing the screen. */
+export async function setSecretCodeAsync(code: string): Promise<void> {
+  saveSecretCode(await hashSecretAsync(code));
+}
+function saveSecretCode(secret: Secret): void {
   secretCache.set(CODE_KEY, secret);
   writeJson(K_SECRET, secret);
   void persistSecrets();
@@ -530,6 +536,10 @@ export function clearSecretCodeAndUnhideAll(): void {
 export function verifySecretCode(code: string): boolean {
   const s = readSecretCode();
   return !!s && verifySecret(code, s);
+}
+export async function verifySecretCodeAsync(code: string): Promise<boolean> {
+  const s = readSecretCode();
+  return !!s && verifySecretAsync(code, s);
 }
 /** Search box helper: true when what was typed is exactly the secret code. Never stored. */
 export function matchesSecretCode(query: string): boolean {
@@ -725,6 +735,8 @@ export async function authenticateBiometric(key: string, reason: string): Promis
   }
 }
 export const shakeAvailable = (): boolean => true;
+/** How hard to shake can be chosen on Android only: iPhones decide that themselves. */
+export const shakeForceAvailable = Platform.OS === 'android';
 // Android banner code and the iOS notification service extension show generic text for these chats.
 export const NOTIFICATION_REWRITE_READY = true;
 export const NOTIFICATION_PENDING_TEXT = 'Hiding names in notifications needs an app update that is not in this build yet.';

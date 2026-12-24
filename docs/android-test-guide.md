@@ -125,6 +125,10 @@ Use two accounts on two phones, both on this version. Write pass or fail, phone 
   - Face **and** fingerprint saved: either one opens it. A lock that used a fingerprint before the update still opens with it
   - Nothing saved, or a phone that keeps face unlock for its lock screen only: the switch is off and says to add a fingerprint
   - Hidden chats settings: camera face unlock alone is not accepted, a fingerprint is
+- [ ] **Press and hold a chat** in the chat list: a sheet opens with Pin, Mute, Search (or Read), Archive, View profile, Lock, Hide and Delete;
+  groups also have Leave. A muted chat shows a bell in the list. Turn the internet off and mute: it goes back and says so
+- [ ] **Hidden chats (real phone):** hide a chat, set a secret code, shake on Chats to see it, shake again to hide it. Settings > Hidden chats >
+  "How hard to shake": Gentle, Medium and Firm must feel different (this choice exists on Android only). Opening from settings asks for the code
 - [ ] Themes, wallpapers, dark mode, Bangla, large text
 - [ ] Back button and back gesture on every sheet and full-screen page; keyboard never covers the text box
 

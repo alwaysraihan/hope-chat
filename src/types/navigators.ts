@@ -239,7 +239,7 @@ type RootStackNavigatorParamList = AuthNavigatorParamList & {
   BusinessOffers: undefined;
   HiddenChatsSettings: undefined;
   HiddenChats: undefined;
-  HiddenChatsIntro: { chatId?: string; chatName?: string; mode?: 'hide' | 'code' };
+  HiddenChatsIntro: { chatId?: string; chatName?: string; mode?: 'hide' | 'code' | 'practice' | 'open' };
   ChatLockedChats: undefined;
   ChatLockNotifications: { chatName?: string } | undefined;
   ChatLockSettings: { chatId: string; chatName: string };

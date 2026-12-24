@@ -8,7 +8,7 @@ import { codeGroups, type Strength } from '../../utils/backupSecret';
 /** A password box with a lock, a show/hide eye, and a clear ring for focus, right and wrong. */
 export function PasswordField({
   value, onChangeText, label, t, status, inputRef, ...input
-}: { value: string; onChangeText: (v: string) => void; label: string; t: BackupCopy; status?: 'ok' | 'bad'; inputRef?: React.Ref<React.ComponentRef<typeof TextInput>> } & Pick<TextInputProps, 'autoFocus' | 'returnKeyType' | 'onSubmitEditing'>) {
+}: { value: string; onChangeText: (v: string) => void; label: string; t: Pick<BackupCopy, 'show' | 'hide'>; status?: 'ok' | 'bad'; inputRef?: React.Ref<React.ComponentRef<typeof TextInput>> } & Pick<TextInputProps, 'autoFocus' | 'returnKeyType' | 'onSubmitEditing'>) {
   const c = useColors();
   const [shown, setShown] = useState(false);
   const [focused, setFocused] = useState(false);
@@ -40,6 +40,30 @@ export function PasswordField({
       <Pressable onPress={() => setShown(v => !v)} hitSlop={8} accessibilityRole="button" accessibilityLabel={shown ? t.hide : t.show} style={s.eye}>
         <Icon size={21} color={c.textSecondary} />
       </Pressable>
+    </View>
+  );
+}
+
+/** The same box for plain text (an email or phone number). */
+export function TextField({ value, onChangeText, label, icon, ...input }: { value: string; onChangeText: (v: string) => void; label: string; icon: React.ReactNode } & Pick<TextInputProps, 'keyboardType' | 'returnKeyType' | 'onSubmitEditing' | 'textContentType' | 'autoComplete' | 'submitBehavior'>) {
+  const c = useColors();
+  const [focused, setFocused] = useState(false);
+  return (
+    <View style={[s.field, { backgroundColor: c.surface, borderColor: focused ? c.primary : 'transparent' }]}>
+      {icon}
+      <TextInput
+        value={value}
+        onChangeText={onChangeText}
+        placeholder={label}
+        accessibilityLabel={label}
+        placeholderTextColor={c.textSecondary}
+        autoCapitalize="none"
+        autoCorrect={false}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+        style={[s.input, { color: c.textPrimary }]}
+        {...input}
+      />
     </View>
   );
 }
