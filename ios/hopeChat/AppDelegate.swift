@@ -164,6 +164,9 @@ enum SplashCircle {
           let logo = splash.subviews.first(where: { $0 is UIImageView })
     else { return }
 
+    // The app's own light or dark setting arrives while the splash is up: keep the look iOS launched with.
+    splash.overrideUserInterfaceStyle = UIScreen.main.traitCollection.userInterfaceStyle
+
     // HopeChat's mark is a 96pt rounded square, so the circle is a little wider than Hopenity's to clear its corners.
     let size: CGFloat = 220
     let circle = UIView()
