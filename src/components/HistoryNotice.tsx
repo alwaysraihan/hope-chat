@@ -5,13 +5,16 @@ import { ChevronRight, Lock, X } from 'lucide-react-native';
 import { createMMKV } from 'react-native-mmkv';
 
 import { useColors } from '../context/ThemeContext';
+import { useLanguage } from '../context/LanguageContext';
+import { backupCopy } from '../i18n/backupCopy';
 import { historyState, onHistoryState } from '../services/e2ee/archive';
 
 const store = createMMKV({ id: 'hopechat-history-notice-v1' });
 
-/** On the chat list of a new phone: earlier encrypted messages need the passphrase. Closing it leaves the Settings row. */
+/** On the chat list of a new phone: earlier encrypted messages need the backup password. Closing it leaves the Settings row. */
 const HistoryNotice: React.FC = () => {
   const c = useColors();
+  const t = backupCopy(useLanguage().lang);
   const navigation = useNavigation<any>();
   const state = useSyncExternalStore(onHistoryState, historyState);
   const [closed, setClosed] = useState(() => store.getString('closed') ?? '');
@@ -21,9 +24,9 @@ const HistoryNotice: React.FC = () => {
       <Pressable style={s.main} accessibilityRole="button" onPress={() => navigation.navigate('EncryptionSetup')}>
         <Lock size={20} color={c.primary} />
         <View style={s.grow}>
-          <Text style={[s.title, { color: c.textPrimary }]}>See your earlier messages</Text>
+          <Text style={[s.title, { color: c.textPrimary }]}>{t.noticeTitle}</Text>
           <Text style={[s.sub, { color: c.textSecondary }]}>
-            {state === 'locked' ? 'Enter your passphrase to unlock them here.' : 'Set a passphrase on your other phone first.'}
+            {state === 'locked' ? t.noticeLocked : t.noticeWaiting}
           </Text>
         </View>
         <ChevronRight size={18} color={c.textSecondary} />

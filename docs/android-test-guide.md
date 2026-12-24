@@ -107,7 +107,7 @@ Use two accounts on two phones, both on this version. Write pass or fail, phone 
   - Edit a message in an encrypted chat: the other phone shows the new text, in the chat and in the chat list
   - With the chat closed, a new encrypted message shows its real text in the chat list and in the notification, and counts as unread
   - `HopeChatCurve.java` (Android 13+ only) and `stretch` in `HopeChatSecureModule.kt` compile; also send the first message on an Android 12 or older phone, where the slower JavaScript version is used
-  - Settings → Message backup: set a passphrase, sign out, sign in on another phone, enter it: the earlier messages open
+  - Settings → Message backup: set a backup password, copy the backup code, sign out, sign in on another phone: the password opens the earlier messages, and so does the code
   - Sign out and sign in again on the same phone: earlier messages come back, and the next message a friend sends (one-to-one and group) opens
   - Without a passphrase, the sign-out sheet warns that some encrypted messages will be lost
   - Reinstall on one phone, wait a minute, then send from the other: "security code changed" shows in the chat

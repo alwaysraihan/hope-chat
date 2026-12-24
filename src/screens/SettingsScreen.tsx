@@ -40,10 +40,10 @@ import { useColors } from '../context/ThemeContext';
 import { Avatar, Group, NavHeader, Row, SectionLabel } from '../ui';
 
 const HISTORY_TEXT: Record<HistoryState, string> = {
-  on: 'On, protected by your passphrase',
+  on: 'On, protected by your password',
   device: 'On, through iCloud Keychain',
-  unset: 'Set a passphrase to see your messages on a new phone',
-  locked: 'Enter your passphrase to see earlier messages',
+  unset: 'Keep your messages when you change phones',
+  locked: 'Enter your backup password to see earlier messages',
   waiting: 'Earlier messages are on your other phone',
 };
 

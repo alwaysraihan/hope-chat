@@ -1,56 +1,61 @@
 /**
- * Encryption passphrase: first-time setup, and unlock on a new device.
+ * Message backup: the first set-up, changing it, and opening earlier messages on a new phone.
  *
- * This screen carries the single most consequential warning in the app, so it
- * says it plainly rather than burying it: LOSE THE PASSPHRASE AND THE HISTORY
- * IS GONE. There is deliberately no reset — anything the server could reset,
- * the server could decrypt, which would defeat the point of encrypting at all.
+ * One job per page: why, password, backup code, done. LOSE BOTH THE PASSWORD AND THE CODE AND THE HISTORY IS GONE
+ * (except on iPhones with the same iCloud). There is no reset on purpose: anything the server could reset, it could read.
  *
- * The recovery code exists precisely so that warning is survivable. It is shown
- * ONCE, because the only copy that can be shown is the one held in memory right
- * now: the server stores it wrapped, and cannot reproduce it.
+ * The backup code is shown ONCE: the only readable copy is the one in memory right now, the server keeps it locked.
  */
-import React, { useCallback, useEffect, useState } from 'react';
-import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
-import {
-  ActivityIndicator,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, BackHandler, Clipboard, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
+import { KeyboardAwareScrollView, KeyboardStickyView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Avatar, Group, NavHeader, Row, SectionLabel } from '../ui';
 import { useNavigation } from '@react-navigation/native';
+import { Check, ClipboardPaste, Copy, KeyRound, Lock, LockOpen, ShieldCheck, Smartphone, WifiOff, Upload } from 'lucide-react-native';
 
 import { useAppSelector } from '../hooks/redux';
 import { selectAuthToken } from '../redux/features/auth/authSlice';
-import { useAppTheme } from '../context/ThemeContext';
-import { Button } from '../ui';
-import { Toast } from '../components/Toast';
+import { useColors } from '../context/ThemeContext';
+import { useLanguage } from '../context/LanguageContext';
+import { Button, Group, NavHeader, Row } from '../ui';
+import { ErrorLine, Heading, Hero, Note, PointRow, StepBar, TextLink } from '../components/privacy/parts';
+import { CodeCard, PasswordField, Steps, StrengthBar, TickRow } from '../components/backup/BackupParts';
+import { backupCopy, localNumber } from '../i18n/backupCopy';
+import { CODE_DIGITS, canUsePassword, codeDigits, codeLines, passwordStrength } from '../utils/backupSecret';
 import { createVault, fetchVault, openVault, putVault, vaultKeyId, type VaultBlob } from '../services/e2ee/masterKey';
 import { historyKey, historyState, keyIdOf, keyToProtect, useHistoryKey as saveHistoryKey } from '../services/e2ee/archive';
-
 import { Dialog } from '../components/AppDialog';
-type Mode = 'loading' | 'offline' | 'on' | 'waiting' | 'setup' | 'unlock' | 'recovery' | 'show-code';
 
-const MIN_PASSPHRASE = 8;
+type Mode = 'loading' | 'offline' | 'on' | 'waiting' | 'intro' | 'password' | 'code' | 'done' | 'unlock' | 'enter-code' | 'back';
 
 export const EncryptionSetupScreen: React.FC = () => {
-  const navigation = useNavigation();
+  const navigation = useNavigation<any>();
   const insets = useSafeAreaInsets();
-  const { colors } = useAppTheme();
+  const c = useColors();
+  const { lang } = useLanguage();
+  const t = backupCopy(lang);
   const token = useAppSelector(selectAuthToken);
 
   const [mode, setMode] = useState<Mode>('loading');
   const [vault, setVault] = useState<VaultBlob | null>(null);
-  const [passphrase, setPassphrase] = useState('');
-  const [confirm, setConfirm] = useState('');
-  const [recoveryInput, setRecoveryInput] = useState('');
-  const [recoveryCode, setRecoveryCode] = useState('');
+  const [password, setPassword] = useState('');
+  const [again, setAgain] = useState('');
+  const [codeInput, setCodeInput] = useState('');
+  const [code, setCode] = useState('');
+  const [copied, setCopied] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [restored, setRestored] = useState(0);
+  const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const againRef = useRef<React.ComponentRef<typeof TextInput>>(null);
+
+  const go = useCallback((next: Mode) => {
+    setError('');
+    setPassword('');
+    setAgain('');
+    setCodeInput('');
+    setMode(next);
+  }, []);
 
   const load = useCallback(async () => {
     if (!token) return;
@@ -60,259 +65,270 @@ export const EncryptionSetupScreen: React.FC = () => {
     setVault(existing);
     const key = historyKey();
     if (existing) setMode(key && keyIdOf(key) === vaultKeyId(existing) ? 'on' : 'unlock');
-    else setMode(historyState() === 'waiting' ? 'waiting' : 'setup');
+    else setMode(historyState() === 'waiting' ? 'waiting' : 'intro');
   }, [token]);
   useEffect(() => void load(), [load]);
 
-  const handleSetup = useCallback(async () => {
-    if (passphrase.length < MIN_PASSPHRASE) {
-      Toast.error(`Use at least ${MIN_PASSPHRASE} characters.`);
-      return;
-    }
-    if (passphrase !== confirm) {
-      Toast.error('The two passphrases do not match.');
-      return;
-    }
-    if (!token) return;
+  const strength = passwordStrength(password);
+  const matches = again.length > 0 && again === password;
+  const canSet = canUsePassword(password) && matches;
+
+  // The keyboard's own ✓ can arrive before the last letter is on screen, so it hands over the text of the box itself.
+  const setUp = async (second = again) => {
+    if (!canUsePassword(password) || second !== password || !token || busy) return;
     setBusy(true);
+    setError('');
     try {
       const key = keyToProtect();
-      const created = await createVault(key, keyIdOf(key), passphrase);
-      if (!(await putVault(token, created.vault))) {
-        Toast.error('Could not save. Check your connection and try again.');
-        return;
-      }
+      const made = await createVault(key, keyIdOf(key), password);
+      if (!(await putVault(token, made.vault))) return setError(t.saveFailed);
       void saveHistoryKey(key);
-      setRecoveryCode(created.recoveryCode);
-      setMode('show-code');
+      setVault(made.vault);
+      setCode(made.recoveryCode);
+      setCopied(false);
+      setSaved(false);
+      go('code');
     } catch {
-      Toast.error('Could not save. Try again.');
+      setError(t.saveFailed);
     } finally {
       setBusy(false);
     }
-  }, [passphrase, confirm, token]);
+  };
 
-  const handleUnlock = useCallback(
-    async (viaRecovery: boolean) => {
-      if (!vault) return;
-      setBusy(true);
-      try {
-        const key = await openVault(vault, viaRecovery ? recoveryInput : passphrase, viaRecovery ? 'recovery' : 'passphrase');
-        if (!key) {
-          Toast.error(viaRecovery ? 'That recovery code is not correct.' : 'That passphrase is not correct.');
-          return;
-        }
-        const restored = await saveHistoryKey(key);
-        if (restored < 0) Toast.info('Unlocked. Your earlier messages will load when you are back online.');
-        else Toast.success(restored > 0 ? `${restored} messages are back.` : 'Messages unlocked.');
-        navigation.goBack();
-      } catch {
-        Toast.error('Something went wrong. Try again.');
-      } finally {
-        setBusy(false);
-      }
-    },
-    [vault, passphrase, recoveryInput, navigation],
-  );
+  const open = async (how: 'passphrase' | 'recovery', secret: string) => {
+    if (!vault || busy || !secret) return;
+    setBusy(true);
+    setError('');
+    try {
+      const key = await openVault(vault, secret, how);
+      if (!key) return setError(how === 'recovery' ? t.wrongCode : t.wrongPass);
+      setRestored(await saveHistoryKey(key));
+      go('back');
+    } catch {
+      setError(t.error);
+    } finally {
+      setBusy(false);
+    }
+  };
 
-  const s = styles(colors);
+  const close = useCallback(() => navigation.goBack(), [navigation]);
 
-  if (mode === 'loading') {
+  // The code cannot be shown again: no swiping or going back past it by accident.
+  const onCode = mode === 'code';
+  const leaveCode = useCallback(() => {
+    if (saved) return close();
+    Dialog.alert(t.leaveTitle, t.leaveBody, [
+      { text: t.stay, style: 'cancel' },
+      { text: t.leave, style: 'destructive', onPress: close },
+    ]);
+  }, [t, close, saved]);
+  useEffect(() => {
+    navigation.setOptions({ gestureEnabled: !onCode });
+    if (!onCode) return undefined;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      leaveCode();
+      return true;
+    });
+    return () => sub.remove();
+  }, [navigation, onCode, leaveCode]);
+
+  const copy = () => {
+    Clipboard.setString(code);
+    setCopied(true);
+  };
+  const share = () => void Share.share({ message: `${t.shareText}\n${code}` }).catch(() => undefined);
+
+  const icon = { size: 30, color: c.primaryStrong };
+  const white = { size: 20, color: '#FFFFFF' };
+  const numbers = [1, 2, 3].map(n => localNumber(n, lang));
+
+  const page = (body: React.ReactNode, actions: React.ReactNode, opts: { step?: number; onBack?: () => void; form?: boolean } = {}) => {
+    const bar = (
+      <View style={[st.actions, { backgroundColor: c.cardBg, paddingBottom: Math.max(insets.bottom, 12) }]}>{actions}</View>
+    );
+    const Scroll = opts.form ? KeyboardAwareScrollView : ScrollView;
     return (
-      <View style={[s.center, { backgroundColor: colors.cardBg }]}>
-        <ActivityIndicator color={colors.primary} />
+      <View style={[st.fill, { backgroundColor: c.cardBg }]}>
+        <NavHeader title={t.title} background={c.cardBg} onBack={opts.onBack ?? close} />
+        {opts.step ? <StepBar step={opts.step} total={2} label={opts.step === 1 ? t.step1 : t.step2} text={t.step.replace('{n}', localNumber(opts.step, lang)).replace('{total}', localNumber(2, lang))} /> : null}
+        <Scroll style={st.fill} contentContainerStyle={st.body} keyboardShouldPersistTaps="handled" {...(opts.form ? { bottomOffset: 96 } : null)}>
+          {body}
+        </Scroll>
+        {opts.form ? <KeyboardStickyView offset={{ closed: 0, opened: Math.max(insets.bottom, 12) - 10 }}>{bar}</KeyboardStickyView> : bar}
       </View>
     );
-  }
+  };
 
-  if (mode === 'on' || mode === 'waiting' || mode === 'offline') {
-    const [title, body, action] =
-      mode === 'on'
-        ? ['Your messages are saved', 'On a new phone, sign in and enter your passphrase to see your encrypted messages again.', 'Change passphrase']
-        : mode === 'waiting'
-          ? ['Earlier messages are on your other phone', 'Open HopeChat there, go to Settings, then Message backup, and set a passphrase. Then come back here.', 'Check again']
-          : ['No connection', 'Connect to the internet and try again.', 'Try again'];
-    return (
-      <ScrollView style={[s.wrap, { paddingTop: insets.top + 24, backgroundColor: colors.cardBg }]} contentContainerStyle={s.content}>
-        <Text style={s.title}>{title}</Text>
-        <Text style={s.body}>{body}</Text>
-        <Button title={action!} style={s.primary} onPress={() => (mode === 'on' ? setMode('setup') : void load())} />
-        {mode === 'waiting' ? (
-          <TouchableOpacity
-            onPress={() =>
-              Dialog.alert(
-                "Don't have the other phone?",
-                'Encrypted messages from before today stay unreadable here. New messages will be saved.',
-                [{ text: 'Cancel', style: 'cancel' }, { text: 'Continue', onPress: () => setMode('setup') }],
-              )
-            }
-          >
-            <Text style={s.link}>I don't have the other phone</Text>
-          </TouchableOpacity>
-        ) : null}
-        <TouchableOpacity onPress={() => navigation.goBack()}>
-          <Text style={s.link}>Close</Text>
-        </TouchableOpacity>
-      </ScrollView>
-    );
-  }
-
-  if (mode === 'show-code') {
-    return (
-      <ScrollView
-        style={[s.wrap, { paddingTop: insets.top + 24, backgroundColor: colors.cardBg }]}
-        contentContainerStyle={s.content}>
-        <Text style={s.title}>Save your recovery code</Text>
-        <Text style={s.body}>
-          If you ever forget your passphrase, this code is the only way back into
-          your messages. Write it down and keep it somewhere safe.
-        </Text>
-        <View style={s.codeBox}>
-          <Text style={s.code} selectable>
-            {recoveryCode}
-          </Text>
+  switch (mode) {
+    case 'loading':
+      return (
+        <View style={[st.fill, { backgroundColor: c.cardBg }]}>
+          <NavHeader title={t.title} background={c.cardBg} onBack={close} />
+          <ActivityIndicator color={c.primary} style={st.spinner} />
         </View>
-        <Text style={s.warn}>
-          We can't show this code again. Without it or your passphrase, your earlier
-          encrypted messages can't be opened on a new phone.
-        </Text>
-        <Button
-          title="I've saved it"
-          style={s.primary}
-          onPress={() =>
-            Dialog.alert(
-              'Saved your code?',
-              'You will not be able to see it again.',
-              [
-                { text: 'Not yet', style: 'cancel' },
-                { text: "I've saved it", onPress: () => navigation.goBack() },
-              ],
-            )
-          }
-        />
-      </ScrollView>
-    );
-  }
+      );
 
-  const isSetup = mode === 'setup';
-  const isRecovery = mode === 'recovery';
+    case 'offline':
+      return page(<Hero size="lg" icon={<WifiOff {...icon} size={44} />} title={t.offTitle} body={t.offBody} />, <Button title={t.retry} onPress={() => void load()} />);
 
-  return (
-    <View style={{ flex: 1, backgroundColor: colors.cardBg }}>
-    <NavHeader title="Message backup" background={colors.cardBg} onBack={() => navigation.goBack()} />
-    <KeyboardAwareScrollView bottomOffset={24}
-      style={[s.wrap, { paddingTop: 12, backgroundColor: colors.cardBg }]}
-      contentContainerStyle={s.content}
-      keyboardShouldPersistTaps="handled">
-      <Text style={s.title}>
-        {isSetup ? 'Keep your messages' : isRecovery ? 'Use your recovery code' : 'Unlock your messages'}
-      </Text>
-      <Text style={s.body}>
-        {isSetup
-          ? historyState() === 'device'
-            ? 'Your messages are already saved, locked, for your iPhones that use the same iCloud account. Choose a passphrase to also open them on an Android phone, or without iCloud.'
-            : 'Only you and the people you chat with can read your encrypted messages. Choose a passphrase to see them again when you sign in on a new phone.'
-          : isRecovery
-            ? 'Enter the 48-digit code you saved when you set up encryption.'
-            : 'Enter your passphrase to decrypt your message history on this device.'}
-      </Text>
-
-      {isRecovery ? (
-        <TextInput
-          value={recoveryInput}
-          onChangeText={setRecoveryInput}
-          placeholder="0000-0000-0000-…"
-          placeholderTextColor={colors.textSecondary}
-          style={s.input}
-          autoCapitalize="none"
-          autoCorrect={false}
-        />
-      ) : (
+    case 'intro':
+      return page(
         <>
-          <TextInput
-            value={passphrase}
-            onChangeText={setPassphrase}
-            placeholder="Passphrase"
-            placeholderTextColor={colors.textSecondary}
-            style={s.input}
-            secureTextEntry
-            autoCapitalize="none"
-            autoCorrect={false}
+          <Hero size="lg" icon={<ShieldCheck {...icon} size={46} />} title={t.introTitle} body={historyState() === 'device' ? t.introDeviceBody : t.introBody} />
+          <View style={st.gap} />
+          <PointRow bg="#FF4E8C" icon={<Lock {...white} />} title={t.point1} body={t.point1Body} />
+          <PointRow bg="#7C5CFF" icon={<KeyRound {...white} />} title={t.point2} body={t.point2Body} />
+          <PointRow bg="#0A84FF" icon={<Smartphone {...white} />} title={t.point3} body={t.point3Body} />
+        </>,
+        <>
+          <Button title={t.start} onPress={() => go('password')} />
+          <TextLink label={t.notNow} onPress={close} />
+        </>,
+      );
+
+    case 'password':
+      return page(
+        <>
+          <Heading title={t.passTitle} body={t.passBody} />
+          <View style={st.gap} />
+          <PasswordField t={t} label={t.password} value={password} onChangeText={setPassword} autoFocus returnKeyType="next" onSubmitEditing={() => againRef.current?.focus()} status={password && strength === 'weak' ? 'bad' : undefined} />
+          <StrengthBar strength={strength} typed={!!password} t={t} />
+          <PasswordField t={t} label={t.repeat} inputRef={againRef} value={again} onChangeText={setAgain} returnKeyType="done" onSubmitEditing={e => void setUp(e.nativeEvent.text)} status={matches ? 'ok' : undefined} />
+          <Text style={[st.hint, { color: matches ? c.success : c.textSecondary }]}>{!again ? t.tip : matches ? t.match : t.noMatch}</Text>
+          {error ? <ErrorLine>{error}</ErrorLine> : null}
+        </>,
+        <Button title={t.next} disabled={!canSet} loading={busy} onPress={() => void setUp()} />,
+        { step: 1, form: true, onBack: () => (vault ? go('on') : go('intro')) },
+      );
+
+    case 'code':
+      return page(
+        <>
+          <Heading title={t.codeTitle} body={t.codeBody} />
+          <CodeCard code={code} />
+          <View style={st.pair}>
+            <Button style={st.fill} variant={copied ? 'secondary' : 'dark'} title={copied ? t.copied : t.copy} icon={copied ? <Check size={18} color={c.success} /> : <Copy size={18} color={c.white} />} onPress={copy} />
+            <Button style={st.fill} variant="secondary" title={t.share} icon={<Upload size={18} color={c.textPrimary} />} onPress={share} />
+          </View>
+          <Note tone="warn" title={t.once}>{t.onceBody}</Note>
+        </>,
+        <>
+          <TickRow on={saved} label={t.savedIt} onPress={() => setSaved(v => !v)} />
+          <Button title={t.finish} disabled={!saved} onPress={() => { setCode(''); go('done'); }} />
+        </>,
+        { step: 2, onBack: leaveCode },
+      );
+
+    case 'done':
+      return page(
+        <>
+          <Hero size="lg" tint={`${c.success}26`} icon={<ShieldCheck size={46} color={c.success} />} title={t.doneTitle} body={t.doneBody} />
+          <Steps numbers={numbers} items={[t.done1, t.done2, t.done3]} />
+        </>,
+        <Button title={t.done} onPress={close} />,
+      );
+
+    case 'on':
+      return page(
+        <>
+          <Hero size="lg" tint={`${c.success}26`} icon={<ShieldCheck size={46} color={c.success} />} title={t.onTitle} body={t.onBody} />
+          <Group style={{ backgroundColor: c.surface, marginHorizontal: 20 }}>
+            <Row first icon={<KeyRound size={18} color="#FFFFFF" />} iconBg="#7C5CFF" title={t.change} onPress={() => go('password')} />
+          </Group>
+          <Text style={[st.hint, { color: c.textSecondary }]}>{t.changeNote}</Text>
+        </>,
+        <Button title={t.done} variant="secondary" onPress={close} />,
+      );
+
+    case 'waiting':
+      return page(
+        <>
+          <Hero size="lg" icon={<Smartphone {...icon} size={44} />} title={t.waitTitle} body={t.waitBody} />
+          <Steps numbers={numbers} items={[t.wait1, t.wait2, t.wait3]} />
+        </>,
+        <>
+          <Button title={t.check} onPress={() => void load()} />
+          <TextLink
+            label={t.noOther}
+            onPress={() => Dialog.alert(t.noOtherTitle, t.noOtherBody, [{ text: t.cancel, style: 'cancel' }, { text: t.goOn, onPress: () => go('password') }])}
           />
-          {isSetup ? (
-            <TextInput
-              value={confirm}
-              onChangeText={setConfirm}
-              placeholder="Confirm passphrase"
-              placeholderTextColor={colors.textSecondary}
-              style={s.input}
-              secureTextEntry
-              autoCapitalize="none"
-              autoCorrect={false}
-            />
-          ) : null}
-        </>
-      )}
+        </>,
+      );
 
-      {isSetup ? (
-        <Text style={s.warn}>
-          We can't reset this passphrase or see it. You'll also get a recovery code
-          in case you forget it.
-        </Text>
-      ) : null}
+    case 'unlock':
+      return page(
+        <>
+          <Hero icon={<Lock {...icon} />} title={t.unlockTitle} body={t.unlockBody} />
+          <PasswordField t={t} label={t.password} value={password} onChangeText={v => { setPassword(v); setError(''); }} autoFocus returnKeyType="done" onSubmitEditing={e => void open('passphrase', e.nativeEvent.text)} status={error ? 'bad' : undefined} />
+          <View style={st.gap} />
+          {error ? <ErrorLine>{error}</ErrorLine> : null}
+        </>,
+        <>
+          <Button title={t.unlock} disabled={!password} loading={busy} onPress={() => void open('passphrase', password)} />
+          <TextLink label={t.forgot} onPress={() => go('enter-code')} />
+        </>,
+        { form: true },
+      );
 
-      <Button
-        title={isSetup ? 'Set passphrase' : 'Unlock'}
-        style={s.primary}
-        loading={busy}
-        onPress={() => (isSetup ? handleSetup() : handleUnlock(isRecovery))}
-      />
+    case 'enter-code': {
+      const digits = codeDigits(codeInput);
+      return page(
+        <>
+          <Heading title={t.codeInTitle} body={t.codeInBody} />
+          <View style={st.gap} />
+          <TextInput
+            value={codeLines(codeInput)}
+            onChangeText={v => { setCodeInput(codeDigits(v)); setError(''); }}
+            placeholder="0000 0000 0000 0000"
+            accessibilityLabel={t.codeInTitle}
+            placeholderTextColor={c.textTertiary}
+            keyboardType="number-pad"
+            autoComplete="off"
+            textContentType="none"
+            autoFocus
+            multiline
+            scrollEnabled={false}
+            style={[st.codeInput, { backgroundColor: c.surface, color: c.textPrimary, borderColor: error ? c.error : digits.length === CODE_DIGITS ? c.success : 'transparent' }]}
+          />
+          <View style={st.pasteRow}>
+            <Text style={[st.count, { color: digits.length === CODE_DIGITS ? c.success : c.textSecondary }]}>{t.count.replace('{n}', localNumber(digits.length, lang))}</Text>
+            <Button size="sm" variant="secondary" title={t.paste} icon={<ClipboardPaste size={16} color={c.textPrimary} />} onPress={() => void Clipboard.getString().then(v => { setCodeInput(codeDigits(v)); setError(''); })} />
+          </View>
+          {error ? <ErrorLine>{error}</ErrorLine> : null}
+        </>,
+        <>
+          <Button title={t.unlock} disabled={digits.length !== CODE_DIGITS} loading={busy} onPress={() => void open('recovery', codeInput)} />
+          <TextLink label={t.usePass} onPress={() => go('unlock')} />
+        </>,
+        { form: true, onBack: () => go('unlock') },
+      );
+    }
 
-      {!isSetup ? (
-        <TouchableOpacity onPress={() => setMode(isRecovery ? 'unlock' : 'recovery')}>
-          <Text style={s.link}>
-            {isRecovery ? 'Use passphrase instead' : 'Forgot passphrase? Use recovery code'}
-          </Text>
-        </TouchableOpacity>
-      ) : null}
-      <TouchableOpacity onPress={() => navigation.goBack()}>
-        <Text style={s.link}>Not now</Text>
-      </TouchableOpacity>
-    </KeyboardAwareScrollView>
-    </View>
-  );
+    case 'back':
+      return page(
+        <Hero
+          size="lg"
+          tint={`${c.success}26`}
+          icon={<LockOpen size={44} color={c.success} />}
+          title={t.backTitle}
+          body={restored < 0 ? t.backOffline : restored > 0 ? t.backCount.replace('{n}', localNumber(restored, lang)) : t.backBody}
+        />,
+        <Button title={t.openChats} onPress={() => navigation.popToTop()} />,
+      );
+  }
 };
 
-const styles = (c: any) =>
-  StyleSheet.create({
-    wrap: { flex: 1 },
-    center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-    content: { padding: 24, gap: 14 },
-    title: { fontSize: 26, fontWeight: '800', letterSpacing: -0.5, color: c.textPrimary },
-    body: { fontSize: 15, lineHeight: 21, color: c.textSecondary },
-    warn: { fontSize: 13, lineHeight: 19, color: c.error, marginTop: 4 },
-    input: {
-      borderRadius: 12,
-      paddingHorizontal: 16,
-      paddingVertical: 14,
-      fontSize: 16,
-      color: c.textPrimary,
-      backgroundColor: c.surface,
-    },
-    codeBox: {
-      backgroundColor: c.surface,
-      borderRadius: 22,
-      padding: 18,
-    },
-    code: {
-      fontSize: 18,
-      letterSpacing: 1.5,
-      fontWeight: '700',
-      color: c.textPrimary,
-      textAlign: 'center',
-    },
-    primary: { marginTop: 8 },
-    link: { color: c.primary, textAlign: 'center', marginTop: 12, fontSize: 14, fontWeight: '600' },
-  });
+const st = StyleSheet.create({
+  fill: { flex: 1 },
+  body: { paddingBottom: 24 },
+  gap: { height: 12 },
+  spinner: { marginTop: 80 },
+  hint: { fontSize: 13.5, lineHeight: 19, marginHorizontal: 24, marginTop: 10, marginBottom: 8 },
+  pair: { flexDirection: 'row', gap: 10, marginHorizontal: 20, marginTop: 14 },
+  actions: { paddingHorizontal: 20, paddingTop: 10, gap: 6 },
+  codeInput: { marginHorizontal: 20, minHeight: 134, borderRadius: 18, borderWidth: 2, paddingHorizontal: 18, paddingTop: 14, paddingBottom: 14, fontSize: 22, lineHeight: 34, fontWeight: '600', letterSpacing: 1, textAlign: 'center', fontVariant: ['tabular-nums'] },
+  pasteRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginHorizontal: 24, marginTop: 10, marginBottom: 8 },
+  count: { fontSize: 13.5, fontWeight: '600' },
+});
 
 export default EncryptionSetupScreen;
