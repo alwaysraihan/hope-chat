@@ -1,6 +1,5 @@
 import { TAB_SWIPE, dragOffset, swipeTarget } from '../src/utils/tabSwipe';
 import { burstFor } from '../src/utils/wordmarkPlay';
-import { markSplashReady, onSplashReady } from '../src/components/splash/splashSignal';
 import { performLogout } from '../src/services/logout';
 import { clearOtherAccountRequest, otherAccountRequested, switchToOtherAccount } from '../src/services/otherAccountSignIn';
 
@@ -28,14 +27,6 @@ describe('tab swipe', () => {
 it('varies the wordmark play from tap to tap', () => {
   expect(new Set([0, 1, 2].map(n => burstFor(n).move)).size).toBe(3);
   expect(burstFor(0).particles.length).not.toBe(burstFor(1).particles.length);
-});
-
-it('tells the splash once, also when it asks late', () => {
-  markSplashReady(true);
-  markSplashReady(false);
-  const cb = jest.fn();
-  onSplashReady(cb)();
-  expect(cb.mock.calls).toEqual([[true]]);
 });
 
 it('marks another-account sign-in before logging out safely', () => {

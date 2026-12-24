@@ -28,8 +28,7 @@ import { startAppConfigSync } from './src/services/appConfig';
 import TermsGate from './src/components/TermsGate';
 import { navigationRef } from './src/navigation/navigationRef';
 import { consumePendingIncomingCall, hasPendingIncomingCall } from './src/services/incomingCall/navigateIncomingCall';
-import SplashHandoff from './src/components/splash/SplashHandoff';
-import { markSplashReady } from './src/components/splash/splashSignal';
+import { hideSplash } from './src/utils/hideSplash';
 
 // ─── Pending screen-navigation store ─────────────────────────────────────────
 // Deep links that arrive during cold-start store their params here so they can
@@ -430,8 +429,8 @@ const NavigationWithAuthKey = () => {
         // Flush any screen nav that arrived while the bundle was still loading
         // (cold-start Book Call / Hope Wish / PremiumCallSetup deep links).
         flushPendingScreenNav();
-        // The splash hands over to the app (a ring or a link skips the animation).
-        markSplashReady(ringing || /call/i.test(navigationRef.getCurrentRoute()?.name ?? ''));
+        // The splash and its circle fade into the app; a ringing call shows at once.
+        hideSplash(ringing || /call/i.test(navigationRef.getCurrentRoute()?.name ?? ''));
       }}
     >
       <AppBars icons={isDark ? 'light' : 'dark'} />
@@ -458,7 +457,6 @@ const App = () => {
                   <NavigationWithAuthKey />
                 </BottomSheetModalProvider>
               </KeyboardProvider>
-              <SplashHandoff />
             </GestureHandlerRootView>
           </ThemeProvider>
           </LanguageProvider>
