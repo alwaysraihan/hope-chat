@@ -1,0 +1,17 @@
+diff --git a/node_modules/@notifee/react-native/android/src/main/java/io/invertase/notifee/HeadlessTask.java b/node_modules/@notifee/react-native/android/src/main/java/io/invertase/notifee/HeadlessTask.java
+index 24d3c9d..35ea087 100644
+--- a/node_modules/@notifee/react-native/android/src/main/java/io/invertase/notifee/HeadlessTask.java
++++ b/node_modules/@notifee/react-native/android/src/main/java/io/invertase/notifee/HeadlessTask.java
+@@ -371,6 +371,12 @@ public class HeadlessTask {
+       Method bridgelessEnabled = entryPoint.getMethod("getBridgelessEnabled");
+       Object result = bridgelessEnabled.invoke(null);
+       return (result == Boolean.TRUE);
++    } catch (NoSuchMethodException e) {
++      // HopeChat: React Native 0.82+ removed getBridgelessEnabled because bridgeless is the only
++      // mode left. Answering "false" sent every notification button (Hang up, Accept, Decline,
++      // Reply) pressed while the app was in the background down the old path, which throws
++      // "You should not use ReactNativeHost directly in the New Architecture", and the press was lost.
++      return true;
+     } catch (Exception e) {
+       return false;
+     }
