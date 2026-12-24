@@ -80,7 +80,7 @@ export default function ChatLockSettingsScreen({ navigation, route }: Props) {
             <Button title={t.lock_unlock_to_change} variant="secondary" onPress={needCode} />
           </View>
         ) : null}
-        <Note grouped>If you forget the passcode, reset it with your HopeChat password. Your messages are kept. This is a screen lock, not extra encryption.</Note>
+        <Note grouped>If you forget the passcode, reset it with your Hopenity password. Your messages are kept. This is a screen lock, not extra encryption.</Note>
         <View style={{ height: 18 }} />
         <Group>
           <Row first icon={<LockOpen size={18} color="#fff" />} iconBg="#FF3B4E" title="Remove lock" destructive onPress={confirmRemove} chevron={false} />

@@ -7,6 +7,8 @@ import { useLanguage } from '../context/LanguageContext';
 import { fill, hiddenCopy } from '../i18n/hiddenCopy';
 import { localNumber } from '../i18n/backupCopy';
 import { Button, Group, NavHeader, Row, SectionLabel } from '../ui';
+import { useAppSelector } from '../hooks/redux';
+import { selectHopenityProfile } from '../redux/features/auth/authSlice';
 import { Dialog } from '../components/AppDialog';
 import { PasswordField, Steps, TextField } from '../components/backup/BackupParts';
 import { BottomBar, ErrorLine, Hero, TextLink } from '../components/privacy/parts';
@@ -29,6 +31,8 @@ export default function ChatLockResetScreen({ navigation, route }: Props) {
   const { lang } = useLanguage();
   const t = hiddenCopy(lang);
   const p = route.params;
+  const profile = useAppSelector(selectHopenityProfile);
+  const me = profile?.displayName ?? 'Hopenity';
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [scopeAll, setScopeAll] = useState(false);
@@ -42,8 +46,9 @@ export default function ChatLockResetScreen({ navigation, route }: Props) {
     if (busy || !identifier.trim() || !typed) return;
     setBusy(true);
     setError('');
-    const r = await verifyAccountPassword(identifier, typed);
+    const r = await verifyAccountPassword(identifier, typed, String(profile?.userId ?? ''));
     setBusy(false);
+    if (r.otherAccount) return setError(fill(t.notYou, me));
     if (!r.ok) return setError(r.message ?? "That password didn't match.");
     if (p.kind === 'hidden') clearSecretCodeAndUnhideAll();
     else if (scopeAll) removeAllChatLocks();
@@ -77,7 +82,7 @@ export default function ChatLockResetScreen({ navigation, route }: Props) {
     <View style={[s.fill, { backgroundColor: c.cardBg }]}>
       <NavHeader background={c.cardBg} title={p.kind === 'hidden' ? t.fCode : t.fPass} onBack={() => navigation.goBack()} />
       <KeyboardAwareScrollView bottomOffset={130} keyboardShouldPersistTaps="handled" contentContainerStyle={s.scroll}>
-        <Hero icon={<KeyRound size={30} color={c.primaryStrong} />} title={t.fTitle} body={t.fBody} />
+        <Hero icon={<KeyRound size={30} color={c.primaryStrong} />} title={t.fTitle} body={fill(t.fBody, me)} />
         <View style={s.fields}>
           <TextField value={identifier} onChangeText={setIdentifier} label={t.who} icon={<UserRound size={20} color={c.textSecondary} />} keyboardType="email-address" returnKeyType="next" textContentType="username" autoComplete="username" />
           <PasswordField value={password} onChangeText={v => { setPassword(v); setError(''); }} label={t.password} t={t} status={error ? 'bad' : undefined} returnKeyType="done" onSubmitEditing={e => void submit(e.nativeEvent.text)} />

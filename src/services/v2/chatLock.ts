@@ -745,9 +745,10 @@ export const NOTIFICATION_PENDING_TEXT = 'Hiding names in notifications needs an
 
 /**
  * Re-authenticates with the real login endpoint. The response is only inspected: no session
- * is stored. A device-approval response is not treated as success.
+ * is stored. A device-approval response is not treated as success. The login must be `userId`'s own:
+ * any other account's password would let someone holding the phone clear these locks.
  */
-export async function verifyAccountPassword(identifier: string, password: string): Promise<{ ok: boolean; message?: string }> {
+export async function verifyAccountPassword(identifier: string, password: string, userId: string): Promise<{ ok: boolean; message?: string; otherAccount?: boolean }> {
   const id = identifier.trim();
   if (!id || !password) return { ok: false, message: 'Enter your email or phone and your password.' };
   const body: Record<string, string> = { password };
@@ -763,6 +764,8 @@ export async function verifyAccountPassword(identifier: string, password: string
     const data = json?.responseObject ?? json;
     if (!res.ok) return { ok: false, message: data?.message || "That password didn't match." };
     if (data?.requiresApproval) return { ok: false, message: 'This account needs device approval. Try again after approving.' };
+    const signedIn = data?.user?.user_id ?? data?.user_id;
+    if (!data?.token || signedIn == null || String(signedIn) !== userId) return { ok: false, otherAccount: !!data?.token };
     return { ok: true };
   } catch {
     return { ok: false, message: "Couldn't reach HopeChat. Check your connection and try again." };
