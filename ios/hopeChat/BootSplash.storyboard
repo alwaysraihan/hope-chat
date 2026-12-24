@@ -41,7 +41,7 @@
                             <constraint firstItem="3lX-Ut-9ad" firstAttribute="centerX" secondItem="Ze5-6b-2t3" secondAttribute="centerX" id="Fh9-Fy-1nT"/>
                             <constraint firstItem="3lX-Ut-9ad" firstAttribute="centerY" secondItem="Ze5-6b-2t3" secondAttribute="centerY" id="nvB-Ic-PnI"/>
                             <constraint firstItem="Hpn-br-Img" firstAttribute="centerX" secondItem="Ze5-6b-2t3" secondAttribute="centerX" id="Hpn-br-Cx1"/>
-                            <constraint firstItem="Bcu-3y-fUS" firstAttribute="bottom" secondItem="Hpn-br-Img" secondAttribute="bottom" constant="24" id="Hpn-br-Bt1"/>
+                            <constraint firstAttribute="bottom" secondItem="Hpn-br-Img" secondAttribute="bottom" constant="58" id="Hpn-br-Bt1"/>
                         </constraints>
                     </view>
                 </viewController>

@@ -8,7 +8,7 @@ import { registerMessageNotificationCategory } from '../notifications/messageNot
 
 import { store } from '../../redux/store';
 import { HANGUP_ACTION_ID, stopLiveKitCallForeground } from '../livekit/liveKitCallForeground';
-import { notifyCallEndedByRoom, notifyCallRinging } from '../invitePeerToHopeChatCall';
+import { notifyCallEndedByRoom, notifyCallHandledHere, notifyCallRinging } from '../invitePeerToHopeChatCall';
 
 import {
   GROUP_CHANNEL_ID,
@@ -24,8 +24,10 @@ import {
   INCOMING_CALL_ANDROID_CHANNEL_ID,
 } from './androidIncomingCallUi';
 import {
+  BACKGROUND_CALL_CANCELLED_EVENT,
   CALL_CANCELLED_MESSAGE_TYPE,
   callPayloadSentAtMs,
+  readCallHandled,
   normalizeFcmData,
   parseIncomingCallPayload,
 } from './payload';
@@ -180,7 +182,10 @@ notifee.onBackgroundEvent(async ({ type, detail }) => {
         // is indistinguishable from the Decline button doing nothing.
         const room = String(notifData.liveKitRoom ?? notifData.room ?? '').trim();
         const token = store.getState().auth.token;
-        // Declining a group ring only dismisses it here: others can still answer.
+        // Declining a group ring only stops this person's own phones: others can still answer.
+        if (room && notifData.isGroupCall === 'true') {
+          await notifyCallHandledHere({ token, liveKitRoom: room, outcome: 'declined' });
+        }
         if (room && token && notifData.isGroupCall !== 'true') {
           try {
             await notifyCallEndedByRoom({ token, liveKitRoom: room });
@@ -205,6 +210,12 @@ notifee.onBackgroundEvent(async ({ type, detail }) => {
       // Store the call data in the native module (shared across JS contexts in the same
       // process). When the main app comes to foreground it reads this and auto-accepts.
       const notifData = detail.notification?.data;
+      // Now, not when the app has finished opening: the other phones are still ringing.
+      void notifyCallHandledHere({
+        token: store.getState().auth.token,
+        liveKitRoom: String(notifData?.liveKitRoom ?? notifData?.room ?? ''),
+        outcome: 'answered',
+      });
       if (notifData) {
         try {
           setPendingAutoAcceptData(JSON.stringify(notifData));
@@ -296,13 +307,20 @@ setBackgroundMessageHandler(messaging, async remoteMessage => {
     data.cancelled === 'true';
 
   if (isCancelled) {
+    const handled = readCallHandled(data);
+    if (handled?.byThisDevice) return; // this phone took the call
     stopIncomingCallRingtone();
     await cancelAndroidIncomingCallNotification();
+    // A running app may still show the ring screen, or CallKit on an iPhone.
+    DeviceEventEmitter.emit(BACKGROUND_CALL_CANCELLED_EVENT, data);
     // The other side ended it: the ongoing-call notification and its foreground
     // service must go too, or the tray keeps showing a live call that is over.
-    try {
-      await stopLiveKitCallForeground();
-    } catch { /* best-effort */ }
+    // (Taken on another device: only the ring stops, never a live call here.)
+    if (!handled) {
+      try {
+        await stopLiveKitCallForeground();
+      } catch { /* best-effort */ }
+    }
     // If the user pressed "Accept" on the notification before the call was
     // cancelled, discard the stored auto-accept data so the app doesn't
     // join a dead LiveKit room when it next foregrounds.

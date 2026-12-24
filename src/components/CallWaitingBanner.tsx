@@ -30,7 +30,7 @@ import {
   markCallCancelled,
 } from '../services/incomingCall/navigateIncomingCall';
 import { endActiveCallForReplacement } from '../services/livekit/activeCallRegistry';
-import { notifyCallEndedByRoom } from '../services/invitePeerToHopeChatCall';
+import { notifyCallEndedByRoom, notifyCallHandledHere } from '../services/invitePeerToHopeChatCall';
 import { stopIncomingCallRingtone } from '../services/incomingCall/callRingtone';
 
 const CallWaitingBanner: React.FC = () => {
@@ -77,6 +77,13 @@ const CallWaitingBanner: React.FC = () => {
     // Stop the new caller ringing, and make sure a late push for this room
     // cannot re-open it. The current call is deliberately left alone.
     markCallCancelled(call.liveKitRoom);
+    if (call.isGroupCall) {
+      void notifyCallHandledHere({
+        token: store.getState().auth.token,
+        liveKitRoom: call.liveKitRoom,
+        outcome: 'declined',
+      });
+    }
     void notifyCallEndedByRoom({
       token: store.getState().auth.token,
       liveKitRoom: call.liveKitRoom,

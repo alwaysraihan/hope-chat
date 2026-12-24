@@ -7,6 +7,12 @@ function bearerHeader(accessToken: string): string {
   return t.length > 0 ? `Bearer ${t}` : '';
 }
 
+/** This phone's push token once registered, so the server can leave this phone out of a push. */
+let registeredFcmToken: string | undefined;
+export function currentFcmToken(): string | undefined {
+  return registeredFcmToken;
+}
+
 /** POST FCM registration token so the server can send incoming-call pushes (same contract as Hopenity app). */
 export async function postFcmTokenToHopenity(
   accessToken: string,
@@ -16,6 +22,7 @@ export async function postFcmTokenToHopenity(
   if (!auth || !fcmToken.trim()) {
     return { ok: false, status: 0 };
   }
+  registeredFcmToken = fcmToken.trim();
   const url = `${API_BASE_URL.replace(/\/+$/, '')}${FCM_TOKEN_ENDPOINT}`;
   const res = await fetch(url, {
     method: 'POST',

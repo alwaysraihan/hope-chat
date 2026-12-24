@@ -33,6 +33,8 @@ export const TYPE_KEY = 'type';
 export const INCOMING_CALL_MESSAGE_TYPE = 'incoming_call';
 /** Send this when a call is answered on another device or the caller hung up before answer */
 export const CALL_CANCELLED_MESSAGE_TYPE = 'call_cancelled';
+/** The background push handler passes a cancel on to the running app with this event. */
+export const BACKGROUND_CALL_CANCELLED_EVENT = 'hopechat:bg_call_cancelled_v1';
 
 function pickString(record: Record<string, string>, ...keys: string[]): string | undefined {
   for (const k of keys) {
@@ -208,4 +210,25 @@ export function callPayloadSentAtMs(
   const raw = pickString(data, 'ts', 'sentAt', 'timestamp');
   const n = raw ? Number(raw) : NaN;
   return Number.isFinite(n) && n > 0 ? n : undefined;
+}
+
+/**
+ * Names this running app in "I took the call" signals. Deliberately not the encryption device id:
+ * that lives in the keychain, which a locked iPhone may refuse to open while it is ringing.
+ */
+export const RING_DEVICE_ID = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+
+export type CallHandledSignal = { outcome: 'answered' | 'declined'; byThisDevice: boolean };
+
+/**
+ * A `call_cancelled` that means "you took this call on another of your devices", or null for an
+ * ordinary cancel or hangup. The phone that took the call gets its own signal back and must ignore it.
+ */
+export function readCallHandled(
+  data: Record<string, string>,
+  thisDeviceId: string = RING_DEVICE_ID,
+): CallHandledSignal | null {
+  const outcome = data.handledElsewhere;
+  if (outcome !== 'answered' && outcome !== 'declined') return null;
+  return { outcome, byThisDevice: !!data.handledByDevice && data.handledByDevice === thisDeviceId };
 }
