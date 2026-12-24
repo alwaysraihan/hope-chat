@@ -10,6 +10,7 @@ import { useNavigation, useRoute, type RouteProp } from '@react-navigation/nativ
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ChevronLeft, Mic, MicOff, Video, VideoOff } from 'lucide-react-native';
 import { mediaDevices, RTCView, type MediaStream } from '@livekit/react-native-webrtc';
+import { ScreenBars } from '../ui/ScreenBars';
 import { useColors } from '../context/ThemeContext';
 import { Avatar } from '../ui';
 import { JoinButton } from '../components/booking/after/Buttons';
@@ -115,6 +116,7 @@ export default function BookingWaitingRoomScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: c.darkBg }}>
+      <ScreenBars icons="light" />
       <Pressable onPress={() => nav.goBack()} style={{ position: 'absolute', top: insets.top + 2, left: 4, zIndex: 5, width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }} accessibilityRole="button" accessibilityLabel="Back">
         <ChevronLeft size={28} color="#fff" />
       </Pressable>

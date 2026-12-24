@@ -5,7 +5,7 @@
  * Server: POST /api/v1/chirkut/:id/reply. "Reply sent" is shown only after the server says it was sent.
  */
 import React, { useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Check } from 'lucide-react-native';
 import { NavHeader } from '../ui';
@@ -88,7 +88,6 @@ const ChithiReplyScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
 
   return (
     <View style={[s.root, { backgroundColor: bg }]}>
-      <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
       <NavHeader title={L('Reply', 'উত্তর')} onBack={() => navigation.goBack()} />
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, paddingBottom: 24 }}>

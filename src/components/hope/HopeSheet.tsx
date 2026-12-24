@@ -4,7 +4,7 @@ import { Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-na
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import LinearGradient from 'react-native-linear-gradient';
 import { useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
-import { CalendarDays, Lock, MessageCircle, Sparkles, SquarePen, X } from 'lucide-react-native';
+import { X } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme, useColors } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
@@ -12,10 +12,33 @@ import { Button, IconButton } from '../../ui';
 import { isOnHopeList, joinHopeList } from '../../services/v2/hopeAgent';
 import HopeCharacter from './HopeCharacter';
 
-const CAN_DO = [
-  { Icon: MessageCircle, tint: '#FF4E8C', title: ['Catch up in seconds', 'কয়েক সেকেন্ডে সব জানো'], body: ['Summaries of busy groups and long chats', 'ব্যস্ত গ্রুপ আর লম্বা চ্যাটের সারাংশ'] },
-  { Icon: SquarePen, tint: '#7C5CFF', title: ['Reply in your own voice', 'তোমার নিজের ভঙ্গিতে উত্তর'], body: ['Drafts in Bangla, English or Banglish', 'বাংলা, ইংরেজি বা বাংলিশে খসড়া'] },
-  { Icon: CalendarDays, tint: '#14B8A6', title: ['Plans and bookings', 'প্ল্যান ও বুকিং'], body: ['Finds a free slot and reminds you', 'ফাঁকা সময় খুঁজে দেয়, মনেও করিয়ে দেয়'] },
+type Two = [en: string, bn: string];
+/** What Hope is being built to do for people who sell or take bookings, each shown as one example. */
+const JOBS: { tab: Two; from: Two; ask: Two; reply: Two; result: Two }[] = [
+  {
+    tab: ['Comments', 'কমেন্ট'], from: ['A comment on your post', 'তোমার পোস্টে একটি কমেন্ট'],
+    ask: ['Price? Is the red one there?', 'দাম কত? লালটা আছে?'],
+    reply: ['Yes, the red one is ৳1,250. I’ve sent you a message with the sizes.', 'আছে, লালটা ১,২৫০ টাকা। সাইজগুলো ইনবক্সে পাঠিয়েছি।'],
+    result: ['Comment answered, chat started', 'কমেন্টের উত্তর গেছে, চ্যাটও শুরু'],
+  },
+  {
+    tab: ['Messages', 'মেসেজ'], from: ['A message at 2:14 AM', 'রাত ২:১৪-এর মেসেজ'],
+    ask: ['Do you deliver to Sylhet?', 'সিলেটে ডেলিভারি দেন?'],
+    reply: ['Yes, in 2 to 3 days for ৳120. Shall I note your address?', 'দিই, ২-৩ দিন লাগে, চার্জ ১২০ টাকা। ঠিকানাটা লিখে রাখব?'],
+    result: ['Answered while you sleep', 'তুমি ঘুমিয়ে, উত্তর চলে গেছে'],
+  },
+  {
+    tab: ['Orders', 'অর্ডার'], from: ['In a chat with a buyer', 'ক্রেতার সঙ্গে চ্যাটে'],
+    ask: ['I’ll take two, size M', 'দুইটা নেব, সাইজ M'],
+    reply: ['2 × red, size M: ৳2,500 plus ৳120 delivery. Is that right?', 'লাল ২টি, সাইজ M: ২,৫০০ টাকা, ডেলিভারি ১২০। ঠিক আছে?'],
+    result: ['The order is ready for you to check', 'অর্ডার তৈরি, তুমি দেখে নাও'],
+  },
+  {
+    tab: ['Bookings', 'বুকিং'], from: ['Someone wants a call', 'কেউ কলের সময় চায়'],
+    ask: ['Are you free on Friday evening?', 'শুক্রবার সন্ধ্যায় সময় হবে?'],
+    reply: ['7:00 and 8:30 PM are open. Which one suits you?', 'সন্ধ্যা ৭টা আর রাত ৮:৩০ খালি আছে। কোনটা নেবেন?'],
+    result: ['Booked, and both of you get a reminder', 'বুক হয়ে গেছে, দুজনকেই মনে করিয়ে দেবে'],
+  },
 ];
 
 /** Middle of Hope's eyes, measured from the top of the sheet. */
@@ -34,6 +57,8 @@ export default function HopeSheet({ visible, userId, onClose }: { visible: boole
   const [done, setDone] = useState(false);
   const [listed, setListed] = useState(false);
   const [cheer, setCheer] = useState(0);
+  const [job, setJob] = useState(0);
+  const eg = JOBS[job];
   const [sizes, setSizes] = useState({ box: 0, content: 0 });
 
   // Hope watches the finger anywhere on the sheet. The gesture never activates, so taps and
@@ -58,7 +83,7 @@ export default function HopeSheet({ visible, userId, onClose }: { visible: boole
       .onTouchesUp(e => { if (e.numberOfTouches === 0) on.value = withDelay(700, withTiming(0, { duration: 350 })); })
       .onTouchesCancelled(() => { on.value = withDelay(700, withTiming(0, { duration: 350 })); });
   }, [width, x, y, on]);
-  useEffect(() => { if (visible) { setDone(false); setListed(isOnHopeList(userId)); setCheer(0); } }, [visible, userId]);
+  useEffect(() => { if (visible) { setDone(false); setListed(isOnHopeList(userId)); setCheer(0); setJob(0); } }, [visible, userId]);
 
   return (
     <SheetModal visible={visible} onClose={onClose}>
@@ -89,29 +114,37 @@ export default function HopeSheet({ visible, userId, onClose }: { visible: boole
               <HopeCharacter size={96} cheer={cheer} gaze={gaze} />
             </Pressable>
             <Text accessibilityRole="header" style={{ marginTop: 24, fontSize: 26, fontWeight: '800', letterSpacing: bn ? 0 : -0.8, color: c.textPrimary }}>{done ? L('See you soon!', 'শিগগিরই দেখা হবে!') : L('Hi, I’m Hope', 'হাই, আমি হোপ')}</Text>
-            <View style={{ marginTop: 7, flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 24, paddingHorizontal: 10, borderRadius: 12, backgroundColor: c.primaryTint }}>
-              <Sparkles size={13} color={c.primary} />
-              <Text style={{ color: c.primary, fontSize: 12.5, fontWeight: '700' }}>{done ? L('Saved on this phone', 'এই ফোনে সেভ হয়েছে') : L('Your AI agent · Coming soon', 'তোমার এআই এজেন্ট · শিগগিরই আসছে')}</Text>
-            </View>
+            <Text style={{ marginTop: 3, color: c.primary, fontSize: 14, fontWeight: '700' }}>{done ? L('Saved on this phone', 'এই ফোনে সেভ হয়েছে') : L('Coming soon', 'শিগগিরই আসছে')}</Text>
             <Text accessibilityLiveRegion="polite" style={{ marginTop: 10, fontSize: 14.5, lineHeight: 21, color: c.textSecondary, textAlign: 'center' }}>
-              {done ? L('I’ll be right here in your search bar when I’m ready.', 'তৈরি হলে আমাকে এখানেই, সার্চ বারে পাবে।') : L('I’ll catch you up, help you reply and keep your plans on track, right inside your chats.', 'চ্যাটের ভেতরেই তোমাকে সব জানাব, উত্তর লিখতে সাহায্য করব আর প্ল্যান সামলাব।')}
+              {done ? L('I’ll be right here in your search bar when I’m ready.', 'তৈরি হলে আমাকে এখানেই, সার্চ বারে পাবে।') : L('I’ll answer comments and messages, take orders and fill your bookings, even when you’re away.', 'কমেন্ট আর মেসেজের উত্তর দেব, অর্ডার নেব, বুকিং সামলাব। তুমি না থাকলেও।')}
             </Text>
           </View>
-          <View style={{ marginTop: 16, marginHorizontal: 14, borderRadius: 18, backgroundColor: c.cardBg, paddingVertical: 4 }}>
-            {CAN_DO.map(({ Icon, tint, title, body }) => (
-              <View key={title[0]} accessible style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, paddingHorizontal: 14, paddingVertical: 8 }}>
-                <View style={{ width: 36, height: 36, borderRadius: 11, backgroundColor: `${tint}${isDark ? '33' : '1A'}`, alignItems: 'center', justifyContent: 'center' }}><Icon size={19} color={tint} /></View>
-                <View style={{ flex: 1 }}>
-                  <Text style={{ color: c.textPrimary, fontSize: 15.5, fontWeight: '700' }}>{L(title[0], title[1])}</Text>
-                  <Text style={{ color: c.textSecondary, fontSize: 13 }}>{L(body[0], body[1])}</Text>
-                </View>
-              </View>
+          <View accessibilityRole="tablist" style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6, marginTop: 16, marginHorizontal: 14 }}>
+            {JOBS.map((j, i) => (
+              <Pressable
+                key={j.tab[0]} onPress={() => setJob(i)} hitSlop={{ top: 4, bottom: 4 }}
+                accessibilityRole="tab" accessibilityState={{ selected: i === job }}
+                style={{ minHeight: 40, paddingHorizontal: 13, borderRadius: 20, justifyContent: 'center', backgroundColor: i === job ? c.textPrimary : c.surface2 }}
+              >
+                <Text style={{ fontSize: 14, fontWeight: '600', color: i === job ? c.background : c.textPrimary }}>{L(...j.tab)}</Text>
+              </Pressable>
             ))}
           </View>
-          <View style={{ flexDirection: 'row', gap: 8, marginTop: 12, marginHorizontal: 24 }}>
-            <Lock size={14} color={c.textSecondary} style={{ marginTop: 2 }} />
-            <Text style={{ flex: 1, fontSize: 12.5, lineHeight: 18, color: c.textSecondary }}>{L('Hope will only see the chats you choose to share with it.', 'তুমি যেসব চ্যাট শেয়ার করবে, হোপ শুধু সেগুলোই দেখবে।')}</Text>
+          {/* One example conversation, laid out like a chat. */}
+          <View style={{ marginTop: 12, marginHorizontal: 14, borderRadius: 20, backgroundColor: c.cardBg, padding: 14, minHeight: 208 }}>
+            <Text style={{ fontSize: 12.5, color: c.textSecondary }}>{L('Example', 'উদাহরণ')} · {L(...eg.from)}</Text>
+            <View style={{ alignSelf: 'flex-start', maxWidth: '82%', marginTop: 10, borderRadius: 18, borderBottomLeftRadius: 6, backgroundColor: c.surface2, paddingHorizontal: 13, paddingVertical: 9 }}>
+              <Text style={{ fontSize: 15, lineHeight: 21, color: c.textPrimary }}>{L(...eg.ask)}</Text>
+            </View>
+            <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'flex-end', gap: 6, marginTop: 8 }}>
+              <View style={{ flexShrink: 1, maxWidth: '82%', borderRadius: 18, borderBottomRightRadius: 6, backgroundColor: c.primaryTint, paddingHorizontal: 13, paddingVertical: 9 }}>
+                <Text style={{ fontSize: 15, lineHeight: 21, color: c.textPrimary }}>{L(...eg.reply)}</Text>
+              </View>
+              <HopeCharacter size={26} tiny still />
+            </View>
+            <Text style={{ marginTop: 'auto', paddingTop: 12, fontSize: 13.5, fontWeight: '600', color: c.textPrimary }}>{L(...eg.result)}</Text>
           </View>
+          <Text style={{ marginTop: 12, marginHorizontal: 28, fontSize: 12.5, lineHeight: 18, color: c.textSecondary, textAlign: 'center' }}>{L('Hope will only see the chats you choose to share with it.', 'তুমি যেসব চ্যাট শেয়ার করবে, হোপ শুধু সেগুলোই দেখবে।')}</Text>
           <View style={{ marginTop: 14, marginHorizontal: 16 }}>
             {done || listed ? <Button variant="secondary" title={L('Done', 'ঠিক আছে')} onPress={onClose} style={{ backgroundColor: c.surface2 }} /> : <Button title={L('Show me when Hope is ready', 'হোপ তৈরি হলে দেখাও')} onPress={() => { joinHopeList(userId); setDone(true); setCheer(n => n + 1); }} />}
           </View>

@@ -6,16 +6,16 @@ import { useColors } from '../../context/ThemeContext';
 import { type } from '../../ui';
 
 /** "Step 2 of 3 · Confirm passcode" with a segmented bar. */
-export function StepBar({ step, total, label }: { step: number; total: number; label: string }) {
+export function StepBar({ step, total, label, text = `Step ${step} of ${total}` }: { step: number; total: number; label: string; /** The visible line, for screens with a Bangla version. */ text?: string }) {
   const c = useColors();
   return (
-    <View style={{ paddingHorizontal: 20, paddingTop: 6, paddingBottom: 14 }} accessible accessibilityLabel={`Step ${step} of ${total}: ${label}`}>
+    <View style={{ paddingHorizontal: 20, paddingTop: 6, paddingBottom: 14 }} accessible accessibilityLabel={`${text}: ${label}`}>
       <View style={{ flexDirection: 'row', gap: 6 }}>
         {Array.from({ length: total }).map((_, i) => (
           <View key={i} style={{ flex: 1, height: 5, borderRadius: 3, backgroundColor: i < step ? c.primaryStrong : c.surface2 }} />
         ))}
       </View>
-      <Text style={{ fontSize: 13, color: c.textSecondary, marginTop: 6 }}>{`Step ${step} of ${total}`}</Text>
+      <Text style={{ fontSize: 13, color: c.textSecondary, marginTop: 6 }}>{text}</Text>
     </View>
   );
 }
@@ -38,7 +38,7 @@ export function Heading({ title, body }: { title: string; body?: string }) {
   const c = useColors();
   return (
     <View style={{ paddingHorizontal: 20, paddingBottom: 6, alignItems: 'center' }}>
-      <Text accessibilityRole="header" style={[type.title, { fontSize: 24, lineHeight: 29, color: c.textPrimary, textAlign: 'center' }]}>{title}</Text>
+      <Text accessibilityRole="header" style={[type.title, { fontSize: 24, lineHeight: 36 /* room for tall Bangla marks */, color: c.textPrimary, textAlign: 'center' }]}>{title}</Text>
       {body ? <Text style={{ fontSize: 15, lineHeight: 22, color: c.textSecondary, marginTop: 6, textAlign: 'center' }}>{body}</Text> : null}
     </View>
   );

@@ -54,7 +54,8 @@ import { appendGroupSystemMessage } from '../services/offlineCache';
 import { useChats } from '../context/ChatsContext';
 
 import { Dialog } from '../components/AppDialog';
-import { isChatLocked } from '../services/v2/chatLock';
+import { Toast } from '../components/Toast';
+import { isChatHidden, isChatLocked, unhideChat, usePrivacyVersion } from '../services/v2/chatLock';
 import ReadReceiptsRow from '../components/chatinfo/ReadReceiptsRow';
 type Props = NativeStackScreenProps<RootStackNavigatorParamList, 'GroupInfo'>;
 
@@ -62,6 +63,7 @@ const GroupInfoScreen: React.FC<Props> = ({ navigation, route }) => {
   const colorss = useColors();
   const styles = useMemo(() => stylesFunc(colorss), [colorss]);
   const { groupId, conversationId } = route.params;
+  usePrivacyVersion();
   // New 2.0 routes are registered by the lead; untyped until then.
   const nav = navigation as any;
   const token = useAppSelector(selectAuthToken);
@@ -295,7 +297,11 @@ const GroupInfoScreen: React.FC<Props> = ({ navigation, route }) => {
         <SectionLabel>Privacy & safety</SectionLabel>
         <Group>
           <Row first icon={<LockIcon size={18} color="#fff" />} iconBg="#1FB37A" title="Lock chat" onPress={() => isChatLocked(`v2:${conversationId}`) ? nav.navigate('ChatLockSettings', { chatId: `v2:${conversationId}`, chatName: groupInfo?.name ?? '' }) : nav.navigate('ChatLockIntro', { chatId: `v2:${conversationId}`, chatName: groupInfo?.name ?? '' })} />
-          <Row icon={<EyeOffIcon size={18} color="#fff" />} iconBg="#636366" title="Hide chat" onPress={() => nav.navigate('HiddenChatsIntro', { chatId: `v2:${conversationId}`, chatName: groupInfo?.name })} />
+          <Row icon={<EyeOffIcon size={18} color="#fff" />} iconBg="#636366" title={isChatHidden(`v2:${conversationId}`) ? 'Unhide chat' : 'Hide chat'} onPress={() => {
+            if (!isChatHidden(`v2:${conversationId}`)) return nav.navigate('HiddenChatsIntro', { chatId: `v2:${conversationId}`, chatName: groupInfo?.name });
+            unhideChat(`v2:${conversationId}`);
+            Toast.info(`${groupInfo?.name ?? 'This group'} is back in your list`);
+          }} />
           <ReadReceiptsRow conversationId={String(conversationId)} v2 />
         </Group>
 

@@ -52,12 +52,8 @@ import { useColors } from '../hooks/useColors';
 import { RootStackNavigatorParamList } from '../types/navigators';
 import { useAppSelector } from '../hooks/redux';
 import { selectAuthToken } from '../redux/features/auth/authSlice';
-import {
-  patchConversationArchive,
-  patchConversationMute,
-  patchConversationPin,
-} from '../services/userSettingsService';
-import { blockHopeChatUser, deleteConversationForMe, fetchHopenityChatDirectory } from '../services/chatService';
+import { useChatActions } from '../components/home/useChatActions';
+import { blockHopeChatUser, fetchHopenityChatDirectory } from '../services/chatService';
 import PromptModal from '../components/PromptModal';
 import QuickActions, { type QuickAction } from '../components/chatinfo/QuickActions';
 import { formatLastSeenLine } from '../utils/formatLastSeen';
@@ -68,22 +64,8 @@ import {
   requestBookingCancellation,
   toggleBookingMessaging,
 } from '../services/premiumCallService';
-import { leaveGroup } from '../services/groupService';
 import { useChats } from '../context/ChatsContext';
-import {
-  getPinnedConversationIds,
-  setPinnedConversation,
-  setMutedConversation,
-} from '../services/chatPrefs';
-import {
-  addArchivedConversation,
-  addHiddenConversation,
-  removeArchivedConversation,
-  removeHiddenConversation,
-  clearThreadMessagesCache,
-  writeChatDirectoryCache,
-  readThreadMessagesCache,
-} from '../services/offlineCache';
+import { readThreadMessagesCache } from '../services/offlineCache';
 import { openHopenityPage, openHopenityProfile } from '../services/hopenityLinking';
 import { resolvePeerHopenityId } from '../utils/peerProfile';
 import { useAppSelector as useSel } from '../hooks/redux';
@@ -97,7 +79,7 @@ import ReadReceiptsRow from '../components/chatinfo/ReadReceiptsRow';
 import { Toast } from '../components/Toast';
 
 import { Dialog } from '../components/AppDialog';
-import { isChatLocked, lockKeyOf } from '../services/v2/chatLock';
+import { isChatHidden, isChatLocked, lockKeyOf, unhideChat, usePrivacyVersion } from '../services/v2/chatLock';
 type Props = NativeStackScreenProps<RootStackNavigatorParamList, 'ConversationAction'>;
 
 const ConversationActionScreen: React.FC<Props> = ({ navigation, route }) => {
@@ -128,7 +110,8 @@ const ConversationActionScreen: React.FC<Props> = ({ navigation, route }) => {
 
   const token = useAppSelector(selectAuthToken);
   const profile = useSel(selectHopenityProfile);
-  const { conversations, setConversations } = useChats();
+  const { conversations } = useChats();
+  usePrivacyVersion();
   const [busy, setBusy] = useState<string | null>(null);
   // Seeded from the live booking so an already-ended booking never offers
   // "End this booking" again — local state alone reset on every mount.
@@ -163,68 +146,28 @@ const ConversationActionScreen: React.FC<Props> = ({ navigation, route }) => {
     return () => { cancelled = true; };
   }, [token, conversationId, isGroup]);
 
-  const removeConversationLocally = () => {
-    // Add to persistent hidden list so it never re-appears from cache or server reload.
-    addHiddenConversation(
-      conversationId,
-      conversations.find(c => c.id === conversationId)?.sortAt ?? null,
-    );
-    setConversations(prev => {
-      const next = prev.filter(c => c.id !== conversationId);
-      const uid = String(profile?.userId ?? '');
-      if (uid && uid !== 'me') {
-        writeChatDirectoryCache(uid, next);
-      }
-      return next;
-    });
-  };
+  const act = useChatActions();
+  const chatRef = { id: conversationId, isGroup, isV1Chat };
 
   const handlePin = () => {
     const next = !pinned;
-    // Optimistic local update — persist to MMKV immediately and reorder the inbox.
-    setPinnedConversation(conversationId, next);
     setPinned(next);
-    setConversations(prev => {
-      const updated = prev.map(c =>
-        c.id === conversationId ? { ...c, pinned: next } : c,
-      );
-      // Re-sort: pinned first, then unpinned in original order.
-      return [
-        ...updated.filter(c => c.pinned),
-        ...updated.filter(c => !c.pinned),
-      ];
-    });
-    const revert = () => {
-      setPinnedConversation(conversationId, !next);
+    void act.pin(chatRef, next).then(ok => {
+      if (ok) return;
       setPinned(!next);
-      setConversations(prev => prev.map(c => (c.id === conversationId ? { ...c, pinned: !next } : c)));
       Toast.error(next ? 'Could not pin this chat. Try again.' : 'Could not unpin this chat. Try again.');
-    };
-    if (!token) { revert(); return; }
-    patchConversationPin(conversationId, next, token).then(ok => { if (!ok) revert(); }).catch(revert);
+    });
   };
 
   const handleMute = async () => {
-    if (!token) return;
     setBusy('mute');
     const next = !muted;
-    // Persist locally first so the state survives navigation.
-    setMutedConversation(conversationId, next);
     setMuted(next);
-    setConversations(prev =>
-      prev.map(c => c.id === conversationId ? { ...c, isMuted: next } : c),
-    );
-    const ok = await patchConversationMute(conversationId, next, token, useV2Block);
+    const ok = await act.mute(chatRef, next);
     setBusy(null);
-    if (!ok) {
-      // Rollback on failure
-      setMutedConversation(conversationId, !next);
-      setMuted(!next);
-      setConversations(prev =>
-        prev.map(c => c.id === conversationId ? { ...c, isMuted: !next } : c),
-      );
-      Toast.error(next ? 'Could not mute this chat. Try again.' : 'Could not unmute this chat. Try again.');
-    }
+    if (ok) return;
+    setMuted(!next);
+    Toast.error(next ? 'Could not mute this chat. Try again.' : 'Could not unmute this chat. Try again.');
   };
 
   const handleArchive = () => {
@@ -234,21 +177,9 @@ const ConversationActionScreen: React.FC<Props> = ({ navigation, route }) => {
       {
         text: 'Archive',
         onPress: () => {
-          // Snapshot the row so the Archive screen can render it without a
-          // network round-trip, and so unarchiving can restore it exactly.
-          const existing = conversations.find(c => c.id === conversationId);
-          if (existing) addArchivedConversation(existing);
-          // Optimistic: hide immediately; if the server refuses, bring it back.
-          removeConversationLocally();
-          patchConversationArchive(conversationId, true, token)
-            .then(ok => {
-              if (ok) return;
-              removeArchivedConversation(conversationId);
-              removeHiddenConversation(conversationId);
-              if (existing) setConversations(prev => (prev.some(c => c.id === conversationId) ? prev : [existing, ...prev]));
-              Toast.error('Could not archive this chat. It is back in your list.');
-            })
-            .catch(() => Toast.error('Could not archive this chat. Check your connection.'));
+          void act.archive(chatRef).then(ok => {
+            if (!ok) Toast.error('Could not archive this chat. It is back in your list.');
+          });
           navigation.popTo('BottomTab', { screen: 'Home' });
         },
       },
@@ -272,10 +203,9 @@ const ConversationActionScreen: React.FC<Props> = ({ navigation, route }) => {
         style: 'destructive',
         onPress: async () => {
           setBusy('leave');
-          const ok = await leaveGroup(conversationId, token);
+          const ok = await act.leave(chatRef);
           setBusy(null);
           if (ok) {
-            removeConversationLocally();
             navigation.popTo('BottomTab', { screen: 'Home' });
           } else {
             Dialog.alert('Error', 'Could not leave the group. Try again.');
@@ -414,16 +344,16 @@ const ConversationActionScreen: React.FC<Props> = ({ navigation, route }) => {
     if (!token) return;
     Dialog.alert(
       'Delete chat',
-      `Delete your conversation with ${conversationName}? This cannot be undone.`,
+      isGroup ? 'It leaves your inbox and you cannot get it back. You stay in the group.' : `It leaves your inbox and you cannot get it back. ${conversationName} keeps their copy.`,
       [
         { text: 'Cancel', style: 'cancel' },
         {
           text: 'Delete',
           style: 'destructive',
           onPress: () => {
-            removeConversationLocally();
-            clearThreadMessagesCache(conversationId);
-            deleteConversationForMe(conversationId, token, useV2Block).catch(() => {});
+            void act.remove(chatRef).then(ok => {
+              if (!ok) Toast.error('Could not delete this chat. It is back in your list.');
+            });
             navigation.popTo('BottomTab', { screen: 'Home' });
           },
         },
@@ -601,7 +531,11 @@ const ConversationActionScreen: React.FC<Props> = ({ navigation, route }) => {
         <SectionLabel>Privacy & safety</SectionLabel>
         <Group>
           <Row first icon={tile(Lock, '')} iconBg="#1FB37A" title="Lock chat" onPress={() => isChatLocked(lockKey) ? navigation.navigate('ChatLockSettings', { chatId: lockKey, chatName: conversationName }) : navigation.navigate('ChatLockIntro', { chatId: lockKey, chatName: conversationName })} />
-          <Row icon={tile(EyeOff, '')} iconBg="#636366" title="Hide chat" onPress={() => navigation.navigate('HiddenChatsIntro', { chatId: lockKey, chatName: conversationName })} />
+          <Row icon={tile(EyeOff, '')} iconBg="#636366" title={isChatHidden(lockKey) ? 'Unhide chat' : 'Hide chat'} onPress={() => {
+            if (!isChatHidden(lockKey)) return navigation.navigate('HiddenChatsIntro', { chatId: lockKey, chatName: conversationName });
+            unhideChat(lockKey);
+            Toast.info(`${conversationName} is back in your list`);
+          }} />
           <Row icon={tile(Timer, '')} iconBg="#3A3A44" title="Disappearing messages" onPress={() => navigation.navigate('DisappearingMessages', { conversationId, isGroup: !!isGroup, peerUserId: peerUserId ? String(peerUserId) : undefined, isV1Chat: !!isV1Chat })} />
           <ReadReceiptsRow conversationId={conversationId} v2={useV2Block} />
           <Row icon={tile(KeyRound, '')} iconBg={colorss.success} title="Verify encryption" onPress={() => navigation.navigate('SafetyNumber', { peerUserId, peerName: conversationName })} />

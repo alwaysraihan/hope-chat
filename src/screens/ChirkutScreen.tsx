@@ -20,7 +20,6 @@ import {
   Text,
   useWindowDimensions,
   View,
-  StatusBar,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
@@ -359,7 +358,6 @@ const ChirkutScreen: React.FC<{ navigation: any; route: any; asTab?: boolean }> 
 
   return (
     <View style={[st.root, { backgroundColor: colors.background }]}>
-      <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
       {headerEl}
 
       {!pageId ? (

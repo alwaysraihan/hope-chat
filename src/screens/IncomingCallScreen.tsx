@@ -17,6 +17,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Phone, PhoneOff, Video as VideoIcon } from 'lucide-react-native';
 
 import { useReducedMotion } from 'react-native-reanimated';
+import { ScreenBars } from '../ui/ScreenBars';
 import CallBackdrop from '../components/call/CallBackdrop';
 import CallButton from '../components/call/CallButton';
 import { useT } from '../hooks/useT';
@@ -322,6 +323,7 @@ const IncomingCallScreen: React.FC<Props> = ({ navigation, route }) => {
 
   return (
     <View style={styles.root}>
+      <ScreenBars icons="light" />
       <CallBackdrop avatarUrl={ringAvatarUrl} />
       <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
         <View style={styles.top}>

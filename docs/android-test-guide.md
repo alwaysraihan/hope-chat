@@ -6,12 +6,20 @@ The encryption code in Kotlin and Java has not been compiled on Android yet.
 
 ## 0. Bring the branch up to date
 
+**Push your own work first**, so nothing is lost, then merge. One command at a time:
+
 ```bash
 git checkout android/2.0-fixes
+git status
+git add <your changed files>
+git commit -m "wip: android fixes"
 git pull
+git push origin android/2.0-fixes
 git fetch origin
 git merge origin/main
 ```
+
+Look at `git status` before adding: never add `.env`, keystores or build output. Skip add and commit if it is clean.
 
 There is one conflict, in `android/app/src/main/java/com/hopechat/CrossAppAuthPackage.kt`: both sides add a module to the same list.
 **Keep both modules**, then `git add` the file and `git commit`. Run `npm install` and make a clean build.
@@ -33,6 +41,16 @@ There is one conflict, in `android/app/src/main/java/com/hopechat/CrossAppAuthPa
   `LIVEKIT_API_SECRET` and `LIVEKIT_ISSUER_SECRET`; delete them). After changing `.env`, run `npx react-native start --reset-cache`.
 - **Emulator:** Android Studio > Device Manager > a Pixel with a **Google Play** system image (API 34 or newer), x86_64. Without
   Google Play no notification arrives. Make two emulators to chat between two accounts.
+
+| On two emulators | Needs a real phone |
+|---|---|
+| Build, sign-in, chats, groups, stories, bookings, Chithi, Hope sheet | Sound and picture quality in calls, Bluetooth, speaker and earpiece |
+| Status bar icons, light and dark, Bangla, large text, keyboard, back gesture | Ringing on a locked phone, battery saving, Xiaomi, Oppo, Vivo and Samsung limits |
+| Notifications, on a Google Play image and with both accounts signed in | Notifications after a night with the app closed |
+| Calls: ring, accept, decline, hang up, call again at once | Camera face unlock |
+| Fingerprint: Extended controls (...) > Fingerprint > Touch sensor, after adding one in the emulator's Settings | How hard to shake, how smooth scrolling feels |
+| Shake: Extended controls > Virtual sensors > Move, drag quickly left and right | Real camera photos and videos, long recordings |
+
 - **Real phone, before release:** calls (sound, ringing on the lock screen), the camera and notifications with the app closed.
   An emulator only shows that they start.
 
@@ -78,6 +96,18 @@ Use two accounts on two phones, both on this version. Write pass or fail, phone 
 - [ ] Text story, then close it: the camera fills the screen again
 - [ ] Post a story, view it, reply, react; My Story + button; swipe between people
 
+**Status bar icons (clock, battery) on every screen.** White screen = dark icons, dark screen = white icons.
+Before: leaving a Chithi screen turned the icons white on white screens, and call screens never set a colour.
+Now only `src/ui/ScreenBars.tsx` sets it: `<ScreenBars icons="light" />` on a dark screen, nothing on a normal one.
+Never add React Native's `<StatusBar>`.
+- [ ] Open each screen, then **go back**, and look at the icons both times. Chithi list, a Chithi note and Chithi reply; Create story;
+  a story; incoming, audio and video call; booking waiting room; photo and file preview before sending; a chat with a dark theme
+- [ ] Do it four times: app light with phone light, app light with **phone dark** (the likely one to fail), app dark with phone light, both dark
+- [ ] Open the app from a notification with the app closed; send it to the background and return; change the phone's theme while the app is open
+- [ ] Open a sheet and a dialog on a white screen: the icons can still be read
+- [ ] Bottom buttons (Back, Home, Recents) follow the same rule. Test with buttons and with gestures
+- [ ] Profile covers and full-screen photos: check the icons over a light and a dark picture; note any that can't be read
+
 **Rest of the app.**
 - [ ] Sign in, and sign in through the Hopenity app
 - [ ] Sign-in screen: signed in to Hopenity on the phone shows "Continue as (name)" as the main button; Hopenity installed but
@@ -107,7 +137,7 @@ Use two accounts on two phones, both on this version. Write pass or fail, phone 
   - Edit a message in an encrypted chat: the other phone shows the new text, in the chat and in the chat list
   - With the chat closed, a new encrypted message shows its real text in the chat list and in the notification, and counts as unread
   - `HopeChatCurve.java` (Android 13+ only) and `stretch` in `HopeChatSecureModule.kt` compile; also send the first message on an Android 12 or older phone, where the slower JavaScript version is used
-  - Settings → Message backup: set a passphrase, sign out, sign in on another phone, enter it: the earlier messages open
+  - Settings → Message backup: set a backup password, copy the backup code, sign out, sign in on another phone: the password opens the earlier messages, and so does the code
   - Sign out and sign in again on the same phone: earlier messages come back, and the next message a friend sends (one-to-one and group) opens
   - Without a passphrase, the sign-out sheet warns that some encrypted messages will be lost
   - Reinstall on one phone, wait a minute, then send from the other: "security code changed" shows in the chat
@@ -115,10 +145,22 @@ Use two accounts on two phones, both on this version. Write pass or fail, phone 
 - [ ] **Back from a chat** returns to the chat list you left (same scroll position), not a new copy of it
 - [ ] Booking: scroll the list to load more, search, open a person, profile photo and cover
 - [ ] Chithi: write, reply anonymously and with your name, Sent list, open the original from an answered one
-- [ ] Hope AI button: opens the "coming soon" sheet
+- [ ] Hope AI button: opens the "Coming soon" sheet; Comments, Messages, Orders and Bookings each show one example. They are examples only: Hope is not live
 - [ ] HopeChat updates: each button opens the right screen; Hopenity links open the Hopenity app
 - [ ] Word effects: send "Congratulations": the pieces rise over the whole chat on both phones, also with the keyboard open
 - [ ] Group: change its name, photo or theme: the person who did it sees that line too, never "Sent before you signed in"
+- [ ] **Chat lock with face or fingerprint (real phone).** New Android code, never built: `HopeChatBiometricModule.kt`.
+  - Face saved with the normal front camera and no fingerprint: a locked chat's lock settings show "Face or fingerprint" and it
+    turns on after one scan. Leave the chat, open it again: your face opens it; "Use passcode" goes to the keypad
+  - Face **and** fingerprint saved: either one opens it. A lock that used a fingerprint before the update still opens with it
+  - Nothing saved, or a phone that keeps face unlock for its lock screen only: the switch is off and says to add a fingerprint
+  - Hidden chats settings: camera face unlock alone is not accepted, a fingerprint is
+- [ ] **Press and hold a chat** in the chat list: a sheet opens with Pin, Mute, Search (or Read), Archive, View profile, Lock, Hide and Delete;
+  groups also have Leave. A muted chat shows a bell in the list. Turn the internet off and mute: it goes back and says so
+- [ ] **Forgot passcode** (chat lock) and **Forgot secret code** (hidden chats): ask for the Hopenity email or phone and password. The signed-in
+  account's login removes the lock and keeps every message; another account's login is refused
+- [ ] **Hidden chats (real phone):** hide a chat, set a secret code, shake on Chats to see it, shake again to hide it. Settings > Hidden chats >
+  "How hard to shake": Gentle, Medium and Firm must feel different (this choice exists on Android only). Opening from settings asks for the code
 - [ ] Themes, wallpapers, dark mode, Bangla, large text
 - [ ] Back button and back gesture on every sheet and full-screen page; keyboard never covers the text box
 
@@ -131,7 +173,9 @@ You are working on HopeChat (React Native 0.89) on Windows, branch android/2.0-f
    and a clean Android debug build. The encryption code (HopeChatSecureModule.kt, HopeChatFileCrypto.java, HopeChatCurve.java)
    has never been compiled on Android, so expect errors there. Fix the cause with the smallest change. Don't change the React
    Native version and don't break iOS: put package fixes in patches/ with patch-package.
-2. Run it on the emulator (or connected phone) and go through section 3 with me, starting with Notifications. Do yourself what
+   Before the merge, commit and push my own work on android/2.0-fixes (show me the file list first; never .env or keystores).
+2. Run it on the emulator (or connected phone) and go through section 3 with me, starting with Notifications, then Status bar icons: take an adb screenshot of every
+   screen, and again after going back, in light and dark, and look at each one. Do yourself what
    you can with adb (install, screenshots, logcat); ask me to sign in, and never ask for my password. Mark what needs a real
    phone as "not tested", never as passed. For notification
    problems read src/services/notifications/decryptNotificationBody.ts and messageNotification.ts.

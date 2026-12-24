@@ -1,3 +1,4 @@
+import { ScreenBars } from '../ui/ScreenBars';
 import { useCallBarMute } from '../hooks/useCallBarMute';
 import { useEncryptedCallRoom } from '../services/livekit/callEncryption';
 import EncryptedCallLine from '../components/calls/EncryptedCallLine';
@@ -874,6 +875,7 @@ const AudioCallScreen: React.FC<Props> = ({ navigation, route }) => {
 
   return (
     <SafeAreaView style={styles.outer}>
+      <ScreenBars icons="light" />
       <CallBackdrop avatarUrl={route.params?.avatarUrl} />
       <View style={styles.container}>
         {loading ? (

@@ -8,7 +8,7 @@
  * story"), Hopenity's background upload service and client-side compression, Circle visibility.
  */
 import { BottomSheetModalProvider } from '@gorhom/bottom-sheet';
-import { useIsFocused, useFocusEffect } from '@react-navigation/native';
+import { useIsFocused } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import React, { type ComponentRef, useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -17,7 +17,6 @@ import {
   Platform,
   Pressable,
   ScrollView,
-  StatusBar,
   StyleSheet,
   Text,
   TextInput,
@@ -30,6 +29,7 @@ import { KeyboardAvoidingView, KeyboardController } from 'react-native-keyboard-
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Video, { type VideoRef } from 'react-native-video';
 import { captureRef } from 'react-native-view-shot';
+import { ScreenBars } from '../ui/ScreenBars';
 import { MAX_COLLAGE_PHOTOS } from '../components/story/create/collageLayouts';
 import {
   StoryCollageEditor,
@@ -60,7 +60,6 @@ import {
 } from '../components/story/shared/InteractiveSticker';
 import { MusicPickerSheet } from '../components/story/shared/MusicPickerSheet';
 import { StoryIcon } from '../components/story/shared/StoryIcon';
-import { useAppTheme } from '../context/ThemeContext';
 import type { StoryRing, StorySlide } from '../data/storyFeedCache';
 import { useAppSelector } from '../hooks/redux';
 import { useT } from '../hooks/useT';
@@ -185,7 +184,6 @@ const CreateStoryScreen: React.FC<Props> = ({ navigation, route }) => {
   const token = useAppSelector(selectAuthToken);
   const profile = useAppSelector(selectHopenityProfile);
   const activePage = useAppSelector(selectActivePage);
-  const { isDark } = useAppTheme();
   const isPageMode = !!activePage;
   const pageId = activePage?.id ?? null;
 
@@ -271,13 +269,6 @@ const CreateStoryScreen: React.FC<Props> = ({ navigation, route }) => {
   // remove the music or leave the screen. On a video story the track replaces the video's own sound, pauses with it
   // and restarts when it loops.
   const isScreenFocused = useIsFocused();
-  // White icons over the camera while this screen is in front.
-  useFocusEffect(
-    useCallback(() => {
-      StatusBar.setBarStyle('light-content');
-      return () => StatusBar.setBarStyle(isDark ? 'light-content' : 'dark-content');
-    }, [isDark]),
-  );
   const composerAudio = selectedMusic?.audio ? String(selectedMusic.audio) : null;
   const composerAudioRef = useRef<VideoRef>(null);
   const shouldPlayComposerMusic =
@@ -658,6 +649,7 @@ const CreateStoryScreen: React.FC<Props> = ({ navigation, route }) => {
   return (
     <BottomSheetModalProvider>
     <View style={[styles.container, { paddingTop: insets.top, paddingBottom: insets.bottom + 8 }]}>
+      <ScreenBars icons="light" />
       {composerAudio ? (
         <Video
           ref={composerAudioRef}

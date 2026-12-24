@@ -8,7 +8,7 @@ import { PasscodeDots, PasscodeKeypad, buzzWrong, nextFrame } from '../component
 import { useBiometrics } from '../components/privacy/useBiometrics';
 import { BottomBar, ErrorLine, Heading, Hero, Note, PointRow, Segments, StepBar, TextLink } from '../components/privacy/parts';
 import {
-  BIOMETRIC_UNAVAILABLE_TEXT, enableBiometric, NOTIFICATION_PENDING_TEXT, NOTIFICATION_REWRITE_READY, getChatLock, isValidPasscode, isWeakPasscode, setChatLockAsync,
+  BIOMETRIC_UNAVAILABLE_TEXT, CAMERA_FACE_TEXT, enableBiometric, NOTIFICATION_PENDING_TEXT, NOTIFICATION_REWRITE_READY, getChatLock, isValidPasscode, isWeakPasscode, setChatLockAsync,
 } from '../services/v2/chatLock';
 
 type Props = { navigation: any; route: { params: { chatId: string; chatName: string; mode?: 'new' | 'change' } } };
@@ -117,16 +117,16 @@ export default function ChatLockSetupScreen({ navigation, route }: Props) {
         <ScrollView>
           <Hero icon={<ScanFace size={38} color={c.primaryStrong} />} tint={c.cardBg} title="Open it faster?" body="Use Face ID or fingerprint instead of typing. The passcode still works any time." />
           <Group>
-            <Row first icon={<ScanFace size={18} color="#fff" />} iconBg="#0A84FF" title={`Use ${bio.label}`} subtitle={bio.available ? 'Opens the chat without typing. The passcode always works.' : bio.ready ? BIOMETRIC_UNAVAILABLE_TEXT : undefined} toggle={{ value: wantBio && bio.available, onChange: setWantBio, disabled: !bio.available }} />
+            <Row first icon={<ScanFace size={18} color="#fff" />} iconBg="#0A84FF" title={`Use ${bio.label}`} subtitle={bio.available ? (bio.camera ? CAMERA_FACE_TEXT : 'Opens the chat without typing. The passcode always works.') : bio.ready ? BIOMETRIC_UNAVAILABLE_TEXT : undefined} toggle={{ value: wantBio && bio.available, onChange: setWantBio, disabled: !bio.available }} />
           </Group>
           <View style={{ height: 14 }} />
-          <Note grouped icon={<KeyRound size={20} color={c.textPrimary} />} title="If you forget the passcode">{"Reset it with your HopeChat account password. Your messages stay exactly where they are. This is a screen lock, not extra encryption."}</Note>
+          <Note grouped icon={<KeyRound size={20} color={c.textPrimary} />} title="If you forget the passcode">{"Reset it with your Hopenity password. Your messages stay exactly where they are. This is a screen lock, not extra encryption."}</Note>
         </ScrollView>
       ) : (
         <View style={{ flex: 1 }}>
           <Heading
             title={stage === 'choose' ? `Choose a passcode for ${chatName}` : 'Enter it once more'}
-            body={stage === 'choose' ? '4 to 6 digits. Only for this chat. Not your phone passcode or account password.' : 'Same digits, so we know you typed what you meant.'}
+            body={stage === 'choose' ? '4 to 6 digits. Only for this chat. Not your phone passcode or Hopenity password.' : 'Same digits, so we know you typed what you meant.'}
           />
           <View style={{ height: stage === 'choose' ? 12 : 26 }} />
           {stage === 'choose' ? (

@@ -23,6 +23,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react-native';
+import { ScreenBars } from '../../../ui/ScreenBars';
 import {
   canTrimVideo,
   cropPhoto,
@@ -114,6 +115,7 @@ export default function MediaPreviewSheet({ items, onCancel, onSend }: Props) {
 
   return (
     <Modal visible animationType="slide" onRequestClose={onCancel}>
+      <ScreenBars icons="light" />
       {/* Safe-area padding lives outside the KeyboardAvoidingView: with behavior="padding" it sets its own
           paddingBottom (0 with the keyboard closed), which pushed the caption bar under the home indicator. */}
       <View
