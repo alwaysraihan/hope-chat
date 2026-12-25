@@ -1,9 +1,8 @@
 /** Ported from Hopenity CreateStory/overlay/StickerSheet: the sticker library sheet with the interactive tiles. */
 import FastImage from '@d11/react-native-fast-image';
-import SheetModal from '../../../../ui/SheetModal';
+import SheetModal, { SheetFlatList } from '../../../../ui/SheetModal';
 import React, { memo, useCallback, useMemo, useState } from 'react';
 import {
-  FlatList,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -174,7 +173,7 @@ export const StickerSheet = ({
             {packs.map((p) => tab(p.id, p.name, p.id === pack?.id, () => setPackId(p.id)))}
           </ScrollView>
         ) : null}
-        <FlatList
+        <SheetFlatList
           key={searching ? 'search' : (pack?.id ?? 'interactive')}
           data={data}
           numColumns={COLUMNS}

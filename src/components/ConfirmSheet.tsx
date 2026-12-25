@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import SheetModal, { SheetHandle } from '../ui/SheetModal';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { AppColors, useAppTheme } from '../context/ThemeContext';
 
 type Props = {
@@ -27,10 +28,9 @@ const ConfirmSheet: React.FC<Props> = ({
   const styles = useMemo(() => stylesFunc(colors), [colors]);
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
-      <Pressable style={styles.backdrop} onPress={onCancel} accessible={false}>
-        <Pressable accessible={false} onAccessibilityEscape={onCancel} style={styles.sheet} onPress={evt => evt.stopPropagation?.()}>
-          <View style={styles.handle} />
+    <SheetModal visible={visible} onClose={onCancel}>
+      <View style={styles.sheet}>
+          <SheetHandle style={styles.handle} />
           <Text style={styles.title}>{title}</Text>
           {message ? <Text style={styles.message}>{message}</Text> : null}
 
@@ -58,19 +58,13 @@ const ConfirmSheet: React.FC<Props> = ({
           >
             <Text style={styles.cancelText}>{cancelLabel}</Text>
           </Pressable>
-        </Pressable>
-      </Pressable>
-    </Modal>
+      </View>
+    </SheetModal>
   );
 };
 
 const stylesFunc = (colorss: AppColors) =>
   StyleSheet.create({
-    backdrop: {
-      flex: 1,
-      backgroundColor: 'rgba(0,0,0,0.55)',
-      justifyContent: 'flex-end',
-    },
     sheet: {
       backgroundColor: colorss.cardBg,
       borderTopLeftRadius: 20,

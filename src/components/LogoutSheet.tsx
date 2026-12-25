@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import SheetModal, { SheetHandle } from '../ui/SheetModal';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { LogOut, Trash2 } from 'lucide-react-native';
 import { AppColors, useAppTheme } from '../context/ThemeContext';
 import { useT } from '../hooks/useT';
@@ -54,10 +55,9 @@ const LogoutSheet: React.FC<Props> = ({ visible, onClose, onConfirm, switching }
   const name = profile?.displayName ?? '';
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={close}>
-      <Pressable style={styles.backdrop} onPress={close} accessible={false}>
-        <Pressable accessible={false} onAccessibilityEscape={close} style={styles.sheet} onPress={e => e.stopPropagation?.()}>
-          <View style={styles.handle} />
+    <SheetModal visible={visible} onClose={close}>
+      <View style={styles.sheet}>
+          <SheetHandle style={styles.handle} />
           {confirmRemove ? (
             <>
               <View style={[styles.iconCircle, { backgroundColor: colors.error + '1A' }]}>
@@ -129,15 +129,13 @@ const LogoutSheet: React.FC<Props> = ({ visible, onClose, onConfirm, switching }
               </Pressable>
             </>
           )}
-        </Pressable>
-      </Pressable>
-    </Modal>
+      </View>
+    </SheetModal>
   );
 };
 
 const stylesFunc = (c: AppColors) =>
   StyleSheet.create({
-    backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'flex-end' },
     sheet: {
       backgroundColor: c.cardBg,
       borderTopLeftRadius: 24,

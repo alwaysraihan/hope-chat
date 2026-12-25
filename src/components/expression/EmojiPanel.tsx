@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { SheetFlatList } from '../../ui/SheetModal';
 import { FlatList, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { Check, Search, X } from 'lucide-react-native';
 import { useColors } from '../../hooks/useColors';
@@ -121,7 +122,7 @@ export default function EmojiPanel({ onPick, height = 300, hideTone, noRecents }
           </View>
         </View>
       ) : (
-        <FlatList
+        <SheetFlatList
           ref={listRef}
           data={rows}
           keyExtractor={r => r.key}

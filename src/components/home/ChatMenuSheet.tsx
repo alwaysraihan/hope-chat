@@ -1,8 +1,8 @@
 import React, { useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Archive, Bell, BellOff, CheckCheck, EyeOff, Lock, LogOut, Pin, PinOff, Search, Trash2, UserRound, Users } from 'lucide-react-native';
-import SheetModal from '../../ui/SheetModal';
+import SheetModal, { SheetScrollView } from '../../ui/SheetModal';
 import { Avatar, Button, Group, Row } from '../../ui';
 import { useColors } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
@@ -125,7 +125,7 @@ function Menu({ chat, onClose, navigation }: Props & { chat: ConversationSummary
   return (
     <View style={[s.sheet, { backgroundColor: c.background, maxHeight: height * 0.88, paddingBottom: Math.max(insets.bottom, 16) }]}>
       <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel={t.close} hitSlop={{ top: 6, bottom: 6, left: 60, right: 60 }} style={[s.grab, { backgroundColor: c.textTertiary }]} />
-      <ScrollView bounces={false} showsVerticalScrollIndicator={false}>{body}</ScrollView>
+      <SheetScrollView bounces={false} showsVerticalScrollIndicator={false}>{body}</SheetScrollView>
     </View>
   );
 }

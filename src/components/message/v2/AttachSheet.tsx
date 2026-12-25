@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import SheetModal, { SheetHandle } from '../../../ui/SheetModal';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useAfterClose } from '../../../ui/useAfterClose';
 import { skipWhileClosed } from '../../../ui/skipWhileClosed';
 import { BarChart3, ShoppingCart, Package, Camera, Image as ImageIcon, Mic, ShoppingBag, MapPin, FileText } from 'lucide-react-native';
@@ -45,7 +46,6 @@ const AttachSheet: React.FC<AttachSheetProps> = ({
   const s = useMemo(
     () =>
       StyleSheet.create({
-        backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.35)', justifyContent: 'flex-end' },
         sheet: {
           backgroundColor: colors.cardBg,
           borderTopLeftRadius: 24,
@@ -93,10 +93,9 @@ const AttachSheet: React.FC<AttachSheetProps> = ({
   ];
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} onDismiss={onDismiss}>
-      <Pressable style={s.backdrop} onPress={onClose} accessible={false}>
-        <Pressable style={s.sheet} onPress={() => {}} accessible={false} onAccessibilityEscape={onClose}>
-          <View style={s.grabber} />
+    <SheetModal visible={visible} onClose={onClose} onDismiss={onDismiss}>
+      <View style={s.sheet}>
+          <SheetHandle style={s.grabber} />
           <View style={s.grid}>
             {items.map(({ key, label, Icon, run, tint, ink }) => (
               <Pressable
@@ -116,9 +115,8 @@ const AttachSheet: React.FC<AttachSheetProps> = ({
               </Pressable>
             ))}
           </View>
-        </Pressable>
-      </Pressable>
-    </Modal>
+      </View>
+    </SheetModal>
   );
 };
 

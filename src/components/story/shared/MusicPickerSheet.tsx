@@ -173,13 +173,6 @@ export const MusicPickerSheet = ({ visible, onClose, onSelect, selectedId, selec
       <View style={styles.sheet}>
         <View style={styles.header}>
           <Text style={[styles.title, { color: text }]}>Select music</Text>
-          <TouchableOpacity
-            onPress={onClose}
-            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-            accessibilityLabel="Close"
-          >
-            <StoryIcon name="close" size={24} color={text} />
-          </TouchableOpacity>
         </View>
         <View style={[styles.search, { backgroundColor: colors.dark ? colors.base_200 : '#F0F1F3' }]}>
           <StoryIcon name="search" size={18} color={muted} />

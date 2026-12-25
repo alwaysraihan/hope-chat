@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, Keyboard, Modal, Pressable, Switch, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import SheetModal, { SheetHandle } from '../ui/SheetModal';
+import { FlatList, Keyboard, Pressable, Switch, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { Trash2 } from 'lucide-react-native';
 import { NavHeader, Group, Row, SectionLabel, Button } from '../ui';
@@ -126,14 +127,13 @@ const WordEffectsScreen: React.FC<Props> = ({ navigation }) => {
         />
       </KeyboardAvoidingView>
 
-      <Modal visible={showPicker} transparent animationType="slide" onRequestClose={() => setShowPicker(false)}>
-        <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' }} onPress={() => setShowPicker(false)} accessible={false}>
-          <Pressable onAccessibilityEscape={() => setShowPicker(false)} onPress={e => e.stopPropagation?.()} accessible={false} style={{ backgroundColor: c.cardBg, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingTop: 14, paddingBottom: 24 }}>
+      <SheetModal visible={showPicker} onClose={() => setShowPicker(false)}>
+        <View style={{ backgroundColor: c.cardBg, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingTop: 14, paddingBottom: 24 }}>
+            <SheetHandle style={{ marginBottom: 12 }} />
             <Text style={{ fontSize: 17, fontWeight: '700', color: c.textPrimary, textAlign: 'center', marginBottom: 10 }} accessibilityRole="header">Pick an emoji</Text>
             <EmojiPanel hideTone height={380} onPick={e => { pickEmoji(e); setShowPicker(false); setTimeout(() => wordRef.current?.focus(), 150); }} />
-          </Pressable>
-        </Pressable>
-      </Modal>
+        </View>
+      </SheetModal>
       <WordEffectPreview preset={playing} visible={!!playing} onClose={() => setPlaying(null)} onTurnOff={id => togglePreset(id, false)} />
     </View>
   );

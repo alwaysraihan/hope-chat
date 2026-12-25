@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, Text, TextInput, View } from 'react-native';
+import SheetModal, { SheetHandle } from '../../../ui/SheetModal';
+import { Pressable, Text, TextInput, View } from 'react-native';
 import { X } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColors } from '../../../context/ThemeContext';
@@ -26,15 +27,9 @@ export function DaysOffSheet({
     setText('');
   };
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
-        <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' }} onPress={onClose} accessible={false}>
-          <Pressable
-            accessible={false}
-            onAccessibilityEscape={onClose}
-            onPress={() => undefined}
-            style={{ backgroundColor: c.cardBg, borderTopLeftRadius: radius.card, borderTopRightRadius: radius.card, padding: 20, paddingBottom: insets.bottom + 16 }}
-          >
+    <SheetModal visible={visible} onClose={onClose}>
+      <View style={{ backgroundColor: c.cardBg, borderTopLeftRadius: radius.card, borderTopRightRadius: radius.card, padding: 20, paddingBottom: insets.bottom + 16 }}>
+            <SheetHandle style={{ marginTop: -10, marginBottom: 14 }} />
             <Text style={{ fontSize: 17, fontWeight: '700', color: c.textPrimary }}>Days off</Text>
             <Text style={{ fontSize: 13, color: c.textSecondary, marginTop: 2, marginBottom: 12 }}>Callers see these days as closed. Booked calls stay as they are.</Text>
             {days.map(d => (
@@ -57,9 +52,7 @@ export function DaysOffSheet({
               />
               <Button title="Add" size="md" onPress={add} />
             </View>
-          </Pressable>
-        </Pressable>
-      </KeyboardAvoidingView>
-    </Modal>
+      </View>
+    </SheetModal>
   );
 }

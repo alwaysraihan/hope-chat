@@ -1,14 +1,14 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import SheetModal from '../../ui/SheetModal';
-import { Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
-import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
+import SheetModal, { SheetHandle, SheetScrollView } from '../../ui/SheetModal';
+import { Pressable, Text, View, useWindowDimensions } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import LinearGradient from 'react-native-linear-gradient';
 import Animated, { FadeIn, FadeInDown, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
-import { Bell, Check, Lock, MessagesSquare, PenLine, Search, X, type LucideIcon } from 'lucide-react-native';
+import { Bell, Check, Lock, MessagesSquare, PenLine, Search, type LucideIcon } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme, useColors } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
-import { Button, IconButton } from '../../ui';
+import { Button } from '../../ui';
 import { isOnHopeList, joinHopeList } from '../../services/v2/hopeAgent';
 import HopeCharacter from './HopeCharacter';
 
@@ -95,10 +95,8 @@ export default function HopeSheet({ visible, userId, onClose }: { visible: boole
 
   return (
     <SheetModal visible={visible} onClose={onClose}>
-      {/* A modal is its own window on Android, so gestures need their own root. */}
-      <GestureHandlerRootView style={{ maxHeight: '90%' }}>
       <GestureDetector gesture={watch}>
-      <View style={{ flexShrink: 1, backgroundColor: c.background, borderTopLeftRadius: 26, borderTopRightRadius: 26, paddingTop: 10, paddingBottom: Math.max(insets.bottom, 12) + 4 }}>
+      <View style={{ maxHeight: '90%', backgroundColor: c.background, borderTopLeftRadius: 26, borderTopRightRadius: 26, paddingTop: 10, paddingBottom: Math.max(insets.bottom, 12) + 4 }}>
         {/* A soft glow behind Hope that melts into the sheet. */}
         <LinearGradient
           pointerEvents="none"
@@ -106,11 +104,8 @@ export default function HopeSheet({ visible, userId, onClose }: { visible: boole
           locations={[0, 0.5, 1]}
           style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 220, borderTopLeftRadius: 26, borderTopRightRadius: 26 }}
         />
-        <View style={{ width: 40, height: 4, borderRadius: 2, backgroundColor: c.hairline, alignSelf: 'center' }} />
-        <View style={{ position: 'absolute', top: 10, right: 10, zIndex: 1 }}>
-          <IconButton onPress={onClose} label={L('Close', 'বন্ধ করো')} icon={<X size={20} color={c.textPrimary} />} />
-        </View>
-        <ScrollView
+        <SheetHandle />
+        <SheetScrollView
           bounces={false}
           showsVerticalScrollIndicator={false}
           scrollEnabled={sizes.content > sizes.box + 1}
@@ -180,10 +175,9 @@ export default function HopeSheet({ visible, userId, onClose }: { visible: boole
               <Button title={L('Show me when Hope is ready', 'হোপ তৈরি হলে দেখাও')} onPress={() => { joinHopeList(userId); setDone(true); setCheer(n => n + 1); }} />
             )}
           </View>
-        </ScrollView>
+        </SheetScrollView>
       </View>
       </GestureDetector>
-      </GestureHandlerRootView>
     </SheetModal>
   );
 }

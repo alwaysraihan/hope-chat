@@ -1,9 +1,8 @@
 import React, { useMemo, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { X } from 'lucide-react-native';
 import { Avatar } from '../../ui';
-import SheetModal from '../../ui/SheetModal';
+import SheetModal, { SheetFlatList, SheetHandle } from '../../ui/SheetModal';
 import { useColors } from '../../context/ThemeContext';
 import { isSameUser } from '../../utils/receipts';
 
@@ -42,15 +41,13 @@ export default function SeenByList({
   return (
     <SheetModal visible={visible} onClose={onClose}>
       <View style={[s.sheet, { backgroundColor: c.background, paddingBottom: Math.max(bottom, 12) }]}>
+        <SheetHandle style={s.handle} />
         <View style={s.header}>
           <Text style={[s.title, { color: c.textPrimary }]} accessibilityRole="header">
             {count === 1 ? 'Seen by 1 person' : `Seen by ${count} people`}
           </Text>
-          <Pressable onPress={onClose} hitSlop={12} accessibilityRole="button" accessibilityLabel="Close">
-            <X size={22} color={c.textSecondary} />
-          </Pressable>
         </View>
-        <FlatList
+        <SheetFlatList
           data={rows.slice(0, shown)}
           keyExtractor={r => r.id}
           onEndReached={() => setShown(n => (n < count ? n + PAGE : n))}
@@ -71,7 +68,8 @@ export default function SeenByList({
 }
 
 const s = StyleSheet.create({
-  sheet: { borderTopLeftRadius: 22, borderTopRightRadius: 22, maxHeight: '70%', paddingTop: 16 },
+  sheet: { borderTopLeftRadius: 22, borderTopRightRadius: 22, maxHeight: '70%', paddingTop: 10 },
+  handle: { marginBottom: 12 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingBottom: 8 },
   title: { fontSize: 17, fontWeight: '700' },
   list: { flexGrow: 0 },

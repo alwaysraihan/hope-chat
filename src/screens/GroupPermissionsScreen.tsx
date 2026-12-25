@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { SheetScrollView } from '../ui/SheetModal';
 import { ScrollView, Text, View } from 'react-native';
 import { useColors } from '../hooks/useColors';
 import { Group, NavHeader, Row, SectionLabel, type } from '../ui';
@@ -53,9 +54,9 @@ const GroupPermissionsScreen = ({ navigation, route }: any) => {
       ) : null}
       <GroupSheet visible={slowOpen} onClose={() => setSlowOpen(false)}>
         <SheetTitle title="Slow mode" body={slow ? `Members can send one message every ${slowLabel(slow).toLowerCase()}. Admins and the owner are not slowed.` : 'Members can send as often as they like.'} />
-        <ScrollView style={{ maxHeight: 340 }}>
+        <SheetScrollView style={{ maxHeight: 340 }}>
           <Choice options={SLOW_OPTIONS.map(s => ({ id: s, title: slowLabel(s) }))} value={slow} onChange={setSlow} />
-        </ScrollView>
+        </SheetScrollView>
         <SheetButtons primary={{ title: 'Save', onPress: () => { setSlowOpen(false); void change({ slowModeSeconds: slow }); } }} secondary={{ title: 'Cancel', onPress: () => setSlowOpen(false) }} />
       </GroupSheet>
     </View>

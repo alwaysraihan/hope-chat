@@ -11,7 +11,6 @@ import {
   Animated as RNAnimated,
 } from 'react-native';
 import Animated, { FadeInUp } from 'react-native-reanimated';
-import { X } from 'lucide-react-native';
 
 import { themedStyles, colorss } from '../../theme';
 import { useAppSelector } from '../../hooks/redux';
@@ -169,12 +168,6 @@ export default function ReactorList({
 
         <View style={styles.header}>
           <Text style={styles.title}>Reactions</Text>
-          <Pressable
-            onPress={onClose}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-          >
-            <X size={20} color={colorss.textPrimary} />
-          </Pressable>
         </View>
 
         {/* Filter chips */}

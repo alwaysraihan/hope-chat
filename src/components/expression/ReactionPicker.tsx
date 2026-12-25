@@ -1,5 +1,6 @@
 import React from 'react';
-import { Modal, Pressable, Text, View } from 'react-native';
+import SheetModal, { SheetHandle } from '../../ui/SheetModal';
+import { Pressable, Text, View } from 'react-native';
 import { ChevronRight } from 'lucide-react-native';
 import { useColors } from '../../hooks/useColors';
 import EmojiPanel from './EmojiPanel';
@@ -20,10 +21,9 @@ export default function ReactionPicker({ visible, onClose, onPick, quick, mine =
   const c = useColors();
   const choose = (e: string) => { onPick(e); onClose(); };
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' }} onPress={onClose} accessible={false}>
-        <Pressable onAccessibilityEscape={onClose} onPress={e => e.stopPropagation?.()} style={{ backgroundColor: c.cardBg, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingBottom: 24 }} accessible={false}>
-          <View style={{ width: 40, height: 4, borderRadius: 2, backgroundColor: c.hairline, alignSelf: 'center', marginTop: 10 }} />
+    <SheetModal visible={visible} onClose={onClose}>
+      <View style={{ backgroundColor: c.cardBg, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingBottom: 24 }}>
+          <SheetHandle style={{ marginTop: 10 }} />
           <Text style={{ color: c.textPrimary, fontSize: 17, fontWeight: '700', textAlign: 'center', marginVertical: 12 }} accessibilityRole="header">React</Text>
           <View style={{ flexDirection: 'row', justifyContent: 'space-around', paddingHorizontal: 12, marginBottom: 10 }}>
             {quick.map((e, i) => {
@@ -42,8 +42,7 @@ export default function ReactionPicker({ visible, onClose, onPick, quick, mine =
               <ChevronRight size={18} color={c.textTertiary} />
             </Pressable>
           ) : null}
-        </Pressable>
-      </Pressable>
-    </Modal>
+      </View>
+    </SheetModal>
   );
 }

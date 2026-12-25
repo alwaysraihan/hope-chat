@@ -1,6 +1,6 @@
 /** Shared HopeChat 2.0 building blocks for the caller booking screens. */
 import React from 'react';
-import SheetModal from '../../../ui/SheetModal';
+import SheetModal, { SheetHandle } from '../../../ui/SheetModal';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Check, Clock, Shield, X } from 'lucide-react-native';
@@ -180,19 +180,16 @@ export function Hero({ icon, color, title, sub }: { icon: React.ReactNode; color
   );
 }
 
-/** Bottom sheet used for pay (in-screen) with a handle and close button. */
+/** Bottom sheet used for pay (in-screen) with a handle. */
 export function BottomSheet({ visible, title, onClose, children }: { visible: boolean; title: string; onClose: () => void; children: React.ReactNode }) {
   const c = useColors();
   const insets = useSafeAreaInsets();
   return (
     <SheetModal visible={visible} onClose={onClose}>
       <View style={{ backgroundColor: c.cardBg, borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingBottom: insets.bottom + 16 }}>
-        <View style={{ width: 40, height: 4, borderRadius: 2, backgroundColor: c.surface2, alignSelf: 'center', marginTop: 8 }} />
+        <SheetHandle style={{ marginTop: 8 }} />
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingVertical: 14 }}>
           <Text style={[type.title, { color: c.textPrimary }]}>{title}</Text>
-          <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center' }}>
-            <X size={16} color={c.textSecondary} />
-          </Pressable>
         </View>
         {children}
       </View>

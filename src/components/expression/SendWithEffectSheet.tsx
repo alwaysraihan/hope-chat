@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
-import { ChevronRight, X } from 'lucide-react-native';
+import SheetModal, { SheetHandle, SheetScrollView } from '../../ui/SheetModal';
+import { Pressable, ScrollView, Text, View } from 'react-native';
+import { ChevronRight } from 'lucide-react-native';
 import { useColors } from '../../hooks/useColors';
 import { Button } from '../../ui';
 import { EFFECTS, type EffectDef, type EffectKey } from '../../services/v2/expression';
@@ -27,17 +28,14 @@ export default function SendWithEffectSheet({ visible, text, audience = 'them', 
   const choose = (e: EffectDef) => { setPicked(e); setPlayKey(k => k + 1); };
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={close}>
-      <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' }} onPress={close} accessible={false}>
-        <Pressable onAccessibilityEscape={close} onPress={e => e.stopPropagation?.()} accessible={false} style={{ backgroundColor: c.background, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingBottom: 28, maxHeight: '88%', overflow: 'hidden' }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingTop: 14, paddingBottom: 10 }}>
+    <SheetModal visible={visible} onClose={close}>
+      <View style={{ backgroundColor: c.background, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingBottom: 28, maxHeight: '88%', overflow: 'hidden' }}>
+          <SheetHandle style={{ marginTop: 10 }} />
+          <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingTop: 14, paddingBottom: 14 }}>
             <Text style={{ flex: 1, color: c.textPrimary, fontSize: 18, fontWeight: '800' }} accessibilityRole="header">{picked ? `${picked.name} preview` : 'Send with effect'}</Text>
-            <Pressable onPress={close} accessibilityRole="button" accessibilityLabel="Close" style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
-              <X size={22} color={c.textPrimary} />
-            </Pressable>
           </View>
           {!picked ? (
-            <ScrollView>
+            <SheetScrollView>
               <View style={{ marginHorizontal: 14, borderRadius: 18, backgroundColor: c.cardBg, overflow: 'hidden' }}>
                 {EFFECTS.map((e, i) => (
                   <Pressable key={e.key} onPress={() => choose(e)} accessibilityRole="button" accessibilityLabel={`${e.name}. ${e.blurb}`} style={{ minHeight: 62, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, gap: 12, borderTopWidth: i ? 0.5 : 0, borderTopColor: c.hairline }}>
@@ -54,7 +52,7 @@ export default function SendWithEffectSheet({ visible, text, audience = 'them', 
               <Pressable onPress={() => { setPicked(null); onSend(null); onClose(); }} accessibilityRole="button" style={{ alignSelf: 'center', minHeight: 44, paddingHorizontal: 16, justifyContent: 'center' }}>
                 <Text style={{ color: c.primaryStrong, fontSize: 15, fontWeight: '600' }}>Send normally</Text>
               </Pressable>
-            </ScrollView>
+            </SheetScrollView>
           ) : (
             <View>
               <View style={{ height: 190, marginHorizontal: 14, borderRadius: 18, backgroundColor: c.cardBg, overflow: 'hidden', justifyContent: 'center', paddingHorizontal: 14 }}>
@@ -83,8 +81,7 @@ export default function SendWithEffectSheet({ visible, text, audience = 'them', 
               </Pressable>
             </View>
           )}
-        </Pressable>
-      </Pressable>
-    </Modal>
+      </View>
+    </SheetModal>
   );
 }
