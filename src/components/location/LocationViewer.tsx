@@ -1,15 +1,17 @@
 import React, { useEffect, useRef } from 'react';
-import { Modal, Pressable, Text, View } from 'react-native';
-import { LocateFixed, X } from 'lucide-react-native';
+import { Modal, Text, View } from 'react-native';
+import { LocateFixed, MapPin, Navigation } from 'lucide-react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColors } from '../../context/ThemeContext';
 import { useT } from '../../hooks/useT';
 import { Button } from '../../ui';
+import { IconTile } from '../../ui/IconTile';
+import { MapButton, MapPanel, MapTop } from './MapChrome';
 import { type LatLng } from '../../services/location/geo';
 import LeafletMap, { type MapHandle } from './MapView';
 import { openInMaps } from './openMaps';
 
-type Props = { visible: boolean; onClose: () => void; coords: LatLng; title: string; detail?: string; name?: string; onStop?: () => void };
+type Props = { visible: boolean; onClose: () => void; coords: LatLng; title: string; detail?: string; name?: string; /** Moving now. */ live?: boolean; onStop?: () => void };
 
 export default function LocationViewer(props: Props) {
   return (
@@ -19,7 +21,7 @@ export default function LocationViewer(props: Props) {
   );
 }
 
-function ViewerBody({ onClose, coords, title, detail, name, onStop }: Props) {
+function ViewerBody({ onClose, coords, title, detail, name, live, onStop }: Props) {
   const c = useColors();
   const t = useT();
   const insets = useSafeAreaInsets();
@@ -30,28 +32,28 @@ function ViewerBody({ onClose, coords, title, detail, name, onStop }: Props) {
 
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', paddingTop: insets.top + 4, paddingBottom: 6, paddingHorizontal: 8 }}>
-        <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel={t.loc_close} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
-          <X size={22} color={c.textPrimary} />
-        </Pressable>
-        <Text numberOfLines={1} accessibilityRole="header" style={{ flex: 1, textAlign: 'center', marginRight: 44, fontSize: 17, fontWeight: '700', color: c.textPrimary }}>{title}</Text>
-      </View>
       <View style={{ flex: 1 }}>
-        <LeafletMap ref={map} initial={coords} mode="view" label={t.loc_map_label} onReady={() => map.current?.set(latest.current, true)} />
-        <Pressable
-          onPress={() => map.current?.recenter(coords)}
-          accessibilityRole="button"
-          accessibilityLabel={t.loc_recenter}
-          style={{ position: 'absolute', right: 14, bottom: 26, width: 46, height: 46, borderRadius: 23, backgroundColor: c.cardBg, alignItems: 'center', justifyContent: 'center', elevation: 4, shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 6, shadowOffset: { width: 0, height: 2 } }}
-        >
-          <LocateFixed size={22} color={c.primary} />
-        </Pressable>
+        <LeafletMap ref={map} initial={coords} mode="view" live={live} label={t.loc_map_label} onReady={() => map.current?.set(latest.current, true)} />
+        <MapButton label={t.loc_recenter} onPress={() => map.current?.recenter(coords)}>
+          <LocateFixed size={22} color={c.primary} strokeWidth={2.2} />
+        </MapButton>
       </View>
-      <View style={{ paddingHorizontal: 20, paddingTop: 14, paddingBottom: Math.max(insets.bottom, 16), gap: 10 }}>
-        {detail ? <Text style={{ color: c.textPrimary, fontSize: 15, fontWeight: '600' }}>{detail}</Text> : null}
-        <Button title={t.loc_open_maps} onPress={() => openInMaps(coords, t.loc_open_maps, t.loc_cancel, name ?? t.loc_pinned)} />
-        {onStop ? <Button title={t.loc_stop} variant="secondary" onPress={onStop} /> : null}
-      </View>
+      <MapTop title={title} closeLabel={t.loc_close} onClose={onClose} />
+      <MapPanel>
+        <View style={{ paddingHorizontal: 16, paddingTop: 18, paddingBottom: Math.max(insets.bottom, 16), gap: 12 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }} accessible>
+            <IconTile size={44} round={14} color={live ? '#1FB37A' : '#0A84FF'} glow>
+              {live ? <Navigation size={21} color="#FFFFFF" strokeWidth={2.2} /> : <MapPin size={22} color="#FFFFFF" strokeWidth={2.2} />}
+            </IconTile>
+            <View style={{ flex: 1 }}>
+              <Text numberOfLines={2} style={{ color: c.textPrimary, fontSize: 16.5, fontWeight: '700' }}>{name ?? title}</Text>
+              {detail && detail !== name ? <Text style={{ color: c.textSecondary, fontSize: 13, marginTop: 1 }}>{detail}</Text> : null}
+            </View>
+          </View>
+          <Button title={t.loc_open_maps} onPress={() => openInMaps(coords, t.loc_open_maps, t.loc_cancel, name ?? t.loc_pinned)} />
+          {onStop ? <Button title={t.loc_stop} variant="secondary" onPress={onStop} /> : null}
+        </View>
+      </MapPanel>
     </View>
   );
 }

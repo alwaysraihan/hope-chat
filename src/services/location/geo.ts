@@ -179,14 +179,14 @@ export const googleMapsUrl = (c: LatLng) => `https://www.google.com/maps/search/
 
 /* ───────── Messages from the map WebView ───────── */
 
-export type MapMessage = { type: 'ready' } | { type: 'error' } | { type: 'moved'; lat: number; lng: number };
+export type MapMessage = { type: 'ready' } | { type: 'error' } | { type: 'drag' } | { type: 'moved'; lat: number; lng: number };
 
-/** The page is not trusted: anything but these three exact shapes is dropped. */
+/** The page is not trusted: anything but these four exact shapes is dropped. */
 export function parseMapMessage(data: unknown): MapMessage | null {
   if (typeof data !== 'string' || data.length > 200) return null;
   try {
     const m = JSON.parse(data);
-    if (m?.type === 'ready' || m?.type === 'error') return { type: m.type };
+    if (m?.type === 'ready' || m?.type === 'error' || m?.type === 'drag') return { type: m.type };
     if (m?.type === 'moved' && typeof m.lat === 'number' && typeof m.lng === 'number' && valid(m.lat, m.lng)) {
       return { type: 'moved', lat: m.lat, lng: m.lng };
     }

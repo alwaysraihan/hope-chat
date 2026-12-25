@@ -3,7 +3,6 @@ import {
   Dimensions,
   Linking,
   Platform,
-  Pressable,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -11,7 +10,6 @@ import {
 } from 'react-native';
 import { IMessage, MessageProps } from 'react-native-gifted-chat';
 import FastImage from '@d11/react-native-fast-image';
-import Video from 'react-native-video';
 import RNFS from 'react-native-fs';
 import { CameraRoll } from '@react-native-camera-roll/camera-roll';
 
@@ -52,7 +50,8 @@ import { useWindowDimensions } from 'react-native';
 import { useAppTheme } from '../../context/ThemeContext';
 import { splitMentions } from '../../utils/mentions';
 import { splitPreviewIcon } from '../home/previewIcon';
-import { CallIcon, callFromText, callVisual } from '../call/callVisual';
+import { callFromText } from '../call/callVisual';
+import CallCard from '../call/CallCard';
 import { Ban, Phone, PhoneMissed, Video as VideoIcon } from 'lucide-react-native';
 import { groupCallSystemText, parseGroupCallLine } from '../../utils/groupCallLine';
 
@@ -568,9 +567,6 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
       !!live &&
       ageMs < 12 * 60 * 60 * 1000 &&
       (!live.startedByName || live.startedByName.trim() === groupCall.name);
-    const CardIcon = groupCall.video ? VideoIcon : Phone;
-    const tone = colors.primary;
-    const accent = isDark ? colors.primary : colors.primaryStrong;
     const title = groupCall.video
       ? lang === 'bn' ? 'ভিডিও কল' : 'Video call'
       : lang === 'bn' ? 'ভয়েস কল' : 'Voice call';
@@ -580,36 +576,18 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
         <View style={[styles.column, bubbleWidthStyle, isOwn ? styles.alignRight : leftAlign, runGap]}>
           {SenderHeader}
           {AvatarBeside}
-          <View style={[styles.callCard, { backgroundColor: colors.cardBg, borderColor: colors.border }]}>
-            <View style={styles.callCardTop} accessible accessibilityLabel={`${title}, ${subtitle}`}>
-              <View style={[styles.callIcon, { backgroundColor: 'rgba(255,78,140,0.14)' }]}>
-                <CardIcon size={20} strokeWidth={2.2} color={tone} accessible={false} />
-              </View>
-              <View style={styles.callCardText}>
-                <Text style={[styles.callTitle, { color: colors.textPrimary }]} maxFontSizeMultiplier={1.3}>
-                  {title}
-                </Text>
-                <Text style={[styles.callSub, { color: colors.textSecondary }]} maxFontSizeMultiplier={1.3} numberOfLines={2}>
-                  {canJoin ? (lang === 'bn' ? `${subtitle} · চলছে` : `${subtitle} · Ongoing`) : subtitle}
-                </Text>
-              </View>
-            </View>
-            {canJoin ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={groupCall.video ? 'Join video call' : 'Join voice call'}
-                onPress={() => live?.join()}
-                style={({ pressed }) => [
-                  styles.callBack,
-                  { borderTopColor: colors.border },
-                  pressed && { backgroundColor: colors.surface2 },
-                ]}
-              >
-                <CardIcon size={17} strokeWidth={2.2} color={accent} accessible={false} />
-                <Text style={[styles.callBackText, { color: accent }]}>{lang === 'bn' ? 'যোগ দিন' : 'Join'}</Text>
-              </Pressable>
-            ) : null}
-          </View>
+          <CallCard
+            outcome={isOwn ? 'outgoing' : 'incoming'}
+            media={groupCall.video ? 'video' : 'audio'}
+            title={title}
+            subtitle={canJoin ? (lang === 'bn' ? `${subtitle} · চলছে` : `${subtitle} · Ongoing`) : subtitle}
+            live={canJoin}
+            action={canJoin && live ? {
+              label: lang === 'bn' ? 'যোগ দিন' : 'Join',
+              accessibilityLabel: groupCall.video ? 'Join video call' : 'Join voice call',
+              onPress: live.join,
+            } : null}
+          />
         </View>
       </Reaction>
     );
@@ -955,16 +933,11 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
       outcome: missed ? ('missed' as const) : isOwn ? ('outgoing' as const) : ('incoming' as const),
       media: video ? ('video' as const) : ('audio' as const),
     };
-    // Icon and colour per outcome, the same as in Alerts and Calls.
-    const tone = callVisual(visual.outcome, visual.media, isDark).color;
-    const tint = `${tone}22`;
     const subtitle = !detail
       ? ''
       : /^\d+:\d{2}(:\d{2})?$/.test(detail)
         ? `Lasted ${detail}`
         : detail;
-    const accent = isDark ? colors.primary : colors.primaryStrong;
-    const BackIcon = video ? VideoIcon : Phone;
     return (
       <Reaction {...reactionProps}>
         <View
@@ -972,50 +945,17 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
         >
           {SenderHeader}
           {AvatarBeside}
-          <View
-            style={[styles.callCard, { backgroundColor: colors.cardBg, borderColor: colors.border }]}
-          >
-            <View
-              style={styles.callCardTop}
-              accessible
-              accessibilityLabel={[callTitle, subtitle].filter(Boolean).join(', ')}
-            >
-              <View style={[styles.callIcon, { backgroundColor: tint }]}>
-                <CallIcon {...visual} size={20} strokeWidth={2.2} isDark={isDark} />
-              </View>
-              <View style={styles.callCardText}>
-                <Text
-                  style={[styles.callTitle, { color: missed ? colors.error : colors.textPrimary }]}
-                  maxFontSizeMultiplier={1.3}
-                >
-                  {callTitle}
-                </Text>
-                {subtitle ? (
-                  <Text
-                    style={[styles.callSub, { color: colors.textSecondary }]}
-                    maxFontSizeMultiplier={1.3}
-                  >
-                    {subtitle}
-                  </Text>
-                ) : null}
-              </View>
-            </View>
-            {props.onCallBack ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={video ? 'Video call back' : 'Call back'}
-                onPress={() => props.onCallBack?.(video ? 'video' : 'audio')}
-                style={({ pressed }) => [
-                  styles.callBack,
-                  { borderTopColor: colors.border },
-                  pressed && { backgroundColor: colors.surface2 },
-                ]}
-              >
-                <BackIcon size={17} strokeWidth={2.2} color={accent} accessible={false} />
-                <Text style={[styles.callBackText, { color: accent }]}>Call back</Text>
-              </Pressable>
-            ) : null}
-          </View>
+          <CallCard
+            {...visual}
+            title={callTitle}
+            subtitle={subtitle}
+            at={msg.createdAt as Date}
+            action={props.onCallBack ? {
+              label: 'Call back',
+              accessibilityLabel: video ? 'Video call back' : 'Call back',
+              onPress: () => props.onCallBack?.(video ? 'video' : 'audio'),
+            } : null}
+          />
         </View>
       </Reaction>
     );
@@ -1309,32 +1249,6 @@ const styles = themedStyles(() => StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
   },
   deletedText: { fontSize: 14.5, lineHeight: 19 },
-  callCard: {
-    width: 232,
-    borderRadius: 20,
-    borderWidth: StyleSheet.hairlineWidth,
-    overflow: 'hidden',
-  },
-  callCardTop: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12 },
-  callIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  callCardText: { flex: 1 },
-  callTitle: { fontSize: 15.5, fontWeight: '700', lineHeight: 20 },
-  callSub: { fontSize: 13, lineHeight: 18, marginTop: 1 },
-  callBack: {
-    minHeight: 44,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
-  callBackText: { fontSize: 15, fontWeight: '700' },
   callLogRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   dimmed: { opacity: 0.55 },
   linkText: { textDecorationLine: 'underline', opacity: 0.85 },

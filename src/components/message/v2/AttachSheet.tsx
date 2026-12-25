@@ -1,6 +1,8 @@
 import React, { useMemo } from 'react';
 import SheetModal, { SheetHandle } from '../../../ui/SheetModal';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { IconTile } from '../../../ui/IconTile';
+import { Pop, Press } from '../../../ui/motion';
 import { useAfterClose } from '../../../ui/useAfterClose';
 import { skipWhileClosed } from '../../../ui/skipWhileClosed';
 import { BarChart3, ShoppingCart, Package, Camera, Image as ImageIcon, Mic, ShoppingBag, MapPin, FileText } from 'lucide-react-native';
@@ -63,14 +65,8 @@ const AttachSheet: React.FC<AttachSheetProps> = ({
           marginBottom: 18,
         },
         grid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 18 },
-        cell: { width: '25%', alignItems: 'center', gap: 8 },
-        tile: {
-          width: 56,
-          height: 56,
-          borderRadius: 18,
-          alignItems: 'center',
-          justifyContent: 'center',
-        },
+        cell: { width: '25%' },
+        item: { alignItems: 'center', gap: 8 },
         label: { fontSize: 12.5, color: colors.textPrimary, fontWeight: '500' },
       }),
     [colors, bottom],
@@ -81,15 +77,15 @@ const AttachSheet: React.FC<AttachSheetProps> = ({
   const items = [
     // Only actions that work today. Post, Chithi and Ask for help are in the
     // prototype but not built yet, so they are absent rather than dead.
-    { key: 'photos', label: 'Photos', Icon: ImageIcon, run: onPhotos, tint: colors.success, ink: colors.success },
-    { key: 'camera', label: 'Camera', Icon: Camera, run: onCamera, tint: '#0A84FF', ink: '#0A84FF' },
-    { key: 'voice', label: 'Voice', Icon: Mic, run: onVoice, tint: colors.warning, ink: colors.warning },
-    ...(onDocument ? [{ key: 'document', label: t.doc_document, Icon: FileText, run: onDocument, tint: '#5856D6', ink: '#5856D6' }] : []),
-    { key: 'product', label: 'Product', Icon: ShoppingBag, run: onProduct, tint: colors.primary, ink: colors.primaryStrong },
-    ...(onProducts ? [{ key: 'products', label: 'Products', Icon: Package, run: onProducts, tint: '#1FB37A', ink: '#1FB37A' }] : []),
-    ...(onCart ? [{ key: 'cart', label: 'Cart', Icon: ShoppingCart, run: onCart, tint: '#FF9F0A', ink: '#FF9F0A' }] : []),
-    ...(onLocation ? [{ key: 'location', label: 'Location', Icon: MapPin, run: onLocation, tint: '#0A84FF', ink: '#0A84FF' }] : []),
-    ...(onPoll ? [{ key: 'poll', label: 'Poll', Icon: BarChart3, run: onPoll, tint: '#7C5CFF', ink: '#7C5CFF' }] : []),
+    { key: 'photos', label: 'Photos', Icon: ImageIcon, run: onPhotos, tint: colors.success },
+    { key: 'camera', label: 'Camera', Icon: Camera, run: onCamera, tint: '#0A84FF' },
+    { key: 'voice', label: 'Voice', Icon: Mic, run: onVoice, tint: colors.warning },
+    ...(onDocument ? [{ key: 'document', label: t.doc_document, Icon: FileText, run: onDocument, tint: '#5856D6' }] : []),
+    { key: 'product', label: 'Product', Icon: ShoppingBag, run: onProduct, tint: colors.primary },
+    ...(onProducts ? [{ key: 'products', label: 'Products', Icon: Package, run: onProducts, tint: '#1FB37A' }] : []),
+    ...(onCart ? [{ key: 'cart', label: 'Cart', Icon: ShoppingCart, run: onCart, tint: '#FF9F0A' }] : []),
+    ...(onLocation ? [{ key: 'location', label: 'Location', Icon: MapPin, run: onLocation, tint: '#0A84FF' }] : []),
+    ...(onPoll ? [{ key: 'poll', label: 'Poll', Icon: BarChart3, run: onPoll, tint: '#7C5CFF' }] : []),
   ];
 
   return (
@@ -97,10 +93,12 @@ const AttachSheet: React.FC<AttachSheetProps> = ({
       <View style={s.sheet}>
           <SheetHandle style={s.grabber} />
           <View style={s.grid}>
-            {items.map(({ key, label, Icon, run, tint, ink }) => (
-              <Pressable
-                key={key}
-                style={s.cell}
+            {items.map(({ key, label, Icon, run, tint }, i) => (
+              <Pop key={key} i={i} style={s.cell}>
+              <Press
+                scale={0.88}
+                feel="light"
+                style={s.item}
                 accessibilityRole="button"
                 accessibilityLabel={label}
                 onPress={() => {
@@ -108,11 +106,12 @@ const AttachSheet: React.FC<AttachSheetProps> = ({
                   onClose();
                 }}
               >
-                <View style={[s.tile, { backgroundColor: tint + '24' }]}>
-                  <Icon size={26} color={ink} />
-                </View>
+                <IconTile color={tint} size={58} round={20} glow>
+                  <Icon size={26} color="#FFFFFF" strokeWidth={2.1} />
+                </IconTile>
                 <Text style={s.label}>{label}</Text>
-              </Pressable>
+              </Press>
+              </Pop>
             ))}
           </View>
       </View>

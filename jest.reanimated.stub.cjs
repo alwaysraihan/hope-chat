@@ -242,6 +242,7 @@ const layoutReanimation = {
   Keyframe: BaseAnimationMock,
   FadeIn: new BaseAnimationMock(),
   FadeOut: new BaseAnimationMock(),
+  ZoomIn: new BaseAnimationMock(),
   FadeInDown: new BaseAnimationMock(),
   FadeInUp: new BaseAnimationMock(),
   FadeInLeft: new BaseAnimationMock(),

@@ -1,8 +1,9 @@
 import React from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { Minus, Plus } from 'lucide-react-native';
 import { useColors } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
+import { Bump, Press } from '../../ui/motion';
 import { useT } from '../../hooks/useT';
 import { CUSTOM_LIVE_MAX, CUSTOM_LIVE_MIN, LIVE_PLANS, customPlan, type LivePlan } from '../../services/v2/interactive';
 
@@ -26,15 +27,17 @@ export default function LivePlanPicker({ plan, custom, onPlan, onCustom }: {
   const minutes = total % 60;
 
   const chip = (key: string, text: string, on: boolean, onPress: () => void) => (
-    <Pressable
+    <Press
+      scale={0.94}
+      feel="select"
       key={key}
       onPress={onPress}
       accessibilityRole="radio"
       accessibilityState={{ selected: on }}
-      style={{ minWidth: '22%', flexGrow: 1, minHeight: 44, borderRadius: 14, paddingHorizontal: 6, borderWidth: 1.5, borderColor: on ? c.primary : c.surface2, backgroundColor: on ? 'rgba(255,78,140,0.12)' : c.surface2, alignItems: 'center', justifyContent: 'center' }}
+      style={{ minWidth: '22%', flexGrow: 1, minHeight: 44, borderRadius: 14, paddingHorizontal: 6, borderWidth: 1.5, borderColor: on ? c.primary : c.background, backgroundColor: on ? 'rgba(255,78,140,0.12)' : c.background, alignItems: 'center', justifyContent: 'center' }}
     >
       <Text numberOfLines={1} style={{ color: on ? c.primary : c.textPrimary, fontWeight: '700', fontSize: 13 }}>{text}</Text>
-    </Pressable>
+    </Press>
   );
 
   const stepper = (name: string, value: number, step: number) => {
@@ -42,16 +45,16 @@ export default function LivePlanPicker({ plan, custom, onPlan, onCustom }: {
     const button = (by: number, Icon: typeof Plus, says: string) => {
       const off = clamp(total + by) === total;
       return (
-        <Pressable onPress={() => set(by)} disabled={off} accessibilityRole="button" accessibilityLabel={`${says} ${name}`} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', opacity: off ? 0.3 : 1 }}>
+        <Press scale={0.8} feel="select" onPress={() => set(by)} disabled={off} accessibilityRole="button" accessibilityLabel={`${says} ${name}`} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', opacity: off ? 0.3 : 1 }}>
           <Icon size={18} color={c.textPrimary} />
-        </Pressable>
+        </Press>
       );
     };
     return (
-      <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', borderRadius: 14, backgroundColor: c.surface2 }}>
+      <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', borderRadius: 14, backgroundColor: c.background }}>
         {button(-step, Minus, t.loc_less)}
         <View style={{ flex: 1, alignItems: 'center' }}>
-          <Text style={{ color: c.textPrimary, fontSize: 17, fontWeight: '700', fontVariant: ['tabular-nums'] }}>{num(value)}</Text>
+          <Bump value={value}><Text style={{ color: c.textPrimary, fontSize: 17, fontWeight: '700', fontVariant: ['tabular-nums'] }}>{num(value)}</Text></Bump>
           <Text style={{ color: c.textSecondary, fontSize: 11.5 }}>{name}</Text>
         </View>
         {button(step, Plus, t.loc_more)}

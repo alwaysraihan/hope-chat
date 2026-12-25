@@ -11,8 +11,8 @@ import { ATTRIBUTION_URL, MAP_BASE_URL, isMapPage, mapHtml } from '../../service
 export type MapHandle = { set: (c: LatLng, follow?: boolean) => void; recenter: (c: LatLng) => void };
 
 /** Leaflet map. `initial` is read once; later positions go through the ref. */
-const LeafletMap = forwardRef<MapHandle, { initial: LatLng; mode: 'pick' | 'view'; onMoved?: (c: LatLng) => void; onReady?: () => void; label: string; /** False: `initial` is a place, not where the person is. */ showMe?: boolean }>(
-  function LeafletMap({ initial, mode, onMoved, onReady, label, showMe = true }, ref) {
+const LeafletMap = forwardRef<MapHandle, { initial: LatLng; mode: 'pick' | 'view'; onMoved?: (c: LatLng) => void; onReady?: () => void; label: string; /** False: `initial` is a place, not where the person is. */ showMe?: boolean; /** The finger started moving the map; `onMoved` follows when it stops. */ onDrag?: () => void; /** The pin sends out waves. */ live?: boolean }>(
+  function LeafletMap({ initial, mode, onMoved, onReady, label, showMe = true, onDrag, live = false }, ref) {
     const { isDark, colors } = useAppTheme();
     const t = useT();
     const web = useRef<WebView<object>>(null);
@@ -20,7 +20,7 @@ const LeafletMap = forwardRef<MapHandle, { initial: LatLng; mode: 'pick' | 'view
     const [attempt, setAttempt] = useState(0);
     const first = useRef(initial);
     const firstShowsMe = useRef(showMe);
-    const source = useMemo(() => ({ html: mapHtml(first.current, mode, isDark, firstShowsMe.current), baseUrl: MAP_BASE_URL }), [mode, isDark]);
+    const source = useMemo(() => ({ html: mapHtml(first.current, mode, isDark, firstShowsMe.current, live), baseUrl: MAP_BASE_URL }), [mode, isDark, live]);
 
     useImperativeHandle(ref, () => ({
       set: (c, follow) => web.current?.injectJavaScript(`window.hc&&window.hc.set(${Number(c.lat)},${Number(c.lng)},${Number(c.accuracy) || 0},${!!follow});true;`),
@@ -62,6 +62,7 @@ const LeafletMap = forwardRef<MapHandle, { initial: LatLng; mode: 'pick' | 'view
             if (!m) return;
             if (m.type === 'ready') { setState('ready'); onReady?.(); }
             else if (m.type === 'error') setState('error');
+            else if (m.type === 'drag') onDrag?.();
             else if (mode === 'pick') onMoved?.({ lat: m.lat, lng: m.lng });
           }}
         />

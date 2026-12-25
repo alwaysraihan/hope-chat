@@ -1,10 +1,10 @@
 import React from 'react';
-import { View } from 'react-native';
 import { Mail } from 'lucide-react-native';
 import { useColors } from '../../context/ThemeContext';
 import { useChithiLang } from '../../services/chithiLang';
 import { formatChatTime } from '../../services/chatService';
 import type { Chirkut } from '../../services/chirkutService';
+import ChithiMark from '../chirkut/ChithiMark';
 import ConversationItem from './ConversationItem';
 
 /**
@@ -29,11 +29,9 @@ export default function ChithiCard({ note, onPress }: { note: Chirkut; onPress: 
         unreadCount: 1,
       }}
       avatarNode={
-        <View style={{ width: 54, height: 54, borderRadius: 27, backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center' }}>
-          <Mail size={24} color={c.textSecondary} />
-        </View>
+        <ChithiMark size={54} nudge />
       }
-      previewIconNode={<Mail size={15} color={c.textPrimary} strokeWidth={2} />}
+      previewIconNode={<Mail size={15} color={c.primary} strokeWidth={2.3} />}
       onPress={onPress}
     />
   );

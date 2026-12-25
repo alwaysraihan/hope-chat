@@ -1,10 +1,29 @@
-import React, { memo } from 'react';
+import React, { memo, useEffect } from 'react';
 import { Image, Text, View } from 'react-native';
+import Animated, { useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
+import { SPRING, Waves } from '../../ui/motion';
 import { useAppTheme } from '../../context/ThemeContext';
 import { MAP_ATTRIBUTION, TILE_HEADERS, tileLayout, type LatLng } from '../../services/location/geo';
 
+/** Maps already shown since the app started: their pin has landed, and stays put when the chat scrolls past again. */
+const landed = new Set<string>();
+
+function DroppingPin({ id, style }: { id: string; style: object }) {
+  const [first] = React.useState(() => !landed.has(id));
+  const y = useSharedValue(first ? -46 : 0);
+  const o = useSharedValue(first ? 0 : 1);
+  useEffect(() => {
+    if (!first) return;
+    landed.add(id);
+    y.value = withDelay(180, withSpring(0, SPRING.pop));
+    o.value = withDelay(180, withTiming(1, { duration: 120 }));
+  }, [first, id, y, o]);
+  const drop = useAnimatedStyle(() => ({ opacity: o.value, transform: [{ translateY: y.value }] }));
+  return <Animated.View style={[style, drop]}><Pin /></Animated.View>;
+}
+
 /** Chat preview: a few cached tile images and a pin. No WebView per bubble. */
-function StaticMap({ coords, width, height }: { coords: LatLng; width: number; height: number }) {
+function StaticMap({ coords, width, height, live, ended }: { coords: LatLng; width: number; height: number; live?: boolean; ended?: boolean }) {
   const { isDark, colors } = useAppTheme();
   return (
     <View style={{ width, height, overflow: 'hidden', backgroundColor: colors.surface2 }}>
@@ -12,7 +31,9 @@ function StaticMap({ coords, width, height }: { coords: LatLng; width: number; h
         <Image key={tile.key} source={{ uri: tile.uri, headers: TILE_HEADERS }} fadeDuration={0} style={{ position: 'absolute', left: tile.left, top: tile.top, width: 192.5, height: 192.5 }} />
       ))}
       {isDark ? <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.3)' }} /> : null}
-      <Pin style={{ position: 'absolute', left: width / 2 - 14, top: height / 2 - 34 }} />
+      {ended ? <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: isDark ? 'rgba(0,0,0,0.35)' : 'rgba(255,255,255,0.5)' }} /> : null}
+      {live ? <View style={{ position: 'absolute', left: width / 2 - 22, top: height / 2 - 22, width: 44, height: 44 }}><Waves size={44} color="#FF4E8C" times={6} /></View> : null}
+      <DroppingPin id={live ? 'live' : `${coords.lat},${coords.lng}`} style={{ position: 'absolute', left: width / 2 - 14, top: height / 2 - 34 }} />
       <Text style={{ position: 'absolute', right: 0, bottom: 0, fontSize: 9, paddingHorizontal: 4, color: '#333', backgroundColor: 'rgba(255,255,255,0.75)' }}>{MAP_ATTRIBUTION}</Text>
     </View>
   );

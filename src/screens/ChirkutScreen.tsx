@@ -26,16 +26,19 @@ import { useFocusEffect } from '@react-navigation/native';
 import { CHITHI_CHANGED_EVENT } from '../services/chithiEvents';
 import { markChirkutTabSeen, setChirkutUnread } from '../services/chirkutBadge';
 import { useAppTheme, useColors } from '../context/ThemeContext';
-import { LargeTitleHeader, NavHeader, SectionLabel, Button, EmptyState, ErrorState } from '../ui';
+import { LargeTitleHeader, NavHeader, SectionLabel, ErrorState } from '../ui';
 import { useChithiLang, type ChithiLang } from '../services/chithiLang';
 import { paperLook, chirkutFont, chirkutFontSize } from '../components/chirkut/ChirkutPaper';
 import SealedChithiTile from '../components/chirkut/SealedChithiTile';
 import SentChithiList from '../components/chirkut/SentChithiList';
+import ChithiHero from '../components/chirkut/ChithiHero';
+import { Press, Segments } from '../ui/motion';
 import WaxSeal from '../components/chirkut/WaxSeal';
 import { SvgXml } from 'react-native-svg';
 import { decorSvg, templateMeta } from '../components/chirkut/chithiTemplates';
 import { Toast } from '../components/Toast';
 import { useAppSelector } from '../hooks/redux';
+import { selectHopenityProfile } from '../redux/features/auth/authSlice';
 import {
   fetchChirkutInbox,
   fetchChirkutSettings,
@@ -106,7 +109,8 @@ const ChirkutScreen: React.FC<{ navigation: any; route: any; asTab?: boolean }> 
   /** Dark-mode overrides: the page goes dark, the paper notes stay paper. */
   const d = <K extends keyof typeof dk>(k: K): (typeof dk)[K] | null => (isDark ? dk[k] : null);
   const token = useAppSelector((s: any) => s.auth.token) as string | null;
-  const activePage = useAppSelector((s: any) => s.auth.activePage) as { id: string | number; name?: string } | null;
+  const activePage = useAppSelector((s: any) => s.auth.activePage) as { id: string | number; name?: string; image?: string | null } | null;
+  const profile = useAppSelector(selectHopenityProfile);
   const pageId = route?.params?.pageId ?? (activePage ? activePage.id : null);
   const openId = route?.params?.id != null ? Number(route.params.id) : null;
 
@@ -221,7 +225,7 @@ const ChirkutScreen: React.FC<{ navigation: any; route: any; asTab?: boolean }> 
     // Unread: still sealed in its cover, nothing of the text shows until it's opened.
     if (!item.read) {
       return (
-        <Pressable onPress={() => void show(item)} accessibilityRole="button" accessibilityLabel={L(`A sealed Chithi from ${item.sender ? item.sender.name : someone}, ${ago(item.createdAt, lang)}. Open it`, `${item.sender ? item.sender.name : someone} এর একটি বন্ধ চিঠি, ${ago(item.createdAt, lang)}। খুলতে ট্যাপ করো`)} testID={`chirkut-${item.id}`}>
+        <Press scale={0.97} onPress={() => void show(item)} accessibilityRole="button" accessibilityLabel={L(`A sealed Chithi from ${item.sender ? item.sender.name : someone}, ${ago(item.createdAt, lang)}. Open it`, `${item.sender ? item.sender.name : someone} এর একটি বন্ধ চিঠি, ${ago(item.createdAt, lang)}। খুলতে ট্যাপ করো`)} testID={`chirkut-${item.id}`}>
           <SealedChithiTile
             width={cardW}
             height={196}
@@ -234,7 +238,7 @@ const ChirkutScreen: React.FC<{ navigation: any; route: any; asTab?: boolean }> 
             isReply={Boolean(item.replyTo)}
             lang={lang}
           />
-        </Pressable>
+        </Press>
       );
     }
     const t = paperLook(item.theme, item.themeStyle);
@@ -242,11 +246,13 @@ const ChirkutScreen: React.FC<{ navigation: any; route: any; asTab?: boolean }> 
     const tileFont = chirkutFont(item.body, item.font);
     const tileSize = chirkutFontSize(tileFont) - 4;
     return (
-      <Pressable
+      <Press
+        scale={0.97}
+        turn={`${index % 2 ? 1.2 : -1.2}deg`}
         onPress={() => void show(item)}
         style={[
           st.tile,
-          { width: cardW, backgroundColor: t.cutout ? 'transparent' : t.paper, transform: [{ rotate: `${index % 2 ? 1.2 : -1.2}deg` }] },
+          { width: cardW, backgroundColor: t.cutout ? 'transparent' : t.paper },
           // Torn / burnt edges: the paper's own edge is the outline, no box or shadow around it.
           t.cutout && { shadowOpacity: 0, elevation: 0, paddingHorizontal: 22, paddingTop: 26 },
         ]}
@@ -297,7 +303,7 @@ const ChirkutScreen: React.FC<{ navigation: any; route: any; asTab?: boolean }> 
             )}
           </View>
         ) : null}
-      </Pressable>
+      </Press>
     );
   };
 
@@ -337,20 +343,15 @@ const ChirkutScreen: React.FC<{ navigation: any; route: any; asTab?: boolean }> 
   const listHeader = (
     <View>
       {link ? (
-        <Pressable
-          onPress={copyLink}
-          onLongPress={() => void Share.share({ message: shareMessage(link) })}
-          style={{ marginHorizontal: 14, marginBottom: 14, borderRadius: 20, backgroundColor: colors.cardBg, padding: 14, flexDirection: 'row', alignItems: 'center', gap: 12 }}
-          accessibilityRole="button"
-          accessibilityLabel={L('Copy my Chithi link', 'আমার চিঠি লিংক কপি করো')}
-        >
-          <Text style={{ fontSize: 28 }}>🔗</Text>
-          <View style={{ flex: 1 }}>
-            <Text style={{ fontSize: 15, fontWeight: '700', color: colors.textPrimary }} numberOfLines={1}>{link.replace(/^https?:\/\//, '')}</Text>
-            <Text style={{ fontSize: 13, color: colors.textSecondary }}>{L('Share it so people can write to you', 'শেয়ার করো, চিঠি পাও')}</Text>
-          </View>
-          <Button title={L('Share', 'শেয়ার')} size="sm" onPress={() => void Share.share({ message: shareMessage(link) })} />
-        </Pressable>
+        <ChithiHero
+          name={activePage?.name || profile?.displayName || ''}
+          photo={activePage ? activePage.image ?? null : profile?.avatarUrl ?? null}
+          link={link}
+          copied={copied}
+          bn={lang === 'bn'}
+          onCopy={copyLink}
+          onShare={() => void Share.share({ message: shareMessage(link) })}
+        />
       ) : null}
       {sealedCount > 0 ? <SectionLabel>{L(`Sealed · ${sealedCount}`, `বন্ধ · ${sealedCount}`)}</SectionLabel> : null}
     </View>
@@ -361,13 +362,11 @@ const ChirkutScreen: React.FC<{ navigation: any; route: any; asTab?: boolean }> 
       {headerEl}
 
       {!pageId ? (
-        <View style={st.boxes} accessibilityRole="tablist">
-          {(['inbox', 'sent'] as const).map(b => (
-            <Pressable key={b} onPress={() => setBox(b)} style={[st.box, { backgroundColor: box === b ? colors.textPrimary : colors.cardBg }]} accessibilityRole="tab" accessibilityState={{ selected: box === b }} testID={`chithi-box-${b}`}>
-              <Text style={{ fontSize: 15, fontWeight: '700', color: box === b ? colors.background : colors.textPrimary }}>{b === 'inbox' ? L('Received', 'পেয়েছি') : L('Sent', 'পাঠিয়েছি')}</Text>
-            </Pressable>
-          ))}
-        </View>
+        <Segments
+          value={box}
+          onChange={setBox}
+          items={[{ key: 'inbox', label: L('Received', 'পেয়েছি'), testID: 'chithi-box-inbox' }, { key: 'sent', label: L('Sent', 'পাঠিয়েছি'), testID: 'chithi-box-sent' }]}
+        />
       ) : null}
 
       {showSent ? (
@@ -443,8 +442,6 @@ const st = StyleSheet.create({
   copyLinkDone: { backgroundColor: '#22A06B', borderColor: '#22A06B' },
   shareLink: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: PINK, borderRadius: 18, paddingHorizontal: 12, height: 34 },
   shareLinkText: { color: '#FFFFFF', fontWeight: '700', fontSize: 13 },
-  boxes: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingTop: 10, paddingBottom: 6 },
-  box: { height: 40, paddingHorizontal: 18, borderRadius: 20, justifyContent: 'center' },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   // Same height for every card so a long note never pushes into its neighbours; the body is cut with an ellipsis.
   tile: { borderRadius: 6, padding: 14, paddingTop: 20, height: 196, overflow: 'visible', shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 6, shadowOffset: { width: 0, height: 3 }, elevation: 3 },

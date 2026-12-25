@@ -1,7 +1,8 @@
 import { Avatar } from '../../ui';
 import React, { useMemo } from 'react';
 import VerifiedBadge from '../VerifiedBadge';
-import { StyleSheet, TouchableOpacity, View, Text } from 'react-native';
+import { Press } from '../../ui/motion';
+import { StyleSheet, View, Text } from 'react-native';
 import {
   LucideVideo,
   Phone,
@@ -72,7 +73,8 @@ const MessageHeader: React.FC<MessageHeaderProps> = ({
 
   return (
     <View style={[styles.container, { paddingTop: topInset + 6, backgroundColor: glass ? colors.glass : colors.cardBg }]}>
-      <TouchableOpacity
+      <Press
+        scale={0.84}
         onPress={onBackPress}
         accessibilityRole="button"
         accessibilityLabel="Back"
@@ -80,9 +82,9 @@ const MessageHeader: React.FC<MessageHeaderProps> = ({
         hitSlop={BACK_SLOP}
       >
         <ChevronLeft color={colors.primary} size={26} />
-      </TouchableOpacity>
+      </Press>
 
-      <TouchableOpacity onPress={onProfilePress} style={styles.profile}>
+      <Press scale={0.97} onPress={onProfilePress} style={styles.profile}>
         {avatarUri ? (
           <FastImage source={{ uri: avatarUri }} style={styles.avatar} />
         ) : (
@@ -117,23 +119,24 @@ const MessageHeader: React.FC<MessageHeaderProps> = ({
             </Text>
           ) : null}
         </View>
-      </TouchableOpacity>
+      </Press>
 
       <View style={styles.actions}>
         {onJoinCall ? (
-          <TouchableOpacity
+          <Press
             accessibilityRole="button"
             accessibilityLabel={joinCallKind === 'video' ? 'Join the video call' : 'Join the voice call'}
             onPress={onJoinCall}
             style={styles.joinBtn}
-            activeOpacity={0.85}
           >
             {joinCallKind === 'video' ? <LucideVideo size={16} color="#FFFFFF" /> : <Phone size={16} color="#FFFFFF" />}
             <Text style={styles.joinText}>Join</Text>
-          </TouchableOpacity>
+          </Press>
         ) : null}
         {(onJoinCall ? [] : callActions).map(({ Icon, label, onPress }, index) => (
-          <TouchableOpacity
+          <Press
+            scale={0.84}
+            feel="light"
             key={index}
             accessibilityRole="button"
             accessibilityLabel={label}
@@ -141,12 +144,12 @@ const MessageHeader: React.FC<MessageHeaderProps> = ({
             style={styles.actionBtn}
           >
             <Icon size={22} color={colors.textPrimary} />
-          </TouchableOpacity>
+          </Press>
         ))}
         {onMorePress && (
-          <TouchableOpacity accessibilityRole="button" accessibilityLabel="More options" onPress={onMorePress} style={styles.actionBtn}>
+          <Press scale={0.84} accessibilityRole="button" accessibilityLabel="More options" onPress={onMorePress} style={styles.actionBtn}>
             <MoreVertical size={21} color={colors.textPrimary} />
-          </TouchableOpacity>
+          </Press>
         )}
       </View>
     </View>

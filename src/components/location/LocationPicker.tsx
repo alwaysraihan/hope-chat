@@ -1,12 +1,16 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, Modal, Pressable, ScrollView, Text, View } from 'react-native';
-import { ChevronRight, Hand, LocateFixed, MapPin, MapPinOff, Radio, X } from 'lucide-react-native';
+import { AppState, Modal, ScrollView, Text, View } from 'react-native';
+import Animated, { FadeInDown, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import { ChevronDown, LocateFixed, MapPin, MapPinCheck, MapPinOff, Navigation, UserRoundSearch, type LucideIcon } from 'lucide-react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { createMMKV } from 'react-native-mmkv';
 import { useColors } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { useT } from '../../hooks/useT';
-import { Button } from '../../ui';
+import { Button, haptic } from '../../ui';
+import { IconTile } from '../../ui/IconTile';
+import { Press, SPRING, Waves, usePressValue } from '../../ui/motion';
+import { MapButton, MapPanel, MapTop } from './MapChrome';
 import { skipWhileClosed } from '../../ui/skipWhileClosed';
 import { usePlaceName } from '../../hooks/usePlaceName';
 import { formatClock, locationText, type LatLng } from '../../services/location/geo';
@@ -19,6 +23,9 @@ import LivePlanPicker from './LivePlanPicker';
 import PlaceSuggestions from './PlaceSuggestions';
 import LeafletMap, { type MapHandle } from './MapView';
 import { Pin } from './StaticMap';
+
+const LIVE = '#1FB37A';
+const PLACE = '#0A84FF';
 
 /** The explanation before the first permission request has been read on this phone (2: it now covers suggestions). */
 const EXPLAINED = 'explained2';
@@ -65,6 +72,7 @@ function PickerBody({ onClose, onSendOnce, onRequest, onStartLive }: Props) {
   const [custom, setCustom] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [dragging, setDragging] = useState(false);
   const locating = useRef(false);
   const alive = useRef(true);
   const failureRef = useRef(failure);
@@ -128,6 +136,7 @@ function PickerBody({ onClose, onSendOnce, onRequest, onStartLive }: Props) {
     const at = picked ?? me;
     if (!at) return;
     // The name goes along only for a place chosen from the list; otherwise each phone looks it up itself.
+    haptic('success');
     onSendOnce(locationText(at, false, null, picked?.name));
     if (placeName) rememberPlace(at, placeName);
     onClose();
@@ -140,68 +149,50 @@ function PickerBody({ onClose, onSendOnce, onRequest, onStartLive }: Props) {
     const r = await onStartLive(me, plan.id).catch(() => 'error' as const);
     if (!alive.current) return;
     setBusy(false);
-    if (r === 'ok') onClose();
+    if (r === 'ok') { haptic('success'); onClose(); }
     else setError(r === 'already' ? t.loc_already : r === 'duration' ? t.loc_bad_duration : r === 'unavailable' ? t.loc_live_unavailable : r === 'insecure' ? t.loc_insecure : t.loc_live_failed);
   };
 
 
-  const row = (icon: React.ReactNode, title: string, sub: string, onPress: () => void, disabled: boolean, chevron = false) => (
-    <Pressable
-      onPress={onPress}
-      disabled={disabled}
-      accessibilityRole="button"
-      accessibilityLabel={`${title}. ${sub}`}
-      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 20, paddingVertical: 12, opacity: disabled ? 0.5 : pressed ? 0.7 : 1 })}
-    >
-      <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: c.primary, alignItems: 'center', justifyContent: 'center' }}>{icon}</View>
-      <View style={{ flex: 1 }}>
-        <Text style={{ color: c.textPrimary, fontSize: 16, fontWeight: '600' }}>{title}</Text>
-        <Text style={{ color: c.textSecondary, fontSize: 13, marginTop: 2 }}>{sub}</Text>
-      </View>
-      {chevron ? <ChevronRight size={18} color={c.textSecondary} /> : null}
-    </Pressable>
-  );
+  const target = picked ?? me;
+  const where = dragging ? t.loc_pinned : picked
+    ? placeName ?? t.loc_pinned
+    : placeName ?? (me ? t.loc_pinned : failure ? t.loc_unavailable : t.loc_finding);
+  const near = !picked && me?.accuracy ? t.loc_accuracy.replace('{m}', String(Math.max(1, Math.round(me.accuracy)))) : '';
 
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', paddingTop: insets.top + 4, paddingBottom: 6, paddingHorizontal: 8 }}>
-        <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel={t.loc_close} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
-          <X size={22} color={c.textPrimary} />
-        </Pressable>
-        <Text accessibilityRole="header" style={{ flex: 1, textAlign: 'center', marginRight: 44, fontSize: 17, fontWeight: '700', color: c.textPrimary }}>{t.loc_share_title}</Text>
-      </View>
-
       <View style={{ flex: 1 }}>
-        {me || picked ? (
+        {target ? (
           <>
-            <LeafletMap ref={map} initial={(me ?? picked)!} showMe={hasMe} mode="pick" onMoved={setPicked} onReady={() => { if (meRef.current) map.current?.set(meRef.current); }} label={t.loc_map_label} />
-            {picked ? <View pointerEvents="none" style={{ position: 'absolute', left: '50%', top: '50%', marginLeft: -14, marginTop: -34 }}><Pin /></View> : null}
-            <Pressable
-              onPress={() => { if (me) { setPicked(null); map.current?.recenter(me); } void find(true); }}
-              accessibilityRole="button"
-              accessibilityLabel={t.loc_recenter}
-              style={{ position: 'absolute', right: 14, bottom: 26, width: 46, height: 46, borderRadius: 23, backgroundColor: c.cardBg, alignItems: 'center', justifyContent: 'center', elevation: 4, shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 6, shadowOffset: { width: 0, height: 2 } }}
-            >
-              <LocateFixed size={22} color={c.primary} />
-            </Pressable>
+            <LeafletMap
+              ref={map}
+              initial={(me ?? picked)!}
+              showMe={hasMe}
+              mode="pick"
+              onDrag={() => { haptic('select'); setDragging(true); }}
+              onMoved={at => { setDragging(false); haptic('light'); setPicked(at); }}
+              onReady={() => { if (meRef.current) map.current?.set(meRef.current); }}
+              label={t.loc_map_label}
+            />
+            <CentrePin shown={!!picked || dragging} lifted={dragging} place={picked?.id} />
+            <MapButton label={t.loc_recenter} onPress={() => { if (me) { setPicked(null); map.current?.recenter(me); } void find(true); }}>
+              <LocateFixed size={22} color={picked ? c.textPrimary : c.primary} strokeWidth={2.2} />
+            </MapButton>
           </>
         ) : !explained ? (
-          <ScrollView contentContainerStyle={{ flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: 32, gap: 12 }}>
-            <View style={{ width: 72, height: 72, borderRadius: 36, backgroundColor: c.surface2, alignItems: 'center', justifyContent: 'center' }}>
-              <MapPin size={32} color={c.primary} />
-            </View>
-            <Text style={{ color: c.textPrimary, fontSize: 18, fontWeight: '700', textAlign: 'center' }}>{t.loc_why_title}</Text>
+          <ScrollView contentContainerStyle={{ flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: 32, paddingTop: insets.top + 64, gap: 12 }}>
+            <Beacon Icon={MapPin} color={PLACE} />
+            <Text style={{ color: c.textPrimary, fontSize: 20, fontWeight: '800', textAlign: 'center', marginTop: 18 }}>{t.loc_why_title}</Text>
             <Text style={{ color: c.textSecondary, textAlign: 'center', lineHeight: 21 }}>{t.loc_why_body}</Text>
-            <Button title={t.loc_continue} onPress={acceptExplanation} style={{ alignSelf: 'stretch' }} />
+            <Button title={t.loc_continue} onPress={acceptExplanation} style={{ alignSelf: 'stretch', marginTop: 8 }} />
           </ScrollView>
         ) : (
-          <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32, gap: 12 }} accessibilityLiveRegion="polite">
+          <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32, paddingTop: insets.top + 56, gap: 12 }} accessibilityLiveRegion="polite">
             {failure ? (
               <>
-                <View style={{ width: 72, height: 72, borderRadius: 36, backgroundColor: c.surface2, alignItems: 'center', justifyContent: 'center' }}>
-                  <MapPinOff size={32} color={c.primary} />
-                </View>
-                <Text style={{ color: c.textPrimary, fontSize: 18, fontWeight: '700', textAlign: 'center' }}>
+                <Beacon Icon={MapPinOff} color="#8E8E93" still />
+                <Text style={{ color: c.textPrimary, fontSize: 18, fontWeight: '700', textAlign: 'center', marginTop: 12 }}>
                   {failure === 'off' ? t.loc_off_title : failure === 'timeout' ? t.loc_timeout_title : t.loc_denied_title}
                 </Text>
                 <Text style={{ color: c.textSecondary, textAlign: 'center' }}>
@@ -216,45 +207,111 @@ function PickerBody({ onClose, onSendOnce, onRequest, onStartLive }: Props) {
               </>
             ) : (
               <>
-                <ActivityIndicator color={c.primary} />
-                <Text style={{ color: c.textSecondary }}>{t.loc_finding}</Text>
+                <Beacon Icon={Navigation} color={c.primary} />
+                <Text style={{ color: c.textSecondary, marginTop: 18 }}>{t.loc_finding}</Text>
               </>
             )}
           </View>
         )}
       </View>
+      <MapTop title={t.loc_share_title} closeLabel={t.loc_close} onClose={onClose} />
 
-      <ScrollView style={{ flexGrow: 0, maxHeight: '56%' }} contentContainerStyle={{ paddingTop: 6, paddingBottom: Math.max(insets.bottom, 12) }}>
-        {explained ? row(
-          <MapPin size={22} color="#fff" />,
-          picked ? t.loc_send_selected : t.loc_send_current,
-          picked
-            ? placeName ?? t.loc_pinned
-            : [placeName, me?.accuracy ? t.loc_accuracy.replace('{m}', String(Math.max(1, Math.round(me.accuracy)))) : ''].filter(Boolean).join(' · ')
-              || (me ? t.loc_pinned : failure ? t.loc_unavailable : t.loc_finding),
-          sendOnce,
-          !(picked ?? me),
-        ) : null}
-        {explained && onStartLive ? (
-          <>
-            {row(<Radio size={22} color="#fff" />, t.loc_share_live, t.loc_live_note, () => setLiveOpen(o => !o), !me, true)}
-            {liveOpen && me ? (
-              <View style={{ paddingHorizontal: 20, paddingBottom: 12, gap: 10 }}>
-                <LivePlanPicker
-                  plan={plan}
-                  custom={custom}
-                  onPlan={p => { setCustom(false); setPlan(p); setError(''); }}
-                  onCustom={p => { setCustom(true); setPlan(p); setError(''); }}
-                />
-                <Button title={t.loc_send_live.replace('{time}', formatClock(Date.now() + plan.ms, lang))} loading={busy} onPress={startLive} />
+      <MapPanel>
+        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: 16, paddingBottom: Math.max(insets.bottom, 12) }}>
+          {explained ? (
+            <View style={{ paddingHorizontal: 16, gap: 14 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }} accessible accessibilityLiveRegion="polite">
+                <IconTile size={44} round={14} color={c.primary} glow>
+                  {picked ? <MapPinCheck size={22} color="#FFFFFF" strokeWidth={2.2} /> : <MapPin size={22} color="#FFFFFF" strokeWidth={2.2} />}
+                </IconTile>
+                <View style={{ flex: 1 }}>
+                  <Text numberOfLines={2} style={{ color: c.textPrimary, fontSize: 16.5, fontWeight: '700' }}>{where}</Text>
+                  {near ? <Text style={{ color: c.textSecondary, fontSize: 13, marginTop: 1 }}>{near}</Text> : null}
+                </View>
               </View>
+              <Button title={picked ? t.loc_send_selected : t.loc_send_current} onPress={sendOnce} disabled={!target || dragging} />
+            </View>
+          ) : null}
+          <View style={{ flexDirection: 'row', gap: 10, paddingHorizontal: 16, paddingTop: 12 }}>
+            {explained && onStartLive ? (
+              <Choice Icon={Navigation} color={LIVE} title={t.loc_share_live} sub={t.loc_live_note} open={liveOpen && !!me} disabled={!me} onPress={() => { haptic('select'); setLiveOpen(o => !o); }} />
             ) : null}
-          </>
-        ) : null}
-        {error ? <Text accessibilityLiveRegion="polite" style={{ color: c.error, fontSize: 13, paddingHorizontal: 20, paddingBottom: 6 }}>{error}</Text> : null}
-        {onRequest ? row(<Hand size={21} color="#fff" />, t.loc_request, t.loc_request_sub, () => { onRequest(); onClose(); }, false) : null}
-        {explained ? <PlaceSuggestions data={suggestions} loading={suggesting} selectedId={picked?.id ?? null} onPick={pickPlace} /> : null}
-      </ScrollView>
+            {onRequest ? (
+              <Choice Icon={UserRoundSearch} color={PLACE} title={t.loc_request} sub={t.loc_request_sub} onPress={() => { haptic('success'); onRequest(); onClose(); }} />
+            ) : null}
+          </View>
+          {explained && onStartLive && liveOpen && me ? (
+            <Animated.View entering={FadeInDown.springify().damping(20).stiffness(230).mass(0.7)} style={{ marginHorizontal: 16, marginTop: 10, padding: 12, borderRadius: 20, backgroundColor: c.cardBg, gap: 12 }}>
+              <LivePlanPicker
+                plan={plan}
+                custom={custom}
+                onPlan={p => { setCustom(false); setPlan(p); setError(''); }}
+                onCustom={p => { setCustom(true); setPlan(p); setError(''); }}
+              />
+              <Button title={t.loc_send_live.replace('{time}', formatClock(Date.now() + plan.ms, lang))} loading={busy} onPress={startLive} style={{ backgroundColor: '#14895C' }} />
+            </Animated.View>
+          ) : null}
+          {error ? <Text accessibilityLiveRegion="polite" style={{ color: c.error, fontSize: 13, paddingHorizontal: 20, paddingTop: 8 }}>{error}</Text> : null}
+          {explained ? <PlaceSuggestions data={suggestions} loading={suggesting} selectedId={picked?.id ?? null} onPick={pickPlace} /> : null}
+        </ScrollView>
+      </MapPanel>
     </View>
+  );
+}
+
+/** Stays in the middle of the map. Lifts while the map moves under it and lands where it stops. */
+function CentrePin({ shown, lifted, place }: { shown: boolean; lifted: boolean; place?: string }) {
+  const up = useSharedValue(0);
+  const seen = useSharedValue(0);
+  useEffect(() => { seen.value = withTiming(shown ? 1 : 0, { duration: 140 }); }, [shown, seen]);
+  useEffect(() => { up.value = lifted ? withSpring(1, SPRING.settle) : withSpring(0, SPRING.pop); }, [lifted, up]);
+  // A place chosen from the list drops in as well.
+  useEffect(() => { if (place) { up.value = 1.6; up.value = withSpring(0, SPRING.pop); } }, [place, up]);
+  const pin = useAnimatedStyle(() => ({ opacity: seen.value, transform: [{ translateY: -16 * up.value }] }));
+  const shade = useAnimatedStyle(() => ({ opacity: seen.value * (0.35 - 0.15 * Math.min(1, up.value)), transform: [{ scale: 1 + 0.5 * up.value }] }));
+  return (
+    <View pointerEvents="none" style={{ position: 'absolute', left: '50%', top: '50%' }}>
+      <Animated.View style={[{ position: 'absolute', left: -6, top: -3, width: 12, height: 6, borderRadius: 3, backgroundColor: '#000' }, shade]} />
+      <Animated.View style={[{ position: 'absolute', left: -14, top: -34 }, pin]}><Pin /></Animated.View>
+    </View>
+  );
+}
+
+function Beacon({ Icon, color, still }: { Icon: LucideIcon; color: string; still?: boolean }) {
+  return (
+    <View style={{ width: 80, height: 80 }}>
+      {still ? null : <Waves size={80} color={color} times={12} />}
+      <IconTile size={80} round={40} color={color} glow={!still}><Icon size={34} color="#FFFFFF" strokeWidth={2} /></IconTile>
+    </View>
+  );
+}
+
+function Choice({ Icon, color, title, sub, open, disabled, onPress }: { Icon: LucideIcon; color: string; title: string; sub: string; open?: boolean; disabled?: boolean; onPress: () => void }) {
+  const c = useColors();
+  const { p, handlers } = usePressValue();
+  const turn = useSharedValue(0);
+  useEffect(() => { turn.value = withSpring(open ? 1 : 0, SPRING.settle); }, [open, turn]);
+  const icon = useAnimatedStyle(() => ({ transform: [{ scale: 1 + 0.12 * p.value }] }));
+  const arrow = useAnimatedStyle(() => ({ transform: [{ rotate: `${180 * turn.value}deg` }] }));
+  return (
+    <Press
+      scale={0.97}
+      {...handlers}
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityLabel={`${title}. ${sub}`}
+      accessibilityState={{ disabled: !!disabled, ...(open === undefined ? {} : { expanded: open }) }}
+      style={{ flex: 1, borderRadius: 20, padding: 12, gap: 9, backgroundColor: c.cardBg, borderWidth: 1.5, borderColor: open ? color : 'transparent', opacity: disabled ? 0.5 : 1 }}
+    >
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+        <Animated.View style={icon}><IconTile size={36} round={12} color={color}><Icon size={18} color="#FFFFFF" strokeWidth={2.2} /></IconTile></Animated.View>
+        {open === undefined ? null : <Animated.View style={arrow}><ChevronDown size={18} color={c.textTertiary} /></Animated.View>}
+      </View>
+      <View>
+        <Text style={{ color: c.textPrimary, fontSize: 14.5, fontWeight: '700' }}>{title}</Text>
+        <Text style={{ color: c.textSecondary, fontSize: 12, lineHeight: 16, marginTop: 2 }}>{sub}</Text>
+      </View>
+    </Press>
   );
 }

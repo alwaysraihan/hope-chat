@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { Press } from '../../ui/motion';
 import { Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { Plus } from 'lucide-react-native';
 import StickerView from '../stickers/StickerView';
@@ -45,9 +46,9 @@ export default function StickerPanel({ onPick, onOpenStore, height = 300 }: Prop
           <Text style={{ color: c.textSecondary, fontSize: 12.5, fontWeight: '600', paddingHorizontal: 4, paddingVertical: 6 }}>{pack.name}</Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
             {pack.stickers.map((g, i) => (
-              <Pressable key={`${g}-${i}`} onPress={() => onPick({ packId: pack.id, stickerId: `${pack.id}-${i}`, glyph: g })} accessibilityRole="button" accessibilityLabel={`Send sticker ${g}`} style={({ pressed }) => ({ width: cell, height: cell, alignItems: 'center', justifyContent: 'center', transform: [{ scale: pressed ? 0.92 : 1 }] })}>
+              <Press scale={0.86} feel="light" key={`${g}-${i}`} onPress={() => onPick({ packId: pack.id, stickerId: `${pack.id}-${i}`, glyph: g })} accessibilityRole="button" accessibilityLabel={`Send sticker ${g}`} style={{ width: cell, height: cell, alignItems: 'center', justifyContent: 'center' }}>
                 <StickerView text={g} size={cell - 10} animate={pack.animated && prefs.animateStickers} />
-              </Pressable>
+              </Press>
             ))}
           </View>
         </ScrollView>

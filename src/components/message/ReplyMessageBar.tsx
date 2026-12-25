@@ -1,6 +1,7 @@
 import { visibleText } from '../../services/visibleText';
 import React from 'react';
-import { View, TouchableOpacity, Text, StyleSheet } from 'react-native';
+import { Press } from '../../ui/motion';
+import { View, Text, StyleSheet } from 'react-native';
 import Animated, { FadeInDown, FadeOutDown } from 'react-native-reanimated';
 import { ChatPhoto } from './ChatMedia';
 import { X } from 'lucide-react-native';
@@ -50,10 +51,9 @@ const ReplyMessageBar: React.FC<ReplyMessageBarProps> = ({
     >
       <View style={styles.accentBar} />
 
-      <TouchableOpacity
+      <Press scale={0.98}
         style={styles.content}
         onPress={() => onReplyPress?.(message._id)}
-        activeOpacity={0.7}
       >
         <Text style={styles.senderName} numberOfLines={1}>
           {message.user?.name ?? 'Unknown'}
@@ -61,7 +61,7 @@ const ReplyMessageBar: React.FC<ReplyMessageBarProps> = ({
         <Text style={styles.previewText} numberOfLines={2}>
           {getPreviewText()}
         </Text>
-      </TouchableOpacity>
+      </Press>
 
       {/* Media thumbnail */}
       {(isImage || isVideo) && previewUri && (
@@ -81,13 +81,16 @@ const ReplyMessageBar: React.FC<ReplyMessageBarProps> = ({
         </View>
       )}
 
-      <TouchableOpacity
+      <Press
+        scale={0.8}
+        accessibilityRole="button"
+        accessibilityLabel="Cancel reply"
         onPress={clearReply}
         style={styles.closeBtn}
         hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
       >
         <X size={18} color={colorss.textSecondary} />
-      </TouchableOpacity>
+      </Press>
     </Animated.View>
   );
 };

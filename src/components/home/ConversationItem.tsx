@@ -1,11 +1,12 @@
 import React, { useMemo } from 'react';
-import { View, Text, Pressable } from 'react-native';
+import { StyleSheet, View, Text } from 'react-native';
 import VerifiedBadge from '../VerifiedBadge';
-import { BellOff, Pin, Phone, PhoneMissed, Video, Image as ImageIcon, Mic, Headphones, FileText, Heart, Droplet, Utensils, Package, Reply, Ban, CalendarCheck, Paperclip, MapPin, UserRound } from 'lucide-react-native';
-import { CallIcon, callFromText } from '../call/callVisual';
+import { BellOff, Pin, Phone, PhoneMissed, Video, Image as ImageIcon, Mic, Headphones, FileText, Heart, Droplet, Utensils, Package, Reply, Ban, CalendarCheck, Paperclip, MapPin, UserRound, Navigation, UserRoundSearch } from 'lucide-react-native';
+import { CallIcon, callFromText, callVisual } from '../call/callVisual';
 import { splitPreviewIcon, type PreviewIconKey } from './previewIcon';
 import { useColors, useAppTheme } from '../../context/ThemeContext';
-import { Avatar, CountBadge } from '../../ui';
+import { Avatar, CountBadge, haptic } from '../../ui';
+import { Press, TypingDots } from '../../ui/motion';
 import { useT } from '../../hooks/useT';
 
 const ICONS: Record<PreviewIconKey, React.ComponentType<any>> = {
@@ -27,6 +28,27 @@ const ICONS: Record<PreviewIconKey, React.ComponentType<any>> = {
   location: MapPin,
   contact: UserRound,
 };
+
+/** Kinds that get a small coloured disc. The rest (reply, unsent) stay quiet: they are not something to open. */
+const TONES: Partial<Record<PreviewIconKey, string>> = {
+  voice: '#FF9F0A',
+  audio: '#FF9F0A',
+  video: '#7C5CFF',
+  photo: '#1FB37A',
+  donation: '#FF4E8C',
+  blood: '#E5243B',
+  food: '#FF9F0A',
+  package: '#1FB37A',
+  booking: '#FF4E8C',
+  file: '#5856D6',
+  location: '#0A84FF',
+  contact: '#0A84FF',
+};
+const LIVE_TONE = '#1FB37A';
+
+/** Location, live location and a request for one are three different things to do. */
+const locationIcon = (text: string) =>
+  text.startsWith('Live location') ? { Icon: Navigation, tone: LIVE_TONE } : text === 'Location request' ? { Icon: UserRoundSearch, tone: TONES.location! } : null;
 
 type Item = {
   id: string;
@@ -77,23 +99,21 @@ const ConversationItem = ({
       ? callFromText(split.text, split.prefix === 'You: ')
       : null;
   const { isDark } = useAppTheme();
-  const PIcon = split.icon ? ICONS[split.icon] : null;
-  const previewColor = item.isTyping ? c.primaryStrong : bold ? c.textPrimary : c.textSecondary;
+  const place = split.icon === 'location' ? locationIcon(split.text) : null;
+  const PIcon = place?.Icon ?? (split.icon ? ICONS[split.icon] : null);
+  const tone = call ? callVisual(call.outcome, call.media, isDark).color : place?.tone ?? (split.icon ? TONES[split.icon] : undefined);
+  const previewColor = item.isTyping ? c.primaryStrong : call?.outcome === 'missed' ? tone! : bold ? c.textPrimary : c.textSecondary;
   const label = `${item.name}, ${bookingLabel ? `${bookingLabel}, ` : ''}${item.isTyping ? 'typing' : split.prefix + split.text}${unread ? `, ${item.unreadCount} unread` : ''}, ${item.time}`;
   return (
-    <Pressable
+    <Press
+      scale={0.985}
+      tint={c.surface}
+      unstable_pressDelay={50}
       onPress={onPress}
-      onLongPress={onLongPress}
+      onLongPress={onLongPress ? () => { haptic('medium'); onLongPress(); } : undefined}
       accessibilityRole="button"
       accessibilityLabel={label}
-      style={({ pressed }) => ({
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 12,
-        paddingHorizontal: 16,
-        paddingVertical: 8,
-        backgroundColor: pressed ? c.surface : 'transparent',
-      })}
+      style={styles.row}
     >
       {avatarNode ?? <Avatar uri={item.avatarUrl} name={item.name} size={54} online={item.isOnline === true} />}
 
@@ -117,7 +137,15 @@ const ConversationItem = ({
           {!item.isTyping && split.prefix && (previewIconNode || PIcon) ? (
             <Text style={{ fontSize: 14, color: previewColor }}>{split.prefix.trim()}</Text>
           ) : null}
-          {item.isTyping ? null : previewIconNode ?? (call ? <CallIcon {...call} size={15} isDark={isDark} /> : PIcon ? <PIcon size={15} color={previewColor} strokeWidth={2} /> : null)}
+          {item.isTyping ? (
+            <TypingDots color={c.primaryStrong} />
+          ) : previewIconNode ?? (PIcon ? (
+            tone ? (
+              <View style={[styles.disc, { backgroundColor: `${tone}20` }]}>
+                {call ? <CallIcon {...call} size={13} strokeWidth={2.3} isDark={isDark} /> : <PIcon size={12.5} color={tone} strokeWidth={2.4} />}
+              </View>
+            ) : <PIcon size={15} color={previewColor} strokeWidth={2} />
+          ) : null)}
           <Text
             style={{
               flex: 1,
@@ -128,16 +156,21 @@ const ConversationItem = ({
             }}
             numberOfLines={1}
           >
-            {item.isTyping ? 'typing…' : split.text}
+            {item.isTyping ? 'typing' : split.text}
           </Text>
           {item.muted ? <BellOff size={16} color={c.textTertiary} /> : null}
           {item.pinned ? <Pin size={16} color={c.textTertiary} /> : null}
           <CountBadge count={item.unreadCount} muted={item.muted} />
         </View>
       </View>
-    </Pressable>
+    </Press>
   );
 };
+
+const styles = StyleSheet.create({
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 8 },
+  disc: { width: 21, height: 21, borderRadius: 10.5, alignItems: 'center', justifyContent: 'center' },
+});
 
 // The list re-renders whenever the directory refreshes (every poll / socket
 // nudge). Rows only need to repaint when their own data changed.

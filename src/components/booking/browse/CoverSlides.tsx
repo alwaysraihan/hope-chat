@@ -182,7 +182,7 @@ export function CoverGlow({ userId, on, height }: { userId: string; /** False on
   const c = useColors();
   const still = useReducedMotion();
   const cover = useCover(userId);
-  const fade = useAnimatedStyle(() => ({ opacity: withTiming(on ? 1 : 0, { duration: still ? 0 : 200 }) }), [on, still]);
+  const fade = useAnimatedStyle(() => ({ opacity: withTiming(on ? 1 : 0, { duration: still ? 0 : 200 }) }));
   return (
     <Animated.View pointerEvents="none" style={[s.glow, { height }, fade]}>
       {/* Dark while the cover is on its way, the brand colours for someone without one. */}

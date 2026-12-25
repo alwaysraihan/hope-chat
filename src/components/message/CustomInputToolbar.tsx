@@ -3,7 +3,6 @@ import {
   BackHandler,
   Keyboard,
   View,
-  TouchableOpacity,
   StyleSheet,
   Pressable,
   Text,
@@ -33,6 +32,7 @@ import QuickRepliesBar from '../interactive/QuickRepliesBar';
 import EmojiGlyph from '../emoji/EmojiGlyph';
 import ReactionPicker from '../expression/ReactionPicker';
 import { setConvAppearance } from '../../services/chatPrefs';
+import { Pop, Press, Turned } from '../../ui/motion';
 import AttachSheet from './v2/AttachSheet';
 import PollComposer from '../interactive/PollComposer';
 import LocationPicker from '../location/LocationPicker';
@@ -378,7 +378,8 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
       {mentionMatches.length > 0 && (
         <View style={[styles.mentionList, { backgroundColor: colors.surface }]}>
           {mentionMatches.map(m => (
-            <TouchableOpacity
+            <Press
+              scale={0.98}
               key={m.userId}
               style={styles.mentionRow}
               onPress={() => pickMention(m.name)}
@@ -395,7 +396,7 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
               <Text style={[styles.mentionName, { color: colors.textPrimary }]} numberOfLines={1}>
                 {m.name}
               </Text>
-            </TouchableOpacity>
+            </Press>
           ))}
         </View>
       )}
@@ -403,23 +404,25 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
       {/* Input Row. It stays mounted while recording: the finger is still on its mic button. */}
       <View style={isRecording && voice.locked ? styles.recordingLocked : null}>
       <View style={[styles.inputRow, isRecording && { opacity: 0 }]} accessibilityElementsHidden={isRecording} importantForAccessibility={isRecording ? 'no-hide-descendants' : 'auto'}>
-        <Pressable
+        <Press
+          scale={0.82}
+          feel="light"
           onPress={() => setShowAttach(true)}
           style={styles.plusBtn}
           accessibilityRole="button"
           accessibilityLabel="Attach"
         >
-          <Plus size={25} color={colors.primary} />
-        </Pressable>
+          <Turned on={showAttach}><Plus size={25} color={colors.primary} /></Turned>
+        </Press>
         {!hasText && !editingMessage ? (
-          <TouchableOpacity
+          <Press scale={0.82}
             style={styles.iconBtn}
             onPress={handleCameraPress}
             accessibilityRole="button"
             accessibilityLabel="Camera"
           >
             <Camera size={23} color={colors.textPrimary} />
-          </TouchableOpacity>
+          </Press>
         ) : null}
 
         {/* Text Composer */}
@@ -461,7 +464,7 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
             }}
           />
           {!hasText && !editingMessage ? (
-            <TouchableOpacity
+            <Press scale={0.82}
               style={styles.emojiBtn}
               hitSlop={8}
               onPress={() => { setShowEmojiPicker(false); setShowQuick(v => !v); }}
@@ -470,9 +473,9 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
               accessibilityState={{ expanded: showQuick }}
             >
               <Zap size={20} color={showQuick ? colors.primary : colors.textSecondary} />
-            </TouchableOpacity>
+            </Press>
           ) : null}
-          <TouchableOpacity
+          <Press scale={0.82}
             style={styles.emojiBtn}
             hitSlop={8}
             accessibilityRole="button"
@@ -488,13 +491,15 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
               size={21}
               color={showEmojiPicker ? colors.primary : colors.textSecondary}
             />
-          </TouchableOpacity>
+          </Press>
         </View>
 
         {/* Send or Mic */}
         {/* While editing, never offer the 👍 quick-send — it would replace the text */}
         {hasText || editingMessage ? (
-          <Pressable
+          <Pop style={styles.sendPop}>
+          <Press
+            scale={0.82}
             style={styles.sendCircle}
             onPress={handleSendPress}
             onLongPress={() => {
@@ -510,10 +515,11 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
             accessibilityLabel="Send"
           >
             <Send size={19} color="#FFFFFF" />
-          </Pressable>
+          </Press>
+          </Pop>
         ) : (
           <>
-            <TouchableOpacity
+            <Press scale={0.82}
               style={styles.iconBtn}
               onPress={handleQuickReactionPress}
               onLongPress={() => setShowQuickReaction(true)}
@@ -529,7 +535,7 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
               ) : (
                 <EmojiGlyph emoji={quickReaction} size={24} />
               )}
-            </TouchableOpacity>
+            </Press>
             <View
               {...voice.handlers}
               style={styles.iconBtn}
@@ -700,6 +706,7 @@ const styles = themedStyles(() => StyleSheet.create({
   leftIcons: { flexDirection: 'row', alignItems: 'center' },
   iconBtn: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center' },
   plusBtn: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center' },
+  sendPop: { width: 40, height: 40 },
   sendCircle: {
     width: 40,
     height: 40,
