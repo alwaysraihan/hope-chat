@@ -26,7 +26,7 @@ import {
   startIncomingCallRingtone,
   stopIncomingCallRingtone,
 } from '../services/incomingCall/callRingtone';
-import { cancelAndroidIncomingCallNotification } from '../services/incomingCall/androidIncomingCallUi';
+import { cancelAndroidIncomingCallNotification, cancelAndroidRing } from '../services/incomingCall/androidIncomingCallUi';
 import { emitCallOutcome } from '../services/callOutcomeBus';
 import {
   endActiveCallForReplacement,
@@ -82,10 +82,13 @@ const IncomingCallScreen: React.FC<Props> = ({ navigation, route }) => {
     acceptedRef.current = true;
     // Any late re-delivery of this invite (socket + FCM both fire) must not
     // start the ring again after the user declined.
-    if (liveKitRoom) markCallCancelled(liveKitRoom);
+    // With this invite's own time, so that a new call right after it still rings.
+    if (liveKitRoom) markCallCancelled(liveKitRoom, sentAtMs);
     stopIncomingCallRingtone();
     Vibration.cancel();
     void cancelAndroidIncomingCallNotification();
+    // A push copy of this invite can still land after the app is closed.
+    cancelAndroidRing(liveKitRoom, sentAtMs, true);
     if (conversationId?.trim() && callerId?.trim()) {
       emitCallOutcome({
         conversationId: conversationId.trim(),
@@ -128,6 +131,7 @@ const IncomingCallScreen: React.FC<Props> = ({ navigation, route }) => {
     displayName,
     liveKitRoom,
     isGroupCall,
+    sentAtMs,
   ]);
 
   const accept = useCallback(() => {
@@ -169,7 +173,10 @@ const IncomingCallScreen: React.FC<Props> = ({ navigation, route }) => {
       // Prompt before joining. Denying here should return the user to where
       // they were rather than dropping them into a room they can't publish to.
       if (!(await ensureCallPermissions(callKind === 'video' ? 'video' : 'audio'))) {
-        acceptedRef.current = false;
+        // Nobody will answer this ring any more: tell the caller instead of leaving them waiting.
+        const token = store.getState().auth.token;
+        if (isGroupRing) void notifyCallHandledHere({ token, liveKitRoom, outcome: 'declined' });
+        else void notifyCallEndedByRoom({ token, liveKitRoom });
         try {
           navigation.goBack();
         } catch {

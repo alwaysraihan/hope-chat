@@ -220,6 +220,19 @@ export function callPayloadSentAtMs(
 }
 
 /**
+ * A decline saved in the background is sent again when the app opens. The room is the same for every
+ * call between two people, so once they have called again it would end that new call.
+ */
+export function isDeclineOutdated(
+  declined: Record<string, string>,
+  newer: ReadonlyArray<Record<string, string> | null | undefined>,
+): boolean {
+  const room = declined.liveKitRoom || declined.room;
+  const at = callPayloadSentAtMs(declined) ?? 0;
+  return newer.some(n => !!n && (n.liveKitRoom || n.room) === room && (callPayloadSentAtMs(n) ?? Infinity) > at);
+}
+
+/**
  * Names this running app in "I took the call" signals. Deliberately not the encryption device id:
  * that lives in the keychain, which a locked iPhone may refuse to open while it is ringing.
  */

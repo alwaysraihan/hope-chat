@@ -61,9 +61,9 @@ export function isVoipRinging(uuid: string): boolean {
   return ringing.has(key(uuid));
 }
 
-/** The uuids still ringing for this room; they are forgotten, so the caller must end them. */
-export function takeRingingForRoom(room: string): string[] {
-  const out = [...ringing].filter(([, data]) => roomOf(data) === room).map(([id]) => id);
+/** The uuids still ringing for this room (sent up to `endedAt`); they are forgotten, so the caller must end them. */
+export function takeRingingForRoom(room: string, endedAt = Infinity): string[] {
+  const out = [...ringing].filter(([, data]) => roomOf(data) === room && (Number(data.ts) || 0) <= endedAt).map(([id]) => id);
   out.forEach(id => ringing.delete(id));
   return out;
 }

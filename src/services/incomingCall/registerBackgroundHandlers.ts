@@ -8,7 +8,7 @@ import { registerMessageNotificationCategory } from '../notifications/messageNot
 
 import { store } from '../../redux/store';
 import { HANGUP_ACTION_ID, stopLiveKitCallForeground } from '../livekit/liveKitCallForeground';
-import { notifyCallEndedByRoom, notifyCallHandledHere, notifyCallRinging } from '../invitePeerToHopeChatCall';
+import { callEndSignalledSince, notifyCallEndedByRoom, notifyCallHandledHere, notifyCallRinging } from '../invitePeerToHopeChatCall';
 
 import {
   GROUP_CHANNEL_ID,
@@ -31,8 +31,8 @@ import {
   parseIncomingCallPayload,
 } from './payload';
 import { ONGOING_NOTIFICATION_ID } from '../livekit/liveKitCallForeground';
-import { getActiveCall } from '../livekit/activeCallRegistry';
-import { isCallAnswered } from './navigateIncomingCall';
+import { endActiveCallForRemoteHangup, getActiveCall } from '../livekit/activeCallRegistry';
+import { isCallAnswered, isStaleCallEnd } from './navigateIncomingCall';
 import {
   OPEN_ACTIVE_CALL_EVENT,
   setPendingOpenActiveCall,
@@ -120,11 +120,16 @@ notifee.onBackgroundEvent(async ({ type, detail }) => {
       if (__DEV__) {
         console.log('[HopeChat DEBUG][bg] HANGUP pressed', { room, hasToken: !!token });
       }
+      // Leave the call on this phone first. The server only tells the other person, and in a group
+      // call nobody at all: this phone stayed in the call with its microphone on.
+      const pressedAt = Date.now();
+      if (room) await endActiveCallForRemoteHangup(room);
       try {
         await notifee.stopForegroundService();
       } catch (e) { if (__DEV__) console.log('[HopeChat DEBUG][bg] stopForegroundService failed', e); }
       if (notifId) await notifee.cancelNotification(notifId);
-      if (room && token) {
+      // Leaving already told the server, with the right reason: an unanswered call is not a hang-up.
+      if (room && token && !callEndSignalledSince(room, pressedAt)) {
         try {
           await notifyCallEndedByRoom({ token, liveKitRoom: room, reason: 'hangup' });
           if (__DEV__) console.log('[HopeChat DEBUG][bg] notifyCallEndedByRoom OK');
@@ -169,7 +174,7 @@ AppRegistry.registerHeadlessTask('HopeChatCallDeclined', () => async (task: { js
   if (!task?.json) return;
   try {
     const data = JSON.parse(task.json) as Record<string, string>;
-    // Kept as well, so the app writes the missed-call row when it next opens.
+    // Until the server has it: the app tries again when it next opens.
     setPendingRejectData(task.json);
     const room = String(data.liveKitRoom ?? data.room ?? '').trim();
     const token = currentSession()?.token;
@@ -178,7 +183,9 @@ AppRegistry.registerHeadlessTask('HopeChatCallDeclined', () => async (task: { js
     if (data.isGroupCall === 'true') {
       await notifyCallHandledHere({ token, liveKitRoom: room, outcome: 'declined' });
     } else {
-      await notifyCallEndedByRoom({ token, liveKitRoom: room });
+      // The server wrote the missed-call row and told the caller. Sent once more later, it would end
+      // a new call from the same person: their room name never changes.
+      if (await notifyCallEndedByRoom({ token, liveKitRoom: room })) setPendingRejectData('');
     }
   } catch {
     /* the pending record above is the fallback */
@@ -262,12 +269,13 @@ setBackgroundMessageHandler(messaging, async remoteMessage => {
     if (handled?.byThisDevice) return; // this phone took the call
     const cancelledRoom = data.liveKitRoom || data.room;
     cancelAndroidRing(cancelledRoom, callPayloadSentAtMs(data), !!handled);
+    const stale = isStaleCallEnd(cancelledRoom, callPayloadSentAtMs(data)); // a newer call is on
     // A running app may still show the ring screen, or CallKit on an iPhone.
     DeviceEventEmitter.emit(BACKGROUND_CALL_CANCELLED_EVENT, data);
     // The other side ended it: the ongoing-call notification and its foreground
     // service must go too, or the tray keeps showing a live call that is over.
     // (Taken on another device: only the ring stops, never a live call here.)
-    if (!handled) {
+    if (!handled && !stale) {
       try {
         await stopLiveKitCallForeground();
       } catch { /* best-effort */ }
