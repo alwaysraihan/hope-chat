@@ -41,7 +41,7 @@ export default function OfficialInfoScreen() {
           <Text style={{ fontSize: 13.5, color: c.textSecondary }}>Official account · read-only</Text>
         </View>
 
-        <SectionLabel>What we send</SectionLabel>
+        <SectionLabel>What We Send</SectionLabel>
         <Group>
           {OFFICIAL_CATEGORIES.map((cat, i) => (
             <Row

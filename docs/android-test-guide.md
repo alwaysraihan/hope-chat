@@ -1,5 +1,7 @@
 # HopeChat 2.0: Android setup and test guide (Windows)
 
+**Start with `docs/android-final-guide.md`** (December 25): merge, call tests and release APK. Where the two differ, that one is right.
+
 The first Android build of 2.0 is on the branch `android/2.0-fixes`. **That branch started from an older `main`**: it does not have
 the encrypted files and calls, the call fixes, the speed work or the new sign-in screen. So first bring `main` into it (step 0).
 The encryption code in Kotlin and Java has not been compiled on Android yet.

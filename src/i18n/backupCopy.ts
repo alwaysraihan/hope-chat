@@ -2,7 +2,7 @@ import type { AppLanguage } from '../services/chatPrefs';
 
 /** Texts of Settings > Message backup. "Password" here is always the backup password, never the login one. */
 const en = {
-  title: 'Message backup',
+  title: 'Message Backup',
   introTitle: 'Keep your messages safe',
   introBody: 'Get a new phone and your chats come with you.',
   introDeviceBody: 'Already saved for your iPhones. Add a password to open them on any phone.',
@@ -29,7 +29,7 @@ const en = {
   done1: 'Sign in to HopeChat', done2: 'Tap "See your earlier messages"', done3: 'Enter your backup password',
   done: 'Done',
   onTitle: 'Backup is on', onBody: 'On a new phone, sign in and enter your backup password to see your messages.',
-  change: 'Change password or get a new code', changeNote: 'You get a new backup code too. The old password and code stop working.',
+  change: 'Change Password or Get a New Code', changeNote: 'You get a new backup code too. The old password and code stop working.',
   unlockTitle: 'Get your messages back', unlockBody: 'Enter your backup password.',
   unlock: 'Open my messages', wrongPass: "Wrong password. Try again.",
   forgot: 'Forgot it? Use your backup code',

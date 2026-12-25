@@ -20,7 +20,7 @@ export default function AdPreferencesScreen() {
   if (view === 'hidden') {
     return (
       <View style={{ flex: 1, backgroundColor: c.background }}>
-        <NavHeader title="Hidden advertisers" onBack={() => setView('prefs')} />
+        <NavHeader title="Hidden Advertisers" onBack={() => setView('prefs')} />
         <ScrollView>
           {hidden.length === 0 ? (
             <EmptyState icon={<Eye size={32} color={c.textSecondary} />} title="You haven’t hidden any advertisers" body="Shops you hide with one tap show up here, so you can bring them back." />
@@ -66,7 +66,7 @@ export default function AdPreferencesScreen() {
   ];
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
-      <NavHeader title="Ad preferences" onBack={() => nav.goBack()} />
+      <NavHeader title="Ad Preferences" onBack={() => nav.goBack()} />
       <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
         <View style={{ flexDirection: 'row', gap: 10, marginHorizontal: 14, marginBottom: 14, padding: 14, borderRadius: 16, backgroundColor: c.cardBg }}>
           <ShieldCheck size={20} color={c.textPrimary} />
@@ -75,13 +75,13 @@ export default function AdPreferencesScreen() {
           </Text>
         </View>
         <Group>
-          <Row first icon={<EyeOff size={18} color={c.textPrimary} />} iconBg={c.surface2} title="Limit ads" subtitle="Hide the sponsored row in your chat list." toggle={{ value: prefs.limitAds, onChange: v => update({ limitAds: v }) }} />
+          <Row first icon={<EyeOff size={18} color={c.textPrimary} />} iconBg={c.surface2} title="Limit Ads" subtitle="Hide the sponsored row in your chat list." toggle={{ value: prefs.limitAds, onChange: v => update({ limitAds: v }) }} />
         </Group>
         <SectionLabel>Advertisers</SectionLabel>
         <Group>
-          <Row first icon={<EyeOff size={18} color={c.textPrimary} />} iconBg={c.surface2} title="Hidden advertisers" subtitle={hidden.length === 0 ? 'None hidden' : hidden.length === 1 ? hidden[0].name : `${hidden[0].name} and ${hidden.length - 1} other${hidden.length > 2 ? 's' : ''}`} value={String(hidden.length)} onPress={() => { setHidden(getHiddenAdvertisers()); setView('hidden'); }} />
+          <Row first icon={<EyeOff size={18} color={c.textPrimary} />} iconBg={c.surface2} title="Hidden Advertisers" subtitle={hidden.length === 0 ? 'None hidden' : hidden.length === 1 ? hidden[0].name : `${hidden[0].name} and ${hidden.length - 1} other${hidden.length > 2 ? 's' : ''}`} value={String(hidden.length)} onPress={() => { setHidden(getHiddenAdvertisers()); setView('hidden'); }} />
         </Group>
-        <SectionLabel>Where ads can appear</SectionLabel>
+        <SectionLabel>Where Ads Can Appear</SectionLabel>
         <Group>
           {where.map(([yes, t]) => (
             <View key={t} accessible accessibilityLabel={`${yes ? 'Yes' : 'No'}: ${t}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44, paddingHorizontal: 16 }}>

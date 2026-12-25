@@ -1,123 +1,62 @@
-import { Platform } from 'react-native';
-import notifee, {
-  AndroidCategory,
-  AndroidImportance,
-  AndroidVisibility,
-} from '@notifee/react-native';
-
+import { NativeModules, Platform } from 'react-native';
 import { INCOMING_CALL_MESSAGE_TYPE, type IncomingCallPayload } from './payload';
 
-/** Bump when channel semantics change (channels are mostly immutable once created). */
-export const INCOMING_CALL_ANDROID_CHANNEL_ID = 'incoming_calls_v4';
-const OLD_INCOMING_CALL_CHANNEL_ID = 'incoming_calls_v3';
+/**
+ * Channel of the native call notification. Created and used by HopeChatIncomingCall.kt, which also
+ * explains how a call shows when notifications are off; keep both in step.
+ */
+export const INCOMING_CALL_ANDROID_CHANNEL_ID = 'incoming_calls_v5';
 
-/** Single slot so ringing updates Replace previous rather than stacking. */
-export const INCOMING_CALL_NOTIFICATION_ID = 'hopechat_incoming_call';
+type NativeCall = {
+  showIncomingCall?: (json: string) => Promise<boolean>;
+  getRingingCall?: () => Promise<string | null>;
+  hideIncomingCallNotification?: () => void;
+  cancelIncomingCall?: (room: string, sentAt: number, handledElsewhere: boolean) => void;
+};
 
-const MAIN_COMPONENT_NAME = 'hopeChat';
-
-export async function ensureIncomingCallAndroidChannel(): Promise<void> {
-  if (Platform.OS !== 'android') return;
-  try {
-    await notifee.deleteChannel(OLD_INCOMING_CALL_CHANNEL_ID);
-  } catch {
-    /* a leftover channel is only cosmetic */
-  }
-  // No `sound`: the native module loops hc_ringtone (and obeys the ringer
-  // mode), so a channel sound would ring on top of it.
-  await notifee.createChannel({
-    id: INCOMING_CALL_ANDROID_CHANNEL_ID,
-    name: 'Incoming calls',
-    description: 'High-priority ringing for incoming voice and video calls',
-    importance: AndroidImportance.HIGH,
-    vibration: true,
-    lights: true,
-    bypassDnd: true,
-    visibility: AndroidVisibility.PUBLIC,
-    vibrationPattern: [400, 800, 400, 800],
-  });
-}
+const native =
+  Platform.OS === 'android' ? (NativeModules.HopeChatCallRingtone as NativeCall | undefined) : undefined;
 
 /**
- * Tray + heads-up + full-screen intent (where OS + user permit). Used when JS is headless /
- * activity not visible — mirrors typical dialer UX.
+ * Rings through the phone's own call screen: Answer and Decline, full screen when locked. The push
+ * receiver normally did this already, before JavaScript was running; then it is a no-op.
+ * False when the call must not ring: it is over, or already answered or declined on this phone.
  */
 export async function displayAndroidIncomingCallNotification(
   parsed: IncomingCallPayload,
-): Promise<void> {
-  if (Platform.OS !== 'android') return;
-  await ensureIncomingCallAndroidChannel();
-
-  const isGroupRing = Boolean(parsed.isGroupCall && parsed.groupName);
-  await notifee.displayNotification({
-    id: INCOMING_CALL_NOTIFICATION_ID,
-    title: isGroupRing
-      ? parsed.groupName
-      : parsed.callKind === 'video'
-      ? 'Incoming video call'
-      : 'Incoming voice call',
-    body: isGroupRing
-      ? `${parsed.displayName} started a call in ${parsed.groupName}`
-      : parsed.displayName,
-    data: {
-      type: INCOMING_CALL_MESSAGE_TYPE,
-      liveKitRoom: parsed.liveKitRoom,
-      callKind: parsed.callKind,
-      displayName: parsed.displayName,
-      callerId: parsed.callerId ?? '',
-      conversationId: parsed.conversationId ?? '',
-      avatarUrl: parsed.avatarUrl ?? '',
-      // When it rang: tells a cancel or "answered elsewhere" for this call from one for an older call.
-      ts: parsed.sentAtMs != null ? String(parsed.sentAtMs) : '',
-      // Group fields — a notification tap re-parses this data, so the ring
-      // screen keeps the group identity even on cold start.
-      isGroupCall: isGroupRing ? 'true' : '',
-      groupName: parsed.groupName ?? '',
-      groupPhotoUrl: parsed.groupPhotoUrl ?? '',
-    },
-    android: {
-      channelId: INCOMING_CALL_ANDROID_CHANNEL_ID,
-      smallIcon: 'ic_stat_notification',
-      /**
-       * Caller photo (group photo for a group ring). Notifee fetches the remote
-       * URL itself; the launcher icon is the fallback so the ring never shows an
-       * empty circle when the URL is missing or fails to load.
-       */
-      largeIcon:
-        (isGroupRing ? parsed.groupPhotoUrl || parsed.avatarUrl : parsed.avatarUrl) ||
-        'ic_launcher',
-      circularLargeIcon: true,
-      category: AndroidCategory.CALL,
-      importance: AndroidImportance.HIGH,
-      visibility: AndroidVisibility.PUBLIC,
-      ongoing: true,
-      autoCancel: false,
-      lightUpScreen: true,
-      pressAction: {
-        id: 'default',
-        launchActivity: 'default',
-      },
-      fullScreenAction: {
-        id: 'hope_incoming_fullscreen',
-        launchActivity: 'default',
-        mainComponent: MAIN_COMPONENT_NAME,
-      },
-      actions: [
-        {
-          title: 'Decline',
-          pressAction: { id: 'reject' },
-        },
-        {
-          title: 'Accept',
-          pressAction: { id: 'accept', launchActivity: 'default' },
-        },
-      ],
-      vibrationPattern: [400, 800, 400, 800],
-    },
-  });
+): Promise<boolean> {
+  const data = {
+    type: INCOMING_CALL_MESSAGE_TYPE,
+    liveKitRoom: parsed.liveKitRoom,
+    callKind: parsed.callKind,
+    displayName: parsed.displayName,
+    callerId: parsed.callerId ?? '',
+    conversationId: parsed.conversationId ?? '',
+    avatarUrl: parsed.avatarUrl ?? '',
+    ts: parsed.sentAtMs != null ? String(parsed.sentAtMs) : '',
+    isGroupCall: parsed.isGroupCall && parsed.groupName ? 'true' : '',
+    groupName: parsed.groupName ?? '',
+    groupPhotoUrl: parsed.groupPhotoUrl ?? '',
+  };
+  return (await native?.showIncomingCall?.(JSON.stringify(data))) ?? false;
 }
 
+/** The invite this phone is ringing for now, when the app opens while it rings. */
+export async function readRingingAndroidCall(): Promise<Record<string, string> | null> {
+  try {
+    const json = await native?.getRingingCall?.();
+    return json ? (JSON.parse(json) as Record<string, string>) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Takes the notification down. The ring itself goes on until `stopIncomingCallRingtone`. */
 export async function cancelAndroidIncomingCallNotification(): Promise<void> {
-  if (Platform.OS !== 'android') return;
-  await notifee.cancelNotification(INCOMING_CALL_NOTIFICATION_ID);
+  native?.hideIncomingCallNotification?.();
+}
+
+/** The caller gave up, or another phone took the call: ends the ring for this call only. */
+export function cancelAndroidRing(room: string, sentAtMs?: number, handledElsewhere = false): void {
+  if (room) native?.cancelIncomingCall?.(room, sentAtMs ?? 0, handledElsewhere);
 }

@@ -1,7 +1,7 @@
 import React from 'react';
-import SheetModal from '../../ui/SheetModal';
-import { Image, Pressable, Text, View, ScrollView } from 'react-native';
-import { X, Package } from 'lucide-react-native';
+import SheetModal, { SheetHandle, SheetScrollView } from '../../ui/SheetModal';
+import { Image, Pressable, Text, View } from 'react-native';
+import { Package } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColors } from '../../context/ThemeContext';
 import { radius, type } from '../../ui';
@@ -19,21 +19,18 @@ export function Thumb({ uri, size = 56 }: { uri?: string | null; size?: number }
   );
 }
 
-/** Bottom sheet used by every shop sheet (header with a 44pt close button, scrolling body, pinned footer). */
+/** Bottom sheet used by every shop sheet (header scrolling body, pinned footer). */
 export function ShopSheet({ visible, title, onClose, children, footer }: { visible: boolean; title: string; onClose: () => void; children: React.ReactNode; footer?: React.ReactNode }) {
   const c = useColors();
   const insets = useSafeAreaInsets();
   return (
     <SheetModal visible={visible} onClose={onClose}>
       <View style={{ backgroundColor: c.cardBg, borderTopLeftRadius: 26, borderTopRightRadius: 26, maxHeight: '88%', paddingTop: 8, paddingBottom: insets.bottom + 8 }}>
-        <View style={{ alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: c.hairline }} />
-        <View style={{ flexDirection: 'row', alignItems: 'center', paddingLeft: 20, paddingRight: 6, minHeight: 56 }}>
+        <SheetHandle />
+        <View style={{ flexDirection: 'row', alignItems: 'center', paddingLeft: 20, paddingRight: 20, minHeight: 56 }}>
           <Text accessibilityRole="header" style={[type.title, { flex: 1, color: c.textPrimary }]} numberOfLines={2}>{title}</Text>
-          <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
-            <X size={22} color={c.textPrimary} />
-          </Pressable>
         </View>
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 12 }}>{children}</ScrollView>
+        <SheetScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 12 }}>{children}</SheetScrollView>
         {footer ? <View style={{ paddingHorizontal: 16, paddingTop: 8, gap: 8 }}>{footer}</View> : null}
       </View>
     </SheetModal>

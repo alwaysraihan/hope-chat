@@ -21,7 +21,6 @@ class HopeChatCallRingtoneModule(private val reactContext: ReactApplicationConte
 
   override fun getName(): String = NAME
 
-  private var ringtonePlayer: MediaPlayer? = null
   private var ringbackPlayer: MediaPlayer? = null
 
   private var soundPool: SoundPool? = null
@@ -34,9 +33,17 @@ class HopeChatCallRingtoneModule(private val reactContext: ReactApplicationConte
     const val NAME = "HopeChatCallRingtone"
     private val pendingAutoAcceptJson = AtomicReference<String?>(null)
     private val pendingRejectJson     = AtomicReference<String?>(null)
+
+    fun keepPendingAnswer(json: String) = pendingAutoAcceptJson.set(json)
+    fun keepPendingReject(json: String) = pendingRejectJson.set(json)
+
+    /** Answered, but the caller hung up before the app had opened. */
+    fun dropPendingAnswer(room: String) {
+      val json = pendingAutoAcceptJson.get() ?: return
+      if (json.contains(room)) pendingAutoAcceptJson.compareAndSet(json, null)
+    }
   }
 
-  @ReactMethod fun setPendingAutoAcceptData(json: String) { pendingAutoAcceptJson.set(json) }
   @ReactMethod fun consumePendingAutoAcceptData(promise: Promise) { promise.resolve(pendingAutoAcceptJson.getAndSet(null)) }
 
   /**
@@ -85,9 +92,34 @@ class HopeChatCallRingtoneModule(private val reactContext: ReactApplicationConte
     }
   }
 
-  private fun stopIncomingRingtoneOnMainSync() {
-    releasePlayer(ringtonePlayer)
-    ringtonePlayer = null
+  /** Rings for a call push that JavaScript got. Resolves false when the call is over or not for here. */
+  @ReactMethod
+  fun showIncomingCall(json: String, promise: Promise) {
+    mainHandler.post { promise.resolve(HopeChatIncomingCall.ring(reactContext, json)) }
+  }
+
+  /** The call ringing now, if the app opened while it rings. */
+  @ReactMethod
+  fun getRingingCall(promise: Promise) {
+    mainHandler.post { promise.resolve(HopeChatIncomingCall.ringingJson()) }
+  }
+
+  @ReactMethod
+  fun hideIncomingCallNotification() {
+    mainHandler.post { HopeChatIncomingCall.hideNotification(reactContext) }
+  }
+
+  @ReactMethod
+  fun cancelIncomingCall(room: String, sentAt: Double, handledElsewhere: Boolean) {
+    mainHandler.post {
+      HopeChatIncomingCall.cancel(reactContext, room, sentAt.toLong(), handledElsewhere)
+    }
+  }
+
+  /** Empty when no call is running. */
+  @ReactMethod
+  fun setActiveCallRoom(room: String) {
+    HopeChatIncomingCall.activeRoom = room.ifEmpty { null }
   }
 
   private fun stopOutgoingRingbackOnMainSync() {
@@ -118,19 +150,16 @@ class HopeChatCallRingtoneModule(private val reactContext: ReactApplicationConte
 
   @ReactMethod
   fun startIncomingRingtone() {
-    mainHandler.post incomingWork@{
+    mainHandler.post {
       stopOutgoingRingbackOnMainSync()
-      stopIncomingRingtoneOnMainSync()
-      // Silent and vibrate modes get no sound.
-      if (audioManager()?.ringerMode != AudioManager.RINGER_MODE_NORMAL) return@incomingWork
-      ringtonePlayer = startLoop(R.raw.hc_ringtone, AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+      HopeChatRinger.start(reactContext, vibrate = false)
     }
   }
 
   @ReactMethod
   fun stopIncomingRingtone() {
     mainHandler.post {
-      stopIncomingRingtoneOnMainSync()
+      HopeChatIncomingCall.stop(reactContext)
       stopOutgoingRingbackOnMainSync()
     }
   }
@@ -139,7 +168,7 @@ class HopeChatCallRingtoneModule(private val reactContext: ReactApplicationConte
   fun startOutgoingRingback() {
     mainHandler.post {
       stopOutgoingRingbackOnMainSync()
-      stopIncomingRingtoneOnMainSync()
+      HopeChatRinger.stop(reactContext)
       // Signalling usage follows the call's earpiece / speaker route.
       ringbackPlayer =
         startLoop(R.raw.hc_ringback, AudioAttributes.USAGE_VOICE_COMMUNICATION_SIGNALLING)

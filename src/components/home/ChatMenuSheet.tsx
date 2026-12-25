@@ -1,9 +1,9 @@
 import React, { useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Archive, Bell, BellOff, CheckCheck, EyeOff, Lock, LogOut, Pin, PinOff, Search, Trash2, UserRound, Users } from 'lucide-react-native';
-import SheetModal from '../../ui/SheetModal';
-import { Avatar, Button, Group, Row } from '../../ui';
+import SheetModal, { SheetScrollView } from '../../ui/SheetModal';
+import { Avatar, Button, Group, Row, IconTile, Pop } from '../../ui';
 import { useColors } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { fill, hiddenCopy } from '../../i18n/hiddenCopy';
@@ -92,7 +92,7 @@ function Menu({ chat, onClose, navigation }: Props & { chat: ConversationSummary
     const danger = ask !== 'hide';
     body = (
       <View style={s.ask}>
-        <View style={[s.askIcon, { backgroundColor: danger ? c.error + '1F' : c.primaryTint }]}><text.Icon size={28} color={danger ? c.error : c.primaryStrong} /></View>
+        <Pop key={ask}><IconTile size={64} round={22} color={danger ? c.error : c.primary} glow><text.Icon size={28} color="#FFFFFF" /></IconTile></Pop>
         <Text accessibilityRole="header" style={[s.askTitle, { color: c.textPrimary }]}>{text.title}</Text>
         <Text style={[s.askBody, { color: c.textSecondary }]}>{text.body}</Text>
         <Button style={s.wide} title={text.yes} variant={danger ? 'danger' : 'primary'} onPress={confirm} />
@@ -125,7 +125,7 @@ function Menu({ chat, onClose, navigation }: Props & { chat: ConversationSummary
   return (
     <View style={[s.sheet, { backgroundColor: c.background, maxHeight: height * 0.88, paddingBottom: Math.max(insets.bottom, 16) }]}>
       <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel={t.close} hitSlop={{ top: 6, bottom: 6, left: 60, right: 60 }} style={[s.grab, { backgroundColor: c.textTertiary }]} />
-      <ScrollView bounces={false} showsVerticalScrollIndicator={false}>{body}</ScrollView>
+      <SheetScrollView bounces={false} showsVerticalScrollIndicator={false}>{body}</SheetScrollView>
     </View>
   );
 }
@@ -137,7 +137,6 @@ const s = StyleSheet.create({
   name: { flex: 1, fontSize: 19, lineHeight: 30, fontWeight: '700' },
   gap: { height: 14 },
   ask: { alignItems: 'center', paddingHorizontal: 20, paddingTop: 10 },
-  askIcon: { width: 64, height: 64, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   askTitle: { fontSize: 21, lineHeight: 31, fontWeight: '800', textAlign: 'center', marginTop: 14 },
   askBody: { fontSize: 15, lineHeight: 22, textAlign: 'center', marginTop: 6, marginBottom: 18 },
   wide: { alignSelf: 'stretch', marginBottom: 8 },

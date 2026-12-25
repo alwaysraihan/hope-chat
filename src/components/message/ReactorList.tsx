@@ -1,21 +1,20 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
-  FlatList,
   Image,
   Pressable,
   StyleSheet,
   Text,
   View,
   ListRenderItem,
-  PanResponder,
-  Animated as RNAnimated,
+  useWindowDimensions,
 } from 'react-native';
-import Animated, { FadeInUp } from 'react-native-reanimated';
-import { X } from 'lucide-react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { themedStyles, colorss } from '../../theme';
+import SheetModal, { SheetFlatList, SheetHandle } from '../../ui/SheetModal';
 import { useAppSelector } from '../../hooks/redux';
 import { selectAuthToken } from '../../redux/features/auth/authSlice';
+import EmojiGlyph from '../emoji/EmojiGlyph';
 import { fetchMessageReactions } from '../../services/chatService';
 
 //  Types
@@ -28,7 +27,7 @@ interface Reactor {
 }
 
 interface ReactorListProps {
-  onClose?: () => void;
+  onClose: () => void;
   reactors?: Reactor[];
   /** When given, the list is refreshed from the server so names/avatars are real. */
   chatId?: string;
@@ -49,6 +48,8 @@ export default function ReactorList({
   chatId,
   messageId,
 }: ReactorListProps) {
+  const { height } = useWindowDimensions();
+  const { bottom } = useSafeAreaInsets();
   const [activeFilter, setActiveFilter] = useState('ALL');
   const token = useAppSelector(selectAuthToken);
   const [remote, setRemote] = useState<Reactor[] | null>(null);
@@ -88,28 +89,6 @@ export default function ReactorList({
       };
     });
   }, [localReactors, remote]);
-
-  // Swipe the sheet down to dismiss.
-  const dragY = useRef(new RNAnimated.Value(0)).current;
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
-  const pan = useRef(
-    PanResponder.create({
-      onMoveShouldSetPanResponder: (_, g) => g.dy > 6 && Math.abs(g.dy) > Math.abs(g.dx),
-      onPanResponderMove: (_, g) => {
-        if (g.dy > 0) dragY.setValue(g.dy);
-      },
-      onPanResponderRelease: (_, g) => {
-        if (g.dy > 90 || g.vy > 0.8) {
-          RNAnimated.timing(dragY, { toValue: 600, duration: 160, useNativeDriver: true }).start(
-            () => onCloseRef.current?.(),
-          );
-        } else {
-          RNAnimated.spring(dragY, { toValue: 0, useNativeDriver: true }).start();
-        }
-      },
-    }),
-  ).current;
 
   const reactionGroups = reactors.reduce<Record<string, number>>((acc, r) => {
     acc[r.reaction] = (acc[r.reaction] ?? 0) + 1;
@@ -153,28 +132,19 @@ export default function ReactorList({
           {item.name}
         </Text>
       </View>
-      <Text style={styles.emoji}>{item.reaction}</Text>
+      <EmojiGlyph emoji={item.reaction} size={22} />
     </View>
   );
 
   const isEmpty = reactors.length === 0;
 
   return (
-    <Animated.View entering={FadeInUp.duration(250)} style={styles.overlay}>
-      <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
-      <RNAnimated.View style={[styles.sheet, { transform: [{ translateY: dragY }] }]}>
-        <View {...pan.panHandlers} style={styles.grabArea}>
-          <View style={styles.handle} />
-        </View>
+    <SheetModal visible onClose={onClose}>
+      <View style={[styles.sheet, { height: height * 0.45, paddingBottom: Math.max(bottom, 20) }]}>
+        <SheetHandle style={styles.handle} />
 
         <View style={styles.header}>
           <Text style={styles.title}>Reactions</Text>
-          <Pressable
-            onPress={onClose}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-          >
-            <X size={20} color={colorss.textPrimary} />
-          </Pressable>
         </View>
 
         {/* Filter chips */}
@@ -200,7 +170,7 @@ export default function ReactorList({
           ))}
         </View>
 
-        <FlatList
+        <SheetFlatList
           data={filtered}
           // A person can only hold one reaction, but include the emoji so a
           // malformed payload with duplicates still yields unique keys.
@@ -217,38 +187,24 @@ export default function ReactorList({
             ) : null
           }
         />
-      </RNAnimated.View>
-    </Animated.View>
+      </View>
+    </SheetModal>
   );
 }
 
 //  Styles
 
 const styles = themedStyles(() => StyleSheet.create({
-  overlay: {
-    flex: 1,
-    justifyContent: 'flex-end',
-    backgroundColor: 'rgba(0,0,0,0.4)',
-  },
   sheet: {
-    height: '45%',
     backgroundColor: colorss.white,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     paddingHorizontal: 16,
     paddingTop: 12,
-    paddingBottom: 20,
   },
   handle: {
-    width: 40,
-    height: 4,
-    backgroundColor: colorss.border,
-    borderRadius: 2,
-    alignSelf: 'center',
-  },
-  grabArea: {
-    paddingVertical: 8,
-    marginBottom: 6,
+    marginTop: 4,
+    marginBottom: 14,
   },
   header: {
     flexDirection: 'row',
@@ -336,8 +292,5 @@ const styles = themedStyles(() => StyleSheet.create({
     fontSize: 14,
     color: colorss.textPrimary,
     fontWeight: '500',
-  },
-  emoji: {
-    fontSize: 22,
   },
 }));

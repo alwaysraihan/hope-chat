@@ -3,13 +3,13 @@
  * anonymous Chithi says only that (the server never tells us who it was). Server: GET /api/v1/chirkut/sent.
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import FastImage from '@d11/react-native-fast-image';
 import { Reply } from 'lucide-react-native';
 import { SvgXml } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColors } from '../../context/ThemeContext';
-import { EmptyState, ErrorState } from '../../ui';
+import { EmptyState, ErrorState, Press } from '../../ui';
 import { fetchSentChirkut, sentTo, type SentChirkut } from '../../services/chirkutService';
 import type { ChithiLang } from '../../services/chithiLang';
 import { chirkutFont, chirkutFontSize, paperLook } from './ChirkutPaper';
@@ -89,14 +89,16 @@ export default function SentChithiList({ token, lang, ago, onOpen }: Props) {
         const to = sentTo(item, lang);
         const answered = item.reply ? L('They replied', 'উত্তর এসেছে') : null;
         return (
-          <Pressable
+          <Press
+            scale={0.97}
+            turn={`${index % 2 ? 1.2 : -1.2}deg`}
             onPress={() => onOpen(item)}
             accessibilityRole="button"
             accessibilityLabel={[to, item.body, answered, ago(item.createdAt)].filter(Boolean).join('. ')}
             testID={`chirkut-sent-${item.id}`}
             style={[
               st.tile,
-              { width: cardW, backgroundColor: t.cutout ? 'transparent' : t.paper, transform: [{ rotate: `${index % 2 ? 1.2 : -1.2}deg` }] },
+              { width: cardW, backgroundColor: t.cutout ? 'transparent' : t.paper },
               t.cutout && { shadowOpacity: 0, elevation: 0, paddingHorizontal: 22, paddingTop: 26 },
             ]}
           >
@@ -119,7 +121,7 @@ export default function SentChithiList({ token, lang, ago, onOpen }: Props) {
               {answered ? <Reply size={13} color={t.ink} /> : null}
               <Text style={[st.time, { color: t.ink }]} numberOfLines={1}>{answered ?? ago(item.createdAt)}</Text>
             </View>
-          </Pressable>
+          </Press>
         );
       }}
     />

@@ -19,9 +19,9 @@ import {
 type Props = NativeStackScreenProps<RootStackNavigatorParamList, 'Storage'>;
 
 const META: Record<StorageKey, { title: string; bg: string; Icon: typeof ImageIcon }> = {
-  media: { title: 'Photos and videos', bg: '#FF9F0A', Icon: ImageIcon },
+  media: { title: 'Photos and Videos', bg: '#FF9F0A', Icon: ImageIcon },
   files: { title: 'Files', bg: '#0A84FF', Icon: FileText },
-  voice: { title: 'Voice messages', bg: '#7C5CFF', Icon: Mic },
+  voice: { title: 'Voice Messages', bg: '#7C5CFF', Icon: Mic },
 };
 
 const StorageScreen: React.FC<Props> = ({ navigation }) => {
@@ -50,7 +50,7 @@ const StorageScreen: React.FC<Props> = ({ navigation }) => {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
-      <NavHeader title="Data and storage" onBack={() => navigation.goBack()} />
+      <NavHeader title="Data and Storage" onBack={() => navigation.goBack()} />
       <ScrollView showsVerticalScrollIndicator={false}>
         <Text
           accessibilityLabel={cats ? `${formatBytes(total)} used on this phone` : 'Calculating'}

@@ -1,16 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import SheetModal from '../../ui/SheetModal';
+import SheetModal, { SheetFlatList, SheetHandle } from '../../ui/SheetModal';
 import {
   ActivityIndicator,
-  FlatList,
-  Pressable,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from 'react-native';
 import FastImage from '@d11/react-native-fast-image';
-import { X } from 'lucide-react-native';
 
 import { useAppSelector } from '../../hooks/redux';
 import { selectHopenityProfile } from '../../redux/features/auth/authSlice';
@@ -203,7 +200,7 @@ export const ShopSheet: React.FC<Props> = ({
         return <View style={styles.center}><Text style={[styles.errorText, { color: subColor }]}>Your cart is empty.</Text></View>;
       }
       return (
-        <FlatList
+        <SheetFlatList
           data={cartItems}
           keyExtractor={(item, index) => `${item.id}:${index}`}
           renderItem={({ item, index }) =>
@@ -226,7 +223,7 @@ export const ShopSheet: React.FC<Props> = ({
         return <View style={styles.center}><Text style={[styles.errorText, { color: subColor }]}>No purchases yet.</Text></View>;
       }
       return (
-        <FlatList
+        <SheetFlatList
           data={purchases}
           keyExtractor={(item, index) => `${item.productId ?? item.name}:${index}`}
           renderItem={({ item, index }) =>
@@ -248,7 +245,7 @@ export const ShopSheet: React.FC<Props> = ({
       return <View style={styles.center}><Text style={[styles.errorText, { color: subColor }]}>No products found in your shop.</Text></View>;
     }
     return (
-      <FlatList
+      <SheetFlatList
         data={products}
         keyExtractor={p => p._id}
         renderItem={({ item }) =>
@@ -268,11 +265,9 @@ export const ShopSheet: React.FC<Props> = ({
   return (
     <SheetModal visible={visible} onClose={onClose}>
       <View style={[styles.sheet, { backgroundColor: bg, borderColor: border }]}>
+        <SheetHandle style={{ marginTop: 10 }} />
         <View style={[styles.header, { borderBottomColor: border }]}>
           <Text style={[styles.headerTitle, { color: textColor }]}>Shop</Text>
-          <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
-            <X size={20} color={subColor} />
-          </TouchableOpacity>
         </View>
 
         <View style={[styles.tabBar, { borderBottomColor: border }]}>
@@ -322,7 +317,6 @@ const styles = themedStyles(() => StyleSheet.create({
     borderBottomWidth: 1,
   },
   headerTitle: { fontSize: 16, fontWeight: '700' },
-  closeBtn: { padding: 4 },
   tabBar: {
     flexDirection: 'row',
     borderBottomWidth: 1,

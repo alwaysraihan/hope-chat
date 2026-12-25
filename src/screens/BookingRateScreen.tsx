@@ -25,7 +25,7 @@ export default function BookingRateScreen() {
   const tone = useBookingTones();
   const { params } = useRoute<RouteProp<RootStackNavigatorParamList, 'BookingRate'>>();
   const { booking, loading, token } = useBooking(params?.bookingId);
-  const peer = usePeerInfo(booking?.calleeId);
+  const peer = usePeerInfo(booking?.calleeId, booking?.callee);
   const [stars, setStars] = useState(0);
   const [busy, setBusy] = useState(false);
   const [reporting, setReporting] = useState(false);

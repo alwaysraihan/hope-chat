@@ -117,7 +117,7 @@ const DisappearingMessagesScreen: React.FC<Props> = ({ navigation, route }) => {
   return (
     <View style={styles.safeArea}>
       <NavHeader
-        title="Disappearing messages"
+        title="Disappearing Messages"
         onBack={() => navigation.goBack()}
         right={saving ? <ActivityIndicator size="small" color={colorss.primary} /> : undefined}
       />

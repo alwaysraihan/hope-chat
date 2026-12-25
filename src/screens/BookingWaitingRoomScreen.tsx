@@ -18,8 +18,7 @@ import type { RootStackNavigatorParamList } from '../types/navigators';
 import { useBooking, usePeerInfo } from '../components/booking/caller/useBooking';
 import { fmtTime, useNow } from '../components/booking/caller/format';
 import { getCreatorBookingMetaSync, getCreatorPresence } from '../services/v2/bookingCaller';
-import { getChatForBooking } from '../services/bookingChatMap';
-import { getOrCreatePeerChatWithInfo } from '../services/chatService';
+import { bookingChatParams } from '../services/bookingChat';
 import { Toast } from '../components/Toast';
 
 export default function BookingWaitingRoomScreen() {
@@ -28,7 +27,7 @@ export default function BookingWaitingRoomScreen() {
   const insets = useSafeAreaInsets();
   const { params } = useRoute<RouteProp<RootStackNavigatorParamList, 'BookingWaitingRoom'>>();
   const { booking, token } = useBooking(params?.bookingId);
-  const peer = usePeerInfo(booking?.calleeId);
+  const peer = usePeerInfo(booking?.calleeId, booking?.callee);
   const now = useNow(1000);
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [camOn, setCamOn] = useState(true);
@@ -77,21 +76,13 @@ export default function BookingWaitingRoomScreen() {
     if (!booking || !token || joining) return;
     setJoining(true);
     try {
-      const info = await getOrCreatePeerChatWithInfo(booking.calleeId, token);
-      const chatId = getChatForBooking(booking.id) ?? info?.chatId;
-      if (!chatId) {
+      const params = await bookingChatParams(booking, 'caller', token, peer);
+      if (!params) {
         Toast.error('Could not open the call. Please try again.');
         return;
       }
       stream?.getTracks().forEach(t => t.stop());
-      nav.navigate('Inbox', {
-        conversationId: chatId,
-        displayName: info?.peerName,
-        avatarUrl: info?.peerAvatarUrl ?? null,
-        bookingId: booking.id,
-        messagingEnabled: booking.messagingEnabled,
-        isGroupBooking: booking.callType === 'group',
-      });
+      nav.navigate('Inbox', params);
     } finally {
       setJoining(false);
     }

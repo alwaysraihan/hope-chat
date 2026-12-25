@@ -20,7 +20,7 @@ const OptionModal = ({
   onConfirm: () => void;
 }) => {
   return (
-    <Modal transparent animationType="fade" visible={visible}>
+    <Modal transparent animationType="fade" visible={visible} onRequestClose={onCancel}>
       <View style={styles.centerModal}>
         <View style={styles.modalBox}>
           <Text style={styles.modalTitle}>{title}</Text>

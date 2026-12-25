@@ -21,12 +21,19 @@ import {
   ViewStyle,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ChevronLeft, ChevronRight, Search } from 'lucide-react-native';
+import { ChevronLeft, ChevronRight, Search, type LucideIcon } from 'lucide-react-native';
 import { useAppTheme, useColors } from '../context/ThemeContext';
 import { ONLINE, radius, type } from './tokens';
 import { useT } from '../hooks/useT';
+import Animated, { useAnimatedStyle } from 'react-native-reanimated';
+import { IconTile } from './IconTile';
+import { Bump, Pop, Press, usePressValue } from './motion';
+import { haptic } from './haptics';
 
 export * from './tokens';
+export { IconTile } from './IconTile';
+export { Press, Pop, Waves } from './motion';
+export { haptic } from './haptics';
 
 /* ─── Headers ─────────────────────────────────────────────────────────────── */
 
@@ -134,18 +141,16 @@ export function IconButton({
   style?: StyleProp<ViewStyle>;
 }) {
   return (
-    <Pressable
+    <Press
+      scale={0.86}
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={label}
       hitSlop={6}
-      style={({ pressed }) => [
-        { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: tint, opacity: pressed ? 0.6 : 1 },
-        style,
-      ]}
+      style={[{ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: tint }, style]}
     >
       {icon}
-    </Pressable>
+    </Press>
   );
 }
 
@@ -176,10 +181,10 @@ export function SearchField({
   const icon = <Search size={18} color={c.textSecondary} />;
   if (onPress) {
     return (
-      <Pressable onPress={onPress} style={[box, style]} accessibilityRole="search">
+      <Press scale={0.98} onPress={onPress} style={[box, style]} accessibilityRole="search">
         {icon}
         <Text style={{ color: c.textSecondary, fontSize: 15.5 }}>{placeholder}</Text>
-      </Pressable>
+      </Press>
     );
   }
   return (
@@ -196,26 +201,31 @@ export function SearchField({
   );
 }
 
-export function Chip({ label, active, onPress }: { label: string; active?: boolean; onPress?: () => void }) {
+export function Chip({ label, active, onPress, icon: Icon }: { label: string; active?: boolean; onPress?: () => void; icon?: LucideIcon | null }) {
   const c = useColors();
   return (
-    <Pressable
+    <Press
+      scale={0.93}
+      feel={active ? undefined : 'select'}
       onPress={onPress}
       accessibilityRole="button"
       accessibilityState={{ selected: !!active }}
       // 34pt visual height; hitSlop brings the tap target to 44pt (WCAG 2.5.8 / Apple HIG).
       hitSlop={{ top: 5, bottom: 5 }}
-      style={({ pressed }) => ({
+      style={{
         height: 34,
         paddingHorizontal: 14,
         borderRadius: 17,
+        flexDirection: 'row',
+        alignItems: 'center',
         justifyContent: 'center',
+        gap: 6,
         backgroundColor: active ? c.textPrimary : c.surface2, // surface matches grey screen backgrounds
-        transform: [{ scale: pressed ? 0.95 : 1 }],
-      })}
+      }}
     >
+      {Icon ? <Icon size={16} strokeWidth={2.2} color={active ? c.white : c.textPrimary} /> : null}
       <Text style={{ fontSize: 14, fontWeight: '600', color: active ? c.white : c.textPrimary }}>{label}</Text>
-    </Pressable>
+    </Press>
   );
 }
 
@@ -278,25 +288,28 @@ export function Row({
   first?: boolean;
 }) {
   const c = useColors();
+  const { p, handlers } = usePressValue();
+  const lit = useAnimatedStyle(() => ({ opacity: Math.max(0, p.value) }));
+  const grown = useAnimatedStyle(() => ({ transform: [{ scale: 1 + 0.12 * p.value }] }));
+  const nudged = useAnimatedStyle(() => ({ transform: [{ translateX: 4 * p.value }] }));
   return (
     <Pressable
-      onPress={toggle ? () => !toggle.disabled && toggle.onChange(!toggle.value) : onPress}
+      {...handlers}
+      // A finger passing over while scrolling does not light the row.
+      unstable_pressDelay={50}
+      onPress={toggle ? () => { if (!toggle.disabled) { haptic('select'); toggle.onChange(!toggle.value); } } : onPress}
       disabled={toggle ? !!toggle.disabled : !onPress}
       accessibilityRole={toggle ? 'switch' : onPress ? 'button' : undefined}
       accessibilityLabel={toggle ? (subtitle ? `${title}, ${subtitle}` : title) : undefined}
       accessibilityState={toggle ? { checked: toggle.value, disabled: !!toggle.disabled } : undefined}
-      style={({ pressed }) => ({
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 12,
-        paddingHorizontal: 14,
-        minHeight: 52,
-        backgroundColor: pressed ? c.surface2 : 'transparent',
-      })}
+      style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, minHeight: 52 }}
     >
+      <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: c.surface2 }, lit]} />
       {!first ? <View style={{ position: 'absolute', top: 0, left: icon ? 58 : 14, right: 0, height: 0.5, backgroundColor: c.hairline }} /> : null}
       {icon ? (
-        <View style={{ width: 32, height: 32, borderRadius: 9, alignItems: 'center', justifyContent: 'center', backgroundColor: iconBg ?? 'transparent' }}>{icon}</View>
+        <Animated.View style={grown}>
+          {iconBg ? <IconTile color={iconBg}>{icon}</IconTile> : <View style={{ width: 32, height: 32, alignItems: 'center', justifyContent: 'center' }}>{icon}</View>}
+        </Animated.View>
       ) : null}
       <View style={{ flex: 1, paddingVertical: 10 }}>
         <Text style={{ fontSize: 15.5, fontWeight: '500', color: destructive ? c.error : c.textPrimary }}>{title}</Text>
@@ -309,7 +322,7 @@ export function Row({
           <Switch accessible={false} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden value={toggle.value} onValueChange={toggle.onChange} disabled={toggle.disabled} trackColor={{ true: c.success, false: c.switchOff }} />
         </View>
       ) : chevron ? (
-        <ChevronRight size={18} color={c.textTertiary} />
+        <Animated.View style={nudged}><ChevronRight size={18} color={c.textTertiary} /></Animated.View>
       ) : null}
     </Pressable>
   );
@@ -343,11 +356,11 @@ export function Button({
   const bg = { primary: c.primaryStrong, secondary: c.surface, plain: 'transparent', danger: c.error, dark: c.textPrimary }[variant];
   const fg = { primary: '#FFFFFF', secondary: c.textPrimary, plain: isDark ? c.primary : c.primaryStrong /* #FF4E8C is ~3:1 on light grey */, danger: '#FFFFFF', dark: c.white }[variant];
   return (
-    <Pressable
+    <Press
       onPress={onPress}
       disabled={disabled || loading}
       accessibilityRole="button"
-      style={({ pressed }) => [
+      style={[
         {
           height: h,
           borderRadius: h / 2,
@@ -357,7 +370,7 @@ export function Button({
           alignItems: 'center',
           justifyContent: 'center',
           gap: 8,
-          opacity: disabled ? 0.45 : pressed ? 0.8 : 1,
+          opacity: disabled ? 0.45 : 1,
         },
         style,
       ]}
@@ -372,7 +385,7 @@ export function Button({
       >
         {title}
       </Text>
-    </Pressable>
+    </Press>
   );
 }
 
@@ -442,9 +455,9 @@ export function CountBadge({ count, muted }: { count: number; muted?: boolean })
   const c = useColors();
   if (!count) return null;
   return (
-    <View style={{ minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 6, backgroundColor: muted ? c.textTertiary : c.primaryStrong, alignItems: 'center', justifyContent: 'center' }}>
+    <Bump value={count} style={{ minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 6, backgroundColor: muted ? c.textTertiary : c.primaryStrong, alignItems: 'center', justifyContent: 'center' }}>
       <Text style={{ color: '#fff', fontSize: 12, fontWeight: '700' }}>{count > 99 ? '99+' : count}</Text>
-    </View>
+    </Bump>
   );
 }
 
@@ -470,9 +483,9 @@ export function Card({ children, style, onPress }: { children: React.ReactNode; 
   const c = useColors();
   const s: StyleProp<ViewStyle> = [{ borderRadius: radius.card, backgroundColor: c.cardBg, padding: 14 }, style];
   return onPress ? (
-    <Pressable onPress={onPress} style={({ pressed }) => [s, { opacity: pressed ? 0.85 : 1 }]}>
+    <Press scale={0.98} onPress={onPress} style={s}>
       {children}
-    </Pressable>
+    </Press>
   ) : (
     <View style={s}>{children}</View>
   );
@@ -483,7 +496,7 @@ export function EmptyState({ icon, title, body, action, good }: { icon?: React.R
   const c = useColors();
   return (
     <View style={{ alignItems: 'center', paddingHorizontal: 32, paddingVertical: 48, gap: 8 }}>
-      {icon ? <View style={{ width: 88, height: 88, borderRadius: 44, alignItems: 'center', justifyContent: 'center', marginBottom: 10, backgroundColor: good ? c.success + '26' : c.cardBg }}>{icon}</View> : null}
+      {icon ? <Pop style={{ width: 88, height: 88, borderRadius: 44, alignItems: 'center', justifyContent: 'center', marginBottom: 10, backgroundColor: good ? c.success + '26' : c.cardBg }}>{icon}</Pop> : null}
       <Text style={[type.headline, { color: c.textPrimary, textAlign: 'center' }]}>{title}</Text>
       {body ? <Text style={[type.sub, { color: c.textSecondary, textAlign: 'center' }]}>{body}</Text> : null}
       {action ? <View style={{ marginTop: 14, alignSelf: 'stretch' }}>{action}</View> : null}

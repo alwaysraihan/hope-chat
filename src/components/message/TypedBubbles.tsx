@@ -1,5 +1,6 @@
 import React from 'react';
-import { Image, Linking, Pressable, Text, View } from 'react-native';
+import FastImage from '@d11/react-native-fast-image';
+import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Download, Forward, Phone, UserRound } from 'lucide-react-native';
 import { useColors } from '../../context/ThemeContext';
 import { formatBytes } from '../../services/v2/storage';
@@ -98,12 +99,13 @@ export function StickerBubble({ meta, isGif, isOwn, autoDownload }: { meta: Meta
     return <DownloadPlaceholder label={isGif ? 'GIF' : 'Sticker'} sizeBytes={num(meta, 'size', 'bytes')} onPress={() => setForced(true)} width={width} height={height} />;
   }
   return (
-    <Image
+    <FastImage
       source={{ uri: url }}
-      style={{ width, height }}
-      resizeMode="contain"
-      accessible
+      style={[isGif && styles.gif, { width, height } as object]}
+      resizeMode={isGif ? FastImage.resizeMode.cover : FastImage.resizeMode.contain}
       accessibilityLabel={isGif ? 'GIF' : 'Sticker'}
     />
   );
 }
+
+const styles = StyleSheet.create({ gif: { borderRadius: 16 } });

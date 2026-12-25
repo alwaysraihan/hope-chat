@@ -20,8 +20,7 @@ import { fmtDay, fmtTime, waitingRoomOpensAt } from '../components/booking/calle
 import { useBooking, usePeerInfo } from '../components/booking/caller/useBooking';
 import { V2_MOCKS_ENABLED } from '../services/v2/mockFlag';
 import { confirmDeadline, getCreatorBookingMeta, getRefundPreview, type CreatorBookingMeta } from '../services/v2/bookingCaller';
-import { getOrCreatePeerChatWithInfo } from '../services/chatService';
-import { getChatForBooking } from '../services/bookingChatMap';
+import { bookingChatParams } from '../services/bookingChat';
 import { statusWord } from '../components/booking/browse/status';
 import { Toast } from '../components/Toast';
 
@@ -31,7 +30,7 @@ export default function BookingConfirmedScreen() {
   const insets = useSafeAreaInsets();
   const { params } = useRoute<RouteProp<RootStackNavigatorParamList, 'BookingConfirmed'>>();
   const { booking, loading, token } = useBooking(params?.bookingId);
-  const peer = usePeerInfo(booking?.calleeId);
+  const peer = usePeerInfo(booking?.calleeId, booking?.callee);
   const profile = useAppSelector(selectHopenityProfile);
   const authToken = useAppSelector(selectAuthToken) ?? token;
   const cur = currencyForCountry(profile?.country);
@@ -63,20 +62,12 @@ export default function BookingConfirmedScreen() {
     if (!booking || !authToken || opening) return;
     setOpening(true);
     try {
-      const info = await getOrCreatePeerChatWithInfo(booking.calleeId, authToken);
-      const chatId = getChatForBooking(booking.id) ?? info?.chatId;
-      if (!chatId) {
+      const params = await bookingChatParams(booking, 'caller', authToken, peer);
+      if (!params) {
         Toast.error('Could not open the chat. Please try again.');
         return;
       }
-      nav.navigate('Inbox', {
-        conversationId: chatId,
-        displayName: info?.peerName ?? peer?.name,
-        avatarUrl: info?.peerAvatarUrl ?? peer?.avatarUrl ?? null,
-        bookingId: booking.id,
-        messagingEnabled: booking.messagingEnabled,
-        isGroupBooking: booking.callType === 'group',
-      });
+      nav.navigate('Inbox', params);
     } finally {
       setOpening(false);
     }
@@ -97,11 +88,11 @@ export default function BookingConfirmedScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: c.surface }}>
-      <NavHeader title={booked ? 'Booked' : waiting || cancelling ? 'Booking request' : 'Booking'} onBack={() => nav.navigate('MyBookings')} />
+      <NavHeader title={booked ? 'Booked' : waiting || cancelling ? 'Booking Request' : 'Booking'} onBack={() => nav.navigate('MyBookings')} />
       <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 170 }} showsVerticalScrollIndicator={false}>
         {!booked ? (
           <View style={{ paddingTop: 14 }}>
-            <CreatorHead name={peer?.name ?? ''} uri={peer?.avatarUrl} sub={booking ? `Video call · ${booking.durationMinutes} min` : undefined} />
+            <CreatorHead name={peer?.name ?? ''} uri={peer?.avatarUrl} sub={booking ? `Call · ${booking.durationMinutes} min` : undefined} />
             <View style={{ marginHorizontal: 14, marginBottom: 12, borderRadius: 22, backgroundColor: c.cardBg, padding: 16 }}>
               <StatusChip kind={closed && word && word.kind !== 'busy' ? word.kind : 'wait'} label={cancelling ? 'Cancel requested' : closed && word ? word.label : missed ? 'No answer in time' : 'Waiting for approval'} />
               <Text style={{ fontSize: 20, fontWeight: '800', color: c.textPrimary, marginTop: 12 }}>
@@ -134,7 +125,7 @@ export default function BookingConfirmedScreen() {
             <View style={{ alignItems: 'center', marginBottom: 14 }}>
               <StatusChip kind="ok" label="Confirmed" />
             </View>
-            <SectionLabel>What happens next</SectionLabel>
+            <SectionLabel>What Happens Next</SectionLabel>
             <KeyValues
               rows={[
                 ['Reminder', '1 hour before'],

@@ -1,3 +1,4 @@
+import { reportPickerError } from '../utils/permissions';
 import React, { useState } from 'react';
 import { View, Text, TextInput, Pressable, ScrollView, Image } from 'react-native';
 import { Toast } from '../components/Toast';
@@ -39,7 +40,7 @@ const GroupSetupScreen: React.FC<Props> = ({ navigation, route }) => {
       mediaType: 'photo',
       selectionLimit: 1,
     });
-    if (res.didCancel || !res.assets?.[0]?.uri) return;
+    if (res.didCancel || reportPickerError('photos', res) || !res.assets?.[0]?.uri) return;
     setPhotoUri(res.assets[0].uri ?? null);
   };
 
@@ -125,7 +126,7 @@ const GroupSetupScreen: React.FC<Props> = ({ navigation, route }) => {
 
   return (
     <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: colorss.background }}>
-      <NavHeader title="New group" onBack={() => navigation.goBack()} />
+      <NavHeader title="New Group" onBack={() => navigation.goBack()} />
       <StepBar step={2} total={2} label="Name the group" />
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 40 }}>
         <View style={{ alignItems: 'center', paddingTop: 8, paddingBottom: 18 }}>
@@ -156,7 +157,7 @@ const GroupSetupScreen: React.FC<Props> = ({ navigation, route }) => {
 
         <Text style={{ color: colorss.textSecondary, fontSize: 13, textAlign: 'center', marginTop: 14, paddingHorizontal: 24 }}>{preview}</Text>
 
-        <SectionLabel>Who can add people</SectionLabel>
+        <SectionLabel>Who Can Add People</SectionLabel>
         <Choice options={ADD} value={whoCanAdd} onChange={setWhoCanAdd} />
 
         <Button

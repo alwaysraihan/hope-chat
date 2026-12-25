@@ -8,18 +8,15 @@
  */
 import { CameraRoll } from '@react-native-camera-roll/camera-roll';
 import FastImage from '@d11/react-native-fast-image';
-import { ArrowDownToLine, ChevronRight, CircleFadingPlus, Flag, Gift, MoreVertical, Reply, Share2, Trash2, UserX, X } from 'lucide-react-native';
+import { ArrowDownToLine, ChevronRight, CircleFadingPlus, Flag, Gift, MoreVertical, Reply, Share2, Trash2, UserX } from 'lucide-react-native';
 import { NavHeader, IconButton, Button } from '../ui';
 import React, { useEffect, useRef, useState } from 'react';
+import SheetModal, { SheetHandle, SheetScrollView } from '../ui/SheetModal';
 import {
   ActivityIndicator,
   DeviceEventEmitter,
   Image,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -585,17 +582,12 @@ const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
         </>
       ) : null}
 
-      <Modal visible={addressing && !!note?.gift} transparent animationType="slide" onRequestClose={() => setAddressing(false)}>
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={s.sheetBackdrop}>
-          <Pressable style={StyleSheet.absoluteFill} onPress={() => setAddressing(false)} />
+      <SheetModal visible={addressing && !!note?.gift} onClose={() => setAddressing(false)}>
           {note?.gift ? (
             <View style={[s.sheet, { maxHeight: '88%', paddingBottom: kbUp ? 12 : insets.bottom + 16, backgroundColor: isDark ? '#1F1B17' : '#FFFFFF' }]}>
-              <View style={s.grab} />
+              <SheetHandle style={s.grab} />
               <View style={s.sheetHead}>
                 <Text style={[s.sheetTitle, { color: ink }]}>{L('Where should we send it?', 'কোথায় পাঠাবো?')}</Text>
-                <Pressable onPress={() => setAddressing(false)} hitSlop={10} accessibilityRole="button" accessibilityLabel="Close">
-                  <X size={22} color={ink} />
-                </Pressable>
               </View>
               <View style={[s.sheetGift, isDark && { backgroundColor: '#2A1E24' }]}>
                 {note.gift.item?.image ? <FastImage source={{ uri: note.gift.item.image }} style={s.sheetGiftImg} /> : <Text style={{ fontSize: 30 }}>🎁</Text>}
@@ -606,7 +598,7 @@ const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
                   </Text>
                 </View>
               </View>
-              <ScrollView keyboardShouldPersistTaps="handled" style={{ flexShrink: 1 }}>
+              <SheetScrollView keyboardShouldPersistTaps="handled" style={{ flexShrink: 1 }}>
                 <Field label={L('Full name', 'পুরো নাম')} value={addr.name} onChange={(v) => setAddr(a => ({ ...a, name: v }))} auto="name" />
                 <Field label={L('Phone', 'ফোন')} value={addr.phone} onChange={(v) => setAddr(a => ({ ...a, phone: v }))} keyboard="phone-pad" auto="tel" bad={!!addr.phone.trim() && !phoneOk} />
                 <Field label={L('House, road, building', 'বাসা, রাস্তা, বিল্ডিং')} value={addr.address} onChange={(v) => setAddr(a => ({ ...a, address: v }))} multiline auto="street-address" />
@@ -620,7 +612,7 @@ const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
                 </View>
                 <Field label={L('Postcode (optional)', 'পোস্টকোড (ঐচ্ছিক)')} value={addr.postcode ?? ''} onChange={(v) => setAddr(a => ({ ...a, postcode: v }))} keyboard="number-pad" auto="postal-code" />
                 <Field label={L('Note for the rider (optional)', 'ডেলিভারি ম্যানের জন্য নোট (ঐচ্ছিক)')} value={addr.note ?? ''} onChange={(v) => setAddr(a => ({ ...a, note: v }))} />
-              </ScrollView>
+              </SheetScrollView>
               <Pressable
                 onPress={() => void submitAccept()}
                 disabled={!addrOk || giftBusy}
@@ -632,8 +624,7 @@ const ChirkutNoteScreen: React.FC<{ navigation: any; route: any }> = ({ navigati
               </Pressable>
             </View>
           ) : null}
-        </KeyboardAvoidingView>
-      </Modal>
+      </SheetModal>
     </View>
   );
 };
@@ -740,7 +731,6 @@ const s = StyleSheet.create({
   quoteHead: { fontSize: 12.5, fontWeight: '700', marginBottom: 2 },
   quoteText: { fontSize: 16.5, lineHeight: 28, paddingTop: 2 },
   quoteMore: { fontSize: 12.5, marginTop: 2 },
-  sheetBackdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(17,17,24,0.55)' },
   sheet: { borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: 18 },
   sheetHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   sheetTitle: { fontSize: 20, fontWeight: '800' },

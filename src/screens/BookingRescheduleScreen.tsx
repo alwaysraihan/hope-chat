@@ -43,7 +43,7 @@ export default function BookingRescheduleScreen() {
   const insets = useSafeAreaInsets();
   const { params } = useRoute<RouteProp<RootStackNavigatorParamList, 'BookingReschedule'>>();
   const { booking, loading, token } = useBooking(params?.bookingId);
-  const peer = usePeerInfo(booking?.calleeId);
+  const peer = usePeerInfo(booking?.calleeId, booking?.callee);
   const [profile, setProfile] = useState<PremiumCallProfile | null>(null);
   const [profileDone, setProfileDone] = useState(false);
   const [existing, setExisting] = useState<{ scheduledAt: string; durationMinutes: number }[]>([]);
@@ -112,7 +112,7 @@ export default function BookingRescheduleScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: c.surface }}>
-      <NavHeader title="Change the time" onBack={() => nav.goBack()} />
+      <NavHeader title="Change the Time" onBack={() => nav.goBack()} />
       {!booking ? (
         <EmptyState title="Booking not found" />
       ) : (

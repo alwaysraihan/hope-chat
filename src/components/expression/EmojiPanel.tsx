@@ -1,6 +1,8 @@
 import React, { useMemo, useState } from 'react';
+import { SheetFlatList } from '../../ui/SheetModal';
 import { FlatList, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { Check, Search, X } from 'lucide-react-native';
+import EmojiGlyph from '../emoji/EmojiGlyph';
 import { useColors } from '../../hooks/useColors';
 import {
   EMOJI_CATEGORIES,
@@ -9,6 +11,7 @@ import {
   SKIN_TONE_SWATCHES,
   addRecentEmoji,
   applySkinTone,
+  canTone,
   getExpressionPrefs,
   searchEmoji,
   setExpressionPrefs,
@@ -46,7 +49,7 @@ export default function EmojiPanel({ onPick, height = 300, hideTone, noRecents }
       return hits.length ? [{ name: 'Results', items: hits.map(h => ({ e: toned(h.e, h.tone), label: h.k.split(' ')[0] })) }] : [];
     }
     const out: Section[] = [];
-    if (hasRecents) out.push({ name: 'Recently used', items: recents.map(e => ({ e, label: 'Recent emoji' })) });
+    if (hasRecents) out.push({ name: 'Recently used', items: recents.map(e => ({ e: canTone(e) ? applySkinTone(e.replace(/[\u{1F3FB}-\u{1F3FF}]/gu, ''), tone) : e, label: 'Recent emoji' })) });
     EMOJI_CATEGORIES.forEach(k => out.push({ name: k.name, items: k.items.map(i => ({ e: toned(i.e, i.tone), label: i.k.split(' ')[0] })) }));
     return out;
   }, [q, tone, recents, hasRecents]);
@@ -103,7 +106,7 @@ export default function EmojiPanel({ onPick, height = 300, hideTone, noRecents }
               accessibilityLabel={t.name}
               style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderBottomWidth: 2.5, borderBottomColor: i === activeTab ? c.primaryStrong : 'transparent' }}
             >
-              <Text style={{ fontSize: 22 }}>{t.icon}</Text>
+              <EmojiGlyph emoji={t.icon} size={21} />
             </Pressable>
           ))}
         </ScrollView>
@@ -121,7 +124,7 @@ export default function EmojiPanel({ onPick, height = 300, hideTone, noRecents }
           </View>
         </View>
       ) : (
-        <FlatList
+        <SheetFlatList
           ref={listRef}
           data={rows}
           keyExtractor={r => r.key}
@@ -134,7 +137,7 @@ export default function EmojiPanel({ onPick, height = 300, hideTone, noRecents }
               <View style={{ flexDirection: 'row', paddingHorizontal: 8 }}>
                 {item.items!.map((it: Section['items'][number], i: number) => (
                   <Pressable key={`${it.e}-${i}`} onPress={() => pick(it.e)} accessibilityRole="button" accessibilityLabel={`${it.e} ${it.label}`} style={{ flex: 1 / COLS, height: 44, alignItems: 'center', justifyContent: 'center' }}>
-                    <Text style={{ fontSize: 26, lineHeight: 34, minWidth: 38, textAlign: 'center' }}>{it.e}</Text>
+                    <EmojiGlyph emoji={it.e} size={27} />
                   </Pressable>
                 ))}
                 {item.items!.length < COLS ? <View style={{ flex: (COLS - item.items!.length) / COLS }} /> : null}
@@ -149,7 +152,13 @@ export default function EmojiPanel({ onPick, height = 300, hideTone, noRecents }
           {SKIN_TONE_SWATCHES.map((col, i) => (
             <Pressable
               key={col}
-              onPress={() => { setTone(i); setExpressionPrefs({ skinTone: i }); }}
+              onPress={() => {
+                setTone(i);
+                setExpressionPrefs({ skinTone: i });
+                // Faces have no skin tone: show the hands, where the choice can be seen.
+                const hands = tabs.findIndex(x => x.name === 'Hands');
+                if (!q && hands >= 0) jump(hands);
+              }}
               accessibilityRole="button"
               accessibilityLabel={`${SKIN_TONE_NAMES[i]}${i === tone ? ', selected' : ''}`}
               accessibilityState={{ selected: i === tone }}

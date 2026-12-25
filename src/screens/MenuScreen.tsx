@@ -237,7 +237,7 @@ const MenuScreen: React.FC<Props> = ({ navigation }) => {
             first
             iconBg="#FF9F0A"
             icon={<CalendarDays {...ic} />}
-            title="My bookings"
+            title="My Bookings"
             onPress={() => navigation.navigate('MyBookings')}
           />
           <Row
@@ -254,27 +254,27 @@ const MenuScreen: React.FC<Props> = ({ navigation }) => {
           />
         </Group>
 
-        <SectionLabel>For creators</SectionLabel>
+        <SectionLabel>For Creators</SectionLabel>
         <Group>
           <Row
             first
             iconBg="#7C5CFF"
             icon={<Video {...ic} />}
-            title="Your bookings today"
+            title="Your Bookings Today"
             subtitle="Dashboard for your calls"
             onPress={() => navigation.navigate('CreatorDashboard')}
           />
           <Row
             iconBg="#1FB37A"
             icon={<CalendarCheck {...ic} />}
-            title="Booking rules"
+            title="Booking Rules"
             subtitle="Prices, hours and buffers"
             onPress={() => navigation.navigate('BookingRules')}
           />
           <Row
             iconBg="#FF4E8C"
             icon={<Phone {...ic} />}
-            title="Premium call setup"
+            title="Premium Call Setup"
             onPress={() => navigation.navigate('PremiumCallSetup')}
           />
         </Group>
@@ -317,7 +317,7 @@ const MenuScreen: React.FC<Props> = ({ navigation }) => {
             first
             iconBg="#FF9F0A"
             icon={<Bookmark {...ic} />}
-            title="Saved messages"
+            title="Saved Messages"
             onPress={() => navigation.navigate('SavedMessages')}
           />
           <Row
@@ -335,37 +335,37 @@ const MenuScreen: React.FC<Props> = ({ navigation }) => {
           <Row
             iconBg="#1FB37A"
             icon={<Lock {...ic} />}
-            title="Locked chats"
+            title="Locked Chats"
             onPress={() => navigation.navigate('ChatLockedChats')}
           />
           <Row
             iconBg="#636366"
             icon={<EyeOff {...ic} />}
-            title="Hidden chats"
+            title="Hidden Chats"
             onPress={() => navigation.navigate('HiddenChatsSettings')}
           />
           <Row
             iconBg="#FF4E8C"
             icon={<Zap {...ic} />}
-            title="Quick replies"
+            title="Quick Replies"
             onPress={() => navigation.navigate('QuickReplies')}
           />
           <Row
             iconBg="#5E5CE6"
             icon={<Gauge {...ic} />}
-            title="Data saver"
+            title="Data Saver"
             onPress={() => navigation.navigate('DataSaver')}
           />
           <Row
             iconBg="#C68A3E"
             icon={<Smile {...ic} />}
-            title="Sticker store"
+            title="Sticker Store"
             onPress={() => navigation.navigate('StickerStore')}
           />
           <Row
             iconBg="#FF453A"
             icon={<Megaphone {...ic} />}
-            title="Ad preferences"
+            title="Ad Preferences"
             onPress={() => navigation.navigate('AdPreferences')}
           />
         </Group>
@@ -393,7 +393,7 @@ const MenuScreen: React.FC<Props> = ({ navigation }) => {
             first
             iconBg="#5E5CE6"
             icon={<Moon {...ic} />}
-            title="Dark mode"
+            title="Dark Mode"
             toggle={{ value: isDark, onChange: () => toggleDarkMode() }}
           />
           <Row

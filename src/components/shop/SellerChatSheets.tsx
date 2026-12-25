@@ -31,12 +31,12 @@ export function ShopToolsSheet({ visible, name, onPick, onClose }: { visible: bo
   return (
     <ShopSheet visible={visible} title="Shop tools" onClose={onClose}>
       <Group style={{ marginHorizontal: 0, backgroundColor: c.surface }}>
-        <Row first iconBg="#FF4E8C" icon={<ShoppingBag {...ic} />} title="Send products" subtitle="Pick from your catalogue" onPress={go('products')} />
-        <Row iconBg="#7C5CFF" icon={<Tag {...ic} />} title="Custom offer" subtitle="Special price, bundle or expiry" onPress={go('offer')} />
-        <Row iconBg="#0A84FF" icon={<ShoppingCart {...ic} />} title="Ask to see their cart" subtitle={`Only if ${name} agrees`} onPress={go('cart')} />
-        <Row iconBg="#FF9F0A" icon={<ClipboardList {...ic} />} title="Create an order" subtitle={`${name} reviews and pays at checkout`} onPress={go('order')} />
-        <Row iconBg="#1FB37A" icon={<Phone {...ic} />} title="Arrange a call" subtitle="Now or later" onPress={go('call')} />
-        <Row iconBg="#14B8A6" icon={<Zap {...ic} />} title="Saved replies" subtitle="Type / to use one" onPress={go('replies')} />
+        <Row first iconBg="#FF4E8C" icon={<ShoppingBag {...ic} />} title="Send Products" subtitle="Pick from your catalogue" onPress={go('products')} />
+        <Row iconBg="#7C5CFF" icon={<Tag {...ic} />} title="Custom Offer" subtitle="Special price, bundle or expiry" onPress={go('offer')} />
+        <Row iconBg="#0A84FF" icon={<ShoppingCart {...ic} />} title="Ask to See Their Cart" subtitle={`Only if ${name} agrees`} onPress={go('cart')} />
+        <Row iconBg="#FF9F0A" icon={<ClipboardList {...ic} />} title="Create an Order" subtitle={`${name} reviews and pays at checkout`} onPress={go('order')} />
+        <Row iconBg="#1FB37A" icon={<Phone {...ic} />} title="Arrange a Call" subtitle="Now or later" onPress={go('call')} />
+        <Row iconBg="#14B8A6" icon={<Zap {...ic} />} title="Saved Replies" subtitle="Type / to use one" onPress={go('replies')} />
       </Group>
     </ShopSheet>
   );

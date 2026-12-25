@@ -1,4 +1,5 @@
 /** Turns the messages shown in an open thread into search index rows. Pure. */
+import { visibleText } from '../visibleText';
 import type { ExtendedMessage } from '../../components/types/chat';
 import { isDecryptPlaceholder } from '../e2ee/decryptState';
 import { detectKind, type IndexedMessage } from '../v2/interactiveCore';
@@ -26,7 +27,7 @@ export function threadIndexRows(messages: ExtendedMessage[]): { rows: IndexedMes
     } else if (type === 'image' || type === 'video' || type === 'voice') {
       rows.push({ ...base, text: '', kind: type === 'voice' ? 'voice' : 'photo', ...(type === 'video' ? { media: 'video' as const } : {}) });
     } else if (typeof m.text === 'string' && m.text.trim() && !isDecryptPlaceholder(m.text)) {
-      rows.push({ ...base, text: m.text, kind: detectKind(m.text) });
+      rows.push({ ...base, text: visibleText(m.text), kind: detectKind(visibleText(m.text)) });
     }
   }
   return { rows, removed };

@@ -68,7 +68,7 @@ const GroupInviteScreen = ({ navigation, route }: any) => {
   const expiryText = limits.expiresDays == null ? 'Never' : `${limits.expiresDays} day${limits.expiresDays === 1 ? '' : 's'}`;
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
-      <NavHeader title="Invite link" onBack={() => navigation.goBack()} />
+      <NavHeader title="Invite Link" onBack={() => navigation.goBack()} />
       <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
         <View style={{ marginHorizontal: 14, padding: 16, borderRadius: 22, backgroundColor: c.cardBg, alignItems: 'center' }}>
           <Text style={[type.caption, { color: c.textSecondary }]}>Anyone with this link can ask to join</Text>
@@ -80,24 +80,24 @@ const GroupInviteScreen = ({ navigation, route }: any) => {
           </View>
           {!link && !busy ? <View style={{ marginTop: 8 }}><Button title="Try again" variant="plain" onPress={make} /></View> : null}
         </View>
-        <SectionLabel>Link settings</SectionLabel>
+        <SectionLabel>Link Settings</SectionLabel>
         <Group>
           <Row first title="Expires" value={expiryText} onPress={() => { setDraft({ expiresDays: limits.expiresDays, maxUses: limits.maxUses }); setSheet('limits'); }} />
-          <Row title="Use limit" value={limits.maxUses == null ? 'No limit' : String(limits.maxUses)} onPress={() => { setDraft({ expiresDays: limits.expiresDays, maxUses: limits.maxUses }); setSheet('limits'); }} />
-          <Row title="Approve people who join" subtitle="Admins decide. Same switch as Group permissions" toggle={{ value: approve, onChange: toggleApprove }} />
+          <Row title="Use Limit" value={limits.maxUses == null ? 'No limit' : String(limits.maxUses)} onPress={() => { setDraft({ expiresDays: limits.expiresDays, maxUses: limits.maxUses }); setSheet('limits'); }} />
+          <Row title="Approve People Who Join" subtitle="Admins decide. Same switch as Group permissions" toggle={{ value: approve, onChange: toggleApprove }} />
         </Group>
         {limits.joined ? <Text style={[type.caption, { color: c.textSecondary, marginHorizontal: 30, marginTop: 6 }]}>{`${limits.joined} people joined with this link.`}</Text> : null}
         <View style={{ height: 18 }} />
-        <Group><Row first icon={<LinkIcon size={18} color="#fff" />} iconBg={c.error} title="Reset link" subtitle="The old link stops working" destructive chevron={false} onPress={reset} /></Group>
+        <Group><Row first icon={<LinkIcon size={18} color="#fff" />} iconBg={c.error} title="Reset Link" subtitle="The old link stops working" destructive chevron={false} onPress={reset} /></Group>
       </ScrollView>
 
       <GroupSheet visible={sheet === 'limits'} onClose={() => setSheet('none')}>
         <SheetTitle title="Link limits" />
-        <SectionLabel>Expires after</SectionLabel>
+        <SectionLabel>Expires After</SectionLabel>
         <View style={{ flexDirection: 'row', gap: 8, paddingHorizontal: 16 }}>
           {DAYS.map(d => <Chip key={String(d)} label={d == null ? 'Never' : `${d} day${d === 1 ? '' : 's'}`} active={draft.expiresDays === d} onPress={() => setDraft(x => ({ ...x, expiresDays: d }))} />)}
         </View>
-        <SectionLabel>Use limit</SectionLabel>
+        <SectionLabel>Use Limit</SectionLabel>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 16 }}>
           {USES.map(u => <Chip key={String(u)} label={u == null ? 'No limit' : String(u)} active={draft.maxUses === u} onPress={() => setDraft(x => ({ ...x, maxUses: u }))} />)}
         </View>

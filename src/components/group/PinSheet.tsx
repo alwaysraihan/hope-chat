@@ -1,3 +1,4 @@
+import { visibleText } from '../../services/visibleText';
 import React, { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 import { Pin as PinIcon, Users } from 'lucide-react-native';
@@ -45,7 +46,7 @@ export function PinSheet({ visible, chatId, isGroup, canPin = true, adminNames =
     getPins(chatId, peerUserId, v1).then(ps => {
       if (!live || !ps.length) return;
       const o = [...ps].sort((a, b) => a.createdAt - b.createdAt)[0];
-      if (o.text) setOldest(o.text);
+      if (o.text) setOldest(visibleText(o.text));
     }).catch(() => {});
     return () => { live = false; };
   }, [limit, chatId, peerUserId, v1]);
@@ -91,7 +92,7 @@ export function PinSheet({ visible, chatId, isGroup, canPin = true, adminNames =
       <SheetTitle title="Pin message" />
       <View style={{ marginHorizontal: 22, marginBottom: 6, padding: 12, borderRadius: 14, backgroundColor: c.cardBg }}>
         <Text style={[type.caption, { color: c.primaryStrong, fontWeight: '700' }]}>{message.senderName}</Text>
-        <Text style={[type.sub, { color: c.textPrimary }]} numberOfLines={2}>{message.text}</Text>
+        <Text style={[type.sub, { color: c.textPrimary }]} numberOfLines={2}>{visibleText(message.text)}</Text>
       </View>
       {isGroup ? (
         <View style={{ flexDirection: 'row', gap: 10, marginHorizontal: 22, marginTop: 6 }}>
@@ -100,14 +101,14 @@ export function PinSheet({ visible, chatId, isGroup, canPin = true, adminNames =
         </View>
       ) : (
         <>
-          <SectionLabel>Who sees it</SectionLabel>
+          <SectionLabel>Who Sees It</SectionLabel>
           <Group>
-            <Row first title="For everyone" subtitle={`${peerName ?? 'They'} sees it pinned too`} chevron={false} onPress={() => setScope('EVERYONE')} right={<RadioMark on={scope === 'EVERYONE'} />} />
-            <Row title="Just me" subtitle={`Only you. ${peerName ?? 'They'} is not told`} chevron={false} onPress={() => setScope('SELF')} right={<RadioMark on={scope === 'SELF'} />} />
+            <Row first title="For Everyone" subtitle={`${peerName ?? 'They'} sees it pinned too`} chevron={false} onPress={() => setScope('EVERYONE')} right={<RadioMark on={scope === 'EVERYONE'} />} />
+            <Row title="Just Me" subtitle={`Only you. ${peerName ?? 'They'} is not told`} chevron={false} onPress={() => setScope('SELF')} right={<RadioMark on={scope === 'SELF'} />} />
           </Group>
         </>
       )}
-      <SectionLabel>Keep it pinned for</SectionLabel>
+      <SectionLabel>Keep It Pinned For</SectionLabel>
       <Segments options={PIN_DURATIONS.map(d => ({ value: d.id, label: d.label }))} value={duration} onChange={v => setDuration(v as PinDuration)} />
       <View style={{ height: 10 }} />
       <SheetButtons primary={{ title: isGroup || scope === 'EVERYONE' ? 'Pin for everyone' : 'Pin for me', onPress: () => submit(), loading: busy }} secondary={{ title: 'Cancel', onPress: close }} />

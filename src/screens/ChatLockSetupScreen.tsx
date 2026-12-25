@@ -111,7 +111,7 @@ export default function ChatLockSetupScreen({ navigation, route }: Props) {
   const label = stage === 'choose' ? 'Choose a passcode' : stage === 'confirm' ? 'Confirm passcode' : 'Face ID and recovery';
   return (
     <View style={{ flex: 1, backgroundColor: stage === 'options' ? c.background : c.cardBg }}>
-      <NavHeader background={stage === 'options' ? c.background : c.cardBg} title={mode === 'change' ? 'Change passcode' : 'Chat lock'} onBack={() => (stage === 'choose' ? navigation.goBack() : startOver())} />
+      <NavHeader background={stage === 'options' ? c.background : c.cardBg} title={mode === 'change' ? 'Change Passcode' : 'Chat Lock'} onBack={() => (stage === 'choose' ? navigation.goBack() : startOver())} />
       <StepBar step={stepNo} total={3} label={label} />
       {stage === 'options' ? (
         <ScrollView>

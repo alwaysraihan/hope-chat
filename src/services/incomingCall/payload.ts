@@ -58,8 +58,16 @@ export function normalizeFcmData(
   return out;
 }
 
+/** The caller gives up after this long, so an older invite is a dead one. */
+const RING_WINDOW_MS = 60_000;
+
+/**
+ * `anyAge`: for a call the person can see ringing or has just answered. The age check compares the
+ * phone's clock with the server's, so answering late, or on a phone whose clock is wrong, did nothing.
+ */
 export function parseIncomingCallPayload(
   data: Record<string, string> | undefined | null,
+  opts: { anyAge?: boolean } = {},
 ): IncomingCallPayload | null {
   if (!data) return null;
 
@@ -161,12 +169,11 @@ export function parseIncomingCallPayload(
   );
 
   // Reject stale call invites — prevents ghost IncomingCallScreen after call ends.
-  // FCM can deliver messages minutes late on congested networks; a ts > 30s old
-  // means the call has already timed out or ended on the caller's side.
+  // FCM can deliver messages minutes late on congested networks.
   const tsStr = pickString(data, 'ts', 'timestamp', 'sentAt');
-  if (tsStr) {
+  if (tsStr && !opts.anyAge) {
     const sentAt = Number(tsStr);
-    if (Number.isFinite(sentAt) && Date.now() - sentAt > 30_000) {
+    if (Number.isFinite(sentAt) && Date.now() - sentAt > RING_WINDOW_MS) {
       // Silently drop — this FCM arrived too late.
       return null;
     }
@@ -210,6 +217,19 @@ export function callPayloadSentAtMs(
   const raw = pickString(data, 'ts', 'sentAt', 'timestamp');
   const n = raw ? Number(raw) : NaN;
   return Number.isFinite(n) && n > 0 ? n : undefined;
+}
+
+/**
+ * A decline saved in the background is sent again when the app opens. The room is the same for every
+ * call between two people, so once they have called again it would end that new call.
+ */
+export function isDeclineOutdated(
+  declined: Record<string, string>,
+  newer: ReadonlyArray<Record<string, string> | null | undefined>,
+): boolean {
+  const room = declined.liveKitRoom || declined.room;
+  const at = callPayloadSentAtMs(declined) ?? 0;
+  return newer.some(n => !!n && (n.liveKitRoom || n.room) === room && (callPayloadSentAtMs(n) ?? Infinity) > at);
 }
 
 /**

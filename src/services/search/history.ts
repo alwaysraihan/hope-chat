@@ -3,6 +3,7 @@
  * and the photos / files / links tabs. Mirrors how the thread decrypts (InboxContext); text
  * that cannot be opened yet is left out rather than shown.
  */
+import { visibleText } from '../visibleText';
 import { fetchHopenityChatMessages } from '../chatService';
 import { mapApiMessageToTimeline } from '../chatMessagePreview';
 import { chatFileFromMessage } from '../v2/chatFiles';
@@ -123,7 +124,7 @@ export function decodeHistoryRow(raw: Record<string, unknown>, ctx: HistoryConte
       media: { type: media.type, url, thumbnail: media.thumbnail },
     };
   }
-  const text = parsed.text;
+  const text = visibleText(parsed.text ?? '');
   if (!text?.trim() || isDecryptPlaceholder(text)) return null;
   return { ...base, text, kind: detectKind(text) };
 }

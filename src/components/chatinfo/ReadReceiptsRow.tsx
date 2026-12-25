@@ -43,7 +43,7 @@ export default function ReadReceiptsRow({ conversationId, v2, first }: { convers
       first={first}
       icon={<CheckCheck size={18} color="#fff" />}
       iconBg="#0A84FF"
-      title="Read receipts"
+      title="Read Receipts"
       subtitle="Off: others can’t see when you’ve read, and you can’t see theirs"
       toggle={{ value: on, onChange: change, disabled: saving }}
     />

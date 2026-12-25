@@ -74,7 +74,7 @@ export default function CreatorDashboardScreen() {
         <BkSlot
           key={`b${b.id}`}
           time={fmtTime(start)}
-          name={b.isHopeWish ? 'Hope Wish video' : b.callType === 'group' ? 'Group call' : 'Video call'}
+          name={b.isHopeWish ? 'Hope Wish video' : b.callType === 'group' ? 'Group call' : 'Call'}
           sub={`${b.durationMinutes} min`}
           status={`${b.status === 'COMPLETED' ? 'Completed' : 'Confirmed'}${b.callerNote ? ` · ${b.callerNote}` : ''}`}
           color={b.status === 'COMPLETED' ? c.textTertiary : c.success}
@@ -113,7 +113,7 @@ export default function CreatorDashboardScreen() {
             <EmptyCard title="No bookings tomorrow" body="Open times show to callers automatically." />
           )}
 
-          <SectionLabel>Needs you</SectionLabel>
+          <SectionLabel>Needs You</SectionLabel>
           {view.pending.length ? (
             <Group style={{ marginBottom: 12 }}>
               {view.pending.map(b => (
@@ -137,7 +137,7 @@ export default function CreatorDashboardScreen() {
           {/* Sample automation counts must never sit beside a real week with no calls. */}
           {handled.length && view.sums.weekCalls > 0 ? (
             <>
-              <SectionLabel>Handled for you this week</SectionLabel>
+              <SectionLabel>Handled for You This Week</SectionLabel>
               <Group style={{ marginBottom: 12 }}>
                 {handled.map((h, i) => (
                   <Row key={h.key} first={i === 0} {...tile(ICONS[h.icon], h.tone)} title={h.title} subtitle={h.subtitle} chevron={false} />
@@ -147,8 +147,8 @@ export default function CreatorDashboardScreen() {
           ) : null}
 
           <Group style={{ borderRadius: radius.card }}>
-            <Row first {...tile(Settings, '#8E8E99')} title="Booking rules" onPress={() => nav.navigate('BookingRules')} />
-            <Row {...tile(Video, '#8E8E99')} title="Prices and weekly hours" onPress={() => nav.navigate('PremiumCallSetup')} />
+            <Row first {...tile(Settings, '#8E8E99')} title="Booking Rules" onPress={() => nav.navigate('BookingRules')} />
+            <Row {...tile(Video, '#8E8E99')} title="Prices and Weekly Hours" onPress={() => nav.navigate('PremiumCallSetup')} />
           </Group>
         </ScrollView>
       )}

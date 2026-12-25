@@ -1,7 +1,7 @@
 import FastImage from '@d11/react-native-fast-image';
-import SheetModal from '../../../ui/SheetModal';
+import SheetModal, { SheetFlatList } from '../../../ui/SheetModal';
 import React, { useEffect, useMemo, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import LinearGradient from 'react-native-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -296,7 +296,7 @@ export const ViewerInteractive = ({
       <SheetModal visible={listOpen} onClose={() => openList(false)}>
         <View style={[styles.list, { paddingBottom: 24 + insets.bottom }]}>
           <Text style={styles.listTitle}>Answers</Text>
-          <FlatList
+          <SheetFlatList
             data={summary?.answers ?? []}
             keyExtractor={(item) => String(item.id)}
             renderItem={({ item }) => (

@@ -1,6 +1,7 @@
 import { decodePollText } from './v2/pollWire';
 import { chatInfoLine } from './chatInfoLineText';
-import { parseLocationText } from './location/geo';
+import { wireLabel } from './visibleText';
+import { parseGifText } from './v2/gifWire';
 import type {
   BookingCardPayload,
   BookingCardStatus,
@@ -265,8 +266,8 @@ function formatChatListPreviewBase(
   const senderIsLocal =
     !!lastSender && normalizeChatUserId(lastSender) === local;
 
-  const place = parseLocationText(last.content);
-  if (place) return `${senderIsLocal ? 'You: ' : ''}📍 ${place.live ? 'Live location' : 'Location'}`;
+  const place = wireLabel(last.content);
+  if (place) return `${senderIsLocal ? 'You: ' : ''}${place}`;
 
   // Polls: the question is inside the decrypted content. Never show the
   // server's "update HopeChat" text meant for old apps.
@@ -799,6 +800,9 @@ export function mapApiMessageToTimeline(
     }
     return { text: base, messageKind: 'voice_note', delivery };
   }
+
+  // Kept as text: the bubble, quotes and lists read it themselves, and forwarding sends it on unchanged.
+  if (parseGifText(messageText)) return { text: messageText.trim(), messageKind: 'text', delivery, ...(forwarded ? { forwarded } : {}) };
 
   const looksLikeImageOnly =
     /^https?:\/\/.+\.(jpg|jpeg|png|gif|webp)(\?|$)/i.test(messageText.trim());

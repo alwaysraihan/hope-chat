@@ -151,6 +151,32 @@ export async function notifyCallRinging(params: {
   }
 }
 
+/**
+ * Is this call still ringing for me? A phone woken by a push may have missed the "caller hung up"
+ * signal, which went out before it was connected. Null when unknown (no network, older server).
+ */
+export async function readRingStatus(params: {
+  token: string | null | undefined;
+  liveKitRoom: string;
+  sentAtMs?: number;
+}): Promise<'ringing' | 'over' | 'answered' | 'declined' | null> {
+  const auth = params.token ? bearer(params.token) : '';
+  if (!auth || !params.liveKitRoom) return null;
+  try {
+    const base = API_BASE_URL.replace(/\/+$/, '');
+    const res = await fetch(`${base}/api/v1/chats/hopechat-call-status`, {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json', Authorization: auth },
+      body: JSON.stringify({ liveKitRoom: params.liveKitRoom, sentAt: params.sentAtMs }),
+    });
+    if (!res.ok) return null;
+    const status = (await res.json())?.responseObject?.status;
+    return ['ringing', 'over', 'answered', 'declined'].includes(status) ? status : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Emitted when a call is answered here, so an iPhone's own CallKit ring for it stops too. */
 export const CALL_TAKEN_HERE_EVENT = 'hopechat:call_taken_here_v1';
 
@@ -249,7 +275,7 @@ export async function notifyPeerCallRejected(params: {
  * the callee is still ringing, or once their connection has dropped. Whichever
  * signal lands first ends the call; the other is a harmless no-op.
  *
- * Fire-and-forget: a hangup must never be blocked or fail visibly.
+ * Never throws: a hangup must never be blocked or fail visibly. Resolves true once the server has it.
  */
 /** Room → when this device last sent an end signal for it (see callEndSignalledSince). */
 const endSignalledAt = new Map<string, number>();
@@ -265,11 +291,11 @@ export async function notifyCallEndedByRoom(params: {
   liveKitRoom: string;
   /** 'hangup' = the call was answered; the server must not log a missed call. */
   reason?: 'hangup';
-}): Promise<void> {
+}): Promise<boolean> {
   const auth = params.token ? bearer(params.token) : '';
-  if (!auth) return;
+  if (!auth) return false;
   const room = String(params.liveKitRoom ?? '').trim();
-  if (!room) return;
+  if (!room) return false;
   endSignalledAt.set(room, Date.now());
   const talkSec = takeTalkSeconds(room);
   try {
@@ -291,7 +317,9 @@ export async function notifyCallEndedByRoom(params: {
     if (__DEV__ && !res.ok) {
       console.warn('[HopeChat] hopechat-call-end', res.status);
     }
+    return res.ok;
   } catch (e) {
     if (__DEV__) console.warn('[HopeChat] hopechat-call-end network', e);
+    return false;
   }
 }

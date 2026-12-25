@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import SheetModal, { SheetHandle } from '../../../ui/SheetModal';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { RotateCw, Trash2 } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColors } from '../../../context/ThemeContext';
@@ -29,7 +30,6 @@ const FailedMessageSheet: React.FC<FailedMessageSheetProps> = ({
   const s = useMemo(
     () =>
       StyleSheet.create({
-        backdrop: { flex: 1, backgroundColor: 'rgba(8,8,12,0.5)', justifyContent: 'flex-end' },
         sheet: {
           backgroundColor: colors.cardBg,
           borderTopLeftRadius: 24,
@@ -79,14 +79,9 @@ const FailedMessageSheet: React.FC<FailedMessageSheetProps> = ({
   const danger = colors.error;
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable
-        style={s.backdrop}
-        onPress={onClose}
-        accessible={false}
-      >
-        <Pressable style={s.sheet} onPress={() => {}} accessible={false} onAccessibilityEscape={onClose}>
-          <View style={s.grabber} />
+    <SheetModal visible={visible} onClose={onClose}>
+      <View style={s.sheet}>
+          <SheetHandle style={s.grabber} />
           <Text style={s.title} accessibilityRole="header">
             Message not sent
           </Text>
@@ -133,9 +128,8 @@ const FailedMessageSheet: React.FC<FailedMessageSheetProps> = ({
           >
             <Text style={s.cancelText}>Cancel</Text>
           </Pressable>
-        </Pressable>
-      </Pressable>
-    </Modal>
+      </View>
+    </SheetModal>
   );
 };
 

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { SheetScrollView } from '../ui/SheetModal';
 import { ScrollView, Text, View } from 'react-native';
 import { useColors } from '../hooks/useColors';
 import { Group, NavHeader, Row, SectionLabel, type } from '../ui';
@@ -33,29 +34,29 @@ const GroupPermissionsScreen = ({ navigation, route }: any) => {
   const body = (t: string) => <Text style={[type.caption, { color: c.textSecondary, marginHorizontal: 30, marginTop: 6 }]}>{t}</Text>;
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
-      <NavHeader title="Group permissions" onBack={() => navigation.goBack()} />
+      <NavHeader title="Group Permissions" onBack={() => navigation.goBack()} />
       {p ? (
         <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
-          <SectionLabel>Who can send messages</SectionLabel>
+          <SectionLabel>Who Can Send Messages</SectionLabel>
           <Choice options={SEND} value={p.whoCanSend} onChange={v => change({ whoCanSend: v })} />
-          <SectionLabel>Who can edit group info</SectionLabel>
+          <SectionLabel>Who Can Edit Group Info</SectionLabel>
           <Choice options={WHO} value={p.whoCanEditInfo} onChange={v => change({ whoCanEditInfo: v })} />
-          <SectionLabel>Who can add members</SectionLabel>
+          <SectionLabel>Who Can Add Members</SectionLabel>
           <Choice options={WHO} value={p.whoCanAdd} onChange={v => change({ whoCanAdd: v })} />
-          <SectionLabel>Who can pin messages</SectionLabel>
+          <SectionLabel>Who Can Pin Messages</SectionLabel>
           <Choice options={WHO} value={p.whoCanPin} onChange={v => change({ whoCanPin: v })} />
-          <SectionLabel>Slow mode</SectionLabel>
-          <Group><Row first title="Slow mode" subtitle="Members can send one message every…" value={slowLabel(p.slowModeSeconds)} onPress={() => { setSlow(p.slowModeSeconds); setSlowOpen(true); }} /></Group>
-          <SectionLabel>New members</SectionLabel>
-          <Group><Row first title="Approve new members" subtitle="Admins review everyone who joins by link" toggle={{ value: p.approveNewMembers, onChange: v => change({ approveNewMembers: v }) }} /></Group>
+          <SectionLabel>Slow Mode</SectionLabel>
+          <Group><Row first title="Slow Mode" subtitle="Members can send one message every…" value={slowLabel(p.slowModeSeconds)} onPress={() => { setSlow(p.slowModeSeconds); setSlowOpen(true); }} /></Group>
+          <SectionLabel>New Members</SectionLabel>
+          <Group><Row first title="Approve New Members" subtitle="Admins review everyone who joins by link" toggle={{ value: p.approveNewMembers, onChange: v => change({ approveNewMembers: v }) }} /></Group>
           {body('Changes apply at once and the group sees a short note.')}
         </ScrollView>
       ) : null}
       <GroupSheet visible={slowOpen} onClose={() => setSlowOpen(false)}>
         <SheetTitle title="Slow mode" body={slow ? `Members can send one message every ${slowLabel(slow).toLowerCase()}. Admins and the owner are not slowed.` : 'Members can send as often as they like.'} />
-        <ScrollView style={{ maxHeight: 340 }}>
+        <SheetScrollView style={{ maxHeight: 340 }}>
           <Choice options={SLOW_OPTIONS.map(s => ({ id: s, title: slowLabel(s) }))} value={slow} onChange={setSlow} />
-        </ScrollView>
+        </SheetScrollView>
         <SheetButtons primary={{ title: 'Save', onPress: () => { setSlowOpen(false); void change({ slowModeSeconds: slow }); } }} secondary={{ title: 'Cancel', onPress: () => setSlowOpen(false) }} />
       </GroupSheet>
     </View>

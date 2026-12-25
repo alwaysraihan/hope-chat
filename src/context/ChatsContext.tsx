@@ -165,6 +165,11 @@ export type ConversationSummary = {
   groupOnlineCount?: number;
   /** True when this chat came from the v1 API (has conversationKey). v2-native chats need v2 endpoints. */
   isV1Chat?: boolean;
+  /** Set when this is the separate chat of a booking or Hope Wish, not the ordinary chat with this person. */
+  bookingId?: number;
+  bookingKind?: 'call' | 'wish';
+  /** The booking is over: this chat is history. */
+  bookingOver?: boolean;
   /** Client-side pin flag — stored in MMKV, pinned chats sort to the top of the inbox. */
   pinned?: boolean;
   /** Client-side mute flag — stored in MMKV, muted chats suppress notifications. */
@@ -937,6 +942,9 @@ export function mapChatItemToSummary(
     preview,
     time,
     isV1Chat: !!chat.conversationKey,
+    ...(chat.booking
+      ? { bookingId: chat.booking.id, bookingKind: chat.booking.isHopeWish ? 'wish' as const : 'call' as const, bookingOver: !!chat.booking.ended }
+      : null),
     // The chat on screen is read; a directory fetch racing its mark-read must not resurrect the badge.
     unreadCount: isChatOpen(chatIdStr) ? 0 : (chat.unreadCount ?? 0),
     isGroup,

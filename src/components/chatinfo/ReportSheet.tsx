@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { Check, Flag } from 'lucide-react-native';
-import SheetModal from '../../ui/SheetModal';
+import SheetModal, { SheetHandle, SheetScrollView } from '../../ui/SheetModal';
 import { useColors } from '../../context/ThemeContext';
 import { Group, Row } from '../../ui';
 import { REPORT_REASONS } from '../../services/reportAbuse';
@@ -45,14 +45,14 @@ export default function ReportSheet({
   return (
     <SheetModal visible={visible} onClose={onClose}>
       <View style={{ backgroundColor: c.background, borderTopLeftRadius: 22, borderTopRightRadius: 22, paddingTop: 10, paddingBottom: 28, maxHeight: '88%' }}>
-        <View style={{ width: 40, height: 4, borderRadius: 2, backgroundColor: c.hairline, alignSelf: 'center', marginBottom: 12 }} />
+        <SheetHandle style={{ marginBottom: 12 }} />
         <Text accessibilityRole="header" style={{ textAlign: 'center', fontSize: 17, fontWeight: '700', color: c.textPrimary }} numberOfLines={1}>
           {title ?? `Report ${name}`}
         </Text>
         <Text style={{ textAlign: 'center', fontSize: 13, color: c.textSecondary, marginTop: 4, marginBottom: 10, paddingHorizontal: 24 }}>
           {`Why are you reporting? HopeChat reviews it.${messageCount ? '' : ' Messages are not attached to the report.'}`}
         </Text>
-        <ScrollView>
+        <SheetScrollView>
           <Group>
             {REPORT_REASONS.map((r, i) => {
               const on = reason === r;
@@ -95,7 +95,7 @@ export default function ReportSheet({
               />
             </Group>
           ) : null}
-        </ScrollView>
+        </SheetScrollView>
         <Pressable
           onPress={() => { if (!disabled && reason) onSubmit(reason, alsoBlock && canBlock, include && messageCount > 0); }}
           accessibilityRole="button"

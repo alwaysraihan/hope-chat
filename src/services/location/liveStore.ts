@@ -9,13 +9,14 @@ import { AppState, type NativeEventSubscription } from 'react-native';
 import Geolocation from '@react-native-community/geolocation';
 import { callSocket } from '../callSocket';
 import { cachePlaintext } from '../e2ee/sessionStore';
-import { startLiveShare, stopLiveShare, type LivePlan } from '../v2/interactive';
+import { isOldChatRef, liveBase, liveChatRef, startLiveShare, stopLiveShare, type LivePlan } from '../v2/interactive';
 import { enc, v2Request } from '../v2/v2Http';
 import { liveEnded, locationText, newShareKey, parseTime, sealPosition, shouldSendUpdate, type LatLng } from './geo';
 import { isPrecise, toLatLng } from './locate';
 
 type Update = { shareId: string; ciphertext?: string; lat?: number; lng?: number; at: number };
-type ChatShares = { fetchedAt: number; byMessage: Map<string, string> };
+/** `ends`: when each listed share runs out. Messages of the older chats do not carry it themselves. */
+type ChatShares = { fetchedAt: number; byMessage: Map<string, string>; ends: Map<string, number> };
 type Mine = { chatId: string; messageId: string; expiresAt: number; current: LatLng; stopWatching: () => void };
 
 const mine = new Map<string, Mine>();
@@ -51,28 +52,34 @@ function listenSocket() {
       endLocal(shareId);
       changed();
     } else {
-      void loadShares(String(d.chatId ?? ''), true);
+      void loadShares(liveChatRef(String(d.chatId ?? ''), d.chatKind === 'DM_V1'), true);
     }
   });
 }
 
 /** Active shares of a chat: maps each live message to its share id. Throttled; `force` after a socket "started". */
 export async function loadShares(chatId: string, force = false): Promise<void> {
-  if (!chatId || loading.has(chatId)) return;
+  if (!chatId || chatId === 'v1:' || loading.has(chatId)) return;
   if (!force && Date.now() - (chats.get(chatId)?.fetchedAt ?? 0) < 30_000) return;
   loading.add(chatId);
   try {
     const startedAt = Date.now();
-    const r = await v2Request('GET', `/api/v2/chats/${enc(chatId)}/live-location`);
+    const r = await v2Request('GET', liveBase(chatId));
     if (!r.ok || !Array.isArray(r.data)) return;
     const byMessage = new Map<string, string>();
-    for (const s of r.data) if (s?.messageId != null) byMessage.set(String(s.messageId), String(s.id));
+    const ends = new Map<string, number>();
+    for (const s of r.data) {
+      if (s?.messageId == null) continue;
+      byMessage.set(String(s.messageId), String(s.id));
+      const end = parseTime(s.expiresAt);
+      if (end != null) ends.set(String(s.messageId), end);
+    }
     // Keep the ids of shares that have left the list, so their bubbles can still be matched to stop events.
     const before = chats.get(chatId)?.byMessage;
     before?.forEach((shareId, messageId) => {
       if (!byMessage.has(messageId)) stopped.add(shareId);
     });
-    chats.set(chatId, { fetchedAt: startedAt, byMessage });
+    chats.set(chatId, { fetchedAt: startedAt, byMessage, ends });
     changed();
   } finally {
     loading.delete(chatId);
@@ -101,7 +108,7 @@ function watch(chatId: string, shareId: string, key: string | null, expiresAt: n
     sending = true;
     // An encrypted chat never falls back to plain coordinates.
     const body = key ? { ciphertext: sealPosition(pos, shareId, key) } : { lat: pos.lat, lng: pos.lng };
-    const r = await v2Request('PUT', `/api/v2/chats/${enc(chatId)}/live-location/${enc(shareId)}`, body);
+    const r = await v2Request('PUT', `${liveBase(chatId)}/${enc(shareId)}`, body);
     sending = false;
     if (r.ok) last = { at: now, pos };
     else if (r.status === 410 || r.status === 403 || r.status === 404) { stopped.add(shareId); endLocal(shareId); changed(); }
@@ -135,7 +142,7 @@ function watch(chatId: string, shareId: string, key: string | null, expiresAt: n
   return () => endLocal(shareId);
 }
 
-export type StartLiveResult = 'ok' | 'already' | 'unavailable' | 'insecure' | 'error';
+export type StartLiveResult = 'ok' | 'already' | 'duration' | 'unavailable' | 'insecure' | 'error';
 
 /** `seal` encrypts exactly like a text message; null = refused. */
 export async function startLive(args: {
@@ -143,8 +150,9 @@ export async function startLive(args: {
   plan: LivePlan['id'];
   coords: LatLng;
   seal: (plain: string, ownId?: string) => Promise<string | null>;
+  replyToId?: string;
 }): Promise<StartLiveResult> {
-  const { chatId, plan, coords, seal } = args;
+  const { chatId, plan, coords, seal, replyToId } = args;
   listenSocket();
   const clientId = `live_${Date.now()}`;
   let key: string | null = newShareKey();
@@ -157,14 +165,15 @@ export async function startLive(args: {
     text = locationText(coords, true);
     content = text;
   }
-  const r = await startLiveShare(chatId, plan, { content, clientMessageId: clientId });
-  if (!r.ok) return r.reason === 'limit' ? 'already' : r.reason === 'unavailable' || r.reason === 'forbidden' ? 'unavailable' : 'error';
+  const r = await startLiveShare(chatId, plan, { content, clientMessageId: clientId, ...(replyToId ? { replyToId } : {}) });
+  if (!r.ok) return r.reason === 'limit' ? 'already' : r.reason === 'duration' ? 'duration' : r.reason === 'unavailable' || r.reason === 'forbidden' ? 'unavailable' : 'error';
   const expiresAt = r.expiresAt ?? Date.now();
   if (r.messageId) {
     // Our own single-use ciphertext cannot be decrypted again: keep the text for this device.
     if (content !== text) cachePlaintext(r.messageId, text);
-    const c = chats.get(chatId) ?? { fetchedAt: 0, byMessage: new Map<string, string>() };
+    const c = chats.get(chatId) ?? { fetchedAt: 0, byMessage: new Map<string, string>(), ends: new Map<string, number>() };
     c.byMessage.set(r.messageId, r.shareId);
+    c.ends.set(r.messageId, expiresAt);
     chats.set(chatId, c);
   }
   watch(chatId, r.shareId, key, expiresAt, coords);
@@ -195,6 +204,8 @@ export function stopAllLiveShares() {
 
 export type LiveView = {
   ended: boolean;
+  /** Older chats only: whether it still runs is not known until the server's list arrives. */
+  unknown: boolean;
   expiresAt: number | null;
   shareId: string | null;
   /** This phone is the one sending. */
@@ -210,11 +221,13 @@ export function useLiveShare(chatId: string, messageId: string, meta: Record<str
     f => { listenSocket(); subscribers.add(f); return () => { subscribers.delete(f); }; },
     () => version,
   );
-  const expiresAt = parseTime(meta?.expiresAt);
-  const startedAt = expiresAt != null && typeof meta?.durationSeconds === 'number' ? expiresAt - meta.durationSeconds * 1000 : null;
   const list = chats.get(chatId) ?? null;
+  const fromMessage = parseTime(meta?.expiresAt);
+  const expiresAt = fromMessage ?? list?.ends.get(messageId) ?? null;
+  const unknown = fromMessage == null && isOldChatRef(chatId) && expiresAt == null && !(list && list.fetchedAt > 0);
+  const startedAt = expiresAt != null && typeof meta?.durationSeconds === 'number' ? expiresAt - meta.durationSeconds * 1000 : null;
   const shareId = list?.byMessage.get(messageId) ?? null;
-  const ended = liveEnded({
+  const ended = !unknown && liveEnded({
     now: Date.now(), expiresAt, startedAt, stopped: shareId != null && stopped.has(shareId),
     list: list && list.fetchedAt > 0 ? { fetchedAt: list.fetchedAt, has: shareId != null } : null,
   });
@@ -225,5 +238,5 @@ export function useLiveShare(chatId: string, messageId: string, meta: Record<str
     return () => clearInterval(t);
   }, [chatId, ended]);
   const m = shareId ? mine.get(shareId) : undefined;
-  return { ended, expiresAt, shareId, sending: !!m, own: m?.current ?? null, update: (shareId && updates.get(shareId)) || null };
+  return { ended, unknown, expiresAt, shareId, sending: !!m, own: m?.current ?? null, update: (shareId && updates.get(shareId)) || null };
 }

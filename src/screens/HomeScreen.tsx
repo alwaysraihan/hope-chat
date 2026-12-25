@@ -71,6 +71,7 @@ import {
   type PeerLinkPayload,
 } from '../services/peerDeepLink';
 import { getOrCreatePeerChat } from '../services/chatService';
+import { ordinaryChatWith } from '../services/bookingChat';
 
 import { Dialog } from '../components/AppDialog';
 import { useTabBarSpace } from '../components/CustomTabBar';
@@ -433,12 +434,7 @@ const HomeScreen: React.FC<Props> = ({ navigation, route }) => {
       // of the page conversation — always resolve via the API.
       const existing = senderPageId || targetPageId
         ? undefined
-        : conversations.find(
-            c =>
-              !c.isGroup &&
-              c.peerUserId != null &&
-              normalizeChatUserId(c.peerUserId) === normalizeChatUserId(peerId),
-          );
+        : ordinaryChatWith(conversations, peerId);
 
       let conversationId: string;
       if (existing) {
@@ -1115,7 +1111,9 @@ const HomeScreen: React.FC<Props> = ({ navigation, route }) => {
       {hopeSheet}
       <View style={styles.container}>
         {activeFilter === 'friends' ? (
+          // Keys keep these two lists apart: a list may not gain or lose onViewableItemsChanged.
           <FlatList<HopenityFriend>
+            key="friends"
             ref={friendList}
             data={friends}
             renderItem={renderFriend}
@@ -1156,6 +1154,7 @@ const HomeScreen: React.FC<Props> = ({ navigation, route }) => {
           />
         ) : (
           <FlatList<ListRow>
+            key="chats"
             ref={chatList}
             data={filteredConversations}
             renderItem={renderConversation}

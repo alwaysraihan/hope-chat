@@ -1,5 +1,7 @@
 import React, { useMemo } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import SheetModal, { SheetHandle } from '../ui/SheetModal';
+import { StyleSheet, Text, View } from 'react-native';
+import { Press } from '../ui/motion';
 import { AppColors, useAppTheme } from '../context/ThemeContext';
 
 type Props = {
@@ -27,19 +29,15 @@ const ConfirmSheet: React.FC<Props> = ({
   const styles = useMemo(() => stylesFunc(colors), [colors]);
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
-      <Pressable style={styles.backdrop} onPress={onCancel} accessible={false}>
-        <Pressable accessible={false} onAccessibilityEscape={onCancel} style={styles.sheet} onPress={evt => evt.stopPropagation?.()}>
-          <View style={styles.handle} />
+    <SheetModal visible={visible} onClose={onCancel}>
+      <View style={styles.sheet}>
+          <SheetHandle style={styles.handle} />
           <Text style={styles.title}>{title}</Text>
           {message ? <Text style={styles.message}>{message}</Text> : null}
 
-          <Pressable
-            style={({ pressed }) => [
-              styles.confirmBtn,
-              destructive && styles.confirmBtnDestructive,
-              pressed && styles.pressed,
-            ]}
+          <Press
+            feel="light"
+            style={[styles.confirmBtn, destructive && styles.confirmBtnDestructive]}
             onPress={onConfirm}
           >
             <Text
@@ -50,27 +48,21 @@ const ConfirmSheet: React.FC<Props> = ({
             >
               {confirmLabel}
             </Text>
-          </Pressable>
+          </Press>
 
-          <Pressable
-            style={({ pressed }) => [styles.cancelBtn, pressed && styles.pressed]}
+          <Press
+            style={styles.cancelBtn}
             onPress={onCancel}
           >
             <Text style={styles.cancelText}>{cancelLabel}</Text>
-          </Pressable>
-        </Pressable>
-      </Pressable>
-    </Modal>
+          </Press>
+      </View>
+    </SheetModal>
   );
 };
 
 const stylesFunc = (colorss: AppColors) =>
   StyleSheet.create({
-    backdrop: {
-      flex: 1,
-      backgroundColor: 'rgba(0,0,0,0.55)',
-      justifyContent: 'flex-end',
-    },
     sheet: {
       backgroundColor: colorss.cardBg,
       borderTopLeftRadius: 20,
@@ -104,7 +96,7 @@ const stylesFunc = (colorss: AppColors) =>
     confirmBtn: {
       alignSelf: 'stretch',
       backgroundColor: colorss.accent,
-      borderRadius: 14,
+      borderRadius: 26,
       paddingVertical: 15,
       alignItems: 'center',
       marginBottom: 10,
@@ -122,7 +114,7 @@ const stylesFunc = (colorss: AppColors) =>
     },
     cancelBtn: {
       alignSelf: 'stretch',
-      borderRadius: 14,
+      borderRadius: 26,
       paddingVertical: 15,
       alignItems: 'center',
       backgroundColor: colorss.surface,
@@ -131,9 +123,6 @@ const stylesFunc = (colorss: AppColors) =>
       color: colorss.textPrimary,
       fontSize: 16,
       fontWeight: '600',
-    },
-    pressed: {
-      opacity: 0.8,
     },
   });
 

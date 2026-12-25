@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import { View, Text, Pressable, ScrollView, ActivityIndicator } from 'react-native';
+import React, { useState } from 'react';
+import { View, Text, Pressable, ScrollView, FlatList, ActivityIndicator } from 'react-native';
 import { StepBar } from '../components/privacy/parts';
 import { Check, X } from 'lucide-react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -14,14 +14,9 @@ type Props = NativeStackScreenProps<RootStackNavigatorParamList, 'NewGroup'>;
 /** Step 1 of 2: pick people. Picked people sit as removable chips at the top. */
 export const NewGroupScreen: React.FC<Props> = ({ navigation }) => {
   const c = useColors();
-  const { friends, loading, failed, reload } = useFriendContacts();
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [search, setSearch] = useState('');
-
-  const filtered = useMemo(
-    () => friends.filter(x => x.name.toLowerCase().includes(search.toLowerCase())),
-    [friends, search],
-  );
+  const { friends, shown, loading, failed, hasMore, loadMore, retry } = useFriendContacts({ search });
 
   const toggleContact = (userId: string) => {
     setSelectedIds(prev => (prev.includes(userId) ? prev.filter(id => id !== userId) : [...prev, userId]));
@@ -40,7 +35,7 @@ export const NewGroupScreen: React.FC<Props> = ({ navigation }) => {
   return (
     <View style={{ flex: 1, backgroundColor: c.cardBg }}>
       <NavHeader
-        title="New group"
+        title="New Group"
         background={c.cardBg}
         onBack={() => navigation.goBack()}
         right={
@@ -67,38 +62,48 @@ export const NewGroupScreen: React.FC<Props> = ({ navigation }) => {
       )}
       <SearchField placeholder="Search friends" value={search} onChangeText={setSearch} />
 
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 40 }}>
-        <Text style={{ color: c.textSecondary, fontSize: 13, lineHeight: 19, paddingHorizontal: 16, paddingVertical: 8 }}>
-          Only friends can be added here. Others can join with the invite link.
-        </Text>
-        {loading ? (
-          <ActivityIndicator color={c.primary} style={{ marginTop: 40 }} />
-        ) : failed ? (
-          <Text onPress={reload} style={{ color: c.textSecondary, textAlign: 'center', marginTop: 40, fontSize: 14 }}>
-            Couldn't load your friends. Tap to try again.
-          </Text>
-        ) : filtered.length === 0 ? (
-          <Text style={{ color: c.textSecondary, textAlign: 'center', marginTop: 40, lineHeight: 22, fontSize: 14 }}>
-            {search ? 'No friends match your search' : 'No friends yet.'}
-          </Text>
-        ) : (
+      <FlatList
+        data={shown}
+        extraData={selectedIds}
+        keyExtractor={x => x.userId}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{ paddingBottom: 40 }}
+        onEndReached={loadMore}
+        onEndReachedThreshold={0.6}
+        ListHeaderComponent={
           <>
-            <SectionLabel>People</SectionLabel>
-            {filtered.map(item => {
-              const on = selectedIds.includes(item.userId);
-              return (
-                <Pressable key={item.userId} onPress={() => toggleContact(item.userId)} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 8 }}>
-                  <Avatar uri={item.avatarUrl} name={item.name} size={44} />
-                  <Text style={{ flex: 1, color: c.textPrimary, fontSize: 15.5, fontWeight: '600' }} numberOfLines={1}>{item.name}</Text>
-                  <View style={{ width: 24, height: 24, borderRadius: 12, borderWidth: on ? 0 : 2, borderColor: c.hairline, backgroundColor: on ? c.primary : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
-                    {on ? <Check size={14} color="#fff" strokeWidth={3} /> : null}
-                  </View>
-                </Pressable>
-              );
-            })}
+            <Text style={{ color: c.textSecondary, fontSize: 13, lineHeight: 19, paddingHorizontal: 16, paddingVertical: 8 }}>
+              Only friends can be added here. Others can join with the invite link.
+            </Text>
+            {shown.length > 0 ? <SectionLabel>People</SectionLabel> : null}
           </>
-        )}
-      </ScrollView>
+        }
+        ListFooterComponent={
+          loading ? (
+            <ActivityIndicator color={c.primary} style={{ marginTop: shown.length ? 16 : 40 }} />
+          ) : failed ? (
+            <Text accessibilityRole="button" onPress={() => void retry()} style={{ color: c.textSecondary, textAlign: 'center', marginTop: shown.length ? 16 : 40, fontSize: 14 }}>
+              Couldn't load your friends. Tap to try again.
+            </Text>
+          ) : shown.length === 0 && !hasMore ? (
+            <Text style={{ color: c.textSecondary, textAlign: 'center', marginTop: 40, lineHeight: 22, fontSize: 14 }}>
+              {search ? 'No friends match your search' : 'No friends yet.'}
+            </Text>
+          ) : undefined
+        }
+        renderItem={({ item }) => {
+          const on = selectedIds.includes(item.userId);
+          return (
+            <Pressable onPress={() => toggleContact(item.userId)} accessibilityRole="checkbox" accessibilityState={{ checked: on }} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 8 }}>
+              <Avatar uri={item.avatarUrl} name={item.name} size={44} />
+              <Text style={{ flex: 1, color: c.textPrimary, fontSize: 15.5, fontWeight: '600' }} numberOfLines={1}>{item.name}</Text>
+              <View style={{ width: 24, height: 24, borderRadius: 12, borderWidth: on ? 0 : 2, borderColor: c.hairline, backgroundColor: on ? c.primary : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
+                {on ? <Check size={14} color="#fff" strokeWidth={3} /> : null}
+              </View>
+            </Pressable>
+          );
+        }}
+      />
       {selectedIds.length > 0 && (
         <View style={{ padding: 16 }}>
           <Button title={`Next · ${selectedIds.length} selected`} onPress={handleNext} />

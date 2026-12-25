@@ -78,7 +78,7 @@ export default function ShopCheckoutScreen() {
   if (result?.ok) {
     return (
       <View style={{ flex: 1, backgroundColor: c.background }}>
-        <NavHeader title="Order placed" />
+        <NavHeader title="Order Placed" />
         <View style={{ alignItems: 'center', padding: 32, gap: 10 }}>
           <View style={{ width: 76, height: 76, borderRadius: 38, backgroundColor: c.success, alignItems: 'center', justifyContent: 'center' }}><Check size={38} color="#fff" strokeWidth={3} /></View>
           <Text style={[type.title, { color: c.textPrimary }]} accessibilityRole="header">Thank you{form.name.trim() ? `, ${form.name.trim().split(' ')[0]}` : ''}</Text>
@@ -116,7 +116,7 @@ export default function ShopCheckoutScreen() {
     <View style={{ flex: 1, backgroundColor: c.background }}>
       <NavHeader title="Checkout" onBack={() => nav.goBack()} />
       <KeyboardAwareScrollView bottomOffset={24} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 140 }}>
-        <SectionLabel>Deliver to</SectionLabel>
+        <SectionLabel>Deliver To</SectionLabel>
         <Card style={{ marginHorizontal: 14 }}>
           {([['name', 'Full name'], ['phone', 'Phone number'], ['address', 'House, road, area'], ['district', 'District']] as const).map(([k, p]) => (
             <TextInput key={k} value={form[k]} onChangeText={v => setForm(f => ({ ...f, [k]: v }))} placeholder={p} accessibilityLabel={p}
@@ -125,9 +125,9 @@ export default function ShopCheckoutScreen() {
         </Card>
         <SectionLabel>Delivery</SectionLabel>
         <Group>
-          <Row first icon={<Truck size={18} color="#fff" />} iconBg="#0A84FF" title="Standard delivery" subtitle={fee == null ? 'The shop sets the delivery fee.' : tk(fee)} right={<Radio on />} chevron={false} />
+          <Row first icon={<Truck size={18} color="#fff" />} iconBg="#0A84FF" title="Standard Delivery" subtitle={fee == null ? 'The shop sets the delivery fee.' : tk(fee)} right={<Radio on />} chevron={false} />
         </Group>
-        <SectionLabel>Pay with</SectionLabel>
+        <SectionLabel>Pay With</SectionLabel>
         <Group>
           {methods.map((m, i) => (
             <View key={m.id} accessibilityRole="radio" accessibilityState={{ selected: method === m.id, disabled: m.disabled }} accessibilityLabel={`${m.label}. ${m.note}`} style={{ opacity: m.disabled ? 0.5 : 1 }}>

@@ -48,7 +48,7 @@ const NotificationsSoundsScreen: React.FC<Props> = ({ navigation }) => {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
-      <NavHeader title="Notifications & sounds" onBack={() => navigation.goBack()} />
+      <NavHeader title="Notifications & Sounds" onBack={() => navigation.goBack()} />
       <ScrollView showsVerticalScrollIndicator={false}>
         <View style={{ height: 14 }} />
         <Group>
@@ -56,13 +56,13 @@ const NotificationsSoundsScreen: React.FC<Props> = ({ navigation }) => {
             first
             iconBg="#FF3B4E"
             icon={<Bell {...ic} />}
-            title="Message notifications"
+            title="Message Notifications"
             toggle={{ value: prefs.enabled, onChange: () => toggle('enabled') }}
           />
           <Row
             iconBg="#8E8E99"
             icon={<Eye {...ic} />}
-            title="Show message previews"
+            title="Show Message Previews"
             subtitle="Off keeps messages private at a glance"
             toggle={{ value: previews, onChange: onPreviews }}
           />

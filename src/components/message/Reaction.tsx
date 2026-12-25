@@ -5,7 +5,6 @@ import {
   Pressable,
   StyleSheet,
   Text,
-  TouchableOpacity,
   View,
   Animated,
   Platform,
@@ -26,9 +25,12 @@ import {
   Plus,
   Download,
 } from 'lucide-react-native';
+import EmojiGlyph from '../emoji/EmojiGlyph';
 import ReactionPicker from '../expression/ReactionPicker';
 import { getMessageActionHandlers } from '../../services/v2/messageActionBus';
 
+import { haptic } from '../../ui/haptics';
+import { Bump, Pop, Press } from '../../ui/motion';
 import ReactorList from './ReactorList';
 import ReceiptStatus, { SeenByRow } from './ReceiptStatus';
 import SeenByList from './SeenByList';
@@ -276,6 +278,7 @@ export default function Reaction({
 
   //  Long press → open tray
   const handleLongPress = useCallback(() => {
+    haptic('medium');
     swipeRef.current?.close();
     const measureAndOpen = () => {
       wrapRef.current?.measure((_x, _y, w, h, pageX, pageY) => {
@@ -315,7 +318,7 @@ export default function Reaction({
       const shouldTrigger =
         (direction === 'left' && isRight) ||
         (direction === 'right' && !isRight);
-      if (shouldTrigger) dispatchReply();
+      if (shouldTrigger) { haptic('light'); dispatchReply(); }
       swipeRef.current?.close();
       setTimeout(() => {
         hasTriggered.current = false;
@@ -403,7 +406,7 @@ export default function Reaction({
       ? [
           {
             id: 'save',
-            label: 'Save to gallery',
+            label: 'Save to Gallery',
             icon: <Download size={19} color={colors.textPrimary} />,
             onPress: () => closeTray(onSaveMedia),
           },
@@ -558,27 +561,28 @@ export default function Reaction({
           ]}
           pointerEvents="box-none"
         >
-          {reactionEmojiRow.map(emoji => (
-            <TouchableOpacity
-              key={emoji}
+          {reactionEmojiRow.map((emoji, i) => (
+            <Pop key={emoji} i={i}>
+            <Press
+              scale={1.4}
+              feel="light"
               onPress={() => handleEmojiPress(emoji)}
               style={styles.emojiBtn}
-              activeOpacity={0.7}
               accessibilityRole="button"
               accessibilityLabel={`React ${emoji}`}
             >
-              <Text style={styles.emoji}>{emoji}</Text>
-            </TouchableOpacity>
+              <EmojiGlyph emoji={emoji} size={27} />
+            </Press>
+            </Pop>
           ))}
-          <TouchableOpacity
+          <Press scale={0.85}
             onPress={() => closeTray(() => setPickerVisible(true))}
             style={[styles.emojiBtn, { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }]}
-            activeOpacity={0.7}
             accessibilityRole="button"
             accessibilityLabel="More reactions"
           >
             <Plus size={22} color={colors.textSecondary} />
-          </TouchableOpacity>
+          </Press>
         </Animated.View>
 
         {/* The lifted message (text only; media/audio keep their own previews) */}
@@ -613,7 +617,9 @@ export default function Reaction({
           ]}
         >
           {actions.map((action, i) => (
-            <TouchableOpacity
+            <Press
+              scale={1}
+              tint={colors.surface2}
               key={action.id}
               style={[
                 styles.actionListRow,
@@ -623,7 +629,6 @@ export default function Reaction({
                 },
               ]}
               onPress={action.onPress}
-              activeOpacity={0.7}
               accessibilityRole="button"
               accessibilityLabel={action.label}
             >
@@ -636,7 +641,7 @@ export default function Reaction({
                 {action.label}
               </Text>
               {action.icon}
-            </TouchableOpacity>
+            </Press>
           ))}
         </Animated.View>
         )}
@@ -682,11 +687,13 @@ export default function Reaction({
                 isRight ? styles.badgeRight : styles.badgeLeft,
               ]}
               onPress={() => setReactorListVisible(true)}
+              accessibilityRole="button"
+              accessibilityLabel={`Reactions: ${reactionSummary.map(r => `${r.emoji} ${r.count}`).join(', ')}`}
             >
-              <Text style={styles.badgeText}>
-                {reactionSummary.map(r => r.emoji).join('')}{' '}
-                {currentMessage.reactions!.length}
-              </Text>
+              <Bump value={reactionSummary.map(r => r.emoji + r.count).join()} style={styles.badgeRow}>
+                {reactionSummary.map(r => <EmojiGlyph key={r.emoji} emoji={r.emoji} size={14} />)}
+              </Bump>
+              <Text style={styles.badgeText}>{currentMessage.reactions!.length}</Text>
             </Pressable>
           )}
           <MessageTimeMeta
@@ -715,8 +722,7 @@ export default function Reaction({
         <SeenByList visible onClose={() => setSeenList(null)} readerIds={seenList} members={groupMembers} />
       ) : null}
 
-      {/* Reactor list modal */}
-      <Modal transparent visible={reactorListVisible} animationType="slide">
+      {reactorListVisible ? (
         <ReactorList
           onClose={() => setReactorListVisible(false)}
           chatId={conversationId}
@@ -728,7 +734,7 @@ export default function Reaction({
             avatar: (r as { avatar?: string | null }).avatar ?? null,
           }))}
         />
-      </Modal>
+      ) : null}
 
       {/* Media preview modal */}
       <MediaPreviewModal
@@ -756,6 +762,7 @@ const styles = themedStyles(() => StyleSheet.create({
   tray: {
     position: 'absolute',
     flexDirection: 'row',
+    alignItems: 'center',
     backgroundColor: colorss.white,
     borderRadius: 999,
     paddingHorizontal: 10,
@@ -768,9 +775,9 @@ const styles = themedStyles(() => StyleSheet.create({
     gap: 2,
   },
   emojiBtn: { paddingHorizontal: 5, paddingVertical: 3 },
-  emoji: { fontSize: 26 },
 
   modalRoot: { flex: 1 },
+  badgeRow: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   lifted: { position: 'absolute' },
   // Action card
   actionCard: {
@@ -832,6 +839,9 @@ const styles = themedStyles(() => StyleSheet.create({
 
   // Reaction badge
   badge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
     marginTop: -8,
     marginBottom: 2,
     backgroundColor: colorss.white,

@@ -7,36 +7,56 @@ export type LatLng = { lat: number; lng: number; accuracy?: number };
 /**
  * Raster tiles. tile.openstreetmap.org is fine for light use only (policy: identify the app, show attribution,
  * no bulk fetching). For real production traffic point MAP_TILE_URL at a tile provider and set MAP_ATTRIBUTION
- * to what it requires. The attribution must stay visible on every map, full size or preview.
+ * to what it requires. The attribution must stay visible on every map, full size or preview: the tile policy forbids
+ * covering it or putting it behind a button. It may be quiet, so it is small text without a box.
  */
 export const MAP_TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
-export const MAP_ATTRIBUTION = '© OpenStreetMap contributors';
+export const MAP_ATTRIBUTION = '© OpenStreetMap';
 export const TILE_HEADERS = { 'User-Agent': 'HopeChat/1.0 (mobile chat app)', Referer: 'https://hopenity.com/' };
 
 const valid = (lat: number, lng: number) => Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
 const fix = (n: number) => n.toFixed(5);
-export const coordsText = (c: LatLng): string => `${fix(c.lat)}, ${fix(c.lng)}`;
 
 /* ───────── Message text ───────── */
 
 /**
  * A location travels inside the normal (encrypted) message content, so older apps show a map link.
- * Live shares add "#k=…": the key that encrypts this share's position updates.
+ * Live shares add "#k=…": the key that encrypts this share's position updates. A chosen place adds its name as
+ * "&q=…", which map apps show on the pin.
  */
-export function locationText(c: LatLng, live = false, key?: string | null): string {
+export function locationText(c: LatLng, live = false, key?: string | null, name?: string | null): string {
   const head = `\u{1F4CD} ${live ? 'Live location' : 'Location'}: https://maps.apple.com/?ll=${fix(c.lat)},${fix(c.lng)}`;
+  const label = String(name ?? '').replace(/\s+/g, ' ').trim();
+  if (label && !live) {
+    try { return `${head}&q=${encodeURIComponent([...label].slice(0, 80).join(''))}`; } catch { /* a broken character: no name */ }
+  }
   return key ? `${head}\n#k=${key}` : head;
 }
 
-const LOCATION_RE = /^\u{1F4CD} (Live location|Location): https:\/\/maps\.apple\.com\/\?ll=(-?\d{1,2}(?:\.\d+)?),(-?\d{1,3}(?:\.\d+)?)(?:\n#k=([A-Za-z0-9_-]{43}))?$/u;
+const LOCATION_RE = /^\u{1F4CD} (Live location|Location): https:\/\/maps\.apple\.com\/\?ll=(-?\d{1,2}(?:\.\d+)?),(-?\d{1,3}(?:\.\d+)?)(?:&q=([^\s&#]{1,1000}))?(?:\n#k=([A-Za-z0-9_-]{43}))?$/u;
 
 /** Only a message that is exactly a location; ordinary text that merely contains a maps link is left alone. */
-export function parseLocationText(text: unknown): (LatLng & { live: boolean; key: string | null }) | null {
+export function parseLocationText(text: unknown): (LatLng & { live: boolean; key: string | null; name?: string }) | null {
   const m = typeof text === 'string' ? LOCATION_RE.exec(text.trim()) : null;
   if (!m) return null;
   const lat = Number(m[2]);
   const lng = Number(m[3]);
-  return valid(lat, lng) ? { lat, lng, live: m[1] === 'Live location', key: m[4] ?? null } : null;
+  if (!valid(lat, lng)) return null;
+  let name = '';
+  try { name = decodeURIComponent(m[4] ?? '').replace(/\s+/g, ' ').trim().slice(0, 80); } catch { /* shown without a name */ }
+  return { lat, lng, live: m[1] === 'Live location', key: m[5] ?? null, ...(name ? { name } : {}) };
+}
+
+/** Asks the other person for their location. Plain words, so older apps and notifications read well too. */
+export const LOCATION_REQUEST_TEXT = '\u{1F4CD} Location request: please share your location';
+export const isLocationRequest = (text: unknown): boolean => typeof text === 'string' && text.trim() === LOCATION_REQUEST_TEXT;
+
+/** One line for lists, quotes, pins and search. Null: not a location. Never coordinates or a link. */
+export function locationLabel(text: unknown): string | null {
+  if (isLocationRequest(text)) return '\u{1F4CD} Location request';
+  const place = parseLocationText(text);
+  if (!place) return null;
+  return place.live ? '\u{1F4CD} Live location' : `\u{1F4CD} ${place.name ?? 'Location'}`;
 }
 
 /* ───────── Position updates (end-to-end encrypted with the share's own key) ───────── */
@@ -155,22 +175,23 @@ export function tileLayout(c: LatLng, zoom: number, width: number, height: numbe
 
 /* ───────── Open in Maps ───────── */
 
-export const appleMapsUrl = (c: LatLng) => `https://maps.apple.com/?ll=${fix(c.lat)},${fix(c.lng)}&q=${fix(c.lat)},${fix(c.lng)}`;
+export const appleMapsUrl = (c: LatLng, name: string) => `https://maps.apple.com/?ll=${fix(c.lat)},${fix(c.lng)}&q=${encodeURIComponent(name)}`;
 export const googleMapsUrl = (c: LatLng) => `https://www.google.com/maps/search/?api=1&query=${fix(c.lat)},${fix(c.lng)}`;
 
 /* ───────── Messages from the map WebView ───────── */
 
-export type MapMessage = { type: 'ready' } | { type: 'error' } | { type: 'moved'; lat: number; lng: number };
+export type MapMessage = { type: 'ready' } | { type: 'error' } | { type: 'drag' } | { type: 'moved'; lat: number; lng: number } | { type: 'place'; index: number };
 
-/** The page is not trusted: anything but these three exact shapes is dropped. */
+/** The page is not trusted: anything but these five exact shapes is dropped. */
 export function parseMapMessage(data: unknown): MapMessage | null {
   if (typeof data !== 'string' || data.length > 200) return null;
   try {
     const m = JSON.parse(data);
-    if (m?.type === 'ready' || m?.type === 'error') return { type: m.type };
+    if (m?.type === 'ready' || m?.type === 'error' || m?.type === 'drag') return { type: m.type };
     if (m?.type === 'moved' && typeof m.lat === 'number' && typeof m.lng === 'number' && valid(m.lat, m.lng)) {
       return { type: 'moved', lat: m.lat, lng: m.lng };
     }
+    if (m?.type === 'place' && Number.isInteger(m.index) && m.index >= 0 && m.index < 50) return { type: 'place', index: m.index };
   } catch { /* not JSON */ }
   return null;
 }

@@ -26,7 +26,7 @@ import {
   startIncomingCallRingtone,
   stopIncomingCallRingtone,
 } from '../services/incomingCall/callRingtone';
-import { cancelAndroidIncomingCallNotification } from '../services/incomingCall/androidIncomingCallUi';
+import { cancelAndroidIncomingCallNotification, cancelAndroidRing } from '../services/incomingCall/androidIncomingCallUi';
 import { emitCallOutcome } from '../services/callOutcomeBus';
 import {
   endActiveCallForReplacement,
@@ -39,6 +39,7 @@ import {
   notifyPeerCallRejected,
 } from '../services/invitePeerToHopeChatCall';
 import {
+  isCallAnswered,
   isCallCancelled,
   markCallAnswered,
   markCallCancelled,
@@ -81,10 +82,13 @@ const IncomingCallScreen: React.FC<Props> = ({ navigation, route }) => {
     acceptedRef.current = true;
     // Any late re-delivery of this invite (socket + FCM both fire) must not
     // start the ring again after the user declined.
-    if (liveKitRoom) markCallCancelled(liveKitRoom);
+    // With this invite's own time, so that a new call right after it still rings.
+    if (liveKitRoom) markCallCancelled(liveKitRoom, sentAtMs);
     stopIncomingCallRingtone();
     Vibration.cancel();
     void cancelAndroidIncomingCallNotification();
+    // A push copy of this invite can still land after the app is closed.
+    cancelAndroidRing(liveKitRoom, sentAtMs, true);
     if (conversationId?.trim() && callerId?.trim()) {
       emitCallOutcome({
         conversationId: conversationId.trim(),
@@ -127,6 +131,7 @@ const IncomingCallScreen: React.FC<Props> = ({ navigation, route }) => {
     displayName,
     liveKitRoom,
     isGroupCall,
+    sentAtMs,
   ]);
 
   const accept = useCallback(() => {
@@ -168,7 +173,10 @@ const IncomingCallScreen: React.FC<Props> = ({ navigation, route }) => {
       // Prompt before joining. Denying here should return the user to where
       // they were rather than dropping them into a room they can't publish to.
       if (!(await ensureCallPermissions(callKind === 'video' ? 'video' : 'audio'))) {
-        acceptedRef.current = false;
+        // Nobody will answer this ring any more: tell the caller instead of leaving them waiting.
+        const token = store.getState().auth.token;
+        if (isGroupRing) void notifyCallHandledHere({ token, liveKitRoom, outcome: 'declined' });
+        else void notifyCallEndedByRoom({ token, liveKitRoom });
         try {
           navigation.goBack();
         } catch {
@@ -247,7 +255,7 @@ const IncomingCallScreen: React.FC<Props> = ({ navigation, route }) => {
   // Stop ringing on our own schedule if no cancel signal ever lands.
   useEffect(() => {
     const t = setTimeout(() => {
-      if (acceptedRef.current) return;
+      if (acceptedRef.current || isCallAnswered(liveKitRoom, sentAtMs)) return;
       stopIncomingCallRingtone();
       Vibration.cancel();
       void cancelAndroidIncomingCallNotification();
@@ -287,7 +295,8 @@ const IncomingCallScreen: React.FC<Props> = ({ navigation, route }) => {
 
   useEffect(() => {
     const sub = navigation.addListener('beforeRemove', () => {
-      if (acceptedRef.current) return;
+      // Answered here, on this screen or on the phone's own call screen.
+      if (acceptedRef.current || isCallAnswered(liveKitRoom, sentAtMs)) return;
       // Taken on another of this person's devices: not a missed call.
       if (liveKitRoom && wasCallHandledElsewhere(liveKitRoom, sentAtMs)) return;
       if (conversationId?.trim() && callerId?.trim()) {

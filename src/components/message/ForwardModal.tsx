@@ -1,18 +1,16 @@
+import { visibleText } from '../../services/visibleText';
 import React, { useState, useCallback, useMemo } from 'react';
+import SheetModal, { SheetFlatList, SheetHandle } from '../../ui/SheetModal';
 import {
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
   View,
   Text,
-  FlatList,
   TouchableOpacity,
   StyleSheet,
   ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import FastImage from '@d11/react-native-fast-image';
-import { X, Check } from 'lucide-react-native';
+import { Check } from 'lucide-react-native';
 
 import { useColors } from '../../hooks/useColors';
 import { useChats } from '../../context/ChatsContext';
@@ -51,23 +49,18 @@ const ForwardModal: React.FC<Props> = ({ message, onClose }) => {
   // Hidden chats stay out of every list, this one too.
   const shown = useMemo(() => {
     const t = q.trim().toLowerCase();
-    return conversations.filter(c => !isChatHidden(lockKeyOf(c)) && (!t || (c.name ?? '').toLowerCase().includes(t)));
+    return conversations.filter(c => !c.bookingOver && !isChatHidden(lockKeyOf(c)) && (!t || (c.name ?? '').toLowerCase().includes(t)));
   }, [conversations, q]);
 
   const forwardText = forwardContent(message);
   // A photo, video or voice note shows its kind, not its address.
   const previewText = message.media
     ? { image: 'Photo', video: 'Video', voice: 'Voice message' }[message.media.type as 'image' | 'video' | 'voice'] ?? 'Attachment'
-    : message.text || forwardText;
+    : visibleText(message.text || forwardText);
 
   const styles = useMemo(
     () =>
       StyleSheet.create({
-        overlay: {
-          flex: 1,
-          justifyContent: 'flex-end',
-          backgroundColor: 'rgba(0,0,0,0.45)',
-        },
         sheet: {
           borderTopLeftRadius: 24,
           borderTopRightRadius: 24,
@@ -265,22 +258,13 @@ const ForwardModal: React.FC<Props> = ({ message, onClose }) => {
   );
 
   return (
-    <Modal
-      visible
-      transparent
-      animationType="slide"
-      onRequestClose={onClose}
-      statusBarTranslucent
-    >
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.overlay}>
+    <SheetModal visible onClose={onClose}>
         <SafeAreaView edges={['bottom']} style={styles.sheet}>
-          <View style={styles.handle} />
+          <SheetHandle style={styles.handle} />
 
           {/* Header */}
           <View style={styles.header}>
-            <TouchableOpacity onPress={onClose} hitSlop={8}>
-              <X size={22} color={colorss.textSecondary} />
-            </TouchableOpacity>
+            <View style={{ width: 22 }} />
             <Text style={styles.title}>Forward to…</Text>
             {/* The bottom button is the one way to send; this slot only shows progress. */}
             <View style={{ width: 22, alignItems: 'center' }}>
@@ -311,7 +295,7 @@ const ForwardModal: React.FC<Props> = ({ message, onClose }) => {
           )}
 
           {/* Conversation list */}
-          <FlatList
+          <SheetFlatList
             data={shown}
             keyboardShouldPersistTaps="handled"
             keyExtractor={lockKeyOf}
@@ -337,8 +321,7 @@ const ForwardModal: React.FC<Props> = ({ message, onClose }) => {
             </Text>
           </TouchableOpacity>
         </SafeAreaView>
-      </KeyboardAvoidingView>
-    </Modal>
+    </SheetModal>
   );
 };
 

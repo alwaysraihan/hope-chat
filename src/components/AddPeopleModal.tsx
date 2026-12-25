@@ -1,9 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import SheetModal from '../ui/SheetModal';
+import SheetModal, { SheetHandle, SheetScrollView } from '../ui/SheetModal';
 import {
   ActivityIndicator,
   Platform,
-  ScrollView,
   StyleSheet,
   Text,
   ToastAndroid,
@@ -82,7 +81,7 @@ export function AddPeopleModal({
       return groupMembers
         .map(member => {
           const dmConv = conversations.find(
-            c => !c.isGroup && c.peerUserId === member.userId,
+            c => !c.isGroup && !c.bookingId && c.peerUserId === member.userId,
           );
           if (!dmConv) return null;
           return {
@@ -97,7 +96,7 @@ export function AddPeopleModal({
     }
     // Personal call — show all accepted DM contacts.
     return conversations
-      .filter(c => !c.isGroup && !c.needsAcceptance && c.peerUserId)
+      .filter(c => !c.isGroup && !c.bookingId && !c.needsAcceptance && c.peerUserId)
       .map(c => ({
         key: c.id,
         peerUserId: c.peerUserId,
@@ -190,11 +189,11 @@ export function AddPeopleModal({
   return (
     <SheetModal visible={visible} onClose={onClose}>
       <View style={styles.sheet}>
-        <View style={styles.handle} />
+        <SheetHandle style={styles.handle} />
         <Text style={styles.title}>
           {isGroupCall ? 'Invite Group Members' : 'Add People'}
         </Text>
-        <ScrollView>
+        <SheetScrollView>
           {loadingMembers ? (
             <View style={styles.loadingWrap}>
               <ActivityIndicator size="small" color={colorss.accent} />
@@ -234,7 +233,7 @@ export function AddPeopleModal({
               );
             })
           )}
-        </ScrollView>
+        </SheetScrollView>
       </View>
     </SheetModal>
   );

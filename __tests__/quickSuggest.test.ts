@@ -70,5 +70,5 @@ it('has the same new strings in English and Bangla', () => {
   const { en, bn } = translations as any;
   expect(Object.keys(bn.pcs)).toEqual(Object.keys(en.pcs));
   expect(Object.keys(bn.qr)).toEqual(Object.keys(en.qr));
-  expect(en.we_all_chats).toBe('Word effects · All Chats');
+  expect(en.we_all_chats).toBe('Word Effects · All Chats');
 });

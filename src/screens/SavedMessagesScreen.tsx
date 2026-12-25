@@ -1,3 +1,4 @@
+import { visibleText } from '../services/visibleText';
 import React, { useCallback, useState } from 'react';
 import { openChatAtMessage } from '../services/search/openChatAtMessage';
 import { Pressable, ScrollView, Text, View } from 'react-native';
@@ -35,7 +36,7 @@ export default function SavedMessagesScreen({ navigation }: { navigation: any })
 
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
-      <NavHeader title="Saved messages" onBack={() => navigation.goBack()} />
+      <NavHeader title="Saved Messages" onBack={() => navigation.goBack()} />
       <ScrollView>
         {syncFailed ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', marginHorizontal: 16, marginTop: 8, paddingLeft: 14, borderRadius: 12, backgroundColor: c.surface2 }}>
@@ -53,14 +54,14 @@ export default function SavedMessagesScreen({ navigation }: { navigation: any })
             <SectionLabel>{`Saved by you · ${shown.length} ${shown.length === 1 ? 'item' : 'items'}`}</SectionLabel>
             <Group>
               {shown.map((m, i) => (
-                <Pressable key={m.id} onPress={() => open(m)} accessibilityRole="button" accessibilityLabel={`${m.text || m.kind}, from ${m.sender} in ${m.chatName}`} style={{ minHeight: 68, paddingHorizontal: 16, paddingVertical: 8, borderTopWidth: i ? 0.5 : 0, borderColor: c.hairline }}>
+                <Pressable key={m.id} onPress={() => open(m)} accessibilityRole="button" accessibilityLabel={`${visibleText(m.text) || m.kind}, from ${m.sender} in ${m.chatName}`} style={{ minHeight: 68, paddingHorizontal: 16, paddingVertical: 8, borderTopWidth: i ? 0.5 : 0, borderColor: c.hairline }}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
                     <Text style={{ color: c.textSecondary, fontSize: 12.5, flex: 1 }} numberOfLines={1}>{`From ${m.sender} · ${m.chatName}`}</Text>
                     <Pressable onPress={() => remove(m)} accessibilityRole="button" accessibilityLabel={`Remove saved message from ${m.sender}`} style={{ width: 44, height: 44, marginRight: -12, alignItems: 'center', justifyContent: 'center' }}>
                       <Bookmark size={18} color={c.primaryStrong} fill={c.primaryStrong} />
                     </Pressable>
                   </View>
-                  <Text style={{ color: c.textPrimary, fontSize: 15, lineHeight: 21, marginTop: -6, paddingBottom: 6 }}>{m.text || m.kind}</Text>
+                  <Text style={{ color: c.textPrimary, fontSize: 15, lineHeight: 21, marginTop: -6, paddingBottom: 6 }}>{visibleText(m.text) || m.kind}</Text>
                 </Pressable>
               ))}
             </Group>

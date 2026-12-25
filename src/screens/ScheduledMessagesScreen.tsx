@@ -79,7 +79,7 @@ export default function ScheduledMessagesScreen({ navigation }: { navigation: an
       <SheetFrame visible={!!edit} title="Edit message" onClose={() => setEdit(null)}>
         <TextInput value={draft} onChangeText={setDraft} multiline accessibilityLabel="Message text" placeholderTextColor={c.placeholder} style={{ marginHorizontal: 14, minHeight: 90, borderRadius: 14, padding: 14, backgroundColor: c.cardBg, color: c.textPrimary, fontSize: 16 }} />
         <Group style={{ marginTop: 10 }}>
-          <Row first title="Change time" value={edit ? formatWhen(edit.sendAt) : ''} onPress={() => { const m = edit; setEdit(null); setRetime(m); }} />
+          <Row first title="Change Time" value={edit ? formatWhen(edit.sendAt) : ''} onPress={() => { const m = edit; setEdit(null); setRetime(m); }} />
         </Group>
         <View style={{ padding: 14 }}>
           <Button title="Save" disabled={!draft.trim()} onPress={() => { if (edit) updateScheduled(edit.id, { text: draft.trim() }); setEdit(null); refresh(); }} />

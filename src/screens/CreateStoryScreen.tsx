@@ -7,6 +7,7 @@
  * emitStoryPosted() hands the new ring to the rails and the screen closes. Left out: Flick ("share a Flick to
  * story"), Hopenity's background upload service and client-side compression, Circle visibility.
  */
+import { reportPickerError } from '../utils/permissions';
 import { BottomSheetModalProvider } from '@gorhom/bottom-sheet';
 import { useIsFocused } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -305,7 +306,7 @@ const CreateStoryScreen: React.FC<Props> = ({ navigation, route }) => {
           // A sheet keeps the picker below the status bar, which is light here.
           presentationStyle: 'pageSheet',
         });
-        if (response.didCancel) return;
+        if (response.didCancel || reportPickerError('photos', response)) return;
 
         const assets = response.assets ?? [];
         const photos = assets.filter(a => a.uri && !a.type?.startsWith('video/'));

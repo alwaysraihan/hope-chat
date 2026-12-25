@@ -470,25 +470,42 @@ export const LIVE_LOCATION_NOT_AVAILABLE = 'Location is not available right now.
 export const liveLocationAvailable = (): boolean => true;
 
 export type Coords = { lat: number; lng: number; accuracy?: number };
-export type LivePlan = { id: '15m' | '1h' | '8h'; label: string; ms: number };
+/** "15m", "3h" or a custom number of minutes. The server takes 5 minutes to 24 hours. */
+export type LivePlan = { id: `${number}m` | `${number}h`; ms: number };
+const MIN = 60 * 1000;
+export const CUSTOM_LIVE_MIN = 5;
+export const CUSTOM_LIVE_MAX = 24 * 60;
+export const customPlan = (minutes: number): LivePlan => ({ id: `${minutes}m`, ms: minutes * MIN });
 export const LIVE_PLANS: LivePlan[] = [
-  { id: '15m', label: '15 minutes', ms: 15 * 60 * 1000 },
-  { id: '1h', label: '1 hour', ms: 60 * 60 * 1000 },
-  { id: '8h', label: '8 hours', ms: 8 * 60 * 60 * 1000 },
+  { id: '15m', ms: 15 * MIN },
+  { id: '30m', ms: 30 * MIN },
+  { id: '1h', ms: 60 * MIN },
+  { id: '3h', ms: 3 * 60 * MIN },
+  { id: '6h', ms: 6 * 60 * MIN },
+  { id: '15h', ms: 15 * 60 * MIN },
 ];
 
 /* ───────── Live location sharing on the server (§15.8) ───────── */
 
-export type LiveShareResult = { ok: true; shareId: string; expiresAt: number | null; messageId?: string } | { ok: false; reason: 'unavailable' | 'forbidden' | 'limit' | 'error' };
-const liveBase = (chatId: string) => `/api/v2/chats/${enc(chatId)}/live-location`;
+export type LiveShareResult = { ok: true; shareId: string; expiresAt: number | null; messageId?: string } | { ok: false; reason: 'unavailable' | 'forbidden' | 'limit' | 'duration' | 'error' };
+/**
+ * Which chat a share belongs to. The older one-to-one chats number their chats separately from the newer ones, so
+ * theirs is written "v1:12" and goes to the matching address.
+ */
+export type LiveChatRef = string;
+export const liveChatRef = (chatId: string, isOldChat: boolean): LiveChatRef => (isOldChat ? `v1:${chatId}` : chatId);
+export const isOldChatRef = (ref: LiveChatRef): boolean => ref.startsWith('v1:');
+export const liveBase = (ref: LiveChatRef) =>
+  isOldChatRef(ref) ? `/api/v1/chats/${enc(ref.slice(3))}/live-location` : `/api/v2/chats/${enc(ref)}/live-location`;
 function liveFail(r: V2Reply): Extract<LiveShareResult, { ok: false }> {
   if (r.unavailable) return { ok: false, reason: 'unavailable' };
   if (r.status === 403) return { ok: false, reason: 'forbidden' };
   if (r.status === 409 || r.status === 429) return { ok: false, reason: 'limit' };
+  if (r.status === 400 && /duration/i.test(r.message)) return { ok: false, reason: 'duration' };
   return { ok: false, reason: 'error' };
 }
-// POST /api/v2/chats/:chatId/live-location { duration: '15m' | '1h' | '8h', content, clientMessageId } -> { share, message }
-export async function startLiveShare(chatId: string, plan: LivePlan['id'], extra: { content?: string; clientMessageId?: string } = {}): Promise<LiveShareResult> {
+// POST /api/v2/chats/:chatId/live-location { duration: '15m', content, clientMessageId, replyToId } -> { share, message }
+export async function startLiveShare(chatId: string, plan: LivePlan['id'], extra: { content?: string; clientMessageId?: string; replyToId?: string } = {}): Promise<LiveShareResult> {
   const r = await v2Request('POST', liveBase(chatId), { duration: plan, ...extra });
   if (!r.ok) return liveFail(r);
   const share = r.data?.share ?? r.data;

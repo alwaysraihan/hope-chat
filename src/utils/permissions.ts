@@ -1,7 +1,11 @@
 import { Platform, Linking } from 'react-native';
-import { check, request, PERMISSIONS, RESULTS } from 'react-native-permissions';
+import { check, request, PERMISSIONS, RESULTS, type Permission } from 'react-native-permissions';
 
 import { Dialog } from '../components/AppDialog';
+import { Toast } from '../components/Toast';
+import { translations } from '../i18n/translations';
+import { getAppLanguage } from '../services/chatPrefs';
+
 const MIC_PERMISSION = Platform.select({
   ios: PERMISSIONS.IOS.MICROPHONE,
   android: PERMISSIONS.ANDROID.RECORD_AUDIO,
@@ -51,62 +55,56 @@ export async function ensureBluetoothAudioPermission(): Promise<boolean> {
   }
 }
 
-export const checkMicrophonePermission = async (): Promise<boolean> => {
-  const permission = Platform.select({
-    ios: PERMISSIONS.IOS.MICROPHONE,
-    android: PERMISSIONS.ANDROID.RECORD_AUDIO,
-  });
+type Needed = 'camera' | 'microphone' | 'photos';
 
-  if (!permission) {
-    console.error('Microphone permission not available for this platform');
-    return false;
-  }
+/** "Allow this in Settings", for an access that the system will not ask about again. */
+export function offerSettings(need: Needed) {
+  const t = translations[getAppLanguage()];
+  Dialog.alert(t[`perm_${need}_title`], t[`perm_${need}_body`], [
+    { text: t.perm_not_now, style: 'cancel' },
+    { text: t.loc_open_settings, onPress: () => { Linking.openSettings().catch(() => {}); } },
+  ]);
+}
 
+/**
+ * Asks when the system still can. After that every tap explains how to turn it on, so the button never does nothing.
+ * A "no" given just now is left alone, except on Android, where only `request` can tell that asking is over
+ * (`check` keeps saying "denied").
+ */
+async function allow(permission: Permission | undefined, need: Needed): Promise<boolean> {
+  if (!permission) return false;
   try {
-    const result = await check(permission);
-
-    if (result === RESULTS.GRANTED) {
-      return true;
-    }
-
-    if (result === RESULTS.DENIED) {
-      const permissionResult = await request(permission);
-      return permissionResult === RESULTS.GRANTED;
-    }
-
-    if (result === RESULTS.BLOCKED) {
-      Dialog.alert(
-        'Permission Required',
-        'Microphone permission is required to record voice messages. Please enable it in app settings.',
-        [
-          { text: 'Cancel', style: 'cancel' },
-          { text: 'Open Settings', onPress: () => Linking.openSettings() },
-        ],
-      );
-      return false;
-    }
-
+    const before = await check(permission);
+    // Unavailable: no such hardware here. The caller's own step reports that better.
+    if (before === RESULTS.GRANTED || before === RESULTS.LIMITED || before === RESULTS.UNAVAILABLE) return true;
+    const after = before === RESULTS.BLOCKED ? before : await request(permission);
+    if (after === RESULTS.GRANTED || after === RESULTS.LIMITED) return true;
+    if (after === RESULTS.BLOCKED && (before === RESULTS.BLOCKED || Platform.OS === 'android')) offerSettings(need);
     return false;
-  } catch (error) {
-    console.error('Error checking microphone permission:', error);
-    return false;
+  } catch (e) {
+    if (__DEV__) console.warn('[permissions]', need, e);
+    return true; // let the camera or recorder ask by itself
   }
-};
+}
 
-export const checkCameraPermission = async (): Promise<boolean> => {
-  const permission =
-    Platform.OS === 'ios' ? PERMISSIONS.IOS.CAMERA : PERMISSIONS.ANDROID.CAMERA;
+export const checkMicrophonePermission = () => allow(MIC_PERMISSION, 'microphone');
+export const checkCameraPermission = () => allow(CAMERA_PERMISSION, 'camera');
 
-  const result = await request(permission);
+/** The system camera or photo picker came back with an error instead of a picture. True when it was reported. */
+export function reportPickerError(need: 'camera' | 'photos', r: { errorCode?: string }): boolean {
+  if (!r.errorCode) return false;
+  const t = translations[getAppLanguage()];
+  if (r.errorCode === 'permission') offerSettings(need);
+  else Toast.error(need === 'photos' ? t.perm_photos_failed : r.errorCode === 'camera_unavailable' ? t.perm_no_camera : t.perm_camera_failed);
+  return true;
+}
 
-  if (result === RESULTS.GRANTED) {
-    console.log('Permission granted');
-    return true;
-  } else {
-    console.log('Permission denied');
-    return false;
-  }
-};
+/** Saving to the gallery failed: on iPhone the usual reason is that access was refused. */
+export async function reportSaveError() {
+  const state = Platform.OS === 'ios' ? await check(PERMISSIONS.IOS.PHOTO_LIBRARY_ADD_ONLY).catch(() => null) : null;
+  if (state === RESULTS.BLOCKED) offerSettings('photos');
+  else Toast.error('Could not save to gallery. Please try again.');
+}
 
 // ─── Call pre-flight ──────────────────────────────────────────────────────────
 

@@ -1,6 +1,7 @@
 import { emojiOnlyCount } from '../../utils/emoji';
+import { buildGifText } from './gifWire';
+import { HOPE_STICKERS, WORD_STICKERS, wordSticker } from './stickerWire';
 import { createMMKV, type MMKV } from 'react-native-mmkv';
-import { V2_MOCKS_ENABLED } from './mockFlag';
 import { v2Request } from './v2Http';
 import { getThemePreviews, type ThemePreview } from './chatInfo';
 
@@ -68,11 +69,14 @@ const TONES = ['', '\u{1F3FB}', '\u{1F3FC}', '\u{1F3FD}', '\u{1F3FE}', '\u{1F3FF
 export const SKIN_TONE_NAMES = ['Default yellow', 'Light', 'Medium light', 'Medium', 'Medium dark', 'Dark'];
 export const SKIN_TONE_SWATCHES = ['#FFC83D', '#F7D7B5', '#E7B98F', '#C68E5E', '#8D5A38', '#4A2F1E'];
 
-/** Applies a skin tone (0 = default) to a hand emoji. Emoji that cannot take a tone are returned unchanged. */
+const TONEABLE = new Set(EMOJI_CATEGORIES.flatMap(c => c.items.filter(i => i.tone).map(i => i.e.replace(/\uFE0F/g, ''))));
+/** Can this emoji, with or without a tone already on it, be shown in another one? */
+export const canTone = (e: string): boolean => TONEABLE.has(e.replace(/[\uFE0F\u{1F3FB}-\u{1F3FF}]/gu, ''));
+
+/** Applies a skin tone (0 = default) to an emoji that can take one. */
 export function applySkinTone(e: string, tone: number): string {
   if (!tone || tone < 0 || tone >= TONES.length) return e;
-  const base = e.replace(/️/g, '');
-  return base + TONES[tone];
+  return e.replace(/[\uFE0F\u{1F3FB}-\u{1F3FF}]/gu, '') + TONES[tone];
 }
 
 const norm = (s: string) => s.normalize('NFC').toLowerCase().trim();
@@ -248,39 +252,65 @@ export function matchWordPreset(text: string, prefs: Pick<ExpressionPrefs, 'word
 
 /* ───────── Themes ───────── */
 
-export type ThemeGroup = 'Bangla' | 'Animated' | 'Classic';
+export type ThemeGroup = 'Festival' | 'Bangla' | 'Nature' | 'Classic';
 /** `wallpaper` is a built-in wallpaper id (see wallpapers.ts); the default theme has none. */
-export type ThemeEntry = ThemePreview & { group: ThemeGroup; animated: boolean; description: string; wallpaper?: string };
+export type ThemeEntry = ThemePreview & { group: ThemeGroup; description: string; wallpaper?: string; /** Plays once when the theme is set. */ celebrate?: ScreenEffect };
 
-const local = (id: number, name: string, wallpaper: string, bg: string, outgoing: string, description: string, dark = false): ThemeEntry => ({
-  id, name, wallpaper, bg: [bg], outgoing, outgoingText: '#FFFFFF', description, group: 'Bangla', animated: false,
-  incoming: dark ? '#23232C' : '#FFFFFF', incomingText: dark ? '#F4F4F6' : '#0E0F14',
+const local = (id: number, group: ThemeGroup, name: string, wallpaper: string, bg: string, outgoing: string, description: string, more: { dark?: boolean; celebrate?: ScreenEffect } = {}): ThemeEntry => ({
+  id, name, wallpaper, bg: [bg], outgoing, outgoingText: '#FFFFFF', description, group, celebrate: more.celebrate,
+  incoming: more.dark ? '#23232C' : '#FFFFFF', incomingText: more.dark ? '#F4F4F6' : '#0E0F14',
 });
+
+/**
+ * The order people see. Everyday looks come first, then the festivals, then the rest of Bangladesh.
+ * Neighbours differ in colour, and light and dark take turns, so each swipe feels new. Ids are saved
+ * in chats: move them here, never renumber them.
+ */
+export const THEME_ORDER = [
+  1, 21, 2, 26, 22, 25, 14, 5, 3, 11, 4, 23, // Default, Love, Night, Cat Love, Space, Biral, Jonaki, Sunset, Ocean, Shiuli, Mint, City Night
+  6, 7, 9, 15, // Boishakh, Eid, Falgun, Bijoy
+  8, 19, 13, 12, 10, 24, 20, // Shapla, Cha Bagan, Kash Phul, Krishnachura, Monsoon, Mountains, Chithi
+];
 
 /**
  * Gallery list. The server stores the id as text and shares it with everyone in the chat; an app that
  * does not know an id shows the plain background. Every outgoing colour carries white text.
+ * Comes back in THEME_ORDER.
  */
 export function getThemeGallery(): ThemeEntry[] {
   const info: Record<number, [string, string | undefined]> = {
     1: ['The HopeChat pink. Follows light and dark.', undefined],
-    2: ['Soft aurora on a dark sky, violet bubbles.', 'aurora-night'],
-    3: ['A sailboat on a calm Padma morning.', 'padma'],
-    4: ['Fresh, light and quiet.', 'mint'],
-    5: ['Warm peach to rose at the end of the day.', 'sunset'],
+    2: ['A cat on the roof under a big moon.', 'moon-cat'],
+    3: ['Clear water and white sand at Cox’s Bazar.', 'beach'],
+    4: ['Soft green sprigs, light and quiet.', 'mint'],
+    5: ['A country boat going home on the Padma.', 'sunset'],
   };
-  return [
-    ...getThemePreviews().map((t): ThemeEntry => ({ ...t, group: 'Classic', animated: false, description: info[t.id]?.[0] ?? '', wallpaper: info[t.id]?.[1] })),
-    local(6, 'Boishakh', 'alpona', '#FFF1DF', '#B3142D', 'Alpona in red and white for Pohela Boishakh.'),
-    local(7, 'Eid', 'eid', '#0F4A42', '#8A6414', 'Crescent, lanterns and a deep green night.', true),
-    local(8, 'Shapla', 'shapla', '#CDE8DD', '#0F766E', 'Water lilies on a still pond.'),
-    local(9, 'Falgun', 'falgun', '#FFEBB0', '#92400E', 'Marigold garlands for spring.'),
-    local(10, 'Monsoon', 'monsoon', '#40566B', '#1B6A8C', 'Soft rain over dark hills.', true),
-    local(11, 'Shiuli', 'shiuli', '#FFE0E9', '#A8124F', 'Autumn shiuli scattered on pink.'),
+  const all = [
+    ...getThemePreviews().map((t): ThemeEntry => ({ ...t, group: t.id === 3 || t.id === 5 ? 'Nature' : 'Classic', description: info[t.id]?.[0] ?? '', wallpaper: info[t.id]?.[1] })),
+    local(6, 'Festival', 'Boishakh', 'boishakh', '#FFF1DF', '#B3142D', 'Alpona, an owl mask and paper pennants.', { celebrate: 'confetti' }),
+    local(7, 'Festival', 'Eid', 'eid', '#0F4A42', '#12805F', 'Golden lanterns over a quiet mosque.', { dark: true, celebrate: 'eid' }),
+    local(9, 'Festival', 'Falgun', 'falgun', '#CDE3EA', '#B8330E', 'Palash in flower and a kokil singing.', { celebrate: 'petals' }),
+    local(15, 'Festival', 'Bijoy', 'bijoy', '#0B6B47', '#C62839', 'The Martyrs’ Memorial and a red sun, still in the water.', { dark: true, celebrate: 'confetti' }),
+    local(21, 'Classic', 'Love', 'hearts', '#FFDCE8', '#FF4E8C', 'Hearts for the one you love.', { celebrate: 'hearts' }),
+    local(26, 'Classic', 'Cat Love', 'cuddle', '#FFE9DC', '#FF4E8C', 'Two cats close together under bagan bilash.', { celebrate: 'hearts' }),
+    local(20, 'Bangla', 'Chithi', 'chithi', '#FBF3E4', '#8A4B2A', 'An old letter, its envelope and a fountain pen.'),
+    local(8, 'Bangla', 'Shapla', 'shapla', '#CDE8DD', '#0F766E', 'Water lilies on a still beel in the morning.'),
+    local(10, 'Nature', 'Monsoon', 'monsoon', '#40566B', '#1273A8', 'Kadam flowers and rain on the river.', { dark: true }),
+    local(11, 'Nature', 'Shiuli', 'shiuli', '#FFE0E9', '#FF4E8C', 'Autumn shiuli scattered on pink.', { celebrate: 'petals' }),
+    local(12, 'Bangla', 'Krishnachura', 'krishnachura', '#FFEBDD', '#C8321C', 'Flame-red blossoms of early summer.', { celebrate: 'petals' }),
+    local(13, 'Bangla', 'Kash Phul', 'kash', '#BFE0F8', '#1D64A8', 'White kash by the river under an autumn sky.'),
+    local(14, 'Nature', 'Jonaki', 'jonaki', '#12394B', '#1F7A5C', 'Fireflies over a sleeping village.', { dark: true }),
+    local(19, 'Bangla', 'Cha Bagan', 'cha', '#EAF6E6', '#B4501A', 'Morning mist over the tea hills of Sylhet.'),
+    local(24, 'Nature', 'Mountains', 'mountains', '#2F5771', '#B5503A', 'First light on the snow, mist in the pines.', { dark: true }),
+    local(25, 'Classic', 'Biral', 'biral', '#FFF7EE', '#BC5357', 'Sleepy cats, flowers and yarn.'),
+    local(22, 'Classic', 'Space', 'star-cats', '#101C44', '#3565D8', 'Two cats watching the Milky Way.', { dark: true }),
+    local(23, 'Classic', 'City Night', 'city', '#33306B', '#9C3F7E', 'Lit windows after dark.', { dark: true }),
   ];
+  const place = (id: number) => { const i = THEME_ORDER.indexOf(id); return i < 0 ? THEME_ORDER.length : i; };
+  return all.sort((a, b) => place(a.id) - place(b.id));
 }
 
-export const THEME_FILTERS: Array<'All' | ThemeGroup> = ['All', 'Bangla', 'Animated', 'Classic'];
+export const THEME_FILTERS: Array<'All' | ThemeGroup> = ['All', 'Classic', 'Nature', 'Bangla', 'Festival'];
 export function filterThemes(list: ThemeEntry[], group: 'All' | ThemeGroup): ThemeEntry[] {
   return group === 'All' ? list : list.filter(t => t.group === group);
 }
@@ -321,7 +351,9 @@ export function mapStickerPack(x: any): StickerPackInfo | null {
   if (!x || x.id == null) return null;
   const glyphs = (Array.isArray(x.stickers) ? x.stickers : [])
     .map((s: any) => (typeof s === 'string' ? s : s?.text ?? s?.glyph ?? s?.emoji))
-    .filter((g: unknown): g is string => typeof g === 'string' && g.length > 0);
+    .filter((g: unknown): g is string => typeof g === 'string' && g.trim().length > 0)
+    // Words are drawn as stickers here and in the chat; a lone emoji is already drawn large.
+    .map((g: string) => (emojiOnlyCount(g) === 1 ? g : wordSticker(g)));
   if (!glyphs.length) return null;
   const size = Number(x.manifest?.size);
   return {
@@ -348,76 +380,66 @@ export async function refreshStickers(): Promise<boolean> {
   return true;
 }
 
+/** Drawn by the app itself, so there are always stickers: offline, on a new phone and before any server pack. */
+const STARTER_PACKS: StickerPackInfo[] = [
+  { id: 'hope', name: 'Hope', emoji: HOPE_STICKERS[0], stickers: HOPE_STICKERS, sizeMb: 0, animated: true, category: 'Featured' },
+  { id: 'kotha', name: 'বাংলা কথা', emoji: WORD_STICKERS[0], stickers: WORD_STICKERS, sizeMb: 0, animated: true, category: 'Bangla' },
+];
+const STARTER_IDS = STARTER_PACKS.map(p => p.id);
+
 export function getStickerPacks(): StickerPackInfo[] {
-  if (packCache) return packCache;
-  if (!V2_MOCKS_ENABLED) return [];
-  return [
-    { id: 'eid', name: 'Eid Mubarak', emoji: '🌙', stickers: ['🌙', '🕌', '🍬', '🐐', '🎆', '🤲', '🌟', '💚'], sizeMb: 1.8, animated: true, category: 'Festive' },
-    { id: 'cha', name: 'Cha-er Adda', emoji: '☕', stickers: ['☕', '🍵', '🥟', '🛺', '☔', '📚', '😋', '🥱'], sizeMb: 1.2, animated: true, category: 'Bangla' },
-    { id: 'rain', name: 'Brishti', emoji: '☔', stickers: ['☔', '🌧️', '🌈', '🪷', '🐸', '🚤', '🌾', '🧥'], sizeMb: 2.1, animated: true, category: 'Bangla' },
-    { id: 'ilish', name: 'Ilish Mach', emoji: '🐟', stickers: ['🐟', '🍛', '🌶️', '🍚', '😋', '🔥', '🍋', '🥄'], sizeMb: 0.9, animated: false, category: 'Featured' },
-  ];
+  if (packCache) return [...STARTER_PACKS, ...packCache];
+  return STARTER_PACKS;
 }
 
 // Installed pack ids: kept on the device and mirrored to GET/PUT /api/v2/me/sticker-packs.
-export function getInstalledPackIds(): string[] {
+function addedPackIds(): string[] {
   try {
     const raw = store().getString('packs');
-    if (raw) return JSON.parse(raw) as string[];
+    if (raw) return (JSON.parse(raw) as string[]).filter(x => !STARTER_IDS.includes(x));
   } catch { /* fall through */ }
-  return V2_MOCKS_ENABLED && !packCache ? ['eid'] : [];
+  return [];
 }
+/** The app's own packs are always there; the rest are the ones added from the store. */
+export const getInstalledPackIds = (): string[] => [...STARTER_IDS, ...addedPackIds()];
 export function setPackInstalled(id: string, on: boolean): string[] {
-  const cur = getInstalledPackIds().filter(x => x !== id);
-  const next = on ? [...cur, id] : cur;
+  const cur = addedPackIds().filter(x => x !== id);
+  const next = on && !STARTER_IDS.includes(id) ? [...cur, id] : cur;
   try { store().set('packs', JSON.stringify(next)); } catch { /* ignore */ }
   if (packCache) void v2Request('PUT', '/api/v2/me/sticker-packs', { packIds: next });
-  return next;
+  return [...STARTER_IDS, ...next];
 }
 
-export type GifInfo = { id: string; title: string; keywords: string; color: string; emoji: string; url?: string };
+/** `url` is the small picture for the list; `text` is what a message with this GIF carries. */
+export type GifInfo = { id: string; title: string; color: string; url: string; text: string | null; ratio: number };
 
 const GIF_COLORS = ['#FFD6A5', '#BDE3D6', '#FFC8DD', '#CDB4FF', '#FFAFCC', '#A2D2FF'];
 /** Server GIF row -> tile. Rows without an image url are dropped. Pure. */
 export function mapGif(x: any, i = 0): GifInfo | null {
   const url = x?.previewUrl ?? x?.preview ?? x?.url;
   if (!x || x.id == null || typeof url !== 'string' || !url) return null;
-  return { id: String(x.id), title: String(x.title ?? 'GIF'), keywords: '', color: GIF_COLORS[i % GIF_COLORS.length], emoji: '🎞️', url };
+  const w = Number(x.width) || 0;
+  const h = Number(x.height) || 0;
+  return { id: String(x.id), title: String(x.title ?? 'GIF'), color: GIF_COLORS[i % GIF_COLORS.length], url, text: buildGifText(String(x.url ?? url), w, h), ratio: w && h ? Math.min(2, Math.max(0.6, w / h)) : 1 };
 }
 
 let gifsLive = false;
-/** True once the server's GIF proxy answered, or sample data is on. */
-export const gifsAvailable = (): boolean => gifsLive || V2_MOCKS_ENABLED;
+/** True once the server's GIF proxy answered. Without it there is no GIF tab. */
+export const gifsAvailable = (): boolean => gifsLive;
 
 /**
  * GET /api/v2/gifs/search?q= (or /trending when the query is empty). The server proxies the provider and never
- * receives the chat or user. Falls back to the sample list only when mocks are on and the endpoint is missing.
+ * receives the chat or user.
  */
-export async function fetchGifs(query: string): Promise<{ available: boolean; items: GifInfo[] }> {
+export async function fetchGifs(query: string, cursor?: string): Promise<{ available: boolean; items: GifInfo[]; next?: string }> {
   const q = query.trim();
-  const r = await v2Request('GET', q ? `/api/v2/gifs/search?q=${encodeURIComponent(q)}` : '/api/v2/gifs/trending');
+  const r = await v2Request('GET', (q ? `/api/v2/gifs/search?q=${encodeURIComponent(q)}` : '/api/v2/gifs/trending') + (cursor ? `${q ? '&' : '?'}cursor=${encodeURIComponent(cursor)}` : ''));
   if (r.ok) {
     gifsLive = true;
     const rows = Array.isArray(r.data) ? r.data : Array.isArray(r.data?.items) ? r.data.items : Array.isArray(r.data?.results) ? r.data.results : [];
-    return { available: true, items: rows.map((g: any, i: number) => mapGif(g, i)).filter(Boolean) as GifInfo[] };
-  }
-  if (r.unavailable) {
-    if (V2_MOCKS_ENABLED) return { available: true, items: searchGifs(q) };
+    const next = r.data?.nextCursor;
+    return { available: true, items: rows.map((g: any, i: number) => mapGif(g, i)).filter(Boolean) as GifInfo[], next: next ? String(next) : undefined };
   }
   return { available: false, items: [] };
 }
 
-// Sample GIF tiles (dev builds only). The real list comes from fetchGifs.
-export function searchGifs(query: string): GifInfo[] {
-  if (!V2_MOCKS_ENABLED) return [];
-  const all: GifInfo[] = [
-    { id: 'g1', title: 'Haha', keywords: 'haha laugh হাসি hashi funny', color: '#FFD6A5', emoji: '😂' },
-    { id: 'g2', title: 'Eid Mubarak', keywords: 'eid ঈদ mubarak moon', color: '#BDE3D6', emoji: '🌙' },
-    { id: 'g3', title: 'Thank you', keywords: 'thanks ধন্যবাদ dhonnobad', color: '#FFC8DD', emoji: '🙏' },
-    { id: 'g4', title: 'Party', keywords: 'party celebrate উৎসব', color: '#CDB4FF', emoji: '🥳' },
-    { id: 'g5', title: 'Love', keywords: 'love ভালোবাসা bhalobasa heart', color: '#FFAFCC', emoji: '🥰' },
-    { id: 'g6', title: 'Rain', keywords: 'rain brishti বৃষ্টি', color: '#A2D2FF', emoji: '☔' },
-  ];
-  const words = norm(query).split(/\s+/).filter(Boolean);
-  return words.length ? all.filter(g => words.every(w => norm(`${g.title} ${g.keywords}`).includes(w))) : all;
-}

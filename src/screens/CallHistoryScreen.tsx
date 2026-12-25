@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, Text, View } from 'react-native';
+import { Press } from '../ui/motion';
+import { ActivityIndicator, FlatList, Text, View } from 'react-native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
 import type { RootStackNavigatorParamList } from '../types/navigators';
@@ -54,18 +55,14 @@ const CallHistoryScreen: React.FC<Props> = ({ navigation }) => {
     const summary = callOutcomeLabel(outcome, c.kind, t);
     const when = formatCallWhen(c.startedAt);
     return (
-      <Pressable
+      <Press
+        scale={0.985}
+        tint={colors.surface2}
+        unstable_pressDelay={50}
         onPress={() => callBack(c)}
         accessibilityRole="button"
         accessibilityLabel={`${c.name}, ${summary}, ${when}. ${t.calls_row_hint}`}
-        style={({ pressed }) => ({
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: 12,
-          paddingHorizontal: 16,
-          minHeight: 68,
-          backgroundColor: pressed ? colors.surface2 : 'transparent',
-        })}
+        style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, minHeight: 68 }}
       >
         <Avatar uri={c.avatarUrl} name={c.name} size={48} />
         <View style={{ flex: 1, minWidth: 0 }}>
@@ -73,12 +70,14 @@ const CallHistoryScreen: React.FC<Props> = ({ navigation }) => {
             {c.name}
           </Text>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 2 }}>
-            <CallIcon outcome={outcome} media={c.kind} size={14} isDark={isDark} />
+            <View style={{ width: 21, height: 21, borderRadius: 10.5, alignItems: 'center', justifyContent: 'center', backgroundColor: `${callVisual(outcome, c.kind, isDark).color}20` }}>
+              <CallIcon outcome={outcome} media={c.kind} size={13} strokeWidth={2.3} isDark={isDark} />
+            </View>
             <Text style={[type.sub, { color: c.missed ? missedColor : colors.textSecondary }]}>{summary}</Text>
           </View>
         </View>
         <Text style={[type.caption, { color: colors.textSecondary }]}>{when}</Text>
-      </Pressable>
+      </Press>
     );
   };
 

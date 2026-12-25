@@ -74,7 +74,7 @@ export default function PollCard({
         ) : null}
         {poll.createdByMe && !closed && onClosePoll ? (
           <Group style={{ marginTop: 8 }}>
-            <Row first title="Close poll now" subtitle="Voting stops for everyone. It cannot be reopened." destructive onPress={onClosePoll} />
+            <Row first title="Close Poll Now" subtitle="Voting stops for everyone. It cannot be reopened." destructive onPress={onClosePoll} />
           </Group>
         ) : null}
       </View>

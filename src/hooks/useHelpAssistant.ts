@@ -5,7 +5,7 @@ import { useFocusEffect, useIsFocused } from '@react-navigation/native';
 // import { useDispatch, useSelector } from 'react-redux';
 import { GiftedChat, IMessage } from 'react-native-gifted-chat';
 import { launchImageLibrary } from 'react-native-image-picker';
-import { checkMicrophonePermission } from '../utils/permissions';
+import { checkMicrophonePermission, reportPickerError } from '../utils/permissions';
 // import useBackHandlerWithKeyboard from './useBackHandler';
 // import { checkoutMode, DeliveryType } from '../constants/AppConfig';
 
@@ -454,7 +454,7 @@ export const useHelpAssistant = () => {
       async response => {
         if (
           response.didCancel ||
-          response.errorCode ||
+          reportPickerError('photos', response) ||
           !response.assets?.[0]?.uri
         )
           return;

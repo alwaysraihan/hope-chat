@@ -34,7 +34,7 @@ export default function SellerInboxScreen() {
   ]);
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
-      <NavHeader title="Shop chats" onBack={() => nav.goBack()} right={<IconButton label="Orders" icon={<Receipt size={22} color={c.textPrimary} />} onPress={() => nav.navigate('SellerOrders')} />} />
+      <NavHeader title="Shop Chats" onBack={() => nav.goBack()} right={<IconButton label="Orders" icon={<Receipt size={22} color={c.textPrimary} />} onPress={() => nav.navigate('SellerOrders')} />} />
       {getState().inbox.length === 0 ? (
         <EmptyState icon={<InboxIcon size={44} color={c.textTertiary} />} title="No customer chats yet" body="When someone taps Message on a product or on your shop, they appear here with a stage you can follow." action={<Button title="Open orders" variant="secondary" onPress={() => nav.navigate('SellerOrders')} />} />
       ) : (

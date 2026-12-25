@@ -52,6 +52,7 @@ import { ErrorState } from '../ui';
 import { useT } from '../hooks/useT';
 import { useFocusAfterTransition } from '../hooks/useFocusAfterTransition';
 import { getOrCreatePeerChat } from '../services/chatService';
+import { ordinaryChatWith } from '../services/bookingChat';
 import {
   addToSearchHistory,
   clearSearchHistory,
@@ -217,7 +218,7 @@ const SearchScreen: React.FC<Props> = ({ navigation }) => {
     [conversations, privacyVersion],
   );
   const hiddenPeers = useMemo(
-    () => new Set(conversations.filter(c => isChatHidden(c.id) && c.peerUserId != null).map(c => normalizeChatUserId(c.peerUserId))),
+    () => new Set(conversations.filter(c => isChatHidden(c.id) && !c.bookingId && c.peerUserId != null).map(c => normalizeChatUserId(c.peerUserId))),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [conversations, privacyVersion],
   );
@@ -341,12 +342,7 @@ const SearchScreen: React.FC<Props> = ({ navigation }) => {
       });
       setHistory(getSearchHistory());
 
-      const existing = conversations.find(
-        c =>
-          !c.isGroup &&
-          c.peerUserId != null &&
-          normalizeChatUserId(c.peerUserId) === normalizeChatUserId(peerId),
-      );
+      const existing = ordinaryChatWith(conversations, peerId);
 
       let conversationId: string;
       if (existing) {

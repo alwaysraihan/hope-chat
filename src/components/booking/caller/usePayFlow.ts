@@ -10,8 +10,8 @@ import {
   waitForWalletTopup,
 } from '../../../services/premiumCallService';
 import { formatBookingCardMessage, scheduleBookingNotifications } from '../../../services/bookingNotifications';
-import { getOrCreatePeerChat, sendHopenityChatMessage } from '../../../services/chatService';
-import { setBookingForChat } from '../../../services/bookingChatMap';
+import { sendHopenityChatMessage } from '../../../services/chatService';
+import { bookingChatId } from '../../../services/bookingChat';
 import { convertFromUSD } from '../../../utils/currency';
 import { Toast } from '../../Toast';
 
@@ -70,12 +70,8 @@ export function usePayFlow(a: Args) {
       scheduleBookingNotifications({
         bookingId: result.bookingId, isHopeWish: false, scheduledAt: scheduledAtIso, durationMinutes, peerName: targetName,
       });
-      const rawChatId = result.chatThreadId
-        ? String(result.chatThreadId)
-        : await getOrCreatePeerChat(targetUserId, token);
+      const rawChatId = await bookingChatId({ id: result.bookingId, chatThreadId: result.chatThreadId }, token);
       if (rawChatId) {
-        // Persist chat→booking link so the inbox restores booking context later.
-        setBookingForChat(rawChatId, result.bookingId);
         const card = formatBookingCardMessage({
           bookingId: result.bookingId, isHopeWish: false, scheduledAt: scheduledAtIso, durationMinutes,
           totalAmount: result.totalAmount, peerName: targetName,

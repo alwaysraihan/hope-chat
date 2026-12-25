@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, Keyboard, Modal, Pressable, Switch, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import SheetModal, { SheetHandle } from '../ui/SheetModal';
+import { FlatList, Keyboard, Pressable, Switch, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { Trash2 } from 'lucide-react-native';
 import { NavHeader, Group, Row, SectionLabel, Button } from '../ui';
@@ -55,7 +56,7 @@ const WordEffectsScreen: React.FC<Props> = ({ navigation }) => {
 
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
-      <NavHeader title="Word effects" onBack={() => navigation.goBack()} />
+      <NavHeader title="Word Effects" onBack={() => navigation.goBack()} />
       <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
         <FlatList
           data={effects}
@@ -64,7 +65,7 @@ const WordEffectsScreen: React.FC<Props> = ({ navigation }) => {
           ListHeaderComponent={
             <>
               <Group style={{ marginTop: 6 }}>
-                <Row first title="Play word effects" subtitle="Applies to all your chats. New messages only. Plays once, never repeats." toggle={{ value: prefs.wordEffectsEnabled, onChange: v => patch({ wordEffectsEnabled: v }) }} />
+                <Row first title="Play Word Effects" subtitle="Applies to all your chats. New messages only. Plays once, never repeats." toggle={{ value: prefs.wordEffectsEnabled, onChange: v => patch({ wordEffectsEnabled: v }) }} />
               </Group>
               <SectionLabel>Words</SectionLabel>
               <Group>
@@ -89,7 +90,7 @@ const WordEffectsScreen: React.FC<Props> = ({ navigation }) => {
               <Text style={{ color: c.textSecondary, fontSize: 13, lineHeight: 18, paddingHorizontal: 20, paddingTop: 10 }}>
                 <Text style={{ fontWeight: '700' }}>Reduce Motion:</Text>{' if your phone has it on, every effect here becomes a still frame with a soft glow instead. Nothing moves, and you still see which effect was sent.'}
               </Text>
-              <SectionLabel>Add your own word</SectionLabel>
+              <SectionLabel>Add Your Own Word</SectionLabel>
               <EmojiRainPreview emoji={selectedEmoji} word={wordInput.trim()} replay={replay} />
               <Text style={{ color: c.textSecondary, fontSize: 13, lineHeight: 19, marginHorizontal: 24, marginTop: 10 }}>
                 Pick a word and an emoji. When either of you sends that word, the emoji rains down once.
@@ -109,7 +110,7 @@ const WordEffectsScreen: React.FC<Props> = ({ navigation }) => {
                 </Pressable>
               </View>
               <Button title="Add effect" onPress={handleAdd} style={{ marginHorizontal: 14, marginTop: 16 }} />
-              <SectionLabel>Your effects</SectionLabel>
+              <SectionLabel>Your Effects</SectionLabel>
               {effects.length === 0 ? <Text style={{ color: c.textSecondary, fontSize: 13, textAlign: 'center', marginHorizontal: 24 }}>No word effects yet.</Text> : null}
             </>
           }
@@ -126,14 +127,13 @@ const WordEffectsScreen: React.FC<Props> = ({ navigation }) => {
         />
       </KeyboardAvoidingView>
 
-      <Modal visible={showPicker} transparent animationType="slide" onRequestClose={() => setShowPicker(false)}>
-        <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' }} onPress={() => setShowPicker(false)} accessible={false}>
-          <Pressable onAccessibilityEscape={() => setShowPicker(false)} onPress={e => e.stopPropagation?.()} accessible={false} style={{ backgroundColor: c.cardBg, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingTop: 14, paddingBottom: 24 }}>
+      <SheetModal visible={showPicker} onClose={() => setShowPicker(false)}>
+        <View style={{ backgroundColor: c.cardBg, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingTop: 14, paddingBottom: 24 }}>
+            <SheetHandle style={{ marginBottom: 12 }} />
             <Text style={{ fontSize: 17, fontWeight: '700', color: c.textPrimary, textAlign: 'center', marginBottom: 10 }} accessibilityRole="header">Pick an emoji</Text>
             <EmojiPanel hideTone height={380} onPick={e => { pickEmoji(e); setShowPicker(false); setTimeout(() => wordRef.current?.focus(), 150); }} />
-          </Pressable>
-        </Pressable>
-      </Modal>
+        </View>
+      </SheetModal>
       <WordEffectPreview preset={playing} visible={!!playing} onClose={() => setPlaying(null)} onTurnOff={id => togglePreset(id, false)} />
     </View>
   );

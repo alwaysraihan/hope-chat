@@ -86,7 +86,7 @@ function PollComposer({
       </Group>
       <SectionLabel>Settings</SectionLabel>
       <Group>
-        <Row first title="Allow multiple answers" subtitle="People can pick more than one" toggle={{ value: multiple, onChange: setMultiple }} />
+        <Row first title="Allow Multiple Answers" subtitle="People can pick more than one" toggle={{ value: multiple, onChange: setMultiple }} />
         <Row title="Anonymous" subtitle="Voters are hidden. The server still records who voted, to stop double votes." toggle={{ value: anonymous, onChange: setAnonymous }} />
         <Row title="Closes" subtitle="Then results lock" value={choices.find(x => x.key === closeKey)?.label} onPress={() => setClosePick(true)} />
       </Group>

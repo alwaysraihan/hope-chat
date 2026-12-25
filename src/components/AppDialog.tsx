@@ -18,7 +18,7 @@
  */
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import Animated, { FadeIn } from 'react-native-reanimated';
+import Animated, { FadeIn, ZoomIn } from 'react-native-reanimated';
 import { FullWindowOverlay } from 'react-native-screens';
 import { AppColors, useAppTheme } from '../context/ThemeContext';
 import { Toast } from './Toast';
@@ -41,6 +41,8 @@ type Request = {
   buttons: DialogButton[];
   options?: DialogOptions;
 };
+
+const CARD_IN = ZoomIn.springify().damping(18).stiffness(280).mass(0.7);
 
 let nextId = 1;
 let push: ((r: Request) => void) | null = null;
@@ -124,6 +126,7 @@ export function DialogHost() {
         accessibilityLabel={canDismiss ? 'Close' : undefined}
         accessible={false}
       >
+        <Animated.View entering={CARD_IN} style={styles.holder}>
         <Pressable
           style={styles.card}
           onPress={e => e.stopPropagation?.()}
@@ -160,6 +163,7 @@ export function DialogHost() {
             );
           })}
         </Pressable>
+        </Animated.View>
       </Pressable>
     </>
   );
@@ -191,9 +195,9 @@ const makeStyles = (c: AppColors) =>
       justifyContent: 'center',
       padding: 24,
     },
+    holder: { width: '100%', maxWidth: 320 },
     card: {
       width: '100%',
-      maxWidth: 320,
       borderRadius: 26,
       backgroundColor: c.cardBg,
       overflow: 'hidden',

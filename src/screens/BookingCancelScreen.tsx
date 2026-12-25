@@ -38,7 +38,7 @@ export default function BookingCancelScreen() {
   const insets = useSafeAreaInsets();
   const { params } = useRoute<RouteProp<RootStackNavigatorParamList, 'BookingCancel'>>();
   const { booking, loading, token } = useBooking(params?.bookingId);
-  const peer = usePeerInfo(booking?.calleeId);
+  const peer = usePeerInfo(booking?.calleeId, booking?.callee);
   const profile = useAppSelector(selectHopenityProfile);
   const cur = currencyForCountry(profile?.country);
   const [reason, setReason] = useState<string | null>(null);

@@ -1,16 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import SheetModal from '../../ui/SheetModal';
+import SheetModal, { SheetHandle, SheetScrollView } from '../../ui/SheetModal';
 import {
   ActivityIndicator,
-  Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from 'react-native';
 import FastImage from '@d11/react-native-fast-image';
-import { Check, UserPlus, X } from 'lucide-react-native';
+import { Check, UserPlus } from 'lucide-react-native';
 
 import { useColors } from '../../context/ThemeContext';
 import { IC_PROFILE } from '../../assets';
@@ -73,16 +71,13 @@ export default function PageSwitcherModal({ visible, onClose }: Props) {
     <>
     <SheetModal visible={visible} onClose={onClose}>
       <View style={styles.sheet}>
-        <View style={styles.handle} />
+        <SheetHandle style={styles.handle} />
 
         <View style={styles.header}>
           <Text style={styles.title}>Switch inbox</Text>
-          <TouchableOpacity onPress={onClose} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-            <X size={20} color={colorss.textSecondary} />
-          </TouchableOpacity>
         </View>
 
-        <ScrollView bounces={false} style={styles.list} contentContainerStyle={{ paddingBottom: 8 }}>
+        <SheetScrollView bounces={false} style={styles.list} contentContainerStyle={{ paddingBottom: 8 }}>
         {/* Personal account row */}
         <TouchableOpacity
           style={[styles.row, isPersonal && styles.rowActive]}
@@ -131,7 +126,7 @@ export default function PageSwitcherModal({ visible, onClose }: Props) {
         {!loading && pages.length === 0 && (
           <Text style={styles.empty}>You don't have any pages yet.</Text>
         )}
-        </ScrollView>
+        </SheetScrollView>
         {/* Outside the list, so it is in reach however many pages there are. */}
         <TouchableOpacity
           style={[styles.row, styles.footer]}

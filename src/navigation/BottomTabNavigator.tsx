@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Platform } from 'react-native';
 import { createNativeBottomTabNavigator } from '@react-navigation/bottom-tabs/unstable';
 import HomeScreen from '../screens/HomeScreen';
@@ -13,6 +13,7 @@ import { BottomTabNavigatorParamList } from '../types/navigators';
 import { useLanguage } from '../context/LanguageContext';
 import { useColors } from '../context/ThemeContext';
 import { useUnreadChatCount } from '../context/ChatsContext';
+import { warmBookTab } from '../components/booking/browse/directoryCache';
 import { lockLeaveChatsSessions } from '../services/v2/chatLock';
 
 /**
@@ -109,6 +110,13 @@ function AndroidTabs() {
   );
 }
 
-const BottomTabNavigator = () => (Platform.OS === 'ios' ? <IOSTabs /> : <AndroidTabs />);
+const BottomTabNavigator = () => {
+  // Only the first time the app is used: fill the Book tab once the chat list has settled.
+  useEffect(() => {
+    const t = setTimeout(() => { warmBookTab().catch(() => undefined); }, 2500);
+    return () => clearTimeout(t);
+  }, []);
+  return Platform.OS === 'ios' ? <IOSTabs /> : <AndroidTabs />;
+};
 
 export default BottomTabNavigator;

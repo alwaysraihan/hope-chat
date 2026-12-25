@@ -25,7 +25,7 @@ function SchedulePicker({ visible, onClose, onPick }: { visible: boolean; onClos
           {times.map((t, i) => (
             <RadioRow key={t.key} first={i === 0} title={t.label} subtitle={formatWhen(t.at)} on={chosen?.key === t.key} onPress={() => setSel(t.key)} />
           ))}
-          <Row first={times.length === 0} title="Pick date and time" onPress={() => setCustom(true)} icon={<CalendarClock size={18} color={c.textPrimary} />} />
+          <Row first={times.length === 0} title="Pick Date and Time" onPress={() => setCustom(true)} icon={<CalendarClock size={18} color={c.textPrimary} />} />
         </Group>
         <Text style={{ marginHorizontal: 30, marginTop: 10, color: c.textSecondary, fontSize: 13, lineHeight: 18 }}>{SCHEDULE_NOTE}</Text>
         {chosen ? (

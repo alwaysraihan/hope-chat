@@ -1,4 +1,5 @@
 import { createMMKV, type MMKV } from 'react-native-mmkv';
+import { setNativeActiveCallRoom } from '../incomingCall/callRingtone';
 
 /**
  * Tracks the currently-active LiveKit call screen so a *second* incoming call can cleanly tear
@@ -66,6 +67,18 @@ export type PersistedActiveCall = {
   screenParams?: Record<string, unknown>;
   at: number;
 };
+
+const goneListeners = new Set<(liveKitRoom: string) => void>();
+/** Longer than the swap between the voice and the video screen. */
+const GONE_AFTER_MS = 2_500;
+
+/** Runs when a call is really over: its screen left and no other screen took the same call on. */
+export function onActiveCallGone(listener: (liveKitRoom: string) => void): () => void {
+  goneListeners.add(listener);
+  return () => {
+    goneListeners.delete(listener);
+  };
+}
 
 function persist(entry: ActiveCallEntry | null): void {
   try {
@@ -165,10 +178,15 @@ export function clearActiveCall(liveKitRoom?: string): void {
 export function registerActiveCall(entry: ActiveCallEntry): () => void {
   current = entry;
   persist(entry);
+  setNativeActiveCallRoom(entry.liveKitRoom);
   return () => {
     if (current && current.liveKitRoom === entry.liveKitRoom) {
       current = null;
+      setNativeActiveCallRoom(null);
     }
+    setTimeout(() => {
+      if (current?.liveKitRoom !== entry.liveKitRoom) goneListeners.forEach(l => l(entry.liveKitRoom));
+    }, GONE_AFTER_MS);
     // The screen is gone; so is any reason to restore it from disk.
     if (readPersistedActiveCall()?.liveKitRoom === entry.liveKitRoom) {
       clearPersistedActiveCall();

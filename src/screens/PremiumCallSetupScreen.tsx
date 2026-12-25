@@ -4,7 +4,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import SheetModal from '../ui/SheetModal';
+import SheetModal, { SheetFlatList } from '../ui/SheetModal';
 import {
   ActivityIndicator,
   FlatList,
@@ -135,7 +135,8 @@ function ColumnPicker<T extends number>({
 
   return (
     <View style={tp.col}>
-      <FlatList
+      <SheetFlatList
+        alone
         ref={listRef}
         data={items}
         keyExtractor={v => String(v)}

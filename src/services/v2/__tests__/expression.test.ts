@@ -24,14 +24,16 @@ it('maps a sticker pack, skipping stickers with no text glyph', () => {
   expect(mapStickerPack({ id: 4, stickers: [{ url: 'x' }] })).toBeNull();
 });
 it('store and installed ids come from the server', async () => {
-  expect(getStickerPacks()).toEqual([]);
+  // The app's own packs are there from the first moment, added, and never sent to the server.
+  expect(getStickerPacks().map(p => p.id)).toEqual(['hope', 'kotha']);
+  expect(getInstalledPackIds()).toEqual(['hope', 'kotha']);
   reply(200, [{ id: 1, name: 'A', stickers: ['😀'] }]);
   reply(200, { packIds: [1] });
   expect(await refreshStickers()).toBe(true);
-  expect(getStickerPacks()).toHaveLength(1);
-  expect(getInstalledPackIds()).toEqual(['1']);
+  expect(getStickerPacks()).toHaveLength(3);
+  expect(getInstalledPackIds()).toEqual(['hope', 'kotha', '1']);
   reply(200, {});
-  setPackInstalled('2', true);
+  expect(setPackInstalled('2', true)).toEqual(['hope', 'kotha', '1', '2']);
   expect(lastUrl()).toBe('https://api.test/api/v2/me/sticker-packs');
 });
 it('GIF search goes through the proxy; a missing proxy is reported, not faked', async () => {
@@ -40,6 +42,13 @@ it('GIF search goes through the proxy; a missing proxy is reported, not faked', 
   reply(200, [{ id: 1, url: 'http://g/1.gif' }]);
   expect((await fetchGifs('eid')).items).toHaveLength(1);
   expect(lastUrl()).toBe('https://api.test/api/v2/gifs/search?q=eid');
+  // The next page: the server's cursor goes back as it came, and the last page has none.
+  reply(200, { items: [{ id: 2, url: 'http://g/2.gif' }], nextCursor: '48' });
+  expect((await fetchGifs('eid', '24')).next).toBe('48');
+  expect(lastUrl()).toBe('https://api.test/api/v2/gifs/search?q=eid&cursor=24');
+  reply(200, { items: [], nextCursor: null });
+  expect((await fetchGifs('', '24')).next).toBeUndefined();
+  expect(lastUrl()).toBe('https://api.test/api/v2/gifs/trending?cursor=24');
   reply(404); expect(await fetchGifs('')).toEqual({ available: false, items: [] });
   expect(lastUrl()).toBe('https://api.test/api/v2/gifs/trending');
 });

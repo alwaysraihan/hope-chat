@@ -27,7 +27,7 @@ export default function BookingNoShowScreen() {
   const tone = useBookingTones();
   const { params } = useRoute<RouteProp<RootStackNavigatorParamList, 'BookingNoShow'>>();
   const { booking, loading } = useBooking(params?.bookingId);
-  const peer = usePeerInfo(booking?.calleeId);
+  const peer = usePeerInfo(booking?.calleeId, booking?.callee);
   const profile = useAppSelector(selectHopenityProfile);
   const cur = currencyForCountry(profile?.country);
 
@@ -83,7 +83,7 @@ export default function BookingNoShowScreen() {
           title={`Book ${first}’s next free time`}
           onPress={() => nav.replace('BookCall', { targetUserId: booking.calleeId, targetName: peer?.name ?? '', targetAvatar: peer?.avatarUrl ?? null })}
         />
-        <QuietLink title="Find someone else" onPress={() => nav.navigate('Booking')} />
+        <QuietLink title="Find someone else" onPress={() => nav.popTo('BottomTab', { screen: 'Booking' })} />
       </BottomBar>
     </View>
   );

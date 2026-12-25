@@ -1,8 +1,8 @@
 import React from 'react';
-import SheetModal from '../../ui/SheetModal';
+import SheetModal, { SheetHandle, SheetScrollView } from '../../ui/SheetModal';
 import { skipWhileClosed } from '../../ui/skipWhileClosed';
-import { Pressable, ScrollView, Text, View } from 'react-native';
-import { X } from 'lucide-react-native';
+import { Text, View } from 'react-native';
+
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColors } from '../../context/ThemeContext';
 
@@ -25,16 +25,13 @@ function SheetFrame({
   return (
     <SheetModal visible={visible} onClose={onClose}>
       <View style={{ backgroundColor: c.background, borderTopLeftRadius: 22, borderTopRightRadius: 22, paddingTop: 10, paddingBottom: insets.bottom + 16, maxHeight: '85%' }}>
-        <View style={{ width: 40, height: 4, borderRadius: 2, backgroundColor: c.hairline, alignSelf: 'center', marginBottom: 12 }} />
-        <View style={{ flexDirection: 'row', alignItems: 'center', paddingLeft: 20, paddingRight: 8, marginBottom: 4 }}>
+        <SheetHandle style={{ marginBottom: 12 }} />
+        <View style={{ flexDirection: 'row', alignItems: 'center', paddingLeft: 20, paddingRight: 20, minHeight: 44, marginBottom: 4 }}>
           <Text accessibilityRole="header" style={{ flex: 1, fontSize: 18, fontWeight: '800', color: c.textPrimary }}>
             {title}
           </Text>
-          <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
-            <X size={20} color={c.textPrimary} />
-          </Pressable>
         </View>
-        {scroll ? <ScrollView keyboardShouldPersistTaps="handled">{children}</ScrollView> : children}
+        {scroll ? <SheetScrollView keyboardShouldPersistTaps="handled">{children}</SheetScrollView> : children}
       </View>
     </SheetModal>
   );

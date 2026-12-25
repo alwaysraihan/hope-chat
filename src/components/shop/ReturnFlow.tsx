@@ -28,10 +28,10 @@ export default function ReturnFlow({ order, visible, onClose }: { order: ShopOrd
       {step === 'problem' ? (
         <>
           <Group style={{ marginHorizontal: 0, backgroundColor: c.surface }}>
-            <Row first icon={<RotateCcw size={18} color="#fff" />} iconBg="#0A84FF" title="I want to return an item" subtitle="Once it arrives, within 7 days" onPress={() => setStep('form')} />
-            <Row icon={<Package size={18} color="#fff" />} iconBg="#FF9F0A" title="It arrived damaged or wrong" subtitle="Add a photo, the shop replies in 48 h" onPress={() => setStep('form')} />
-            <Row icon={<Clock size={18} color="#fff" />} iconBg="#8E8E99" title="It hasn’t arrived" subtitle="Usually after the date shown" onPress={() => setStep('form')} />
-            <Row icon={<Flag size={18} color="#fff" />} iconBg="#FF3B4E" title="Report the shop" subtitle="Fraud or unsafe behaviour" onPress={() => setStep('form')} />
+            <Row first icon={<RotateCcw size={18} color="#fff" />} iconBg="#0A84FF" title="I Want to Return an Item" subtitle="Once it arrives, within 7 days" onPress={() => setStep('form')} />
+            <Row icon={<Package size={18} color="#fff" />} iconBg="#FF9F0A" title="It Arrived Damaged or Wrong" subtitle="Add a photo, the shop replies in 48 h" onPress={() => setStep('form')} />
+            <Row icon={<Clock size={18} color="#fff" />} iconBg="#8E8E99" title="It Hasn’t Arrived" subtitle="Usually after the date shown" onPress={() => setStep('form')} />
+            <Row icon={<Flag size={18} color="#fff" />} iconBg="#FF3B4E" title="Report the Shop" subtitle="Fraud or unsafe behaviour" onPress={() => setStep('form')} />
           </Group>
           <Text style={[type.sub, { color: c.textSecondary, marginTop: 10 }]}>The shop is asked first. If you cannot agree, Hopenity support steps in.</Text>
         </>

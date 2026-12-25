@@ -127,19 +127,19 @@ export function MemberSheets({ member, isSelf, role, viewerRole, groupId, token,
           </Group>
           {hasAdminRows ? (
             <Group style={{ marginTop: 10 }}>
-              {canAct && role === 'MEMBER' ? <Row first icon={<ShieldCheck size={18} color="#fff" />} iconBg="#0A84FF" title="Make admin" subtitle="Choose what they can do" onPress={promote} /> : null}
+              {canAct && role === 'MEMBER' ? <Row first icon={<ShieldCheck size={18} color="#fff" />} iconBg="#0A84FF" title="Make Admin" subtitle="Choose what they can do" onPress={promote} /> : null}
               {showDemote ? (
                 <>
-                  {live ? <Row first icon={<ShieldCheck size={18} color="#fff" />} iconBg="#0A84FF" title="Edit admin rights" subtitle={rightsText} onPress={() => { onClose(); navigation.navigate('GroupAdminRights', { groupId, userId: member.userId, name }); }} /> : null}
-                  <Row first={!live} icon={<ShieldOff size={18} color="#fff" />} iconBg="#8E8E99" title="Remove as admin" subtitle="Back to a regular member" onPress={demote} />
+                  {live ? <Row first icon={<ShieldCheck size={18} color="#fff" />} iconBg="#0A84FF" title="Edit Admin Rights" subtitle={rightsText} onPress={() => { onClose(); navigation.navigate('GroupAdminRights', { groupId, userId: member.userId, name }); }} /> : null}
+                  <Row first={!live} icon={<ShieldOff size={18} color="#fff" />} iconBg="#8E8E99" title="Remove as Admin" subtitle="Back to a regular member" onPress={demote} />
                 </>
               ) : null}
               {canAct && live ? (
                 mutedLabel
-                  ? <Row first={role !== 'MEMBER' && !showDemote} icon={<Bell size={18} color="#fff" />} iconBg="#FF9F0A" title="Unmute in this group" onPress={unmute} />
-                  : <Row first={role !== 'MEMBER' && !showDemote} icon={<BellOff size={18} color="#fff" />} iconBg="#FF9F0A" title="Mute in this group" subtitle="They can read but not send" onPress={() => setStep('mute')} />
+                  ? <Row first={role !== 'MEMBER' && !showDemote} icon={<Bell size={18} color="#fff" />} iconBg="#FF9F0A" title="Unmute in This Group" onPress={unmute} />
+                  : <Row first={role !== 'MEMBER' && !showDemote} icon={<BellOff size={18} color="#fff" />} iconBg="#FF9F0A" title="Mute in This Group" subtitle="They can read but not send" onPress={() => setStep('mute')} />
               ) : null}
-              {canAct ? <Row icon={<UserMinus size={18} color="#fff" />} iconBg={c.error} title="Remove from group" destructive chevron={false} onPress={() => setStep('remove')} /> : null}
+              {canAct ? <Row icon={<UserMinus size={18} color="#fff" />} iconBg={c.error} title="Remove from Group" destructive chevron={false} onPress={() => setStep('remove')} /> : null}
             </Group>
           ) : null}
           <SheetButtons secondary={{ title: 'Cancel', onPress: onClose }} />
@@ -177,8 +177,8 @@ function RemoveOptions() {
   return (
     <>
       <Group>
-        <Row first title="Delete their messages from the last 24 hours" right={<Switch disabled value={del} onValueChange={setDel} trackColor={{ true: c.success, false: c.switchOff }} accessibilityLabel="Delete recent messages" />} />
-        <Row title="Ban from rejoining" subtitle="Blocks the invite link for them" right={<Switch disabled value={ban} onValueChange={setBan} trackColor={{ true: c.success, false: c.switchOff }} accessibilityLabel="Ban from rejoining" />} />
+        <Row first title="Delete Their Messages from the Last 24 Hours" right={<Switch disabled value={del} onValueChange={setDel} trackColor={{ true: c.success, false: c.switchOff }} accessibilityLabel="Delete recent messages" />} />
+        <Row title="Ban from Rejoining" subtitle="Blocks the invite link for them" right={<Switch disabled value={ban} onValueChange={setBan} trackColor={{ true: c.success, false: c.switchOff }} accessibilityLabel="Ban from rejoining" />} />
       </Group>
       <Pressable accessible={false}><Text style={[type.caption, { color: c.textSecondary, marginHorizontal: 30, marginTop: 6 }]}>These two options are not available yet. Removing only removes the person.</Text></Pressable>
     </>

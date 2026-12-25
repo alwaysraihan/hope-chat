@@ -57,6 +57,13 @@ const CallWaitingBanner: React.FC = () => {
     };
   }, []);
 
+  // The caller gives up after a minute. If their phone died, nothing ever says so.
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setTimeout(() => setWaiting(null), 60_000);
+    return () => clearTimeout(timer);
+  }, [waiting]);
+
   const accept = useCallback(async () => {
     const call = waiting;
     if (!call) return;

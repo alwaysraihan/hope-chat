@@ -102,9 +102,9 @@ const BlockUserScreen = ({ navigation, route }: Props) => {
   };
 
   const blockInfoRows = [
-    { Icon: Ban,    title: 'Unfriend them',  desc: 'Blocking removes them from your friends.' },
-    { Icon: BellOff, title: 'Stop contact',  desc: "They can't message or call you." },
-    { Icon: Shield,  title: 'Private action', desc: "They won't be notified." },
+    { Icon: Ban,    title: 'Unfriend Them',  desc: 'Blocking removes them from your friends.' },
+    { Icon: BellOff, title: 'Stop Contact',  desc: "They can't message or call you." },
+    { Icon: Shield,  title: 'Private Action', desc: "They won't be notified." },
   ];
 
   return (

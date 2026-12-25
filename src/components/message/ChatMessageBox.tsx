@@ -3,7 +3,6 @@ import {
   Dimensions,
   Linking,
   Platform,
-  Pressable,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -11,7 +10,6 @@ import {
 } from 'react-native';
 import { IMessage, MessageProps } from 'react-native-gifted-chat';
 import FastImage from '@d11/react-native-fast-image';
-import Video from 'react-native-video';
 import RNFS from 'react-native-fs';
 import { CameraRoll } from '@react-native-camera-roll/camera-roll';
 
@@ -36,6 +34,8 @@ import { useInboxRowActions } from '../../context/InboxContext';
 import { themedStyles, colorss } from '../../theme';
 import { getAutoSavePhotos } from '../../services/chatPrefs';
 import { Toast } from '../Toast';
+import StickerView from '../stickers/StickerView';
+import { parseSticker } from '../../services/v2/stickerWire';
 import BigEmoji from '../expression/BigEmoji';
 import { hasEmoji, splitEmoji, INLINE_EMOJI_SCALE } from '../../utils/emoji';
 import { isBigEmoji, getExpressionPrefs } from '../../services/v2/expression';
@@ -50,14 +50,18 @@ import { useWindowDimensions } from 'react-native';
 import { useAppTheme } from '../../context/ThemeContext';
 import { splitMentions } from '../../utils/mentions';
 import { splitPreviewIcon } from '../home/previewIcon';
-import { CallIcon, callFromText, callVisual } from '../call/callVisual';
+import { callFromText } from '../call/callVisual';
+import CallCard from '../call/CallCard';
 import { Ban, Phone, PhoneMissed, Video as VideoIcon } from 'lucide-react-native';
 import { groupCallSystemText, parseGroupCallLine } from '../../utils/groupCallLine';
 
 import { Dialog } from '../AppDialog';
 import PollMessage from '../interactive/PollMessage';
-import { LiveLocationBubble, LocationBubble } from '../location/LocationBubble';
-import { parseLocationText } from '../../services/location/geo';
+import { LiveLocationBubble, LocationBubble, LocationRequestBubble } from '../location/LocationBubble';
+import { isLocationRequest, parseLocationText } from '../../services/location/geo';
+import { parseGifText } from '../../services/v2/gifWire';
+import { liveChatRef } from '../../services/v2/interactive';
+import { answerLocationRequest } from '../../services/location/answerRequest';
 import UploadRing from './v2/UploadRing';
 import { ContactBubble, DownloadPlaceholder, ForwardedLabel, StickerBubble } from './TypedBubbles';
 import DocumentBubble from './v2/DocumentBubble';
@@ -329,7 +333,7 @@ const forcedMedia = new Set<string>();
 
 function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
   const { currentMessage, position, onPressReactions, isGroup, onSenderPress } = props;
-  const { handlePressReplyPreview, handleDelete, conversationId } = useInboxRowActions();
+  const { handlePressReplyPreview, handleDelete, handleReply, conversationId, isOldChat, peerAvatarUrl, peerName } = useInboxRowActions();
   const msg = currentMessage as ExtendedMessage;
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [previewType, setPreviewType] = useState<'image' | 'video'>('image');
@@ -563,9 +567,6 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
       !!live &&
       ageMs < 12 * 60 * 60 * 1000 &&
       (!live.startedByName || live.startedByName.trim() === groupCall.name);
-    const CardIcon = groupCall.video ? VideoIcon : Phone;
-    const tone = colors.primary;
-    const accent = isDark ? colors.primary : colors.primaryStrong;
     const title = groupCall.video
       ? lang === 'bn' ? 'ভিডিও কল' : 'Video call'
       : lang === 'bn' ? 'ভয়েস কল' : 'Voice call';
@@ -575,36 +576,18 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
         <View style={[styles.column, bubbleWidthStyle, isOwn ? styles.alignRight : leftAlign, runGap]}>
           {SenderHeader}
           {AvatarBeside}
-          <View style={[styles.callCard, { backgroundColor: colors.cardBg, borderColor: colors.border }]}>
-            <View style={styles.callCardTop} accessible accessibilityLabel={`${title}, ${subtitle}`}>
-              <View style={[styles.callIcon, { backgroundColor: 'rgba(255,78,140,0.14)' }]}>
-                <CardIcon size={20} strokeWidth={2.2} color={tone} accessible={false} />
-              </View>
-              <View style={styles.callCardText}>
-                <Text style={[styles.callTitle, { color: colors.textPrimary }]} maxFontSizeMultiplier={1.3}>
-                  {title}
-                </Text>
-                <Text style={[styles.callSub, { color: colors.textSecondary }]} maxFontSizeMultiplier={1.3} numberOfLines={2}>
-                  {canJoin ? (lang === 'bn' ? `${subtitle} · চলছে` : `${subtitle} · Ongoing`) : subtitle}
-                </Text>
-              </View>
-            </View>
-            {canJoin ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={groupCall.video ? 'Join video call' : 'Join voice call'}
-                onPress={() => live?.join()}
-                style={({ pressed }) => [
-                  styles.callBack,
-                  { borderTopColor: colors.border },
-                  pressed && { backgroundColor: colors.surface2 },
-                ]}
-              >
-                <CardIcon size={17} strokeWidth={2.2} color={accent} accessible={false} />
-                <Text style={[styles.callBackText, { color: accent }]}>{lang === 'bn' ? 'যোগ দিন' : 'Join'}</Text>
-              </Pressable>
-            ) : null}
-          </View>
+          <CallCard
+            outcome={isOwn ? 'outgoing' : 'incoming'}
+            media={groupCall.video ? 'video' : 'audio'}
+            title={title}
+            subtitle={canJoin ? (lang === 'bn' ? `${subtitle} · চলছে` : `${subtitle} · Ongoing`) : subtitle}
+            live={canJoin}
+            action={canJoin && live ? {
+              label: lang === 'bn' ? 'যোগ দিন' : 'Join',
+              accessibilityLabel: groupCall.video ? 'Join video call' : 'Join voice call',
+              onPress: live.join,
+            } : null}
+          />
         </View>
       </Reaction>
     );
@@ -687,16 +670,24 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
   // ── Typed kinds: file, location, contact, sticker, GIF ────────────────────
 
   const place = !msg.kind && !media ? parseLocationText(msg.text) : null;
+  // The older one-to-one chats have no message kinds: the text alone says it is live.
+  const oldLive = !!place?.live && isOldChat;
+  const locationRequest = !msg.kind && !media && isLocationRequest(msg.text);
   // Text that was decrypted late is still the raw wire: show it as the document it is.
   const lateDocument = msg.kind ? null : parseDocumentWire(msg.text);
   const typedKind = lateDocument ? 'file' : msg.kind;
-  if (place || (typedKind && ['file', 'location', 'location_live', 'contact', 'sticker', 'gif'].includes(typedKind))) {
+  const gif = !msg.kind && !media ? parseGifText(msg.text) : null;
+  if (place || locationRequest || gif || (typedKind && ['file', 'location', 'location_live', 'contact', 'sticker', 'gif'].includes(typedKind))) {
     const km: Record<string, any> | undefined = lateDocument ?? msg.kindMeta;
     const who = senderName || String(msg.user?.name ?? '') || 'Someone';
     const lat = typeof km?.lat === 'number' ? km.lat : typeof km?.latitude === 'number' ? km.latitude : undefined;
     const lng = typeof km?.lng === 'number' ? km.lng : typeof km?.longitude === 'number' ? km.longitude : undefined;
     const coords = lat != null && lng != null ? { lat, lng } : undefined;
-    const bare = msg.kind === 'sticker' || msg.kind === 'gif';
+    // My own location cards look my photo up themselves.
+    const face = isOwn
+      ? null
+      : { name: (!isGroup && peerName) || who, photo: (isGroup ? null : peerAvatarUrl) ?? (typeof msg.user?.avatar === 'string' ? msg.user.avatar : null) };
+    const bare = !!gif || msg.kind === 'sticker' || msg.kind === 'gif';
     return (
       <Reaction {...reactionProps}>
         <View style={[styles.column, bubbleWidthStyle, isOwn ? styles.alignRight : leftAlign, runGap]}>
@@ -710,12 +701,19 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
             <DocumentBubble meta={km} isOwn={isOwn} autoDownload={autoFile} messageId={String(msg._id)} />
           ) : null}
           {msg.kind === 'contact' ? <ContactBubble meta={km} isOwn={isOwn} /> : null}
-          {bare ? <StickerBubble meta={km} isGif={msg.kind === 'gif'} isOwn={isOwn} autoDownload={autoPhoto} /> : null}
-          {place || msg.kind === 'location' ? (
-            <LocationBubble isOwn={isOwn} coords={place ?? coords ?? null} label={typeof km?.label === 'string' ? km.label : undefined} />
+          {bare ? <StickerBubble meta={gif ?? km} isGif={!!gif || msg.kind === 'gif'} isOwn={isOwn} autoDownload={autoPhoto} /> : null}
+          {(place && !oldLive) || msg.kind === 'location' ? (
+            <LocationBubble face={face} isOwn={isOwn} coords={place ?? coords ?? null} label={place?.name ?? (typeof km?.label === 'string' ? km.label : undefined)} />
           ) : null}
-          {msg.kind === 'location_live' ? (
-            <LiveLocationBubble isOwn={isOwn} chatId={String(conversationId ?? '')} messageId={String(msg._id)} text={String(msg.text ?? '')} meta={km} />
+          {locationRequest ? (
+            <LocationRequestBubble
+              isOwn={isOwn}
+              name={who.split(' ')[0]!}
+              onAnswer={isOwn || !conversationId ? undefined : () => { handleReply(msg as IMessage); answerLocationRequest(String(conversationId)); }}
+            />
+          ) : null}
+          {msg.kind === 'location_live' || oldLive ? (
+            <LiveLocationBubble face={face} isOwn={isOwn} chatId={liveChatRef(String(conversationId ?? ''), isOldChat)} messageId={String(msg._id)} text={String(msg.text ?? '')} meta={km} />
           ) : null}
           {msg.failed ? <FailedMessageRow message={msg as IMessage} /> : null}
         </View>
@@ -939,16 +937,11 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
       outcome: missed ? ('missed' as const) : isOwn ? ('outgoing' as const) : ('incoming' as const),
       media: video ? ('video' as const) : ('audio' as const),
     };
-    // Icon and colour per outcome, the same as in Alerts and Calls.
-    const tone = callVisual(visual.outcome, visual.media, isDark).color;
-    const tint = `${tone}22`;
     const subtitle = !detail
       ? ''
       : /^\d+:\d{2}(:\d{2})?$/.test(detail)
         ? `Lasted ${detail}`
         : detail;
-    const accent = isDark ? colors.primary : colors.primaryStrong;
-    const BackIcon = video ? VideoIcon : Phone;
     return (
       <Reaction {...reactionProps}>
         <View
@@ -956,57 +949,25 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
         >
           {SenderHeader}
           {AvatarBeside}
-          <View
-            style={[styles.callCard, { backgroundColor: colors.cardBg, borderColor: colors.border }]}
-          >
-            <View
-              style={styles.callCardTop}
-              accessible
-              accessibilityLabel={[callTitle, subtitle].filter(Boolean).join(', ')}
-            >
-              <View style={[styles.callIcon, { backgroundColor: tint }]}>
-                <CallIcon {...visual} size={20} strokeWidth={2.2} isDark={isDark} />
-              </View>
-              <View style={styles.callCardText}>
-                <Text
-                  style={[styles.callTitle, { color: missed ? colors.error : colors.textPrimary }]}
-                  maxFontSizeMultiplier={1.3}
-                >
-                  {callTitle}
-                </Text>
-                {subtitle ? (
-                  <Text
-                    style={[styles.callSub, { color: colors.textSecondary }]}
-                    maxFontSizeMultiplier={1.3}
-                  >
-                    {subtitle}
-                  </Text>
-                ) : null}
-              </View>
-            </View>
-            {props.onCallBack ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={video ? 'Video call back' : 'Call back'}
-                onPress={() => props.onCallBack?.(video ? 'video' : 'audio')}
-                style={({ pressed }) => [
-                  styles.callBack,
-                  { borderTopColor: colors.border },
-                  pressed && { backgroundColor: colors.surface2 },
-                ]}
-              >
-                <BackIcon size={17} strokeWidth={2.2} color={accent} accessible={false} />
-                <Text style={[styles.callBackText, { color: accent }]}>Call back</Text>
-              </Pressable>
-            ) : null}
-          </View>
+          <CallCard
+            {...visual}
+            title={callTitle}
+            subtitle={subtitle}
+            at={msg.createdAt as Date}
+            action={props.onCallBack ? {
+              label: 'Call back',
+              accessibilityLabel: video ? 'Video call back' : 'Call back',
+              onPress: () => props.onCallBack?.(video ? 'video' : 'audio'),
+            } : null}
+          />
         </View>
       </Reaction>
     );
   }
 
   // One to three emoji on their own: shown large, no bubble (when the setting is on).
-  if (!isCallLogText && isBigEmoji(rawText) && getExpressionPrefs().bigEmoji) {
+  const sticker = !isCallLogText && !!parseSticker(rawText);
+  if (sticker || (!isCallLogText && isBigEmoji(rawText) && getExpressionPrefs().bigEmoji)) {
     return (
       <Reaction {...reactionProps}>
         <View style={[styles.column, isOwn ? styles.alignRight : leftAlign, runGap]}>
@@ -1016,7 +977,11 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
           {ReplySnippet ? (
             <View style={[styles.replyWrap, isOwn ? styles.replyOwn : styles.replyOther]}>{ReplySnippet}</View>
           ) : null}
-          <BigEmoji text={rawText} mine={isOwn} />
+          {sticker ? (
+            <View accessible accessibilityLabel={`Sticker: ${rawText.trim()}`}><StickerView text={rawText.trim()} size={150} /></View>
+          ) : (
+            <BigEmoji text={rawText} mine={isOwn} />
+          )}
         </View>
       </Reaction>
     );
@@ -1288,32 +1253,6 @@ const styles = themedStyles(() => StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
   },
   deletedText: { fontSize: 14.5, lineHeight: 19 },
-  callCard: {
-    width: 232,
-    borderRadius: 20,
-    borderWidth: StyleSheet.hairlineWidth,
-    overflow: 'hidden',
-  },
-  callCardTop: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12 },
-  callIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  callCardText: { flex: 1 },
-  callTitle: { fontSize: 15.5, fontWeight: '700', lineHeight: 20 },
-  callSub: { fontSize: 13, lineHeight: 18, marginTop: 1 },
-  callBack: {
-    minHeight: 44,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
-  callBackText: { fontSize: 15, fontWeight: '700' },
   callLogRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   dimmed: { opacity: 0.55 },
   linkText: { textDecorationLine: 'underline', opacity: 0.85 },

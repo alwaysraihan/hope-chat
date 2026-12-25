@@ -108,6 +108,31 @@ export function wasCallHandledElsewhere(liveKitRoom: string, sentAtMs?: number):
   return sentAtMs != null ? sentAtMs <= at : Date.now() - at < UNDATED_SUPPRESSION_MS;
 }
 
+/**
+ * "This call ended" reaches a phone twice, by socket at once and by push some seconds later, and the
+ * room is the same for every call between two people. The late copy must not silence or end the call
+ * they started in between.
+ */
+const latestInvites = new Map<string, number>();
+const seenCallEnds = new Map<string, number>();
+
+export function noteCallInvite(liveKitRoom?: string, sentAtMs?: number): void {
+  if (!liveKitRoom || !sentAtMs) return;
+  latestInvites.set(liveKitRoom, Math.max(latestInvites.get(liveKitRoom) ?? 0, sentAtMs));
+}
+
+/** Remember an end signal that was acted on. */
+export function noteCallEnd(liveKitRoom?: string, endedAtMs?: number): void {
+  if (!liveKitRoom || !endedAtMs) return;
+  seenCallEnds.set(liveKitRoom, Math.max(seenCallEnds.get(liveKitRoom) ?? 0, endedAtMs));
+}
+
+/** True for a second copy of an end signal, or one older than the newest invite. All server times. */
+export function isStaleCallEnd(liveKitRoom?: string, endedAtMs?: number): boolean {
+  if (!liveKitRoom || !endedAtMs) return false;
+  return endedAtMs < (latestInvites.get(liveKitRoom) ?? 0) || endedAtMs <= (seenCallEnds.get(liveKitRoom) ?? 0);
+}
+
 /** Clear the cancel record — used when we knowingly start a new call in this room. */
 export function clearCallCancelled(liveKitRoom: string): void {
   cancelledRooms.delete(liveKitRoom);
@@ -226,6 +251,7 @@ function openIncomingRoute(payload: IncomingCallPayload): void {
 }
 
 export function navigateIncomingCall(payload: IncomingCallPayload): void {
+  noteCallInvite(payload.liveKitRoom, payload.sentAtMs);
   if (
     payload.liveKitRoom &&
     (isCallCancelled(payload.liveKitRoom, payload.sentAtMs) ||

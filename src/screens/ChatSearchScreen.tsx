@@ -1,3 +1,4 @@
+import { visibleText } from '../services/visibleText';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, Text, View } from 'react-native';
 import { ChevronDown, ChevronUp } from 'lucide-react-native';
@@ -103,7 +104,7 @@ export default function ChatSearchScreen({ navigation, route }: { navigation: an
         ListFooterComponent={footer}
         renderItem={({ item, index }) => {
           const text = item.text
-            ? snippet(item.text, q)
+            ? snippet(visibleText(item.text), q)
             : item.media === 'video' ? t.kind_video : item.kind === 'voice' ? t.kind_voice : t.kind_photo;
           return (
             <Pressable onPress={() => jump(item.id)} accessibilityRole="button" style={{ minHeight: 56, paddingHorizontal: 16, paddingVertical: 8, backgroundColor: index === idx && filtering ? c.surface2 : 'transparent' }}>

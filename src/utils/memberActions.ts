@@ -5,7 +5,7 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RootStackNavigatorParamList } from '../types/navigators';
 import type { ConversationSummary } from '../context/ChatsContext';
 import { getOrCreatePeerChat } from '../services/chatService';
-import { normalizeChatUserId } from './chatUserId';
+import { ordinaryChatWith } from '../services/bookingChat';
 import { Toast } from '../components/Toast';
 
 type Nav = NativeStackNavigationProp<RootStackNavigatorParamList>;
@@ -19,12 +19,7 @@ export async function openDirectChatWith(params: {
   conversations: ConversationSummary[];
 }): Promise<void> {
   const { userId, name, avatarUrl, navigation, token, conversations } = params;
-  const existing = conversations.find(
-    c =>
-      !c.isGroup &&
-      c.peerUserId != null &&
-      normalizeChatUserId(c.peerUserId) === normalizeChatUserId(userId),
-  );
+  const existing = ordinaryChatWith(conversations, userId);
   let conversationId = existing ? String(existing.id) : null;
   if (!conversationId && token) conversationId = await getOrCreatePeerChat(userId, token);
   if (!conversationId) {

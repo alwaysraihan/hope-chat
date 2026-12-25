@@ -210,37 +210,37 @@ const ProfileScreen: React.FC<Props> = ({ navigation, route }) => {
       title: 'Customization',
       data: [
         { id: 1, title: 'Theme',          image: <LucidePalette size={22} color={colorss.primary} />, type: 'switch', onPress: () => navigation.navigate('Theme', { conversationId: chatId }) },
-        { id: 2, title: 'Quick reaction', image: <ThumbsUp size={22} color={colorss.primary} />,     type: 'switch', onPress: () => navigation.navigate('Reactions', { conversationId: chatId }) },
+        { id: 2, title: 'Quick Reaction', image: <ThumbsUp size={22} color={colorss.primary} />,     type: 'switch', onPress: () => navigation.navigate('Reactions', { conversationId: chatId }) },
         { id: 3, title: 'Nicknames',      image: <LucidePalette size={22} color={colorss.primary} />, type: 'switch', onPress: () => navigation.navigate('Nicknames', { conversationId: chatId }) },
-        { id: 4, title: 'Word effects',   image: <ALargeSmall size={22} color={colorss.primary} />,   type: 'switch', onPress: () => navigation.navigate('WordEffects') },
+        { id: 4, title: 'Word Effects',   image: <ALargeSmall size={22} color={colorss.primary} />,   type: 'switch', onPress: () => navigation.navigate('WordEffects') },
       ],
     },
     {
       id: 2,
-      title: 'More actions',
+      title: 'More Actions',
       data: [
         {
           id: 1,
-          title: `Create group with ${peerName.split(' ')[0]}`,
+          title: `Create Group With ${peerName.split(' ')[0]}`,
           image: <Users size={22} color={colorss.primary} />,
           type: 'switch',
           onPress: () => peerUserId
             ? navigation.navigate('GroupSetup', { selectedUserIds: [peerUserId], selectedNames: [peerName] })
             : navigation.navigate('NewGroup'),
         },
-        // { id: 2, title: 'View media, files, and links', image: <ImageIcon size={22} color={colorss.primary} />,     type: 'switch', onPress: () => navigation.navigate('MediaTab', { screen: 'Media' }) },
-        { id: 3, title: 'Auto-save photos',             image: <ArrowDownToLine size={22} color={colorss.primary} />, type: 'switch', onPress: () => navigation.navigate('AutoSavePhotos') },
-        { id: 4, title: 'Pinned messages',              image: <Pin size={22} color={colorss.primary} />,            type: 'switch', onPress: () => navigation.navigate('PinnedMessages') },
-        // { id: 5, title: 'Notification & sounds',        image: <Bell size={22} color={colorss.primary} />,           type: 'switch', onPress: () => navigation.navigate('NotificationsSounds') },
+        // { id: 2, title: 'View Media, Files, and Links', image: <ImageIcon size={22} color={colorss.primary} />,     type: 'switch', onPress: () => navigation.navigate('MediaTab', { screen: 'Media' }) },
+        { id: 3, title: 'Auto-save Photos',             image: <ArrowDownToLine size={22} color={colorss.primary} />, type: 'switch', onPress: () => navigation.navigate('AutoSavePhotos') },
+        { id: 4, title: 'Pinned Messages',              image: <Pin size={22} color={colorss.primary} />,            type: 'switch', onPress: () => navigation.navigate('PinnedMessages') },
+        // { id: 5, title: 'Notification & Sounds',        image: <Bell size={22} color={colorss.primary} />,           type: 'switch', onPress: () => navigation.navigate('NotificationsSounds') },
       ],
     },
     {
       id: 3,
-      title: 'Privacy & support',
+      title: 'Privacy & Support',
       data: [
-        { id: 1, title: 'Message permissions',   image: <Shield fill={colorss.primary} size={22} color={colorss.primary} />, type: 'switch', onPress: () => navigation.navigate('MessagePermissions') },
-        // { id: 2, title: 'Read receipts',         image: <Eye size={22} color={colorss.primary} />,         type: 'switch', onPress: () => navigation.navigate('ReadReceipts') },
-        // { id: 3, title: 'Disappearing messages', image: <ClockFading size={22} color={colorss.primary} />, type: 'switch', onPress: () => navigation.navigate('DisappearingMessages', { conversationId: chatId }) },
+        { id: 1, title: 'Message Permissions',   image: <Shield fill={colorss.primary} size={22} color={colorss.primary} />, type: 'switch', onPress: () => navigation.navigate('MessagePermissions') },
+        // { id: 2, title: 'Read Receipts',         image: <Eye size={22} color={colorss.primary} />,         type: 'switch', onPress: () => navigation.navigate('ReadReceipts') },
+        // { id: 3, title: 'Disappearing Messages', image: <ClockFading size={22} color={colorss.primary} />, type: 'switch', onPress: () => navigation.navigate('DisappearingMessages', { conversationId: chatId }) },
         { id: 4, title: 'Restrict',              image: <CircleSlash size={22} color={colorss.primary} />, type: 'switch', onPress: () => navigation.navigate('RestrictUser', { conversationId: chatId, peerName, peerUserId }) },
         {
           id: 5,
@@ -258,25 +258,25 @@ const ProfileScreen: React.FC<Props> = ({ navigation, route }) => {
             useV2: !!conversation && (!!conversation.isGroup || !conversation.isV1Chat),
           }),
         },
-        { id: 6, title: 'Report a problem', image: <AlertTriangle size={22} color={colorss.primary} />, type: 'switch', onPress: () => navigation.navigate('ReportProblem') },
-        { id: 7, title: 'Typing indicator', image: <TypeIcon size={22} color={colorss.primary} />,      type: 'switch', onPress: () => navigation.navigate('TypingIndicator') },
-        { id: 8, title: 'Delete chat',      image: <Trash2 size={22} color={colorss.error} />,          type: 'switch', onPress: () => setVisibleDeleteChatModal(true) },
+        { id: 6, title: 'Report a Problem', image: <AlertTriangle size={22} color={colorss.primary} />, type: 'switch', onPress: () => navigation.navigate('ReportProblem') },
+        { id: 7, title: 'Typing Indicator', image: <TypeIcon size={22} color={colorss.primary} />,      type: 'switch', onPress: () => navigation.navigate('TypingIndicator') },
+        { id: 8, title: 'Delete Chat',      image: <Trash2 size={22} color={colorss.error} />,          type: 'switch', onPress: () => setVisibleDeleteChatModal(true) },
       ],
     },
   ];
 
   const muteOptions = [
-    { id: 1, title: 'Mute message notifications' },
-    { id: 2, title: 'Mute call notifications' },
-    { id: 3, title: 'Mute message and call notifications' },
+    { id: 1, title: 'Mute Message Notifications' },
+    { id: 2, title: 'Mute Call Notifications' },
+    { id: 3, title: 'Mute Message and Call Notifications' },
   ];
 
   const muteDurationData = [
-    { id: 1, title: 'For 15 minutes' },
-    { id: 2, title: 'For 1 hour' },
-    { id: 3, title: 'For 8 hours' },
-    { id: 4, title: 'For 24 hours' },
-    { id: 5, title: 'Until I turn it off' },
+    { id: 1, title: 'For 15 Minutes' },
+    { id: 2, title: 'For 1 Hour' },
+    { id: 3, title: 'For 8 Hours' },
+    { id: 4, title: 'For 24 Hours' },
+    { id: 5, title: 'Until I Turn It Off' },
   ];
 
   return (

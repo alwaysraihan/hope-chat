@@ -1,5 +1,6 @@
-import React, { useEffect, useRef } from 'react';
-import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
+import React from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+import { TypingDots } from '../../ui/motion';
 import FastImage from '@d11/react-native-fast-image';
 
 import { themedStyles, colorss } from '../../theme';
@@ -18,43 +19,6 @@ type Props = {
 };
 
 const MAX_AVATARS = 3;
-
-function Dot({ delay }: { delay: number }) {
-  const v = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.delay(delay),
-        Animated.timing(v, {
-          toValue: 1,
-          duration: 300,
-          easing: Easing.out(Easing.quad),
-          useNativeDriver: true,
-        }),
-        Animated.timing(v, {
-          toValue: 0,
-          duration: 300,
-          easing: Easing.in(Easing.quad),
-          useNativeDriver: true,
-        }),
-        Animated.delay(600 - delay),
-      ]),
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [v, delay]);
-  return (
-    <Animated.View
-      style={[
-        styles.dot,
-        {
-          opacity: v.interpolate({ inputRange: [0, 1], outputRange: [0.35, 1] }),
-          transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [0, -3] }) }],
-        },
-      ]}
-    />
-  );
-}
 
 function Avatar({ person, index }: { person: TypingPerson; index: number }) {
   const initial = (person.name ?? '').trim().charAt(0).toUpperCase() || '•';
@@ -108,9 +72,7 @@ export default function TypingBubble({ people, showNames }: Props) {
             { backgroundColor: isDark ? colors.cardBg : colors.bubbleIn },
           ]}
         >
-          <Dot delay={0} />
-          <Dot delay={150} />
-          <Dot delay={300} />
+          <TypingDots color={colors.textSecondary} size={7} />
         </View>
       </View>
     </View>
@@ -165,11 +127,5 @@ const styles = themedStyles(() => StyleSheet.create({
     paddingVertical: 11,
     borderRadius: 18,
     borderTopLeftRadius: 4,
-  },
-  dot: {
-    width: 7,
-    height: 7,
-    borderRadius: 3.5,
-    backgroundColor: colorss.textSecondary,
   },
 }));

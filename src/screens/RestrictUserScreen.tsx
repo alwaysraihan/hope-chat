@@ -17,9 +17,9 @@ import { Dialog } from '../components/AppDialog';
 type Props = NativeStackScreenProps<RootStackNavigatorParamList, 'RestrictUser'>;
 
 const RESTRICT_ITEMS = [
-  { Icon: Shield,    title: 'Limit interactions',  desc: 'Your chat will be removed and notifications muted.' },
-  { Icon: EyeOff,    title: 'Hide your activity',  desc: "They won't see when you're online or read messages." },
-  { Icon: RotateCcw, title: 'Unrestrict anytime',  desc: 'You can undo this at any time without notifying them.' },
+  { Icon: Shield,    title: 'Limit Interactions',  desc: 'Your chat will be removed and notifications muted.' },
+  { Icon: EyeOff,    title: 'Hide Your Activity',  desc: "They won't see when you're online or read messages." },
+  { Icon: RotateCcw, title: 'Unrestrict Anytime',  desc: 'You can undo this at any time without notifying them.' },
 ];
 
 const RestrictUserScreen: React.FC<Props> = ({ navigation, route }) => {

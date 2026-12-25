@@ -1,7 +1,8 @@
 import { Avatar } from '../../ui';
 import React, { useMemo } from 'react';
 import VerifiedBadge from '../VerifiedBadge';
-import { StyleSheet, TouchableOpacity, View, Text } from 'react-native';
+import { Press } from '../../ui/motion';
+import { StyleSheet, View, Text } from 'react-native';
 import {
   LucideVideo,
   Phone,
@@ -37,6 +38,8 @@ interface MessageHeaderProps {
   glass?: boolean;
 }
 
+/** The arrow is 36 wide so the name gets more room; this keeps the touch area at 44. */
+const BACK_SLOP = { left: 4, right: 4 };
 
 const MessageHeader: React.FC<MessageHeaderProps> = ({
   onProfilePress,
@@ -56,6 +59,7 @@ const MessageHeader: React.FC<MessageHeaderProps> = ({
 }) => {
   const colors = useColors();
   const styles = useMemo(() => stylesFor(colors), [colors]);
+  const shortName = name.length <= 15;
 
   // Both call actions are hidden when undefined (REQUESTED / unaccepted chats)
   const callActions = [
@@ -69,16 +73,18 @@ const MessageHeader: React.FC<MessageHeaderProps> = ({
 
   return (
     <View style={[styles.container, { paddingTop: topInset + 6, backgroundColor: glass ? colors.glass : colors.cardBg }]}>
-      <TouchableOpacity
+      <Press
+        scale={0.84}
         onPress={onBackPress}
         accessibilityRole="button"
         accessibilityLabel="Back"
-        style={styles.actionBtn}
+        style={styles.backBtn}
+        hitSlop={BACK_SLOP}
       >
         <ChevronLeft color={colors.primary} size={26} />
-      </TouchableOpacity>
+      </Press>
 
-      <TouchableOpacity onPress={onProfilePress} style={styles.profile}>
+      <Press scale={0.97} onPress={onProfilePress} style={styles.profile}>
         {avatarUri ? (
           <FastImage source={{ uri: avatarUri }} style={styles.avatar} />
         ) : (
@@ -86,7 +92,14 @@ const MessageHeader: React.FC<MessageHeaderProps> = ({
         )}
         <View style={styles.nameBlock}>
           <View style={styles.nameRow}>
-            <Text style={[styles.name, styles.nameText]} numberOfLines={1}>
+            <Text
+              style={[styles.name, styles.nameText, shortName && name.length > 10 ? styles.nameSmaller : null]}
+              numberOfLines={1}
+              maxFontSizeMultiplier={1.2}
+              // A name of up to 15 characters is always shown whole: it gets a little smaller where space is tight.
+              adjustsFontSizeToFit={shortName}
+              minimumFontScale={0.75}
+            >
               {name || 'Chat'}
             </Text>
             {isVerified ? <VerifiedBadge size={14} /> : null}
@@ -106,23 +119,24 @@ const MessageHeader: React.FC<MessageHeaderProps> = ({
             </Text>
           ) : null}
         </View>
-      </TouchableOpacity>
+      </Press>
 
       <View style={styles.actions}>
         {onJoinCall ? (
-          <TouchableOpacity
+          <Press
             accessibilityRole="button"
             accessibilityLabel={joinCallKind === 'video' ? 'Join the video call' : 'Join the voice call'}
             onPress={onJoinCall}
             style={styles.joinBtn}
-            activeOpacity={0.85}
           >
             {joinCallKind === 'video' ? <LucideVideo size={16} color="#FFFFFF" /> : <Phone size={16} color="#FFFFFF" />}
             <Text style={styles.joinText}>Join</Text>
-          </TouchableOpacity>
+          </Press>
         ) : null}
         {(onJoinCall ? [] : callActions).map(({ Icon, label, onPress }, index) => (
-          <TouchableOpacity
+          <Press
+            scale={0.84}
+            feel="light"
             key={index}
             accessibilityRole="button"
             accessibilityLabel={label}
@@ -130,12 +144,12 @@ const MessageHeader: React.FC<MessageHeaderProps> = ({
             style={styles.actionBtn}
           >
             <Icon size={22} color={colors.textPrimary} />
-          </TouchableOpacity>
+          </Press>
         ))}
         {onMorePress && (
-          <TouchableOpacity accessibilityRole="button" accessibilityLabel="More options" onPress={onMorePress} style={styles.actionBtn}>
+          <Press scale={0.84} accessibilityRole="button" accessibilityLabel="More options" onPress={onMorePress} style={styles.actionBtn}>
             <MoreVertical size={21} color={colors.textPrimary} />
-          </TouchableOpacity>
+          </Press>
         )}
       </View>
     </View>
@@ -150,7 +164,7 @@ const stylesFor = (colors: ReturnType<typeof useColors>) =>
       borderBottomWidth: StyleSheet.hairlineWidth,
       borderBottomColor: colors.hairline,
       paddingBottom: 6,
-      paddingHorizontal: 6,
+      paddingHorizontal: 4,
       flexDirection: 'row',
       alignItems: 'center',
       gap: 2,
@@ -159,7 +173,7 @@ const stylesFor = (colors: ReturnType<typeof useColors>) =>
       flex: 1,
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 10,
+      gap: 8,
     },
     avatar: {
       height: 38,
@@ -212,8 +226,15 @@ const stylesFor = (colors: ReturnType<typeof useColors>) =>
       fontSize: 14,
       fontWeight: '700',
     },
+    nameSmaller: { fontSize: 15 },
+    backBtn: {
+      width: 36,
+      height: 44,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
     actionBtn: {
-      width: 44,
+      width: 40,
       height: 44,
       alignItems: 'center',
       justifyContent: 'center',

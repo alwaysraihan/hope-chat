@@ -114,7 +114,7 @@ export default function BookingRequestScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
-      <NavHeader title="A booking to approve" onBack={() => nav.goBack()} />
+      <NavHeader title="A Booking to Approve" onBack={() => nav.goBack()} />
       {loading ? (
         <ActivityIndicator style={{ marginTop: 40 }} color={c.primary} accessibilityLabel="Loading the request" />
       ) : loadFailed ? (
@@ -129,7 +129,7 @@ export default function BookingRequestScreen() {
             <Avatar name={req.callerName} size={52} />
             <View style={{ flex: 1 }}>
               <Text style={{ fontSize: 17, fontWeight: '700', color: c.textPrimary }}>{req.callerName}</Text>
-              <Text style={{ fontSize: 14, color: c.textSecondary }}>{`Video call · ${req.durationMinutes} min · ${price}`}</Text>
+              <Text style={{ fontSize: 14, color: c.textSecondary }}>{`Call · ${req.durationMinutes} min · ${price}`}</Text>
             </View>
           </View>
 

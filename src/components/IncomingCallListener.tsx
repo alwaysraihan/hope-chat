@@ -26,6 +26,7 @@ import {
   readCallHandled,
   INCOMING_CALL_MESSAGE_TYPE,
   callPayloadSentAtMs,
+  isDeclineOutdated,
   normalizeFcmData,
   parseIncomingCallPayload,
 } from '../services/incomingCall/payload';
@@ -37,19 +38,29 @@ import {
   markCallAnswered,
   isCallCancelled,
   isCallAnswered,
+  isStaleCallEnd,
+  noteCallEnd,
+  noteCallInvite,
   markCallHandledElsewhere,
   wasCallHandledElsewhere,
 } from '../services/incomingCall/navigateIncomingCall';
 import {
   cancelAndroidIncomingCallNotification,
-  ensureIncomingCallAndroidChannel,
+  readRingingAndroidCall,
 } from '../services/incomingCall/androidIncomingCallUi';
 import {
-  startIncomingCallRingtone,
   stopIncomingCallRingtone,
   consumePendingAutoAcceptData,
   consumePendingRejectData,
 } from '../services/incomingCall/callRingtone';
+import {
+  isVoipRinging,
+  noteCallKitAnswer,
+  noteCallKitEnd,
+  noteVoipPush,
+  takeCallsForRoom,
+  takeRingingForRoom,
+} from '../services/incomingCall/voipCalls';
 import { ensureCallReliability } from '../services/incomingCall/callReliability';
 import { navigationRef } from '../navigation/navigationRef';
 import {
@@ -57,7 +68,7 @@ import {
   emitCallWaitingCleared,
 } from '../services/incomingCall/callWaitingBus';
 import { postFcmTokenToHopenity } from '../services/registerFcmDeviceToken';
-import { postVoipTokenToHopenity, rememberVoipToken } from '../services/registerVoipDeviceToken';
+import { postVoipTokenToHopenity, readLastKnownVoipToken, rememberVoipToken } from '../services/registerVoipDeviceToken';
 import { publishKeys } from '../services/e2ee/keyDirectory';
 import { syncSenderKeys } from '../services/e2ee/groupSenderKeys';
 import { userIdFromBlob } from '../services/hopenitySharedAuth';
@@ -66,6 +77,7 @@ import {
   getActiveCall,
   endActiveCallForReplacement,
   endActiveCallForRemoteHangup,
+  onActiveCallGone,
   readPersistedActiveCall,
 } from '../services/livekit/activeCallRegistry';
 import {
@@ -83,10 +95,11 @@ import { StackActions, CommonActions } from '@react-navigation/native';
 import { emitCallOutcome } from '../services/callOutcomeBus';
 import {
   CALL_TAKEN_HERE_EVENT,
+  callEndSignalledSince,
   notifyCallEndedByRoom,
   notifyCallHandledHere,
   notifyCallRinging,
-  notifyPeerCallRejected,
+  readRingStatus,
 } from '../services/invitePeerToHopeChatCall';
 import { callSocket } from '../services/callSocket';
 import {
@@ -139,14 +152,6 @@ function endActiveCallIfMatchesRoom(liveKitRoom?: string): void {
 }
 
 /**
- * iOS only: a VoIP push's `uuid` is the same one handed to CallKit natively
- * (`RNCallKeep.reportNewIncomingCall`), so this maps that uuid back to the raw
- * call payload — `answerCall`/`endCall` only give us the uuid, not the call
- * data, since those fire from the native CallKit UI (lock screen, Recents).
- */
-const pendingVoipCalls = new Map<string, Record<string, string>>();
-
-/**
  * End the native CallKit ring for a cancelled call. Nothing ever did: a call
  * reported to CallKit from a VoIP push kept ringing on the iPhone after the
  * caller hung up, because only the app's own ringtone/notification were torn
@@ -156,15 +161,51 @@ const CALLKIT_ENDED = { remote: 2, answered: 4, declined: 5 } as const; // CXCal
 function endCallKitCallsForRoom(
   liveKitRoom?: string,
   why: keyof typeof CALLKIT_ENDED = 'remote',
+  endedAt?: number,
 ): void {
   if (Platform.OS !== 'ios' || !liveKitRoom) return;
-  for (const [uuid, data] of pendingVoipCalls) {
-    if ((data.liveKitRoom || data.room) !== liveKitRoom) continue;
-    pendingVoipCalls.delete(uuid);
-    try {
-      RNCallKeep.reportEndCallWithUUID(uuid, CALLKIT_ENDED[why]);
-    } catch { /* CallKit may already have ended it */ }
+  for (const uuid of takeRingingForRoom(liveKitRoom, endedAt)) endCallKitCall(uuid, why);
+}
+
+function endCallKitCall(uuid: string, why: keyof typeof CALLKIT_ENDED): void {
+  try {
+    RNCallKeep.reportEndCallWithUUID(uuid, CALLKIT_ENDED[why]);
+  } catch { /* CallKit may already have ended it */ }
+}
+
+const STATUS_CHECK_MS = 2_000;
+
+/**
+ * A closed iPhone is woken by the push alone. "The caller hung up" or "answered on your other phone"
+ * may have gone out before this app was connected, and Apple forbids a second push for it, so the
+ * phone asks the server for as long as it rings.
+ */
+async function watchVoipRing(uuid: string, data: Record<string, string>): Promise<void> {
+  const liveKitRoom = data.liveKitRoom || data.room || '';
+  const sentAtMs = callPayloadSentAtMs(data);
+  const until = Date.now() + 60_000;
+  while (isVoipRinging(uuid) && Date.now() < until) {
+    const status = await readRingStatus({ token: store.getState().auth.token, liveKitRoom, sentAtMs });
+    if (!isVoipRinging(uuid)) return;
+    if (status && status !== 'ringing') {
+      handleCallCancelled({
+        type: CALL_CANCELLED_MESSAGE_TYPE,
+        liveKitRoom,
+        ts: String(sentAtMs ?? Date.now()),
+        ...(status === 'over' ? {} : { handledElsewhere: status }),
+      });
+      return;
+    }
+    await new Promise(resolve => setTimeout(resolve, STATUS_CHECK_MS));
   }
+}
+
+/** Answered on the lock screen of a closed app: the call has to wait until its screens exist. */
+async function whenNavigationReady(): Promise<boolean> {
+  for (let i = 0; i < 200 && !navigationRef.isReady(); i += 1) {
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  return navigationRef.isReady();
 }
 
 /**
@@ -175,6 +216,13 @@ function handleCallCancelled(data: Record<string, string>): void {
   const room = data.liveKitRoom || data.room;
   const handled = readCallHandled(data);
   if (handled?.byThisDevice) return;
+  const endedAt = callPayloadSentAtMs(data);
+  if (isStaleCallEnd(room, endedAt)) {
+    // About an earlier call. Only a ring of that call may still be open.
+    endCallKitCallsForRoom(room, handled?.outcome, endedAt);
+    return;
+  }
+  noteCallEnd(room, endedAt);
   // Withdraw a call-waiting offer if that caller gave up before we answered.
   if (room) emitCallWaitingCleared(room);
   if (handled) {
@@ -206,10 +254,8 @@ async function acceptCallDirectly(parsed: ReturnType<typeof parseIncomingCallPay
       navReady: navigationRef.isReady(),
     });
   }
-  if (!parsed || !navigationRef.isReady()) {
-    if (__DEV__) console.log('[HopeChat DEBUG][fg] acceptCallDirectly ABORTED — no parsed payload or nav not ready');
-    return;
-  }
+  if (!parsed) return;
+  noteCallInvite(parsed.liveKitRoom, parsed.sentAtMs);
   stopIncomingCallRingtone();
   void cancelAndroidIncomingCallNotification();
   // Later copies of this invite (socket/FCM/VoIP) must not ring mid-call.
@@ -219,6 +265,9 @@ async function acceptCallDirectly(parsed: ReturnType<typeof parseIncomingCallPay
     liveKitRoom: parsed.liveKitRoom,
     outcome: 'answered',
   });
+  if (!(await whenNavigationReady())) return;
+  // The caller may have hung up while the app was starting.
+  if (isCallCancelled(parsed.liveKitRoom, parsed.sentAtMs)) return;
 
   const isGroupRing = Boolean(parsed.isGroupCall && parsed.groupName);
   const params = {
@@ -244,7 +293,14 @@ async function acceptCallDirectly(parsed: ReturnType<typeof parseIncomingCallPay
     );
   } else {
     if (__DEV__) console.log('[HopeChat DEBUG][fg] acceptCallDirectly — pushing', targetRoute, params);
-    navigationRef.dispatch(StackActions.push(targetRoute, params));
+    // In place of this call's own ring screen: left underneath, its one-minute timer would close the call.
+    const current = navigationRef.getCurrentRoute();
+    const ringRoom = (current?.params as { liveKitRoom?: string } | undefined)?.liveKitRoom;
+    navigationRef.dispatch(
+      current?.name === 'IncomingCall' && ringRoom === parsed.liveKitRoom
+        ? StackActions.replace(targetRoute, params)
+        : StackActions.push(targetRoute, params),
+    );
   }
   if (__DEV__) {
     console.log('[HopeChat DEBUG][fg] acceptCallDirectly — nav dispatched, current route now',
@@ -466,6 +522,7 @@ function navigateToCallFromNotificationData(
  */
 async function hangUpOngoingCall(liveKitRoom: string): Promise<void> {
   if (__DEV__) console.log('[HopeChat DEBUG][fg] hangUpOngoingCall start', { liveKitRoom, hasActive: !!getActiveCall() });
+  const pressedAt = Date.now();
   const active = getActiveCall();
   if (active && (!liveKitRoom || active.liveKitRoom === liveKitRoom)) {
     try {
@@ -485,6 +542,7 @@ async function hangUpOngoingCall(liveKitRoom: string): Promise<void> {
     await stopLiveKitCallForeground();
   } catch (e) { if (__DEV__) console.log('[HopeChat DEBUG][fg] stopLiveKitCallForeground FAILED', e); }
   const token = store.getState().auth.token;
+  if (liveKitRoom && callEndSignalledSince(liveKitRoom, pressedAt)) return; // leaving already told the server
   if (liveKitRoom && token) {
     try {
       await notifyCallEndedByRoom({ token, liveKitRoom, reason: 'hangup' });
@@ -501,9 +559,10 @@ async function hangUpOngoingCall(liveKitRoom: string): Promise<void> {
  * Process a pending reject: emit the missed-call outcome so the server is
  * notified and sends a cancel FCM to the caller.
  */
-function processRejectPayload(raw: Record<string, string>): void {
+function processRejectPayload(raw: Record<string, string>, opts: { live?: boolean } = {}): void {
   if (__DEV__) console.log('[HopeChat DEBUG][fg] processRejectPayload', raw);
-  const parsed = parseIncomingCallPayload(raw);
+  // Declined just now: always passed on, also late in the ring or on a phone whose clock is wrong.
+  const parsed = parseIncomingCallPayload(raw, { anyAge: opts.live });
   if (!parsed) {
     if (__DEV__) console.log('[HopeChat DEBUG][fg] processRejectPayload — parseIncomingCallPayload returned null, aborting');
     return;
@@ -613,9 +672,10 @@ function openFromNotificationData(
     else setTimeout(go, 800);
     return;
   }
-  let parsed = parseIncomingCallPayload(raw);
+  // Tapped while it rang, so its age does not matter.
+  let parsed = parseIncomingCallPayload(raw, { anyAge: true });
   if (!parsed && raw.liveKitRoom) {
-    parsed = parseIncomingCallPayload({ ...raw, type: INCOMING_CALL_MESSAGE_TYPE });
+    parsed = parseIncomingCallPayload({ ...raw, type: INCOMING_CALL_MESSAGE_TYPE }, { anyAge: true });
   }
   if (!parsed) {
     if (__DEV__) console.log('[HopeChat DEBUG][fg] openFromNotificationData — not a call payload, falling back to chat open');
@@ -677,7 +737,8 @@ const IncomingCallListener = () => {
     callSocket.connect(token, userId || undefined);
 
     const unsubIncoming = callSocket.onIncomingCall(data => {
-      const parsed = parseIncomingCallPayload(data);
+      // Live connection: nothing old arrives here, and a phone with a wrong clock must still ring.
+      const parsed = parseIncomingCallPayload(data, { anyAge: true });
       if (!parsed) return;
 
       // Acknowledge to the caller that this device received the call and is ringing.
@@ -699,6 +760,7 @@ const IncomingCallListener = () => {
       // A DIFFERENT call while on one: offer it as call waiting rather than
       // tearing the live conversation down without asking.
       if (active) {
+        noteCallInvite(parsed.liveKitRoom, parsed.sentAtMs);
         emitCallWaiting(parsed);
         return;
       }
@@ -802,12 +864,20 @@ const IncomingCallListener = () => {
 
     const consumePending = () => {
       consumePendingIncomingCall();
-      void consumePendingAutoAcceptData().then(json => {
+      // Opened from the call notification, the lock screen, or the app icon while it rings.
+      const ringingNow = readRingingAndroidCall();
+      const answeredNow = consumePendingAutoAcceptData();
+      void ringingNow.then(data => {
+        const ringing = parseIncomingCallPayload(data, { anyAge: true });
+        if (ringing) navigateIncomingCall(ringing);
+      });
+      void answeredNow.then(json => {
         if (__DEV__) console.log('[HopeChat DEBUG][fg] consumePendingAutoAcceptData ->', json);
         if (!json) return;
         try {
           const parsed = parseIncomingCallPayload(
             JSON.parse(json) as Record<string, string>,
+            { anyAge: true },
           );
           // Guard: if a call_cancelled FCM already arrived in-process, don't
           // join a dead LiveKit room.
@@ -818,9 +888,16 @@ const IncomingCallListener = () => {
           void acceptCallDirectly(parsed);
         } catch (e) { if (__DEV__) console.log('[HopeChat DEBUG][fg] pending auto-accept parse FAILED', e); }
       });
-      void consumePendingRejectData().then(json => {
+      void Promise.all([consumePendingRejectData(), ringingNow, answeredNow]).then(([json, ringing, answered]) => {
         if (!json) return;
-        try { processRejectPayload(JSON.parse(json) as Record<string, string>); } catch { /* */ }
+        try {
+          const declined = JSON.parse(json) as Record<string, string>;
+          const answeredCall = answered ? (JSON.parse(answered) as Record<string, string>) : null;
+          const room = declined.liveKitRoom || declined.room;
+          // They called again and that call is ringing, answered or running: leave it alone.
+          if (getActiveCall()?.liveKitRoom === room || isDeclineOutdated(declined, [ringing, answeredCall])) return;
+          processRejectPayload(declined);
+        } catch { /* */ }
       });
     };
 
@@ -838,6 +915,8 @@ const IncomingCallListener = () => {
         openActiveCallScreenWhenReady(0, data ?? undefined);
       },
     );
+
+    const answeredNatively = DeviceEventEmitter.addListener('hopechat:native_call_answered_v1', consumePending);
 
     const unsubAppState = AppState.addEventListener('change', next => {
       {
@@ -867,8 +946,6 @@ const IncomingCallListener = () => {
     let unsubNotifee: undefined | (() => void);
 
     void (async () => {
-      await ensureIncomingCallAndroidChannel();
-
       // Each step on its own: a failed APNs registration (no network, the
       // simulator) must never skip the permission prompt, or local
       // notifications (reminders, message banners) can never show.
@@ -926,7 +1003,8 @@ const IncomingCallListener = () => {
           return;
         }
 
-        const parsed = parseIncomingCallPayload(data);
+        // The push expires by itself after a minute; the phone's own clock may be wrong.
+        const parsed = parseIncomingCallPayload(data, { anyAge: true });
         if (parsed) {
           // Tear down any existing call before navigating so the user never sees
           // two call screens at once (mirrors the socket path above).
@@ -935,6 +1013,7 @@ const IncomingCallListener = () => {
           if (active && active.liveKitRoom === parsed.liveKitRoom) {
             /* our own call, seen from the other side — ignore */
           } else if (active) {
+            noteCallInvite(parsed.liveKitRoom, parsed.sentAtMs);
             emitCallWaiting(parsed);
           } else {
             navigateIncomingCall(parsed);
@@ -1052,7 +1131,7 @@ const IncomingCallListener = () => {
           // Reject pressed while app is in foreground — decline immediately.
           stopIncomingCallRingtone();
           void cancelAndroidIncomingCallNotification();
-          processRejectPayload(data);
+          processRejectPayload(data, { live: true });
           return;
         }
 
@@ -1075,6 +1154,7 @@ const IncomingCallListener = () => {
       unsubTokenRefresh?.();
       unsubNet();
       unsubAppState.remove();
+      answeredNatively.remove();
       unsubOpenCall.remove();
       unsubMessage?.();
       unsubOpenedApp?.();
@@ -1120,33 +1200,38 @@ const IncomingCallListener = () => {
       },
     }).catch(() => undefined);
 
-    const syncVoipToken = (token: string) => {
-      rememberVoipToken(token);
+    let gone = false;
+    let sentToken = '';
+    const tokenTimers: ReturnType<typeof setTimeout>[] = [];
+    const TOKEN_RETRY_MS = [2_000, 8_000, 30_000, 120_000];
+    // Without this token on the server a closed iPhone never rings, so one failed try is not the end.
+    const syncVoipToken = async (token: string | null, attempt = 0): Promise<void> => {
       const apiToken = store.getState().auth.token;
-      if (apiToken && token) {
-        void postVoipTokenToHopenity(apiToken, token);
+      if (gone || !token || !apiToken || sentToken === token) return;
+      rememberVoipToken(token);
+      if ((await postVoipTokenToHopenity(apiToken, token)).ok) {
+        sentToken = token;
+        return;
       }
+      const delay = TOKEN_RETRY_MS[attempt];
+      if (delay != null) tokenTimers.push(setTimeout(() => void syncVoipToken(token, attempt + 1), delay));
     };
 
-    RNVoipPushNotification.addEventListener('register', syncVoipToken);
-
-    RNVoipPushNotification.addEventListener('notification', (rawPayload: object) => {
-      // The payload is whatever the backend's direct-APNs VoIP send put in it —
-      // same shape as the FCM `incoming_call` data (see chatService's
-      // inviteHopeChatCall on the backend) so both flows can share every
-      // downstream handler.
+    const onVoipPush = (rawPayload: object) => {
+      // Same shape as the FCM `incoming_call` data, so both share every handler below.
       const data: Record<string, string> = {};
       for (const [k, v] of Object.entries(rawPayload as Record<string, unknown>)) {
         data[k] = typeof v === 'string' ? v : JSON.stringify(v);
       }
-      const uuid = String((rawPayload as Record<string, unknown>).uuid ?? '');
-      if (uuid) pendingVoipCalls.set(uuid, data);
-
-      // The native side already told CallKit about this call — this only
-      // needs to feed the app's own ring state (missed-call bookkeeping,
-      // duplicate-suppression) the same way an FCM `incoming_call` push does.
-      const parsed = parseIncomingCallPayload(data);
-      if (!parsed) return;
+      const parsed = parseIncomingCallPayload(data, { anyAge: true });
+      if (!data.uuid || !parsed) return;
+      const note = noteVoipPush(data.uuid, data);
+      noteCallInvite(data.liveKitRoom || data.room, callPayloadSentAtMs(data));
+      if (note === 'seen') return;
+      if (note === 'answer') {
+        void acceptCallDirectly(parsed);
+        return;
+      }
       const { liveKitRoom, sentAtMs } = parsed;
       if (isCallCancelled(liveKitRoom, sentAtMs) || isCallAnswered(liveKitRoom, sentAtMs)) {
         // The ring push lost the race: iOS has already started ringing for a call that is over.
@@ -1154,30 +1239,71 @@ const IncomingCallListener = () => {
         endCallKitCallsForRoom(liveKitRoom, taken ? 'answered' : 'remote');
         return;
       }
+      // AppDelegate already told CallKit; this is the app's own ring screen under it.
       navigateIncomingCall(parsed);
-    });
+      void notifyCallRinging({ token: store.getState().auth.token, liveKitRoom });
+      void watchVoipRing(data.uuid, data);
+    };
 
-    const answerSub = RNCallKeep.addEventListener('answerCall', ({ callUUID }) => {
-      const raw = pendingVoipCalls.get(callUUID);
-      pendingVoipCalls.delete(callUUID);
-      if (!raw) return;
-      void acceptCallDirectly(parseIncomingCallPayload(raw));
-    });
+    const onCallKitAnswer = (uuid: string) => {
+      const raw = noteCallKitAnswer(uuid);
+      if (raw) void acceptCallDirectly(parseIncomingCallPayload(raw, { anyAge: true }));
+    };
 
-    const endSub = RNCallKeep.addEventListener('endCall', ({ callUUID }) => {
-      const raw = pendingVoipCalls.get(callUUID);
-      pendingVoipCalls.delete(callUUID);
-      // Only meaningful here if the call was declined before being answered —
-      // an end after answering is already handled by the normal in-call hangup
-      // flow once the user is on the AudioCall/VideoCall screen.
-      if (raw) processRejectPayload(raw);
+    const onCallKitEnd = (uuid: string) => {
+      const end = noteCallKitEnd(uuid);
+      if (end?.kind === 'decline') {
+        // Before the server confirms: a late copy must not ring again.
+        const room = end.data.liveKitRoom || end.data.room;
+        if (room) markCallCancelled(room, callPayloadSentAtMs(end.data));
+        stopIncomingCallRingtone();
+        processRejectPayload(end.data, { live: true });
+      } else if (end) {
+        void hangUpOngoingCall(end.room);
+      }
+    };
+
+    /**
+     * Both libraries keep what happened before JavaScript was ready and hand it over in one event.
+     * On a cold start that is everything: the token, the push and the answer.
+     */
+    type Buffered = Array<{ name: string; data: unknown }>;
+    RNVoipPushNotification.addEventListener('didLoadWithEvents', events => {
+      for (const { name, data } of (events ?? []) as Buffered) {
+        if (name === 'RNVoipPushRemoteNotificationsRegisteredEvent') void syncVoipToken(String(data));
+        else if (name === 'RNVoipPushRemoteNotificationReceivedEvent') onVoipPush(data as object);
+      }
+    });
+    RNVoipPushNotification.addEventListener('register', token => void syncVoipToken(token));
+    RNVoipPushNotification.addEventListener('notification', onVoipPush);
+    // Signing in to another account does not bring a new token: send the one this phone has.
+    void syncVoipToken(readLastKnownVoipToken());
+
+    const earlySub = RNCallKeep.addEventListener('didLoadWithEvents', events => {
+      for (const { name, data } of (events ?? []) as unknown as Buffered) {
+        const uuid = String((data as { callUUID?: string } | null)?.callUUID ?? '');
+        if (name === 'RNCallKeepPerformAnswerCallAction') onCallKitAnswer(uuid);
+        else if (name === 'RNCallKeepPerformEndCallAction') onCallKitEnd(uuid);
+      }
+      RNCallKeep.clearInitialEvents();
+    });
+    const answerSub = RNCallKeep.addEventListener('answerCall', ({ callUUID }) => onCallKitAnswer(callUUID));
+    const endSub = RNCallKeep.addEventListener('endCall', ({ callUUID }) => onCallKitEnd(callUUID));
+    // iOS keeps showing the call as running until it is told that it ended.
+    const unsubGone = onActiveCallGone(room => {
+      for (const uuid of takeCallsForRoom(room)) endCallKitCall(uuid, 'remote');
     });
 
     return () => {
+      gone = true;
+      tokenTimers.forEach(clearTimeout);
+      RNVoipPushNotification.removeEventListener('didLoadWithEvents');
       RNVoipPushNotification.removeEventListener('register');
       RNVoipPushNotification.removeEventListener('notification');
+      earlySub?.remove();
       answerSub?.remove();
       endSub?.remove();
+      unsubGone();
     };
   }, [loggedIn]);
 

@@ -197,7 +197,7 @@ const SettingsScreen: React.FC<Props> = ({ navigation }) => {
             <Row
               first
               {...tile('#0A84FF', <Phone {...ic} />)}
-              title="Allow incoming calls"
+              title="Allow Incoming Calls"
               subtitle={
                 allowCalls
                   ? 'People you can message can call you'
@@ -211,7 +211,7 @@ const SettingsScreen: React.FC<Props> = ({ navigation }) => {
             <Row
               first
               {...tile('#0A84FF', <Phone {...ic} />)}
-              title="Allow calls to this page"
+              title="Allow Calls to This Page"
               subtitle={
                 pageCallsOn
                   ? 'People can call this page from chat'
@@ -225,14 +225,14 @@ const SettingsScreen: React.FC<Props> = ({ navigation }) => {
             <Row
               first={!showPersonalCalls}
               {...tile('#1FB37A', <KeyRound {...ic} />)}
-              title="Devices and sessions"
+              title="Devices and Sessions"
               onPress={() => navigation.navigate('Devices')}
             />
           ) : null}
           {!activePage ? (
             <Row
               {...tile('#FF4E8C', <Lock {...ic} />)}
-              title="Message backup"
+              title="Message Backup"
               subtitle={HISTORY_TEXT[history ?? 'unset']}
               onPress={() => navigation.navigate('EncryptionSetup')}
             />
@@ -240,14 +240,14 @@ const SettingsScreen: React.FC<Props> = ({ navigation }) => {
           {!activePage ? (
             <Row
               {...tile('#0A84FF', <CheckCheck {...ic} />)}
-              title="Read receipts"
+              title="Read Receipts"
               onPress={() => navigation.navigate('ReadReceipts')}
             />
           ) : null}
           {!activePage && activeStatus !== null ? (
             <Row
               {...tile('#1FB37A', <CircleDot {...ic} />)}
-              title="Active status"
+              title="Active Status"
               subtitle={
                 activeStatus
                   ? 'People you chat with can see when you are online'
@@ -275,7 +275,7 @@ const SettingsScreen: React.FC<Props> = ({ navigation }) => {
           <Row
             first
             {...tile('#FF3B4E', <Bell {...ic} />)}
-            title="Notifications & sounds"
+            title="Notifications & Sounds"
             onPress={() => navigation.navigate('NotificationsSounds')}
           />
           {/* Quiet hours: hidden until the backend adds the settings field (backend guide §9). */}
@@ -291,7 +291,7 @@ const SettingsScreen: React.FC<Props> = ({ navigation }) => {
           />
           <Row
             {...tile('#8E8E99', <Archive {...ic} />)}
-            title="Data and storage"
+            title="Data and Storage"
             onPress={() => navigation.navigate('Storage')}
           />
           {/* Appearance lives in its own screen; Data saver and Quick replies are

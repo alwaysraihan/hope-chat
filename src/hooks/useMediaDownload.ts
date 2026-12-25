@@ -2,6 +2,7 @@ import { openEncryptedMedia, parseEncryptedMedia } from '../services/e2ee/encryp
 import { useState, useCallback } from 'react';
 import { PermissionsAndroid, Platform } from 'react-native';
 import { Toast } from '../components/Toast';
+import { offerSettings, reportSaveError } from '../utils/permissions';
 import RNFS from 'react-native-fs';
 import { CameraRoll } from '@react-native-camera-roll/camera-roll';
 
@@ -44,6 +45,8 @@ async function ensureAndroidPermission(): Promise<boolean> {
     },
   );
 
+  if (granted === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN) offerSettings('photos');
+  else if (granted !== PermissionsAndroid.RESULTS.GRANTED) Toast.error('Storage permission needed to save media.');
   return granted === PermissionsAndroid.RESULTS.GRANTED;
 }
 
@@ -95,10 +98,7 @@ export function useMediaDownload(): UseMediaDownloadReturn {
       const mediaType: 'image' | 'video' = type === 'video' ? 'video' : 'image';
 
       if (parseEncryptedMedia(link)) {
-        if (!(await ensureAndroidPermission())) {
-          Toast.error('Storage permission needed to save media.');
-          return;
-        }
+        if (!(await ensureAndroidPermission())) return;
         setDownloadState('downloading');
         try {
           uri = `file://${await openEncryptedMedia(link, setProgress)}`;
@@ -131,7 +131,7 @@ export function useMediaDownload(): UseMediaDownloadReturn {
           resetState();
         } catch (error) {
           console.error('[useMediaDownload] local save error:', error);
-          Toast.error('Could not save to gallery.');
+          void reportSaveError();
           setDownloadState('error');
           resetState();
         }
@@ -145,10 +145,7 @@ export function useMediaDownload(): UseMediaDownloadReturn {
 
       const hasPermission = await ensureAndroidPermission();
 
-      if (!hasPermission) {
-        Toast.error('Storage permission needed to save media.');
-        return;
-      }
+      if (!hasPermission) return;
 
       setDownloadState('downloading');
       setProgress(0);
@@ -195,7 +192,7 @@ export function useMediaDownload(): UseMediaDownloadReturn {
       } catch (error) {
         console.error('[useMediaDownload] download error:', error);
 
-        Toast.error('Could not save to gallery. Please try again.');
+        void reportSaveError();
 
         setDownloadState('error');
         resetState();

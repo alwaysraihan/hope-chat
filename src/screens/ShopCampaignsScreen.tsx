@@ -41,7 +41,7 @@ export default function ShopCampaignsScreen() {
   if (mode === 'done') {
     return (
       <View style={{ flex: 1, backgroundColor: c.background }}>
-        <NavHeader title="Ad submitted" />
+        <NavHeader title="Ad Submitted" />
         <View style={{ flex: 1, paddingHorizontal: 22, paddingTop: 64 }}>
         <View style={{ width: 72, height: 72, borderRadius: 36, backgroundColor: c.success, alignItems: 'center', justifyContent: 'center', alignSelf: 'center' }}><Check size={36} color="#fff" /></View>
         <Text accessibilityRole="header" style={{ fontSize: 24, fontWeight: '800', textAlign: 'center', color: c.textPrimary, marginTop: 16 }}>In review</Text>
@@ -62,7 +62,7 @@ export default function ShopCampaignsScreen() {
   }
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
-      <NavHeader title="Your ads" onBack={() => nav.goBack()} right={<IconButton label="New chat ad" icon={<Plus size={22} color={c.textPrimary} />} onPress={() => setMode('new')} />} />
+      <NavHeader title="Your Ads" onBack={() => nav.goBack()} right={<IconButton label="New chat ad" icon={<Plus size={22} color={c.textPrimary} />} onPress={() => setMode('new')} />} />
       <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
         {list && list.length === 0 ? (
           <EmptyState icon={<Megaphone size={32} color={c.textSecondary} />} title="No ads yet" body="A click-to-chat ad shows your products. People tap, then chat with you." action={<Button title="New chat ad" onPress={() => setMode('new')} />} />

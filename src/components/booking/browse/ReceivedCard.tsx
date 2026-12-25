@@ -67,7 +67,7 @@ export function ReceivedCard({
             {peerInfo?.name || 'Hopenity user'}
           </Text>
           <Text style={{ fontSize: 13, color: c.textSecondary }} numberOfLines={1}>
-            {isWish ? 'Hope Wish video' : `Video call · ${booking.durationMinutes} min${booking.callType === 'group' ? ' · Group' : ''}`}
+            {isWish ? 'Hope Wish video' : `Call · ${booking.durationMinutes} min${booking.callType === 'group' ? ' · Group' : ''}`}
           </Text>
         </View>
         <StatusChip kind={st.kind} label={st.label} />

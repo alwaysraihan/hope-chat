@@ -46,10 +46,9 @@ import {
   scheduleBookingNotifications,
 } from '../services/bookingNotifications';
 import {
-  getOrCreatePeerChat,
   sendHopenityChatMessage,
 } from '../services/chatService';
-import { setBookingForChat } from '../services/bookingChatMap';
+import { bookingChatId } from '../services/bookingChat';
 import {
   submitHopeWishOrder,
   fetchCreatorWishInfo,
@@ -414,16 +413,10 @@ export default function HopeWishScreen({ navigation, route }: Props) {
         peerName: targetName,
       });
 
-      // Open or create the booking chat
-      const rawChatId = result.chatThreadId
-        ? String(result.chatThreadId)
-        : await getOrCreatePeerChat(targetUserId, token);
+      // The wish has its own chat, apart from the ordinary one with this person
+      const rawChatId = await bookingChatId({ id: result.bookingId, chatThreadId: result.chatThreadId }, token);
 
       if (rawChatId) {
-        // Persist chat→booking link so InboxScreen can restore booking context
-        // even when the user navigates to the chat from the home screen later.
-        setBookingForChat(rawChatId, result.bookingId);
-
         // Send booking confirmation card to the chat
         const card = formatBookingCardMessage({
           bookingId: result.bookingId,

@@ -1,5 +1,6 @@
 import React from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { Press } from '../../ui/motion';
+import { ScrollView, View } from 'react-native';
 import { ChevronDown, Mail, SquarePen } from 'lucide-react-native';
 
 import Wordmark from './Wordmark';
@@ -44,7 +45,8 @@ const Header = ({ onSearch, onNewChat, onSwitchInbox, switchAvatar, chips, onHop
         <IconButton onPress={() => nav.navigate('Chirkut')} label="Chithi inbox" icon={<Mail size={22} color={c.textPrimary} strokeWidth={1.9} />} />
         <IconButton onPress={onNewChat} label="New message" icon={<SquarePen size={21} color={c.textPrimary} strokeWidth={1.9} />} />
         {onSwitchInbox ? (
-          <Pressable
+          <Press
+            scale={0.92}
             onPress={onSwitchInbox}
             hitSlop={{ top: 7, bottom: 7 }}
             accessibilityRole="button"
@@ -53,21 +55,23 @@ const Header = ({ onSearch, onNewChat, onSwitchInbox, switchAvatar, chips, onHop
           >
             <Avatar uri={switchAvatar?.uri} name={switchAvatar?.name} size={30} />
             <ChevronDown size={16} color={c.textSecondary} />
-          </Pressable>
+          </Press>
         ) : null}
       </View>
       <View style={{ paddingTop: 8 }}>
       <View>
         <SearchField placeholder="Search messages and people" onPress={onSearch} />
         {onHope ? (
-          <Pressable
+          <Press
+            scale={0.84}
+            feel="light"
             onPress={onHope}
             accessibilityRole="button"
             accessibilityLabel="Hope AI, your personal AI agent"
-            style={({ pressed }) => ({ position: 'absolute', right: 16, top: -2, width: 48, height: 44, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}
+            style={{ position: 'absolute', right: 16, top: -2, width: 48, height: 44, alignItems: 'center', justifyContent: 'center' }}
           >
             <HopeCharacter size={28} tiny still={!focused} />
-          </Pressable>
+          </Press>
         ) : null}
       </View>
       <SwipeRail>

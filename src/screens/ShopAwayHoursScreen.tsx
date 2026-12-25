@@ -18,9 +18,9 @@ export default function ShopAwayHoursScreen() {
   const sw = (v: boolean, f: (b: boolean) => void, label: string) => <Switch value={v} onValueChange={f} accessibilityLabel={label} trackColor={{ true: c.success, false: c.switchOff }} />;
   return (
     <View style={{ flex: 1, backgroundColor: c.surface }}>
-      <NavHeader title="Away message and hours" onBack={() => nav.goBack()} />
+      <NavHeader title="Away Message and Hours" onBack={() => nav.goBack()} />
       <KeyboardAwareScrollView bottomOffset={24} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 40 }}>
-        <Group><Row first title="Send away message" subtitle="Replies when you are outside your hours" right={sw(on, setOn, 'Send away message')} /></Group>
+        <Group><Row first title="Send Away Message" subtitle="Replies when you are outside your hours" right={sw(on, setOn, 'Send away message')} /></Group>
         {on ? (
           <>
             <SectionLabel>Message</SectionLabel>
@@ -28,15 +28,15 @@ export default function ShopAwayHoursScreen() {
             <Text style={[type.caption, { color: c.textSecondary, marginHorizontal: 28, marginTop: 6 }]}>Sent once per customer, then not again for 24 hours.</Text>
           </>
         ) : null}
-        <SectionLabel>Business hours, Dhaka time</SectionLabel>
+        <SectionLabel>Business Hours, Dhaka Time</SectionLabel>
         <Group>
           <Row first title="Saturday to Thursday" subtitle={week ? '10:00 AM to 8:00 PM' : 'Closed'} right={sw(week, setWeek, 'Open Saturday to Thursday')} />
           <Row title="Friday" subtitle={fri ? '10:00 AM to 8:00 PM' : 'Closed'} right={sw(fri, setFri, 'Open Friday')} />
-          <Row title="Show hours on shop page" subtitle="Customers see when you reply" right={sw(show, setShow, 'Show hours on shop page')} />
+          <Row title="Show Hours on Shop Page" subtitle="Customers see when you reply" right={sw(show, setShow, 'Show hours on shop page')} />
         </Group>
         {on && text.trim() ? (
           <>
-            <SectionLabel>Customers see</SectionLabel>
+            <SectionLabel>Customers See</SectionLabel>
             <View style={{ alignSelf: 'flex-start', marginHorizontal: 28, maxWidth: 280, padding: 12, borderRadius: 18, backgroundColor: c.surface2 }}><Text style={{ color: c.textPrimary, fontSize: 15 }}>{text.trim()}</Text></View>
           </>
         ) : null}

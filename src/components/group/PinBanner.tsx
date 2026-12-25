@@ -1,3 +1,4 @@
+import { visibleText } from '../../services/visibleText';
 import React, { useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { List, Lock, Pin } from 'lucide-react-native';
@@ -20,7 +21,7 @@ export function PinBanner({ pins, onJump, onOpenList }: { pins: PinT[]; onJump: 
     <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: overPicture ? c.glass : c.cardBg, borderBottomWidth: 0.5, borderBottomColor: c.hairline, minHeight: 52 }}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`${label}. ${p.senderName}: ${p.text}. Double tap to go to the message`}
+        accessibilityLabel={`${label}. ${p.senderName}: ${visibleText(p.text)}. Double tap to go to the message`}
         onPress={() => { onJump(p.messageId); setI(nextPinIndex(i, pins.length)); }}
         style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: 14, paddingVertical: 8, minHeight: 44 }}
       >
@@ -32,7 +33,7 @@ export function PinBanner({ pins, onJump, onOpenList }: { pins: PinT[]; onJump: 
             {p.scope === 'SELF' ? <Lock size={12} color={c.textSecondary} /> : <Pin size={12} color={c.primaryStrong} />}
             <Text style={[type.caption, { color: c.primaryStrong, fontWeight: '700' }]}>{p.scope === 'SELF' ? `${label} · Only you` : label}</Text>
           </View>
-          <Text style={[type.sub, { color: c.textPrimary }]} numberOfLines={1}>{p.text}</Text>
+          <Text style={[type.sub, { color: c.textPrimary }]} numberOfLines={1}>{visibleText(p.text)}</Text>
         </View>
       </Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel="See all pinned messages" onPress={onOpenList} hitSlop={4} style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}>
