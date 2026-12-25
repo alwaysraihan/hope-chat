@@ -84,7 +84,7 @@ export async function scheduleBookingNotifications(params: {
             id: `hope-wish-${bookingId}`,
             title: '🌟 Hope Wish Reminder',
             body: `Your Hope Wish for ${peerName} is due tomorrow.`,
-            android: { channelId: CHANNEL_ID, smallIcon: 'ic_launcher', pressAction: { id: 'default' } },
+            android: { channelId: CHANNEL_ID, smallIcon: 'ic_stat_notification', color: '#FF4E8C', pressAction: { id: 'default' } },
           },
           trigger,
         );
@@ -120,7 +120,7 @@ export async function scheduleBookingNotifications(params: {
             id,
             title: '📞 Upcoming Call',
             body,
-            android: { channelId: CHANNEL_ID, smallIcon: 'ic_launcher', pressAction: { id: 'default' } },
+            android: { channelId: CHANNEL_ID, smallIcon: 'ic_stat_notification', color: '#FF4E8C', pressAction: { id: 'default' } },
           },
           trigger,
         );

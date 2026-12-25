@@ -1,3 +1,4 @@
+import PlaceText from '../location/PlaceText';
 import { visibleText } from '../../services/visibleText';
 import React, { useState, useCallback, useMemo } from 'react';
 import SheetModal, { SheetFlatList, SheetHandle } from '../../ui/SheetModal';
@@ -279,9 +280,9 @@ const ForwardModal: React.FC<Props> = ({ message, onClose }) => {
           {/* Message preview */}
           {!!previewText && (
             <View style={styles.preview}>
-              <Text style={styles.previewText} numberOfLines={2}>
+              <PlaceText source={message.media ? '' : message.text || forwardText} style={styles.previewText} numberOfLines={2}>
                 {previewText}
-              </Text>
+              </PlaceText>
             </View>
           )}
 

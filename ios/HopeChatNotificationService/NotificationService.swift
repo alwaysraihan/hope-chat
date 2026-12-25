@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(UIKit)
+import UIKit
+#endif
 import UserNotifications
 
 /// Locked or hidden chats get "HopeChat" / "New message" only. Otherwise replaces
@@ -99,14 +102,52 @@ final class NotificationService: UNNotificationServiceExtension {
       content.body = genericBody(bn: bn)
       return
     }
-    if let text = decryptedBody(userInfo: info, localUserId: localUserId) {
+    if let wire = decryptedBody(userInfo: info, localUserId: localUserId) {
+      let text = previewText(wire)
+      if placeLabel(wire) != nil { attachPin(content) }
       let group = str(info, "is_group", "isGroup").lowercased() == "true"
         || !str(info, "group_name", "groupName").isEmpty
       let sender = str(info, "sender_name", "senderName")
       content.body = group && !sender.isEmpty ? "\(sender): \(text)" : text
     } else if str(info, "cipher").isEmpty {
+      if placeLabel(content.body) != nil { attachPin(content) }
       content.body = previewText(content.body)
     }
+  }
+
+  /// "Location", "Live location" or "Location request"; nil for anything else. No emoji: the banner
+  /// carries the app's own pin. Coordinates and the `#k=` live-position key are never shown.
+  static func placeLabel(_ body: String) -> String? {
+    let text = body.trimmingCharacters(in: .whitespacesAndNewlines)
+    if text.hasPrefix("📍 Location request: ") { return "Location request" }
+    return ["Live location", "Location"].first { text.hasPrefix("📍 \($0): https://maps.apple.com/") }
+  }
+
+  /// HopeChat's pink map pin as the banner's small picture. A notification's text cannot hold an icon.
+  static func attachPin(_ content: UNMutableNotificationContent) {
+    #if canImport(UIKit)
+    let size = CGSize(width: 180, height: 180)
+    let format = UIGraphicsImageRendererFormat()
+    format.scale = 1
+    let png = UIGraphicsImageRenderer(size: size, format: format).pngData { _ in
+      UIColor(red: 1, green: 0.306, blue: 0.549, alpha: 1).setFill()
+      UIRectFill(CGRect(origin: .zero, size: size))
+      let pin = UIBezierPath()
+      pin.move(to: CGPoint(x: 90, y: 148))
+      pin.addCurve(to: CGPoint(x: 48, y: 76), controlPoint1: CGPoint(x: 72, y: 126), controlPoint2: CGPoint(x: 48, y: 102))
+      pin.addArc(withCenter: CGPoint(x: 90, y: 76), radius: 42, startAngle: .pi, endAngle: 0, clockwise: true)
+      pin.addCurve(to: CGPoint(x: 90, y: 148), controlPoint1: CGPoint(x: 132, y: 102), controlPoint2: CGPoint(x: 108, y: 126))
+      pin.close()
+      pin.append(UIBezierPath(ovalIn: CGRect(x: 74, y: 60, width: 32, height: 32)))
+      pin.usesEvenOddFillRule = true
+      UIColor.white.setFill()
+      pin.fill()
+    }
+    let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).png")
+    guard (try? png.write(to: file)) != nil,
+      let picture = try? UNNotificationAttachment(identifier: "pin", url: file) else { return }
+    content.attachments = [picture]
+    #endif
   }
 
   /// Swift port of src/services/notifications/notificationPreviewText.ts.
@@ -117,10 +158,7 @@ final class NotificationService: UNNotificationServiceExtension {
       text.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil
     }
 
-    // Coordinates and the `#k=` live-position key are never shown.
-    for label in ["Live location", "Location"] where text.hasPrefix("📍 \(label): https://maps.apple.com/") {
-      return "📍 \(label)"
-    }
+    if let place = placeLabel(text) { return place }
     if matches("^https?://[^\\s#]+#hcfile=1&n=[^\\s&]+(&s=[0-9]{1,12})?(&k=[A-Za-z0-9_-]{43})?$") {
       return "📎 \(documentName(text))"
     }
@@ -230,7 +268,7 @@ final class NotificationService: UNNotificationServiceExtension {
     return replyCategoryId
   }
 
-  /// No side effects; nil = keep server text.
+  /// The message as it was sent (`previewText` makes it fit to show). No side effects; nil = keep server text.
   static func decryptedBody(userInfo: [AnyHashable: Any], localUserId me: String) -> String? {
     guard str(userInfo, "type").uppercased() == "MESSAGE" else { return nil }
     if str(userInfo, "redacted").lowercased() == "true" { return nil }
@@ -250,6 +288,6 @@ final class NotificationService: UNNotificationServiceExtension {
                                  senderUserId: str(userInfo, "sender_user_id", "senderUserId"), keys: keys)
     }
     guard let text = out, !text.isEmpty, text != cipher else { return nil }
-    return previewText(readableTimerText(text))
+    return readableTimerText(text)
   }
 }

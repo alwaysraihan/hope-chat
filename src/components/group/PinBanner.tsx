@@ -1,3 +1,4 @@
+import PlaceText from '../location/PlaceText';
 import { visibleText } from '../../services/visibleText';
 import React, { useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
@@ -33,7 +34,7 @@ export function PinBanner({ pins, onJump, onOpenList }: { pins: PinT[]; onJump: 
             {p.scope === 'SELF' ? <Lock size={12} color={c.textSecondary} /> : <Pin size={12} color={c.primaryStrong} />}
             <Text style={[type.caption, { color: c.primaryStrong, fontWeight: '700' }]}>{p.scope === 'SELF' ? `${label} · Only you` : label}</Text>
           </View>
-          <Text style={[type.sub, { color: c.textPrimary }]} numberOfLines={1}>{visibleText(p.text)}</Text>
+          <PlaceText source={p.text} style={[type.sub, { color: c.textPrimary }]} numberOfLines={1} />
         </View>
       </Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel="See all pinned messages" onPress={onOpenList} hitSlop={4} style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}>

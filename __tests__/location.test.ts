@@ -174,10 +174,10 @@ describe('names, requests and suggestions', () => {
     expect(locationText(dhaka, true, null, 'Home')).not.toContain('q=');
   });
   it('lists never show coordinates or links', () => {
-    expect(visibleText(locationText(dhaka))).toBe('📍 Location');
-    expect(visibleText(locationText(dhaka, false, null, 'City Hospital'))).toBe('📍 City Hospital');
-    expect(visibleText(locationText(dhaka, true, newShareKey()))).toBe('📍 Live location');
-    expect(visibleText(LOCATION_REQUEST_TEXT)).toBe('📍 Location request');
+    expect(visibleText(locationText(dhaka))).toBe('Location');
+    expect(visibleText(locationText(dhaka, false, null, 'City Hospital'))).toBe('City Hospital');
+    expect(visibleText(locationText(dhaka, true, newShareKey()))).toBe('Live location');
+    expect(visibleText(LOCATION_REQUEST_TEXT)).toBe('Location request');
     expect(visibleText('hello')).toBe('hello');
     expect(isLocationRequest(`${LOCATION_REQUEST_TEXT} now`)).toBe(false);
   });

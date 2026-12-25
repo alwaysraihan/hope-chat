@@ -1,3 +1,4 @@
+import PlaceText from '../location/PlaceText';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   BackHandler,
@@ -128,9 +129,9 @@ const ReplyPreviewBar: React.FC<{
             <Text style={[styles.replyName, { color: c.primaryStrong }]} numberOfLines={1}>
               {heading}
             </Text>
-            <Text style={[styles.replyText, { color: c.textSecondary }]} numberOfLines={1}>
+            <PlaceText source={replyTo.media ? '' : replyTo.text} style={[styles.replyText, { color: c.textSecondary }]} numberOfLines={1}>
               {getReplyPreviewText(replyTo)}
-            </Text>
+            </PlaceText>
           </View>
           {thumbUri ? (
             <FastImage

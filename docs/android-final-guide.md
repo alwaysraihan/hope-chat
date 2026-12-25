@@ -102,6 +102,16 @@ adb logcat -d > call-log.txt
 If a Xiaomi, Oppo or Vivo phone does not ring when closed, allow Autostart and set battery to "No restrictions" for HopeChat, then test
 again and note both results.
 
+### 4d. Notifications
+
+`HopeChatConversationModule.java` is new and has never been built with the Android SDK. It shows a message like WhatsApp does: the person's photo on the left with the HopeChat icon as a small badge on it (Android 13 and up; older phones keep the photo on the right).
+
+- [ ] Status bar icon is the solid white HopeChat bubble, also for reminders and bookings, in the **release** build too
+- [ ] Message from a person: their photo on the left, collapsed and expanded. Group: the group photo
+- [ ] One sound per message, not two. Reply, Mark as read and Mute still work, and tapping opens the right chat
+- [ ] Location, live location and location request: pin icon, clean words, no emoji and no coordinates
+- [ ] A locked or hidden chat shows only "HopeChat / New message"
+
 ## 5. Release APK for real phones
 
 The release build is smaller and removes unused code, so it can fail where the debug build works. **Repeat 4a and 4c on it.**

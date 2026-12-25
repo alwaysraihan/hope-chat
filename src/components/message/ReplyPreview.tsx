@@ -1,3 +1,4 @@
+import PlaceText from '../location/PlaceText';
 import React from 'react';
 import {
   View,
@@ -137,13 +138,15 @@ const ReplyPreview: React.FC<ReplyPreviewProps> = ({
         )}
 
         {mediaType !== 'voice' && (
-          <Text
+          <PlaceText
+            source={mediaType ? '' : replyTo.text}
             style={[styles.previewLabel, complex && styles.complexText, { color: textColor }]}
+            iconColor={isOwn ? textColor : undefined}
             numberOfLines={3}
             maxFontSizeMultiplier={1.3}
           >
             {previewLabel}
-          </Text>
+          </PlaceText>
         )}
       </View>
 

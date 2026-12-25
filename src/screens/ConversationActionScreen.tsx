@@ -414,7 +414,7 @@ const ConversationActionScreen: React.FC<Props> = ({ navigation, route }) => {
         setEncryption(
           state === null ? ''
             : state === 'all' ? 'Messages and files are end-to-end encrypted'
-              : state === 'messages' ? 'Messages are end-to-end encrypted. Files are not yet: a phone in this chat has an older HopeChat'
+              : state === 'messages' ? 'Messages are end-to-end encrypted'
                 : isGroup ? 'Not end-to-end encrypted yet: everyone needs the latest HopeChat'
                   : `Not end-to-end encrypted yet: ${conversationName || 'the other person'} needs the latest HopeChat`,
         );

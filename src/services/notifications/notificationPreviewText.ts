@@ -34,13 +34,19 @@ function mediaLabel(text: string): string | null {
   return DOCUMENT_HOSTS.includes(m[1]!.toLowerCase()) ? ATTACHMENT : null;
 }
 
+/**
+ * "Location", "Live location" or "Location request"; null for anything else. No emoji: the notification
+ * shows the app's own pin. Coordinates and the `#k=` live-position key are never shown.
+ */
+export const placeLabel = (body: string): string | null =>
+  /^📍 (?:(Live location|Location): https:\/\/maps\.apple\.com\/|(Location request): )/.exec(body.trim())?.slice(1).find(Boolean) ?? null;
+
 export function notificationPreviewText(body: string): string {
   const text = body.trim();
   if (!text) return body;
 
-  // Coordinates and the `#k=` live-position key are never shown.
-  const place = /^📍 (Live location|Location): https:\/\/maps\.apple\.com\//.exec(text);
-  if (place) return `📍 ${place[1]}`;
+  const place = placeLabel(text);
+  if (place) return place;
 
   const doc = parseDocumentWire(text);
   if (doc) return `📎 ${doc.name}`;
