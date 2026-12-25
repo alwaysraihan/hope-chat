@@ -37,6 +37,8 @@ interface MessageHeaderProps {
   glass?: boolean;
 }
 
+/** The arrow is 36 wide so the name gets more room; this keeps the touch area at 44. */
+const BACK_SLOP = { left: 4, right: 4 };
 
 const MessageHeader: React.FC<MessageHeaderProps> = ({
   onProfilePress,
@@ -56,6 +58,7 @@ const MessageHeader: React.FC<MessageHeaderProps> = ({
 }) => {
   const colors = useColors();
   const styles = useMemo(() => stylesFor(colors), [colors]);
+  const shortName = name.length <= 15;
 
   // Both call actions are hidden when undefined (REQUESTED / unaccepted chats)
   const callActions = [
@@ -73,7 +76,8 @@ const MessageHeader: React.FC<MessageHeaderProps> = ({
         onPress={onBackPress}
         accessibilityRole="button"
         accessibilityLabel="Back"
-        style={styles.actionBtn}
+        style={styles.backBtn}
+        hitSlop={BACK_SLOP}
       >
         <ChevronLeft color={colors.primary} size={26} />
       </TouchableOpacity>
@@ -86,7 +90,14 @@ const MessageHeader: React.FC<MessageHeaderProps> = ({
         )}
         <View style={styles.nameBlock}>
           <View style={styles.nameRow}>
-            <Text style={[styles.name, styles.nameText]} numberOfLines={1}>
+            <Text
+              style={[styles.name, styles.nameText, shortName && name.length > 10 ? styles.nameSmaller : null]}
+              numberOfLines={1}
+              maxFontSizeMultiplier={1.2}
+              // A name of up to 15 characters is always shown whole: it gets a little smaller where space is tight.
+              adjustsFontSizeToFit={shortName}
+              minimumFontScale={0.75}
+            >
               {name || 'Chat'}
             </Text>
             {isVerified ? <VerifiedBadge size={14} /> : null}
@@ -150,7 +161,7 @@ const stylesFor = (colors: ReturnType<typeof useColors>) =>
       borderBottomWidth: StyleSheet.hairlineWidth,
       borderBottomColor: colors.hairline,
       paddingBottom: 6,
-      paddingHorizontal: 6,
+      paddingHorizontal: 4,
       flexDirection: 'row',
       alignItems: 'center',
       gap: 2,
@@ -159,7 +170,7 @@ const stylesFor = (colors: ReturnType<typeof useColors>) =>
       flex: 1,
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 10,
+      gap: 8,
     },
     avatar: {
       height: 38,
@@ -212,8 +223,15 @@ const stylesFor = (colors: ReturnType<typeof useColors>) =>
       fontSize: 14,
       fontWeight: '700',
     },
+    nameSmaller: { fontSize: 15 },
+    backBtn: {
+      width: 36,
+      height: 44,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
     actionBtn: {
-      width: 44,
+      width: 40,
       height: 44,
       alignItems: 'center',
       justifyContent: 'center',

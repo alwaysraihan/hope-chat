@@ -39,8 +39,8 @@ export default function AdMenuSheet({ ad, visible, onClose, onHide, onWhy, onRep
   return (
     <AdSheet visible={visible} title={ad.advertiser.name} onClose={onClose}>
       <Group>
-        <Row first icon={<EyeOff size={18} color={c.textPrimary} />} iconBg={c.surface2} title="Hide ad" chevron={false} onPress={onHide} />
-        <Row icon={<CircleHelp size={18} color={c.textPrimary} />} iconBg={c.surface2} title="Why am I seeing this" chevron={false} onPress={onWhy} />
+        <Row first icon={<EyeOff size={18} color={c.textPrimary} />} iconBg={c.surface2} title="Hide Ad" chevron={false} onPress={onHide} />
+        <Row icon={<CircleHelp size={18} color={c.textPrimary} />} iconBg={c.surface2} title="Why Am I Seeing This" chevron={false} onPress={onWhy} />
         <Row icon={<Flag size={18} color="#fff" />} iconBg={c.error} title="Report" destructive chevron={false} onPress={() => setStep('report')} />
       </Group>
     </AdSheet>

@@ -14,12 +14,12 @@ export type Result = { ok: true } | V2Failure;
 
 export const RIGHT_KEYS: RightKey[] = ['editInfo', 'addMembers', 'approveJoins', 'pin', 'deleteOthers', 'ban'];
 export const RIGHT_COPY: Record<RightKey, { title: string; sub: string }> = {
-  editInfo: { title: 'Edit group info', sub: 'Name, photo and description' },
-  addMembers: { title: 'Add members', sub: 'Invite people to the group' },
-  approveJoins: { title: 'Approve join requests', sub: 'Let new people in' },
-  pin: { title: 'Pin messages', sub: 'Keep important messages at the top' },
-  deleteOthers: { title: 'Delete others’ messages', sub: 'Remove messages for everyone' },
-  ban: { title: 'Remove and ban members', sub: 'Block people from rejoining' },
+  editInfo: { title: 'Edit Group Info', sub: 'Name, photo and description' },
+  addMembers: { title: 'Add Members', sub: 'Invite people to the group' },
+  approveJoins: { title: 'Approve Join Requests', sub: 'Let new people in' },
+  pin: { title: 'Pin Messages', sub: 'Keep important messages at the top' },
+  deleteOthers: { title: 'Delete Others’ Messages', sub: 'Remove messages for everyone' },
+  ban: { title: 'Remove and Ban Members', sub: 'Block people from rejoining' },
 };
 
 export const ALL_OFF: Rights = { editInfo: false, addMembers: false, approveJoins: false, pin: false, deleteOthers: false, ban: false };

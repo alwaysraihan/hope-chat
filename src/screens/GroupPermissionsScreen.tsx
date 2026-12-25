@@ -34,21 +34,21 @@ const GroupPermissionsScreen = ({ navigation, route }: any) => {
   const body = (t: string) => <Text style={[type.caption, { color: c.textSecondary, marginHorizontal: 30, marginTop: 6 }]}>{t}</Text>;
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
-      <NavHeader title="Group permissions" onBack={() => navigation.goBack()} />
+      <NavHeader title="Group Permissions" onBack={() => navigation.goBack()} />
       {p ? (
         <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
-          <SectionLabel>Who can send messages</SectionLabel>
+          <SectionLabel>Who Can Send Messages</SectionLabel>
           <Choice options={SEND} value={p.whoCanSend} onChange={v => change({ whoCanSend: v })} />
-          <SectionLabel>Who can edit group info</SectionLabel>
+          <SectionLabel>Who Can Edit Group Info</SectionLabel>
           <Choice options={WHO} value={p.whoCanEditInfo} onChange={v => change({ whoCanEditInfo: v })} />
-          <SectionLabel>Who can add members</SectionLabel>
+          <SectionLabel>Who Can Add Members</SectionLabel>
           <Choice options={WHO} value={p.whoCanAdd} onChange={v => change({ whoCanAdd: v })} />
-          <SectionLabel>Who can pin messages</SectionLabel>
+          <SectionLabel>Who Can Pin Messages</SectionLabel>
           <Choice options={WHO} value={p.whoCanPin} onChange={v => change({ whoCanPin: v })} />
-          <SectionLabel>Slow mode</SectionLabel>
-          <Group><Row first title="Slow mode" subtitle="Members can send one message every…" value={slowLabel(p.slowModeSeconds)} onPress={() => { setSlow(p.slowModeSeconds); setSlowOpen(true); }} /></Group>
-          <SectionLabel>New members</SectionLabel>
-          <Group><Row first title="Approve new members" subtitle="Admins review everyone who joins by link" toggle={{ value: p.approveNewMembers, onChange: v => change({ approveNewMembers: v }) }} /></Group>
+          <SectionLabel>Slow Mode</SectionLabel>
+          <Group><Row first title="Slow Mode" subtitle="Members can send one message every…" value={slowLabel(p.slowModeSeconds)} onPress={() => { setSlow(p.slowModeSeconds); setSlowOpen(true); }} /></Group>
+          <SectionLabel>New Members</SectionLabel>
+          <Group><Row first title="Approve New Members" subtitle="Admins review everyone who joins by link" toggle={{ value: p.approveNewMembers, onChange: v => change({ approveNewMembers: v }) }} /></Group>
           {body('Changes apply at once and the group sees a short note.')}
         </ScrollView>
       ) : null}

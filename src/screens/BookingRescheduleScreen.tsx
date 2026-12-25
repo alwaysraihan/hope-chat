@@ -112,7 +112,7 @@ export default function BookingRescheduleScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: c.surface }}>
-      <NavHeader title="Change the time" onBack={() => nav.goBack()} />
+      <NavHeader title="Change the Time" onBack={() => nav.goBack()} />
       {!booking ? (
         <EmptyState title="Booking not found" />
       ) : (

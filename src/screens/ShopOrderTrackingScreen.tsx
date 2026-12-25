@@ -66,7 +66,7 @@ export default function ShopOrderTrackingScreen() {
         <View style={{ height: 14 }} />
         <Group>
           <Row first icon={<MessageCircle size={18} color="#fff" />} iconBg="#FF4E8C" title={`Message ${order.shopName}`} onPress={() => nav.goBack()} />
-          <Row icon={<Flag size={18} color="#fff" />} iconBg="#FF9F0A" title="Return or report a problem" subtitle="Return an item, damaged, not received" onPress={() => setProblem(true)} />
+          <Row icon={<Flag size={18} color="#fff" />} iconBg="#FF9F0A" title="Return or Report a Problem" subtitle="Return an item, damaged, not received" onPress={() => setProblem(true)} />
         </Group>
       </ScrollView>
       <ReturnFlow order={order} visible={problem} onClose={() => setProblem(false)} />

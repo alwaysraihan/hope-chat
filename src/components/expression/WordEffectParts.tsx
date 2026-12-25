@@ -44,7 +44,7 @@ export function WordEffectPreview({ preset, visible, onClose, onTurnOff }: { pre
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <Pressable style={{ flex: 1, backgroundColor: preset.id === 'eid' ? '#0B3B35' : c.background }} onPress={() => setKey(k => k + 1)} accessible={false}>
-        <View style={{ backgroundColor: c.background }}><NavHeader title="Effect preview" onBack={onClose} /></View>
+        <View style={{ backgroundColor: c.background }}><NavHeader title="Effect Preview" onBack={onClose} /></View>
         <View style={{ flex: 1, justifyContent: 'center', padding: 20, gap: 8 }}>
           <View style={{ alignSelf: 'flex-end', backgroundColor: c.bubbleOut, borderRadius: 18, borderBottomRightRadius: 6, paddingHorizontal: 14, paddingVertical: 10 }}>
             <Text style={{ color: c.bubbleTextOut, fontSize: 16 }}>কেমন আছিস?</Text>

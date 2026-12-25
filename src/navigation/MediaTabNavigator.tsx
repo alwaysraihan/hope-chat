@@ -38,7 +38,7 @@ const MediaTopBarImpl = ({ state, navigation }: BottomTabBarProps) => {
   const c = useColors();
   return (
     <View style={{ backgroundColor: c.background }}>
-      <NavHeader title="Photos, files and links" onBack={() => navigation.getParent()?.goBack()} />
+      <NavHeader title="Photos, Files and Links" onBack={() => navigation.getParent()?.goBack()} />
       <View style={{ flexDirection: 'row', gap: 8, paddingHorizontal: 14, paddingBottom: 10 }}>
         {state.routes.map((r, i) => (
           <Chip key={r.key} label={LABELS[r.name] ?? r.name} active={state.index === i} onPress={() => navigation.navigate(r.name)} />

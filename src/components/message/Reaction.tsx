@@ -404,7 +404,7 @@ export default function Reaction({
       ? [
           {
             id: 'save',
-            label: 'Save to gallery',
+            label: 'Save to Gallery',
             icon: <Download size={19} color={colors.textPrimary} />,
             onPress: () => closeTray(onSaveMedia),
           },

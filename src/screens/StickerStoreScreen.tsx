@@ -53,7 +53,7 @@ export default function StickerStoreScreen({ navigation }: { navigation: any }) 
 
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
-      <NavHeader title="Sticker store" onBack={() => navigation.goBack()} />
+      <NavHeader title="Sticker Store" onBack={() => navigation.goBack()} />
       <ScrollView contentContainerStyle={{ paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
         <View style={{ flexDirection: 'row', alignItems: 'center', marginHorizontal: 14, marginBottom: 10, paddingHorizontal: 12, height: 44, borderRadius: 12, backgroundColor: c.cardBg, gap: 8 }}>
           <Search size={18} color={c.textSecondary} />
@@ -92,8 +92,8 @@ export default function StickerStoreScreen({ navigation }: { navigation: any }) 
           </Group>
         )}
         <Group style={{ marginTop: 12 }}>
-          <Row first title="Download on Wi-Fi only" subtitle="Saves mobile data" toggle={{ value: prefs.gifWifiOnly, onChange: v => patch({ gifWifiOnly: v }) }} />
-          <Row title="Animate stickers automatically" subtitle="Off shows them still until you tap" toggle={{ value: prefs.animateStickers, onChange: v => patch({ animateStickers: v }) }} />
+          <Row first title="Download on Wi-Fi Only" subtitle="Saves mobile data" toggle={{ value: prefs.gifWifiOnly, onChange: v => patch({ gifWifiOnly: v }) }} />
+          <Row title="Animate Stickers Automatically" subtitle="Off shows them still until you tap" toggle={{ value: prefs.animateStickers, onChange: v => patch({ animateStickers: v }) }} />
         </Group>
       </ScrollView>
     </View>

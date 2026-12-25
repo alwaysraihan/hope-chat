@@ -36,7 +36,7 @@ export default function SavedMessagesScreen({ navigation }: { navigation: any })
 
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
-      <NavHeader title="Saved messages" onBack={() => navigation.goBack()} />
+      <NavHeader title="Saved Messages" onBack={() => navigation.goBack()} />
       <ScrollView>
         {syncFailed ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', marginHorizontal: 16, marginTop: 8, paddingLeft: 14, borderRadius: 12, backgroundColor: c.surface2 }}>

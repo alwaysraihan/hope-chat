@@ -12,7 +12,7 @@ import { normalizeChatUserId } from '../utils/chatUserId';
 import { resolveLiveKitRoomName } from '../utils/livekitRoomId';
 import { getOrCreatePeerChat } from '../services/chatService';
 import { ordinaryChatWith } from '../services/bookingChat';
-import { fetchMyFriendsOrThrow, type HopenityFriend } from '../services/friendsService';
+import { useFriendContacts } from '../hooks/useFriendContacts';
 
 type Person = { userId: string; name: string; avatarUrl: string | null; sub?: string; online?: boolean };
 
@@ -46,20 +46,10 @@ export default function NewChatScreen() {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<Person[]>([]);
   const [loading, setLoading] = useState(false);
-  const [friends, setFriends] = useState<HopenityFriend[]>([]);
-  const [friendsState, setFriendsState] = useState<'loading' | 'ok' | 'error'>('loading');
+  const { friends, loading: friendsLoading, failed: friendsFailed, loadMore, retry } = useFriendContacts();
   const [searchFailed, setSearchFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => {
-    const myId = normalizeChatUserId(profile?.userId);
-    if (!myId) { setFriendsState('ok'); return; }
-    setFriendsState('loading');
-    fetchMyFriendsOrThrow(myId, token, { limit: 20, offset: 0 })
-      .then(p => { setFriends(p.friends); setFriendsState('ok'); })
-      .catch(() => setFriendsState('error'));
-  }, [profile?.userId, token, attempt]);
 
   const suggested = useMemo<Person[]>(() => {
     const recent: Person[] = conversations
@@ -128,7 +118,7 @@ export default function NewChatScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: c.cardBg }}>
-      <NavHeader title="New message" background={c.cardBg} onBack={() => nav.goBack()} />
+      <NavHeader title="New Message" background={c.cardBg} onBack={() => nav.goBack()} />
       <View style={{ paddingTop: 8 }}>
         <SearchField placeholder="To: name or @username" value={query} onChangeText={setQuery} autoCorrect={false} autoCapitalize="none" />
       </View>
@@ -136,12 +126,21 @@ export default function NewChatScreen() {
         data={data}
         keyExtractor={p => p.userId}
         keyboardShouldPersistTaps="handled"
+        onEndReached={searching ? undefined : loadMore}
+        onEndReachedThreshold={0.6}
+        ListFooterComponent={
+          searching ? undefined : friendsLoading ? (
+            <ActivityIndicator style={{ marginVertical: 20 }} color={c.primary} />
+          ) : friendsFailed && data.length > 0 ? (
+            <Text accessibilityRole="button" onPress={() => void retry()} style={{ textAlign: 'center', color: c.textSecondary, paddingVertical: 20 }}>Couldn't load more friends. Tap to try again.</Text>
+          ) : undefined
+        }
         ListHeaderComponent={
           searching ? undefined : (
             <>
               <Group style={{ marginTop: 4 }}>
-                <Row first title="New group" icon={<Users size={18} color="#fff" />} iconBg="#0A84FF" onPress={() => nav.navigate('NewGroup')} />
-                <Row title="Book a call" subtitle="Doctors, creators and experts" icon={<Video size={18} color="#fff" />} iconBg="#7C5CFF" onPress={() => nav.navigate('Booking')} />
+                <Row first title="New Group" icon={<Users size={18} color="#fff" />} iconBg="#0A84FF" onPress={() => nav.navigate('NewGroup')} />
+                <Row title="Book a Call" subtitle="Doctors, creators and experts" icon={<Video size={18} color="#fff" />} iconBg="#7C5CFF" onPress={() => nav.popTo('BottomTab', { screen: 'Booking' })} />
               </Group>
               <SectionLabel>Suggested</SectionLabel>
             </>
@@ -165,10 +164,8 @@ export default function NewChatScreen() {
             ) : (
               <Text style={{ textAlign: 'center', color: c.textSecondary, marginTop: 32 }}>No results for "{query}"</Text>
             )
-          ) : friendsState === 'loading' ? (
-            <ActivityIndicator style={{ marginTop: 24 }} color={c.primary} />
-          ) : friendsState === 'error' ? (
-            <ErrorState onRetry={() => setAttempt(a => a + 1)} />
+          ) : friendsFailed ? (
+            <ErrorState onRetry={() => void retry()} />
           ) : undefined
         }
       />

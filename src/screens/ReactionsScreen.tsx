@@ -51,7 +51,7 @@ export default function ReactionsScreen({ navigation, route }: Props) {
   const showReactors = !!p.messageId && !!(p.chatId ?? conversationId);
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
-      <NavHeader title={showReactors ? 'Reactions' : 'Quick reactions'} onBack={() => navigation.goBack()} />
+      <NavHeader title={showReactors ? 'Reactions' : 'Quick Reactions'} onBack={() => navigation.goBack()} />
       {showReactors ? (
         <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
           <ReactorsList chatId={String(p.chatId ?? conversationId)} messageId={String(p.messageId)} myUserId={p.myUserId} v2={p.v2 ?? true} />

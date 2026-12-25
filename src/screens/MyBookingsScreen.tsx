@@ -385,7 +385,7 @@ export default function MyBookingsScreen({ navigation }: Props) {
 
   return (
     <View style={s.safe}>
-      <NavHeader title="My bookings" onBack={() => navigation.goBack()} />
+      <NavHeader title="My Bookings" onBack={() => navigation.goBack()} />
 
       {/* Only people who also take bookings see Booked / Received. */}
       {receivedList.length > 0 ? (

@@ -1,7 +1,7 @@
 import { isBookingOver } from '../services/bookingChat';
 import { startCall } from '../services/startCall';
 import { useT } from '../hooks/useT';
-import { chatSupportsEncryptedMedia } from '../services/e2ee/sealForChat';
+import { chatEncryption } from '../services/e2ee/sealForChat';
 import { shouldEncryptOutgoingMessages } from '../services/chatPrefs';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
@@ -408,13 +408,15 @@ const ConversationActionScreen: React.FC<Props> = ({ navigation, route }) => {
   useEffect(() => {
     let alive = true;
     if (!token || !profile?.userId || !shouldEncryptOutgoingMessages()) return;
-    chatSupportsEncryptedMedia({ token, chatId: String(conversationId), isGroup: !!isGroup, localUserId: String(profile.userId), peerUserId })
-      .then(yes => {
+    chatEncryption({ token, chatId: String(conversationId), isGroup: !!isGroup, localUserId: String(profile.userId), peerUserId })
+      .then(state => {
         if (!alive) return;
         setEncryption(
-          yes ? 'Messages and files are end-to-end encrypted'
-            : isGroup ? 'Not end-to-end encrypted yet: everyone needs the latest HopeChat'
-              : `Not end-to-end encrypted yet: ${conversationName || 'the other person'} needs the latest HopeChat`,
+          state === null ? ''
+            : state === 'all' ? 'Messages and files are end-to-end encrypted'
+              : state === 'messages' ? 'Messages are end-to-end encrypted. Files are not yet: a phone in this chat has an older HopeChat'
+                : isGroup ? 'Not end-to-end encrypted yet: everyone needs the latest HopeChat'
+                  : `Not end-to-end encrypted yet: ${conversationName || 'the other person'} needs the latest HopeChat`,
         );
       })
       .catch(() => undefined);
@@ -494,19 +496,19 @@ const ConversationActionScreen: React.FC<Props> = ({ navigation, route }) => {
         <Group>
           <Row first icon={tile(Palette, '')} iconBg={colorss.primary} title="Theme" onPress={() => navigation.navigate('Theme', { conversationId })} />
           <Row icon={tile(Smile, '')} iconBg={colorss.warning} title={t.we_all_chats} subtitle={t.we_all_chats_sub} onPress={() => navigation.navigate('WordEffects')} />
-          {!isGroup ? <Row icon={tile(ThumbsUp, '')} iconBg="#FFC83D" title="Quick reaction" onPress={() => navigation.navigate('Reactions', { conversationId })} /> : null}
+          {!isGroup ? <Row icon={tile(ThumbsUp, '')} iconBg="#FFC83D" title="Quick Reaction" onPress={() => navigation.navigate('Reactions', { conversationId })} /> : null}
           {!isGroup ? <Row icon={tile(AtSign, '')} iconBg="#7C5CFF" title="Nicknames" onPress={() => navigation.navigate('Nicknames', { conversationId })} /> : null}
-          {isGroup ? <Row icon={tile(UserPlus, '')} iconBg="#7C5CFF" title="Add members" onPress={handleAddMembers} /> : null}
+          {isGroup ? <Row icon={tile(UserPlus, '')} iconBg="#7C5CFF" title="Add Members" onPress={handleAddMembers} /> : null}
         </Group>
 
-        <SectionLabel>In this chat</SectionLabel>
+        <SectionLabel>In This Chat</SectionLabel>
         <Group>
-          <Row first icon={tile(isGroup ? Users : User, '')} iconBg={colorss.primary} title={isGroup ? 'Members and group info' : 'View profile'} onPress={openProfile} />
-          <Row icon={tile(ImageIcon, '')} iconBg={colorss.success} title="Photos, files and links" onPress={() => navigation.navigate('MediaTab', { screen: 'Media' })} />
-          <Row icon={tile(Pin, '')} iconBg="#0A84FF" title="Pinned messages" onPress={() => navigation.navigate('PinnedMessages', { chatId: String(conversationId), kind: isGroup ? 'GROUP' : 'DM', canUnpin: true, isV1Chat: !isGroup && !!isV1Chat, peerUserId: peerUserId ? String(peerUserId) : undefined })} />
-          {!isGroup ? <Row icon={tile(Users, '')} iconBg="#0A84FF" title={`Create group with ${conversationName.split(' ')[0]}`} onPress={() => (peerUserId ? navigation.navigate('GroupSetup', { selectedUserIds: [peerUserId], selectedNames: [conversationName] }) : navigation.navigate('NewGroup'))} /> : null}
-          <Row icon={tile(ArrowDownToLine, '')} iconBg={colorss.success} title="Auto-save photos" onPress={() => navigation.navigate('AutoSavePhotos')} />
-          <Row icon={pinned ? tile(PinOff, '') : tile(Pin, '')} iconBg="#8E8E99" title={pinned ? 'Unpin chat' : 'Pin chat'} onPress={run('pin', handlePin)} />
+          <Row first icon={tile(isGroup ? Users : User, '')} iconBg={colorss.primary} title={isGroup ? 'Members and Group Info' : 'View Profile'} onPress={openProfile} />
+          <Row icon={tile(ImageIcon, '')} iconBg={colorss.success} title="Photos, Files and Links" onPress={() => navigation.navigate('MediaTab', { screen: 'Media' })} />
+          <Row icon={tile(Pin, '')} iconBg="#0A84FF" title="Pinned Messages" onPress={() => navigation.navigate('PinnedMessages', { chatId: String(conversationId), kind: isGroup ? 'GROUP' : 'DM', canUnpin: true, isV1Chat: !isGroup && !!isV1Chat, peerUserId: peerUserId ? String(peerUserId) : undefined })} />
+          {!isGroup ? <Row icon={tile(Users, '')} iconBg="#0A84FF" title={`Create Group With ${conversationName.split(' ')[0]}`} onPress={() => (peerUserId ? navigation.navigate('GroupSetup', { selectedUserIds: [peerUserId], selectedNames: [conversationName] }) : navigation.navigate('NewGroup'))} /> : null}
+          <Row icon={tile(ArrowDownToLine, '')} iconBg={colorss.success} title="Auto-save Photos" onPress={() => navigation.navigate('AutoSavePhotos')} />
+          <Row icon={pinned ? tile(PinOff, '') : tile(Pin, '')} iconBg="#8E8E99" title={pinned ? 'Unpin Chat' : 'Pin Chat'} onPress={run('pin', handlePin)} />
           <Row icon={tile(Archive, '')} iconBg="#8E8E99" title="Archive" onPress={run('archive', handleArchive)} />
         </Group>
 
@@ -516,35 +518,35 @@ const ConversationActionScreen: React.FC<Props> = ({ navigation, route }) => {
             <Group>
               {isBookingCallee && !bookingClosed && !isBookingOver(bookingStatus) ? (
                 <Row first icon={messagingEnabled ? tile(MessageSquareOff, '') : tile(MessageSquare, '')} iconBg={colorss.primary}
-                  title={messagingEnabled ? 'Disable messaging' : 'Enable messaging'} onPress={run('messaging', handleToggleMessaging)} />
+                  title={messagingEnabled ? 'Disable Messaging' : 'Enable Messaging'} onPress={run('messaging', handleToggleMessaging)} />
               ) : null}
               {cancelPending && !bookingClosed ? (
-                <Row icon={tile(Clock, '')} iconBg="#8E8E99" title="Cancellation requested" subtitle="Awaiting admin review" />
+                <Row icon={tile(Clock, '')} iconBg="#8E8E99" title="Cancellation Requested" subtitle="Awaiting admin review" />
               ) : null}
               {!bookingClosed && !cancelPending ? (
-                <Row icon={tile(XCircle, '')} iconBg={colorss.primary} title="Request cancellation" onPress={run('cancel', handleRequestCancellation)} />
+                <Row icon={tile(XCircle, '')} iconBg={colorss.primary} title="Request Cancellation" onPress={run('cancel', handleRequestCancellation)} />
               ) : null}
-              <Row icon={tile(Flag, '')} iconBg={colorss.primary} title="Report this booking" onPress={run('report', handleReportBooking)} />
+              <Row icon={tile(Flag, '')} iconBg={colorss.primary} title="Report This Booking" onPress={run('report', handleReportBooking)} />
               {!bookingClosed ? (
-                <Row icon={tile(CircleCheck, '')} iconBg={colorss.error} title="End this booking" destructive onPress={run('close', handleCloseBooking)} />
+                <Row icon={tile(CircleCheck, '')} iconBg={colorss.error} title="End This Booking" destructive onPress={run('close', handleCloseBooking)} />
               ) : null}
             </Group>
           </>
         ) : null}
 
-        <SectionLabel>Privacy & safety</SectionLabel>
+        <SectionLabel>Privacy & Safety</SectionLabel>
         <Group>
-          <Row first icon={tile(Lock, '')} iconBg="#1FB37A" title="Lock chat" onPress={() => isChatLocked(lockKey) ? navigation.navigate('ChatLockSettings', { chatId: lockKey, chatName: conversationName }) : navigation.navigate('ChatLockIntro', { chatId: lockKey, chatName: conversationName })} />
-          <Row icon={tile(EyeOff, '')} iconBg="#636366" title={isChatHidden(lockKey) ? 'Unhide chat' : 'Hide chat'} onPress={() => {
+          <Row first icon={tile(Lock, '')} iconBg="#1FB37A" title="Lock Chat" onPress={() => isChatLocked(lockKey) ? navigation.navigate('ChatLockSettings', { chatId: lockKey, chatName: conversationName }) : navigation.navigate('ChatLockIntro', { chatId: lockKey, chatName: conversationName })} />
+          <Row icon={tile(EyeOff, '')} iconBg="#636366" title={isChatHidden(lockKey) ? 'Unhide Chat' : 'Hide Chat'} onPress={() => {
             if (!isChatHidden(lockKey)) return navigation.navigate('HiddenChatsIntro', { chatId: lockKey, chatName: conversationName });
             unhideChat(lockKey);
             Toast.info(`${conversationName} is back in your list`);
           }} />
-          <Row icon={tile(Timer, '')} iconBg="#3A3A44" title="Disappearing messages" onPress={() => navigation.navigate('DisappearingMessages', { conversationId, isGroup: !!isGroup, peerUserId: peerUserId ? String(peerUserId) : undefined, isV1Chat: !!isV1Chat })} />
+          <Row icon={tile(Timer, '')} iconBg="#3A3A44" title="Disappearing Messages" onPress={() => navigation.navigate('DisappearingMessages', { conversationId, isGroup: !!isGroup, peerUserId: peerUserId ? String(peerUserId) : undefined, isV1Chat: !!isV1Chat })} />
           <ReadReceiptsRow conversationId={conversationId} v2={useV2Block} />
-          <Row icon={tile(KeyRound, '')} iconBg={colorss.success} title="Verify encryption" onPress={() => navigation.navigate('SafetyNumber', { peerUserId, peerName: conversationName })} />
-          {!isGroup ? <Row icon={tile(ShieldCheck, '')} iconBg="#0A84FF" title="Message permissions" onPress={() => navigation.navigate('MessagePermissions')} /> : null}
-          {!isGroup ? <Row icon={tile(TypeIcon, '')} iconBg="#8E8E99" title="Typing indicator" onPress={() => navigation.navigate('TypingIndicator')} /> : null}
+          <Row icon={tile(KeyRound, '')} iconBg={colorss.success} title="Verify Encryption" onPress={() => navigation.navigate('SafetyNumber', { peerUserId, peerName: conversationName })} />
+          {!isGroup ? <Row icon={tile(ShieldCheck, '')} iconBg="#0A84FF" title="Message Permissions" onPress={() => navigation.navigate('MessagePermissions')} /> : null}
+          {!isGroup ? <Row icon={tile(TypeIcon, '')} iconBg="#8E8E99" title="Typing Indicator" onPress={() => navigation.navigate('TypingIndicator')} /> : null}
           {!isGroup ? <Row icon={tile(EyeOff, '')} iconBg="#8E8E99" title="Restrict" onPress={() => navigation.navigate('RestrictUser', { conversationId, peerName: conversationName, peerUserId })} /> : null}
         </Group>
 
@@ -559,8 +561,8 @@ const ConversationActionScreen: React.FC<Props> = ({ navigation, route }) => {
               onPress={run('reportUser', () => setReportSheet(true))}
               />
           ) : null}
-          {isGroup ? <Row first icon={tile(LogOut, '')} iconBg={colorss.error} destructive title="Leave group" onPress={run('leave', handleLeave)} /> : null}
-          <Row icon={tile(Trash, '')} iconBg={colorss.error} destructive title="Delete chat" onPress={run('delete', handleDelete)} />
+          {isGroup ? <Row first icon={tile(LogOut, '')} iconBg={colorss.error} destructive title="Leave Group" onPress={run('leave', handleLeave)} /> : null}
+          <Row icon={tile(Trash, '')} iconBg={colorss.error} destructive title="Delete Chat" onPress={run('delete', handleDelete)} />
         </Group>
       </ScrollView>
     </View>

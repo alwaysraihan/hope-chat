@@ -25,12 +25,12 @@ const AutoSavePhotosScreen = ({ navigation }: { navigation: any }) => {
 
   return (
     <View style={styles.screen}>
-      <NavHeader title="Auto-save photos" onBack={() => navigation.goBack()} />
+      <NavHeader title="Auto-save Photos" onBack={() => navigation.goBack()} />
       <View style={{ height: 16 }} />
       <Group>
         <Row
           first
-          title="Save photos that you receive"
+          title="Save Photos That You Receive"
           subtitle={
             enabled
               ? 'Photos you receive will be automatically saved to your device gallery.'

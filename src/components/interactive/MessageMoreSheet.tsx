@@ -35,9 +35,9 @@ export default function MessageMoreSheet({
       </View>
       <Group>
         <Row first icon={icon(saved ? BookmarkMinus : Bookmark)} iconBg="#FF9F0A" title={saved ? 'Remove from Saved' : 'Save'} subtitle="Private copy in Saved messages" chevron={false} onPress={onSave} />
-        <Row icon={icon(Bell)} iconBg={c.primaryStrong} title="Remind me" subtitle="Get a nudge at a time you pick" onPress={onRemind} />
+        <Row icon={icon(Bell)} iconBg={c.primaryStrong} title="Remind Me" subtitle="Get a nudge at a time you pick" onPress={onRemind} />
         <Row icon={icon(Languages)} iconBg="#0A84FF" title="Translate" subtitle="Shown under the message" onPress={onTranslate} />
-        {onSendLater ? <Row icon={icon(Clock)} iconBg="#8E8E99" title="Send later" subtitle="Schedule a reply" onPress={onSendLater} /> : null}
+        {onSendLater ? <Row icon={icon(Clock)} iconBg="#8E8E99" title="Send Later" subtitle="Schedule a reply" onPress={onSendLater} /> : null}
       </Group>
     </SheetFrame>
   );

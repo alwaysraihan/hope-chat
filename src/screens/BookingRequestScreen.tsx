@@ -114,7 +114,7 @@ export default function BookingRequestScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
-      <NavHeader title="A booking to approve" onBack={() => nav.goBack()} />
+      <NavHeader title="A Booking to Approve" onBack={() => nav.goBack()} />
       {loading ? (
         <ActivityIndicator style={{ marginTop: 40 }} color={c.primary} accessibilityLabel="Loading the request" />
       ) : loadFailed ? (

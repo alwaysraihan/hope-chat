@@ -245,3 +245,19 @@ export async function peerSupportsMedia(token: string, conversationId: string, p
   const devices = ((await refreshPeerDevices(token, peerUserId)) ?? cachedPeerBundles(peerUserId)).filter(bundleSupportsV2);
   return devices.length > 0 && devices.every(bundleSupportsMedia);
 }
+
+/**
+ * What is end-to-end encrypted when we write to this person now, by the same rules as resolvePeerKeys, without using up
+ * any of their one-time keys. `null`: could not find out (no connection), so nothing should be claimed.
+ */
+export async function peerEncryption(
+  token: string, conversationId: string, peerUserId: string,
+): Promise<'all' | 'messages' | 'none' | null> {
+  const devices = token && peerUserId ? await refreshPeerDevices(token, peerUserId) : null;
+  if (!devices) return null;
+  const capable = devices.filter(bundleSupportsV2);
+  const encrypted = conversationIsEncrypted(conversationId);
+  if (capable.length === 0) return encrypted ? null : 'none';
+  if (!encrypted && capable.length < devices.length && !capable.some(b => hasSession(conversationId, b.deviceId))) return 'none';
+  return capable.every(bundleSupportsMedia) ? 'all' : 'messages';
+}

@@ -57,7 +57,7 @@ const GroupLeaveScreen = ({ navigation, route }: any) => {
   if (g.isOwner && admins.length) {
     return (
       <View style={{ flex: 1, backgroundColor: c.background }}>
-        <NavHeader title="Choose a new owner" onBack={back} />
+        <NavHeader title="Choose a New Owner" onBack={back} />
         <ScrollView>
           <Text style={[type.sub, { color: c.textSecondary, marginHorizontal: 30, marginBottom: 6 }]}>You are the owner. Before you leave, hand the group to someone you trust. They get full control, including admin rights and the invite link.</Text>
           <SectionLabel>Admins</SectionLabel>
@@ -76,7 +76,7 @@ const GroupLeaveScreen = ({ navigation, route }: any) => {
   }
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
-      <NavHeader title="Leave group" onBack={back} />
+      <NavHeader title="Leave Group" onBack={back} />
       <EmptyState icon={<LogOut size={34} color={c.textPrimary} />} title={g.isOwner ? 'You are the only admin' : `Leave ${name}?`}
         body={g.isOwner ? 'Make another member an admin first, then you can hand the group over. If you leave now, the server picks the longest-serving member.' : 'Your past messages stay in the group. To come back you will need a new invite or approval.'}
         action={<Button title="Leave group" variant="danger" onPress={confirm} loading={busy} />} />

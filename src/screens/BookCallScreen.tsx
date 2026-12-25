@@ -78,7 +78,7 @@ export default function BookCallScreen({ navigation, route }: Props) {
   if (sl.loadError) {
     return (
       <View style={{ flex: 1, backgroundColor: c.surface }}>
-        <NavHeader title="Book a call" onBack={() => navigation.goBack()} />
+        <NavHeader title="Book a Call" onBack={() => navigation.goBack()} />
         <EmptyState
           icon={<CalendarClock size={40} color={c.textSecondary} />}
           title="Booking unavailable"
@@ -130,7 +130,7 @@ export default function BookCallScreen({ navigation, route }: Props) {
 
   return (
     <View style={{ flex: 1, backgroundColor: c.surface }}>
-      <NavHeader title="Book a call" onBack={() => navigation.goBack()} />
+      <NavHeader title="Book a Call" onBack={() => navigation.goBack()} />
       <KeyboardAwareScrollView bottomOffset={24} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingTop: 6, paddingBottom: insets.bottom + 140 }}>
         <StepBar step={1} label="Choose a time" />
         <CreatorHead

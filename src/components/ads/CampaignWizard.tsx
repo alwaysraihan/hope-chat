@@ -68,7 +68,7 @@ export default function CampaignWizard({ onClose, onDone }: { onClose: () => voi
             <Text style={label}>Write the first message customers get.</Text>
             <TextInput value={greeting} onChangeText={t => setGreeting(t.slice(0, MAX_GREETING))} multiline accessibilityLabel="Greeting" placeholder="Assalamu alaikum! Ki lagbe bolun." placeholderTextColor={c.placeholder} style={{ marginHorizontal: 14, minHeight: 96, borderRadius: 14, backgroundColor: c.cardBg, color: c.textPrimary, padding: 14, fontSize: 15.5, textAlignVertical: 'top' }} />
             <Text style={{ fontSize: 12.5, color: c.textSecondary, margin: 20, marginTop: 8 }}>{`${greeting.length} of ${MAX_GREETING} characters. Don't promise prices or delivery you can't keep.`}</Text>
-            <SectionLabel>Quick replies</SectionLabel>
+            <SectionLabel>Quick Replies</SectionLabel>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 16 }}>
               {['Price koto?', 'Delivery ache?', 'Order korte chai'].map(t => <Chip key={t} label={t} active={replies.includes(t)} onPress={() => toggle(replies, t, setReplies)} />)}
             </View>

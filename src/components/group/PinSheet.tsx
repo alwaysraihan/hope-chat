@@ -101,14 +101,14 @@ export function PinSheet({ visible, chatId, isGroup, canPin = true, adminNames =
         </View>
       ) : (
         <>
-          <SectionLabel>Who sees it</SectionLabel>
+          <SectionLabel>Who Sees It</SectionLabel>
           <Group>
-            <Row first title="For everyone" subtitle={`${peerName ?? 'They'} sees it pinned too`} chevron={false} onPress={() => setScope('EVERYONE')} right={<RadioMark on={scope === 'EVERYONE'} />} />
-            <Row title="Just me" subtitle={`Only you. ${peerName ?? 'They'} is not told`} chevron={false} onPress={() => setScope('SELF')} right={<RadioMark on={scope === 'SELF'} />} />
+            <Row first title="For Everyone" subtitle={`${peerName ?? 'They'} sees it pinned too`} chevron={false} onPress={() => setScope('EVERYONE')} right={<RadioMark on={scope === 'EVERYONE'} />} />
+            <Row title="Just Me" subtitle={`Only you. ${peerName ?? 'They'} is not told`} chevron={false} onPress={() => setScope('SELF')} right={<RadioMark on={scope === 'SELF'} />} />
           </Group>
         </>
       )}
-      <SectionLabel>Keep it pinned for</SectionLabel>
+      <SectionLabel>Keep It Pinned For</SectionLabel>
       <Segments options={PIN_DURATIONS.map(d => ({ value: d.id, label: d.label }))} value={duration} onChange={v => setDuration(v as PinDuration)} />
       <View style={{ height: 10 }} />
       <SheetButtons primary={{ title: isGroup || scope === 'EVERYONE' ? 'Pin for everyone' : 'Pin for me', onPress: () => submit(), loading: busy }} secondary={{ title: 'Cancel', onPress: close }} />

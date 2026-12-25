@@ -187,7 +187,7 @@ const GroupInfoScreen: React.FC<Props> = ({ navigation, route }) => {
   if (loading || !groupInfo) {
     return (
       <View style={styles.safe}>
-        <NavHeader title="Group info" onBack={() => navigation.goBack()} />
+        <NavHeader title="Group Info" onBack={() => navigation.goBack()} />
         <View style={styles.center}>
           {loading ? (
             <ActivityIndicator color={colorss.primary} size="large" />
@@ -218,7 +218,7 @@ const GroupInfoScreen: React.FC<Props> = ({ navigation, route }) => {
 
   return (
     <View style={styles.safe}>
-      <NavHeader title="Group info" onBack={() => navigation.goBack()} />
+      <NavHeader title="Group Info" onBack={() => navigation.goBack()} />
 
       <KeyboardAwareScrollView bottomOffset={24} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scroll}>
         <View style={styles.header}>
@@ -273,14 +273,14 @@ const GroupInfoScreen: React.FC<Props> = ({ navigation, route }) => {
                 first
                 icon={<Link size={18} color="#fff" />}
                 iconBg="#7C5CFF"
-                title="Invite link"
+                title="Invite Link"
                 subtitle="Copy or share a link people can join with"
                 onPress={() => nav.navigate('GroupInvite', { groupId, conversationId })}
               />
               <Row
                 icon={<Settings2 size={18} color="#fff" />}
                 iconBg="#14B8A6"
-                title="Manage group"
+                title="Manage Group"
                 subtitle="Permissions, requests, recent actions"
                 onPress={() => nav.navigate('GroupManage', { groupId, conversationId })}
               />
@@ -288,17 +288,17 @@ const GroupInfoScreen: React.FC<Props> = ({ navigation, route }) => {
           </>
         )}
 
-        <SectionLabel>In this group</SectionLabel>
+        <SectionLabel>In This Group</SectionLabel>
         <Group>
-          <Row first icon={<ImageIcon size={18} color="#fff" />} iconBg={colorss.success} title="Photos, files and links" onPress={() => navigation.navigate('MediaTab', { screen: 'Media' })} />
-          <Row icon={<Pin size={18} color="#fff" />} iconBg="#0A84FF" title="Pinned messages" onPress={() => nav.navigate('PinnedMessages', { chatId: String(conversationId), kind: 'GROUP', canUnpin: isAdmin })} />
-          {isAdmin ? <Row icon={<Palette size={18} color="#fff" />} iconBg={colorss.primary} title="Theme and wallpaper" subtitle="Everyone in the group sees it" onPress={() => nav.navigate('Theme', { conversationId: String(conversationId) })} /> : null}
+          <Row first icon={<ImageIcon size={18} color="#fff" />} iconBg={colorss.success} title="Photos, Files and Links" onPress={() => navigation.navigate('MediaTab', { screen: 'Media' })} />
+          <Row icon={<Pin size={18} color="#fff" />} iconBg="#0A84FF" title="Pinned Messages" onPress={() => nav.navigate('PinnedMessages', { chatId: String(conversationId), kind: 'GROUP', canUnpin: isAdmin })} />
+          {isAdmin ? <Row icon={<Palette size={18} color="#fff" />} iconBg={colorss.primary} title="Theme and Wallpaper" subtitle="Everyone in the group sees it" onPress={() => nav.navigate('Theme', { conversationId: String(conversationId) })} /> : null}
         </Group>
 
-        <SectionLabel>Privacy & safety</SectionLabel>
+        <SectionLabel>Privacy & Safety</SectionLabel>
         <Group>
-          <Row first icon={<LockIcon size={18} color="#fff" />} iconBg="#1FB37A" title="Lock chat" onPress={() => isChatLocked(`v2:${conversationId}`) ? nav.navigate('ChatLockSettings', { chatId: `v2:${conversationId}`, chatName: groupInfo?.name ?? '' }) : nav.navigate('ChatLockIntro', { chatId: `v2:${conversationId}`, chatName: groupInfo?.name ?? '' })} />
-          <Row icon={<EyeOffIcon size={18} color="#fff" />} iconBg="#636366" title={isChatHidden(`v2:${conversationId}`) ? 'Unhide chat' : 'Hide chat'} onPress={() => {
+          <Row first icon={<LockIcon size={18} color="#fff" />} iconBg="#1FB37A" title="Lock Chat" onPress={() => isChatLocked(`v2:${conversationId}`) ? nav.navigate('ChatLockSettings', { chatId: `v2:${conversationId}`, chatName: groupInfo?.name ?? '' }) : nav.navigate('ChatLockIntro', { chatId: `v2:${conversationId}`, chatName: groupInfo?.name ?? '' })} />
+          <Row icon={<EyeOffIcon size={18} color="#fff" />} iconBg="#636366" title={isChatHidden(`v2:${conversationId}`) ? 'Unhide Chat' : 'Hide Chat'} onPress={() => {
             if (!isChatHidden(`v2:${conversationId}`)) return nav.navigate('HiddenChatsIntro', { chatId: `v2:${conversationId}`, chatName: groupInfo?.name });
             unhideChat(`v2:${conversationId}`);
             Toast.info(`${groupInfo?.name ?? 'This group'} is back in your list`);
@@ -309,7 +309,7 @@ const GroupInfoScreen: React.FC<Props> = ({ navigation, route }) => {
         <SectionLabel>{`Members · ${count}`}</SectionLabel>
         <Group>
           {isAdmin ? (
-            <Row first icon={<UserPlus size={18} color="#fff" />} iconBg={colorss.primary} title="Add members" onPress={() => navigation.navigate('AddGroupMembers', { groupId, conversationId, existingMemberIds: groupInfo.members.map(m => m.userId) })} />
+            <Row first icon={<UserPlus size={18} color="#fff" />} iconBg={colorss.primary} title="Add Members" onPress={() => navigation.navigate('AddGroupMembers', { groupId, conversationId, existingMemberIds: groupInfo.members.map(m => m.userId) })} />
           ) : null}
           {groupInfo.members.slice(0, 6).map((member, i) => {
             const isSelf = normalizeChatUserId(member.userId) === myUserId;
@@ -334,7 +334,7 @@ const GroupInfoScreen: React.FC<Props> = ({ navigation, route }) => {
 
         <View style={{ height: 22 }} />
         <Group>
-          <Row first icon={<LogOut size={18} color="#fff" />} iconBg={colorss.error} title="Leave group" destructive chevron={false} onPress={() => nav.navigate('GroupLeave', { groupId, conversationId })} />
+          <Row first icon={<LogOut size={18} color="#fff" />} iconBg={colorss.error} title="Leave Group" destructive chevron={false} onPress={() => nav.navigate('GroupLeave', { groupId, conversationId })} />
         </Group>
       </KeyboardAwareScrollView>
       <MemberSheets

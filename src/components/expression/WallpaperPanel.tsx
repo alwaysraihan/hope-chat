@@ -51,7 +51,7 @@ export default function WallpaperPanel({ uri, settings, onChange, onRemove, plai
       {tab === 'Designs' ? (
         WALLPAPER_GROUPS.map(g => (
           <View key={g}>
-            <SectionLabel>{g === 'HopeChat' ? 'HopeChat originals' : g}</SectionLabel>
+            <SectionLabel>{g === 'HopeChat' ? 'HopeChat Originals' : g}</SectionLabel>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, paddingHorizontal: 14 }}>
               {g === 'Popular' ? (
                 <Pressable onPress={() => onChange({ uri: PLAIN_URI, settings: { color: null, blur: 0, dim: 0, darkDim: 0 } })} accessibilityRole="button" accessibilityLabel="Default wallpaper, plain" accessibilityState={{ selected: plain }} style={{ width: tile }}>

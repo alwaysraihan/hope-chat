@@ -7,7 +7,7 @@ import { DataSaverSettings, FetchMode, getDataSaver, setDataSaver } from '../ser
 const LABEL: Record<FetchMode, string> = { always: 'Always', wifi: 'Wi-Fi only', ask: 'Ask first' };
 const NEXT: Record<FetchMode, FetchMode> = { wifi: 'ask', ask: 'always', always: 'wifi' };
 const KINDS: { key: 'photos' | 'videos' | 'voice' | 'files'; title: string }[] = [
-  { key: 'photos', title: 'Photos' }, { key: 'videos', title: 'Videos' }, { key: 'voice', title: 'Voice notes' }, { key: 'files', title: 'Files' },
+  { key: 'photos', title: 'Photos' }, { key: 'videos', title: 'Videos' }, { key: 'voice', title: 'Voice Notes' }, { key: 'files', title: 'Files' },
 ];
 
 /**
@@ -21,13 +21,13 @@ export default function DataSaverScreen({ navigation }: { navigation: any }) {
   const update = (n: DataSaverSettings) => { setS(n); setDataSaver(n); };
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
-      <NavHeader title="Data saver" onBack={() => navigation.goBack()} />
+      <NavHeader title="Data Saver" onBack={() => navigation.goBack()} />
       <ScrollView>
         <View style={{ height: 16 }} />
         <Group>
-          <Row first title="Data saver" subtitle="Show media blurred with its size. You choose what to download." toggle={{ value: s.enabled, onChange: v => update({ ...s, enabled: v }) }} />
+          <Row first title="Data Saver" subtitle="Show media blurred with its size. You choose what to download." toggle={{ value: s.enabled, onChange: v => update({ ...s, enabled: v }) }} />
         </Group>
-        <SectionLabel>Download automatically</SectionLabel>
+        <SectionLabel>Download Automatically</SectionLabel>
         <Group style={{ opacity: s.enabled ? 1 : 0.5 }}>
           {KINDS.map((k, i) => (
             <Row key={k.key} first={i === 0} title={k.title} value={LABEL[s[k.key]]} onPress={s.enabled ? () => update({ ...s, [k.key]: NEXT[s[k.key]] }) : undefined} />

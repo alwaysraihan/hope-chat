@@ -17,7 +17,7 @@ export default function ChatLockIntroScreen({ navigation, route }: Props) {
   }, [chatId, chatName, navigation]);
   return (
     <View style={{ flex: 1, backgroundColor: c.cardBg }}>
-      <NavHeader background={c.cardBg} title="Lock this chat" onBack={() => navigation.goBack()} />
+      <NavHeader background={c.cardBg} title="Lock This Chat" onBack={() => navigation.goBack()} />
       <ScrollView contentContainerStyle={{ paddingBottom: 12 }}>
         <PointRow bg="#3A3A44" icon={<Lock size={18} color="#fff" />} title="Needs a passcode to open" body={`Only ${chatName}'s chat. Your other chats stay as they are.`} />
         <PointRow bg="#0A84FF" icon={<EyeOff size={18} color="#fff" />} title="Keeps it private on your screen" body="The list shows a lock instead of a preview, and notifications only say “New message”. Calls still show who is calling." />

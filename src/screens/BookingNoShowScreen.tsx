@@ -83,7 +83,7 @@ export default function BookingNoShowScreen() {
           title={`Book ${first}’s next free time`}
           onPress={() => nav.replace('BookCall', { targetUserId: booking.calleeId, targetName: peer?.name ?? '', targetAvatar: peer?.avatarUrl ?? null })}
         />
-        <QuietLink title="Find someone else" onPress={() => nav.navigate('Booking')} />
+        <QuietLink title="Find someone else" onPress={() => nav.popTo('BottomTab', { screen: 'Booking' })} />
       </BottomBar>
     </View>
   );

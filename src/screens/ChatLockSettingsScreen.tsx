@@ -30,7 +30,7 @@ export default function ChatLockSettingsScreen({ navigation, route }: Props) {
   if (!lock) {
     return (
       <View style={{ flex: 1, backgroundColor: c.background }}>
-        <NavHeader title="Chat lock" onBack={() => navigation.goBack()} />
+        <NavHeader title="Chat Lock" onBack={() => navigation.goBack()} />
         <Note>This chat isn't locked.</Note>
       </View>
     );
@@ -59,7 +59,7 @@ export default function ChatLockSettingsScreen({ navigation, route }: Props) {
     );
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
-      <NavHeader title="Chat lock" onBack={() => navigation.goBack()} />
+      <NavHeader title="Chat Lock" onBack={() => navigation.goBack()} />
       <ScrollView contentContainerStyle={{ paddingBottom: 32 }}>
         <View style={{ alignItems: 'center', paddingBottom: 14 }}>
           <View style={{ width: 64, height: 64, borderRadius: 20, backgroundColor: c.primaryTint, alignItems: 'center', justifyContent: 'center' }}>
@@ -69,11 +69,11 @@ export default function ChatLockSettingsScreen({ navigation, route }: Props) {
           <Text style={[type.sub, { color: c.textSecondary }]}>{`Since ${since} · ${lock.len}-digit passcode`}</Text>
         </View>
         <Group>
-          <Row first icon={<KeyRound size={18} color="#fff" />} iconBg="#7C5CFF" title="Change passcode" onPress={() => gate('change')} />
-          <Row icon={<ScanFace size={18} color="#fff" />} iconBg="#0A84FF" title={bio.ready && !bio.available ? 'Face ID / fingerprint' : bio.label[0].toUpperCase() + bio.label.slice(1)} subtitle={bio.available ? (bio.camera ? CAMERA_FACE_TEXT : 'Opens the chat without typing. The passcode always works.') : bio.ready ? BIOMETRIC_UNAVAILABLE_TEXT : undefined} toggle={{ value: !!lock.biometric && bio.available, onChange: v => void toggleBio(v), disabled: !bio.available || !unlocked }} />
-          <Row icon={<Clock size={18} color="#fff" />} iconBg="#3A3A44" title="Lock again" value={AUTO_LOCK_OPTIONS[Math.max(idx, 0)].label} onPress={unlocked ? cycleAutoLock : needCode} />
-          <Row icon={<Eye size={18} color="#fff" />} iconBg="#1FB37A" title="Show in main chat list" subtitle="Off keeps it only in the Locked chats folder" toggle={{ value: lock.showInList, onChange: v => updateChatLock(chatId, { showInList: v }), disabled: !unlocked }} />
-          <Row icon={<Bell size={18} color="#fff" />} iconBg="#FF9F0A" title="Notifications from this chat" onPress={() => navigation.navigate('ChatLockNotifications', { chatName })} />
+          <Row first icon={<KeyRound size={18} color="#fff" />} iconBg="#7C5CFF" title="Change Passcode" onPress={() => gate('change')} />
+          <Row icon={<ScanFace size={18} color="#fff" />} iconBg="#0A84FF" title={bio.ready && !bio.available ? 'Face ID / Fingerprint' : bio.label[0].toUpperCase() + bio.label.slice(1)} subtitle={bio.available ? (bio.camera ? CAMERA_FACE_TEXT : 'Opens the chat without typing. The passcode always works.') : bio.ready ? BIOMETRIC_UNAVAILABLE_TEXT : undefined} toggle={{ value: !!lock.biometric && bio.available, onChange: v => void toggleBio(v), disabled: !bio.available || !unlocked }} />
+          <Row icon={<Clock size={18} color="#fff" />} iconBg="#3A3A44" title="Lock Again" value={AUTO_LOCK_OPTIONS[Math.max(idx, 0)].label} onPress={unlocked ? cycleAutoLock : needCode} />
+          <Row icon={<Eye size={18} color="#fff" />} iconBg="#1FB37A" title="Show in Main Chat List" subtitle="Off keeps it only in the Locked chats folder" toggle={{ value: lock.showInList, onChange: v => updateChatLock(chatId, { showInList: v }), disabled: !unlocked }} />
+          <Row icon={<Bell size={18} color="#fff" />} iconBg="#FF9F0A" title="Notifications from This Chat" onPress={() => navigation.navigate('ChatLockNotifications', { chatName })} />
         </Group>
         {!unlocked ? (
           <View style={{ paddingHorizontal: 20, paddingTop: 12 }}>
@@ -83,7 +83,7 @@ export default function ChatLockSettingsScreen({ navigation, route }: Props) {
         <Note grouped>If you forget the passcode, reset it with your Hopenity password. Your messages are kept. This is a screen lock, not extra encryption.</Note>
         <View style={{ height: 18 }} />
         <Group>
-          <Row first icon={<LockOpen size={18} color="#fff" />} iconBg="#FF3B4E" title="Remove lock" destructive onPress={confirmRemove} chevron={false} />
+          <Row first icon={<LockOpen size={18} color="#fff" />} iconBg="#FF3B4E" title="Remove Lock" destructive onPress={confirmRemove} chevron={false} />
         </Group>
       </ScrollView>
     </View>

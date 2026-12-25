@@ -21,7 +21,7 @@ export default function ChatLockedChatsScreen({ navigation }: Props) {
   const missing = new Set(ids.map(rawChatId).filter(id => !chats.some(x => String(x.id) === id))).size;
   return (
     <View style={{ flex: 1, backgroundColor: ids.length === 0 ? c.background : c.cardBg }}>
-      <NavHeader background={ids.length === 0 ? c.background : c.cardBg} title="Locked chats" onBack={() => navigation.goBack()} />
+      <NavHeader background={ids.length === 0 ? c.background : c.cardBg} title="Locked Chats" onBack={() => navigation.goBack()} />
       {ids.length === 0 ? (
         <EmptyState icon={<FolderLock size={36} color={c.textSecondary} />} title="No locked chats" body="Open a chat's info and choose Lock chat." />
       ) : (
@@ -47,7 +47,7 @@ export default function ChatLockedChatsScreen({ navigation }: Props) {
           <View style={{ height: 14 }} />
           <Group>
             {chats.map((ch, i) => (
-              <Row key={lockKeyOf(ch)} first={i === 0} icon={<Settings size={18} color="#fff" />} iconBg="#8E8E99" title={chats.length > 1 ? `Lock settings: ${ch.name}` : 'Lock settings'} subtitle="Passcode, Face ID, auto-lock" onPress={() => navigation.navigate('ChatLockSettings', { chatId: lockKeyOf(ch), chatName: ch.name })} />
+              <Row key={lockKeyOf(ch)} first={i === 0} icon={<Settings size={18} color="#fff" />} iconBg="#8E8E99" title={chats.length > 1 ? `Lock Settings: ${ch.name}` : 'Lock Settings'} subtitle="Passcode, Face ID, auto-lock" onPress={() => navigation.navigate('ChatLockSettings', { chatId: lockKeyOf(ch), chatName: ch.name })} />
             ))}
           </Group>
           <Note grouped>Locked chats in your main list show only a lock. You can change that in each chat's Lock settings.</Note>

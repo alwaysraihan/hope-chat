@@ -215,7 +215,7 @@ const ThemeScreen = ({ navigation, route }: { navigation: any; route?: any }) =>
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
-      <NavHeader title={mode === 'wallpaper' ? 'Wallpaper' : 'Chat theme'} onBack={() => (mode === 'wallpaper' ? setMode('gallery') : navigation?.goBack?.())} />
+      <NavHeader title={mode === 'wallpaper' ? 'Wallpaper' : 'Chat Theme'} onBack={() => (mode === 'wallpaper' ? setMode('gallery') : navigation?.goBack?.())} />
       {mode === 'wallpaper' ? <View style={{ marginTop: 6, marginBottom: 12 }}>{preview}</View> : null}
       <ScrollView key={mode} contentContainerStyle={{ paddingBottom: 140 }}>
         {mode === 'gallery' ? <View style={{ marginTop: 6, marginBottom: 10 }}>
@@ -244,8 +244,8 @@ const ThemeScreen = ({ navigation, route }: { navigation: any; route?: any }) =>
             </View>
             <View style={{ marginTop: 14 }}>
               <Group>
-                <Row first icon={<Sparkles size={18} color="#0E0F14" />} iconBg="#FF9F0A" title="Word effects" subtitle="Birthday, Eid and more" onPress={() => navigation?.navigate?.('WordEffects')} />
-                <Row icon={<Smile size={18} color="#0E0F14" />} iconBg="#FFC83D" title="Quick reactions" subtitle="Choose your six" onPress={() => navigation?.navigate?.('Reactions', { conversationId })} />
+                <Row first icon={<Sparkles size={18} color="#0E0F14" />} iconBg="#FF9F0A" title="Word Effects" subtitle="Birthday, Eid and more" onPress={() => navigation?.navigate?.('WordEffects')} />
+                <Row icon={<Smile size={18} color="#0E0F14" />} iconBg="#FFC83D" title="Quick Reactions" subtitle="Choose your six" onPress={() => navigation?.navigate?.('Reactions', { conversationId })} />
               </Group>
               <Text style={{ color: colors.textSecondary, fontSize: 13, paddingHorizontal: 20, paddingTop: 10 }}>{!conversationId ? 'Themes are set for one chat at a time. Open a chat, tap its name, then Theme.' : locked ? 'Only group admins can change the theme and wallpaper.' : isGroup ? 'Everyone in the group sees the theme and wallpaper. Your own photo stays on this phone.' : 'You both see the theme and wallpaper, in this chat only. Your own photo stays on this phone.'}</Text>
             </View>

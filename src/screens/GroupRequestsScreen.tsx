@@ -30,7 +30,7 @@ const GroupRequestsScreen = ({ navigation, route }: any) => {
   if (done) {
     return (
       <View style={{ flex: 1, backgroundColor: c.background }}>
-        <NavHeader title="Join requests" onBack={back} />
+        <NavHeader title="Join Requests" onBack={back} />
         <EmptyState good icon={<Check size={38} color={c.success} />} title={`${done.length} people joined`} body={`${done.join(', ')} can now read and send.`} action={<Button title="Done" onPress={back} />} />
       </View>
     );
@@ -43,7 +43,7 @@ const GroupRequestsScreen = ({ navigation, route }: any) => {
           action={<Button title="Open invite link" variant="secondary" onPress={() => navigation.navigate('GroupInvite', route.params)} />} />
       ) : (
         <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
-          <SectionLabel>Joined by invite link</SectionLabel>
+          <SectionLabel>Joined by Invite Link</SectionLabel>
           <Group>
             {list.map((r, i) => (
               <View key={r.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderTopWidth: i ? 0.5 : 0, borderTopColor: c.hairline }}>

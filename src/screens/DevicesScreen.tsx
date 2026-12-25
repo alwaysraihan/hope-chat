@@ -44,16 +44,16 @@ const DevicesScreen: React.FC<Props> = ({ navigation }) => {
   const ic = { size: 18, color: '#FFFFFF' };
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
-      <NavHeader title="Devices and sessions" onBack={() => navigation.goBack()} />
+      <NavHeader title="Devices and Sessions" onBack={() => navigation.goBack()} />
       <ScrollView showsVerticalScrollIndicator={false}>
-        <SectionLabel>This phone</SectionLabel>
+        <SectionLabel>This Phone</SectionLabel>
         <Group>
           <Row first iconBg="#1FB37A" icon={<Smartphone {...ic} />} title={prettyDeviceName(thisDevice.name)} subtitle="Active now" />
         </Group>
 
         {others.length > 0 ? (
           <>
-            <SectionLabel>Other devices</SectionLabel>
+            <SectionLabel>Other Devices</SectionLabel>
             <Group>
               {others.map((d, i) => (
                 <Row

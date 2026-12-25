@@ -64,7 +64,7 @@ export const SafetyNumberScreen: React.FC = () => {
 
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
-      <NavHeader title="Verify encryption" onBack={() => navigation.goBack()} />
+      <NavHeader title="Verify Encryption" onBack={() => navigation.goBack()} />
       <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
         {number ? (
           <>

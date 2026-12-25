@@ -62,7 +62,7 @@ export default function ShopChatSampleScreen() {
   if (!V2_MOCKS_ENABLED) {
     return (
       <View style={{ flex: 1, backgroundColor: c.background }}>
-        <NavHeader title="Shop chat" onBack={() => nav.goBack()} />
+        <NavHeader title="Shop Chat" onBack={() => nav.goBack()} />
         <EmptyState title="Not available yet" body="Shop chats need an update on our side first." />
       </View>
     );

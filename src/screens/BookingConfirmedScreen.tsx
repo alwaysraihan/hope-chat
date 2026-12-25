@@ -88,7 +88,7 @@ export default function BookingConfirmedScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: c.surface }}>
-      <NavHeader title={booked ? 'Booked' : waiting || cancelling ? 'Booking request' : 'Booking'} onBack={() => nav.navigate('MyBookings')} />
+      <NavHeader title={booked ? 'Booked' : waiting || cancelling ? 'Booking Request' : 'Booking'} onBack={() => nav.navigate('MyBookings')} />
       <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 170 }} showsVerticalScrollIndicator={false}>
         {!booked ? (
           <View style={{ paddingTop: 14 }}>
@@ -125,7 +125,7 @@ export default function BookingConfirmedScreen() {
             <View style={{ alignItems: 'center', marginBottom: 14 }}>
               <StatusChip kind="ok" label="Confirmed" />
             </View>
-            <SectionLabel>What happens next</SectionLabel>
+            <SectionLabel>What Happens Next</SectionLabel>
             <KeyValues
               rows={[
                 ['Reminder', '1 hour before'],

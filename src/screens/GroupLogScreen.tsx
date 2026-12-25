@@ -20,7 +20,7 @@ const GroupLogScreen = ({ navigation, route }: any) => {
   const shown = (items ?? []).filter(a => f === 'All' || a.kind === f);
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
-      <NavHeader title="Recent actions" onBack={() => navigation.goBack()} />
+      <NavHeader title="Recent Actions" onBack={() => navigation.goBack()} />
       <View style={{ flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingBottom: 8 }}>
         {FILTERS.map(x => <Chip key={x} label={x} active={f === x} onPress={() => setF(x)} />)}
       </View>

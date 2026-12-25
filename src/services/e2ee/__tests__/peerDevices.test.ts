@@ -12,7 +12,7 @@ jest.mock('react-native-mmkv', () => ({
 }));
 jest.mock('../groupSenderKeys', () => ({ fetchMemberDevices: async (_t: string, [u]: string[]) => (mockDevices ? { [u!]: mockDevices } : null) }));
 jest.mock('../keyDirectory', () => ({ fetchPeerBundles: (...a: unknown[]) => mockBundles(...a) }));
-import { peerSupportsMedia, sealDirectMessage, cachedPeerBundles, resolvePeerKeys } from '../peerSession';
+import { peerEncryption, peerSupportsMedia, sealDirectMessage, cachedPeerBundles, resolvePeerKeys } from '../peerSession';
 import { saveSession } from '../sessionStore';
 import { acknowledgeSecurityCode, securityCodeChanged } from '../safetyNumber';
 import { ed25519 } from '@noble/curves/ed25519.js';
@@ -65,4 +65,17 @@ it('answers encrypted when the contact wrote encrypted, although an old install 
   saveSession('7', 'now', { rootKey: 'x' } as any); // what reading their encrypted message leaves behind
   expect(await resolvePeerKeys('t', '7', 'dan')).toMatchObject({ mode: 'e2ee', bundle: { deviceId: 'now' } });
   expect(cachedPeerBundles('dan').map(b => b.deviceId)).toEqual(['now']);
+});
+it('chat info: an old install that only cannot open files does not make the messages "not encrypted"', async () => {
+  use(phone('n', 4), phone('o', 3));
+  expect(await peerEncryption('t', '8', 'eve')).toBe('messages');
+  expect(mockBundles).not.toHaveBeenCalledWith('t', 'eve');
+  expect((await sealDirectMessage('t', '8', 'eve', 'hi')).kind).toBe('sealed');
+  use(phone('n', 4), { ...phone('x'), protocol: null });
+  expect(await peerEncryption('t', '9', 'fay')).toBe('none');
+  expect((await sealDirectMessage('t', '9', 'fay', 'hi')).kind).toBe('legacy');
+  use(phone('n', 4));
+  expect(await peerEncryption('t', '10', 'gus')).toBe('all');
+  mockDevices = null;
+  expect(await peerEncryption('t', '11', 'hal')).toBe(null);
 });

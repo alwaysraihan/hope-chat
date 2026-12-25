@@ -19,12 +19,12 @@ const GroupManageScreen = ({ navigation, route }: any) => {
   const go = (name: string, extra?: object) => navigation.navigate(name, { groupId, conversationId, ...extra });
 
   if (g.loading || !g.info) {
-    return <View style={{ flex: 1, backgroundColor: c.background }}><NavHeader title="Manage group" onBack={() => navigation.goBack()} /><ActivityIndicator style={{ marginTop: 40 }} color={c.primary} /></View>;
+    return <View style={{ flex: 1, backgroundColor: c.background }}><NavHeader title="Manage Group" onBack={() => navigation.goBack()} /><ActivityIndicator style={{ marginTop: 40 }} color={c.primary} /></View>;
   }
   const admins = g.info.members.filter(m => g.roleFor(m) === 'ADMIN').length;
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
-      <NavHeader title="Manage group" onBack={() => navigation.goBack()} />
+      <NavHeader title="Manage Group" onBack={() => navigation.goBack()} />
       <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
         <View style={{ alignItems: 'center', paddingBottom: 12 }}>
           <Avatar uri={g.info.photoUrl} name={g.info.name} size={72} />
@@ -33,24 +33,24 @@ const GroupManageScreen = ({ navigation, route }: any) => {
         </View>
         {g.isAdmin ? (
           <Group>
-            <Row first icon={<UserPlus size={18} color="#fff" />} iconBg="#FF9F0A" title="Join requests" subtitle={pending ? `${pending} waiting for a decision` : 'None waiting'} value={pending ? String(pending) : undefined} onPress={() => go('GroupRequests')} />
+            <Row first icon={<UserPlus size={18} color="#fff" />} iconBg="#FF9F0A" title="Join Requests" subtitle={pending ? `${pending} waiting for a decision` : 'None waiting'} value={pending ? String(pending) : undefined} onPress={() => go('GroupRequests')} />
           </Group>
         ) : null}
         <View style={{ height: g.isAdmin ? 22 : 0 }} />
         <Group>
-          <Row first icon={<Users size={18} color="#fff" />} iconBg="#0A84FF" title="Members and roles" value={String(g.info.members.length)} onPress={() => go('GroupMembers')} />
-          {g.isAdmin ? <Row icon={<ShieldCheck size={18} color="#fff" />} iconBg="#7C5CFF" title="Admin rights" value={`${admins} admin${admins === 1 ? '' : 's'}`} onPress={() => go('GroupAdminRights')} /> : null}
-          {g.isAdmin ? <Row icon={<Lock size={18} color="#fff" />} iconBg="#1FB37A" title="Group permissions" onPress={() => go('GroupPermissions')} /> : null}
-          {g.isAdmin ? <Row icon={<Link size={18} color="#fff" />} iconBg="#14B8A6" title="Invite link" onPress={() => go('GroupInvite')} /> : null}
+          <Row first icon={<Users size={18} color="#fff" />} iconBg="#0A84FF" title="Members and Roles" value={String(g.info.members.length)} onPress={() => go('GroupMembers')} />
+          {g.isAdmin ? <Row icon={<ShieldCheck size={18} color="#fff" />} iconBg="#7C5CFF" title="Admin Rights" value={`${admins} admin${admins === 1 ? '' : 's'}`} onPress={() => go('GroupAdminRights')} /> : null}
+          {g.isAdmin ? <Row icon={<Lock size={18} color="#fff" />} iconBg="#1FB37A" title="Group Permissions" onPress={() => go('GroupPermissions')} /> : null}
+          {g.isAdmin ? <Row icon={<Link size={18} color="#fff" />} iconBg="#14B8A6" title="Invite Link" onPress={() => go('GroupInvite')} /> : null}
         </Group>
         <View style={{ height: 22 }} />
         <Group>
-          <Row first icon={<Pin size={18} color="#fff" />} iconBg="#FF4E8C" title="Pinned messages" value={pinCount ? String(pinCount) : undefined} onPress={() => go('PinnedMessages', { chatId: conversationId, kind: 'GROUP' })} />
-          {g.isAdmin ? <Row icon={<Clock size={18} color="#fff" />} iconBg="#8E8E99" title="Recent actions" subtitle="Only admins can see this" onPress={() => go('GroupLog')} /> : null}
+          <Row first icon={<Pin size={18} color="#fff" />} iconBg="#FF4E8C" title="Pinned Messages" value={pinCount ? String(pinCount) : undefined} onPress={() => go('PinnedMessages', { chatId: conversationId, kind: 'GROUP' })} />
+          {g.isAdmin ? <Row icon={<Clock size={18} color="#fff" />} iconBg="#8E8E99" title="Recent Actions" subtitle="Only admins can see this" onPress={() => go('GroupLog')} /> : null}
         </Group>
         <View style={{ height: 22 }} />
         <Group>
-          <Row first icon={<LogOut size={18} color="#fff" />} iconBg={c.error} title="Leave group" destructive chevron={false} onPress={() => go('GroupLeave')} />
+          <Row first icon={<LogOut size={18} color="#fff" />} iconBg={c.error} title="Leave Group" destructive chevron={false} onPress={() => go('GroupLeave')} />
         </Group>
       </ScrollView>
     </View>

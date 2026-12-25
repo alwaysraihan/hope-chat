@@ -1,11 +1,11 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   TouchableOpacity,
   TextInput,
-  ScrollView,
+  FlatList,
   ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -36,7 +36,6 @@ const AddGroupMembersScreen: React.FC<Props> = ({ navigation, route }) => {
   const colorss = useColors();
   const styles = useMemo(() => stylesFunc(colorss), [colorss]);
   const { groupId, conversationId, existingMemberIds } = route.params;
-  const { friends, loading, failed: loadFailed, reload } = useFriendContacts();
   const token = useAppSelector(selectAuthToken);
   const myProfile = useAppSelector(selectHopenityProfile);
 
@@ -50,18 +49,8 @@ const AddGroupMembersScreen: React.FC<Props> = ({ navigation, route }) => {
   );
 
   // Friends who are not already in the group
-  const contacts = useMemo(
-    () => friends.filter(f => !normalizedExisting.has(normalizeChatUserId(f.userId) || f.userId)),
-    [friends, normalizedExisting],
-  );
-
-  const filtered = useMemo(
-    () =>
-      contacts.filter(c =>
-        c.name.toLowerCase().includes(search.toLowerCase()),
-      ),
-    [contacts, search],
-  );
+  const inGroup = useCallback((id: string) => normalizedExisting.has(normalizeChatUserId(id) || id), [normalizedExisting]);
+  const { friends, shown, loading, failed: loadFailed, hasMore, loadMore, retry } = useFriendContacts({ search, exclude: inGroup });
 
   const toggleSelect = (userId: string) => {
     setSelectedIds(prev =>
@@ -116,47 +105,56 @@ const AddGroupMembersScreen: React.FC<Props> = ({ navigation, route }) => {
     <SafeAreaView style={styles.safe}>
       <BackHeader title="Add Members" navigation={navigation} />
 
-      <ScrollView style={styles.container} keyboardShouldPersistTaps="handled">
-        <View style={styles.searchBar}>
-          <Search size={20} color={colorss.textSecondary} />
-          <TextInput
-            style={styles.searchInput}
-            placeholder="Search"
-            placeholderTextColor={colorss.placeholder}
-            value={search}
-            onChangeText={setSearch}
-          />
-        </View>
+      <FlatList
+        style={styles.container}
+        keyboardShouldPersistTaps="handled"
+        data={shown}
+        extraData={selectedIds}
+        keyExtractor={item => item.userId}
+        onEndReached={loadMore}
+        onEndReachedThreshold={0.6}
+        ListHeaderComponent={
+          <>
+            <View style={styles.searchBar}>
+              <Search size={20} color={colorss.textSecondary} />
+              <TextInput
+                style={styles.searchInput}
+                placeholder="Search"
+                placeholderTextColor={colorss.placeholder}
+                value={search}
+                onChangeText={setSearch}
+              />
+            </View>
 
-        <View style={styles.hint}>
-          <Text style={styles.hintText}>
-            Only friends can be added here. Others can join with the invite link.
-          </Text>
-          <TouchableOpacity
-            onPress={() => navigation.navigate('GroupInvite', { groupId, conversationId })}
-            accessibilityRole="button"
-            hitSlop={8}
-          >
-            <Text style={styles.hintLink}>Share invite link</Text>
-          </TouchableOpacity>
-        </View>
-
-        {loading ? (
-          <ActivityIndicator color={colorss.accent} style={styles.loader} />
-        ) : loadFailed ? (
-          <Text style={styles.emptyText} onPress={reload}>
-            Couldn't load your friends. Tap to try again.
-          </Text>
-        ) : contacts.length === 0 ? (
-          <Text style={styles.emptyText}>
-            {friends.length === 0 ? 'No friends yet.' : 'All your friends are already in this group.'}
-          </Text>
-        ) : filtered.length === 0 ? (
-          <Text style={styles.emptyText}>No friends match your search.</Text>
-        ) : (
-          filtered.map(item => (
+            <View style={styles.hint}>
+              <Text style={styles.hintText}>
+                Only friends can be added here. Others can join with the invite link.
+              </Text>
+              <TouchableOpacity
+                onPress={() => navigation.navigate('GroupInvite', { groupId, conversationId })}
+                accessibilityRole="button"
+                hitSlop={8}
+              >
+                <Text style={styles.hintLink}>Share invite link</Text>
+              </TouchableOpacity>
+            </View>
+          </>
+        }
+        ListFooterComponent={
+          loading ? (
+            <ActivityIndicator color={colorss.accent} style={shown.length ? styles.loaderMore : styles.loader} />
+          ) : loadFailed ? (
+            <Text style={styles.emptyText} accessibilityRole="button" onPress={() => void retry()}>
+              Couldn't load your friends. Tap to try again.
+            </Text>
+          ) : shown.length === 0 && !hasMore ? (
+            <Text style={styles.emptyText}>
+              {search.trim() ? 'No friends match your search.' : friends.length === 0 ? 'No friends yet.' : 'All your friends are already in this group.'}
+            </Text>
+          ) : undefined
+        }
+        renderItem={({ item }) => (
             <TouchableOpacity
-              key={item.userId}
               style={styles.row}
               onPress={() => toggleSelect(item.userId)}
             >
@@ -183,9 +181,8 @@ const AddGroupMembersScreen: React.FC<Props> = ({ navigation, route }) => {
                 )}
               </View>
             </TouchableOpacity>
-          ))
         )}
-      </ScrollView>
+      />
 
       {selectedIds.length > 0 && (
         <View style={styles.footer}>
@@ -277,6 +274,7 @@ const stylesFunc = (colorss: AppColors) => StyleSheet.create({
   hintText: { color: colorss.textSecondary, fontSize: 13, lineHeight: 19 },
   hintLink: { color: colorss.accent, fontSize: 14, fontWeight: '600' },
   loader: { marginTop: 40 },
+  loaderMore: { marginVertical: 16 },
   emptyText: {
     color: colorss.textSecondary,
     textAlign: 'center',

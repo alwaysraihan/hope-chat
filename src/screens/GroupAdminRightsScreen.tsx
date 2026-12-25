@@ -35,12 +35,12 @@ const GroupAdminRightsScreen = ({ navigation, route }: any) => {
   }, [groupId, userId, g.info]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const back = () => navigation.goBack();
-  if (g.loading || !g.info) return <View style={{ flex: 1, backgroundColor: c.background }}><NavHeader title="Admin rights" onBack={back} /><ActivityIndicator style={{ marginTop: 40 }} color={c.primary} /></View>;
+  if (g.loading || !g.info) return <View style={{ flex: 1, backgroundColor: c.background }}><NavHeader title="Admin Rights" onBack={back} /><ActivityIndicator style={{ marginTop: 40 }} color={c.primary} /></View>;
 
   if (!userId) {
     return (
       <View style={{ flex: 1, backgroundColor: c.background }}>
-        <NavHeader title="Admin rights" onBack={back} />
+        <NavHeader title="Admin Rights" onBack={back} />
         <ScrollView>
           <SectionLabel>Owner</SectionLabel>
           <Group><Row first icon={<Avatar uri={owner?.image} name={owner?.name ?? ''} size={32} />} title={owner?.name ?? 'Owner'} subtitle="Everything, always" chevron={false} right={<RoleBadge role="OWNER" />} /></Group>
@@ -83,7 +83,7 @@ const GroupAdminRightsScreen = ({ navigation, route }: any) => {
             <Chip key={p} label={p} active={preset === p} onPress={() => p !== 'Custom' && setRights(presetRights(p))} />
           ))}
         </View>
-        <SectionLabel>They can</SectionLabel>
+        <SectionLabel>They Can</SectionLabel>
         <Group>
           {RIGHT_KEYS.map((k: RightKey, i) => (
             <Row key={k} first={i === 0} icon={React.createElement(RIGHT_ICON[k], { size: 18, color: '#fff' })} iconBg={rights[k] ? '#0A84FF' : '#8E8E99'} title={RIGHT_COPY[k].title} subtitle={RIGHT_COPY[k].sub}

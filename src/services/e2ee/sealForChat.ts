@@ -18,8 +18,8 @@ import { encryptGroupMessage } from './groupConversationCrypto';
 import { buildGroupKeyring } from './groupKeyring';
 import { readCachedGroupMembers } from './groupMemberCache';
 import { canEncryptFiles } from './encryptedMedia';
-import { groupSupportsMedia, sealGroupMessage } from './groupSenderKeys';
-import { peerSupportsMedia, sealDirectMessage } from './peerSession';
+import { groupEncryption, groupSupportsMedia, sealGroupMessage } from './groupSenderKeys';
+import { peerEncryption, peerSupportsMedia, sealDirectMessage } from './peerSession';
 import { rememberOwnMessage } from './secureMessaging';
 
 export type SealChatArgs = {
@@ -71,6 +71,19 @@ export async function chatSupportsEncryptedMedia(
   if (!a.isGroup) return !!a.peerUserId && peerSupportsMedia(a.token, a.chatId, a.peerUserId);
   const members = readCachedGroupMembers(a.chatId) ?? [];
   return members.length > 0 && groupSupportsMedia(a.token, a.chatId, a.localUserId, members);
+}
+
+/** For the line in chat info: messages and files are separate, because an older phone can read one and not the other. */
+export async function chatEncryption(
+  a: Pick<SealChatArgs, 'token' | 'chatId' | 'isGroup' | 'localUserId' | 'peerUserId'>,
+): Promise<'all' | 'messages' | 'none' | null> {
+  if (!shouldEncryptOutgoingMessages() || !a.token || !a.localUserId) return null;
+  const members = a.isGroup ? readCachedGroupMembers(a.chatId) ?? [] : [];
+  if (a.isGroup ? members.length === 0 : !a.peerUserId) return null;
+  const state = a.isGroup
+    ? await groupEncryption(a.token, a.chatId, a.localUserId, members)
+    : await peerEncryption(a.token, a.chatId, a.peerUserId!);
+  return state === 'all' && !canEncryptFiles() ? 'messages' : state;
 }
 
 /** End-to-end formats only: a file's key must never travel under the older key, which the server could work out. */

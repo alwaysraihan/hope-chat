@@ -52,7 +52,7 @@ const PinnedMessagesScreen = ({ navigation, route }: any) => {
 
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
-      <NavHeader title="Pinned messages" onBack={() => navigation.goBack()} />
+      <NavHeader title="Pinned Messages" onBack={() => navigation.goBack()} />
       {!pins && failed ? <ErrorState onRetry={() => { setFailed(false); void load(); }} /> : !pins ? <ActivityIndicator style={{ marginTop: 40 }} color={c.primary} /> : pins.length === 0 ? (
         <EmptyState icon={<PinIcon size={34} color={c.textSecondary} />} title="Nothing pinned" body="Press and hold a message, then choose Pin to keep it at the top of this chat."
           action={<Button title="Back to chat" variant="secondary" onPress={() => navigation.goBack()} />} />

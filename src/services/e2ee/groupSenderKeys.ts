@@ -319,10 +319,19 @@ export async function sealGroupMessage(
 
 /** Every member's every phone opens encrypted files, and this group's messages are end-to-end encrypted. */
 export async function groupSupportsMedia(token: string, groupId: string, myUserId: string, memberIds: string[]): Promise<boolean> {
-  if ((await ensureGroupSenderKey(token, groupId, myUserId, memberIds)) !== 'hcg2') return false;
+  return (await groupEncryption(token, groupId, myUserId, memberIds)) === 'all';
+}
+
+/** What is end-to-end encrypted in this group now. `null`: could not find out (no connection). */
+export async function groupEncryption(
+  token: string, groupId: string, myUserId: string, memberIds: string[],
+): Promise<'all' | 'messages' | 'none' | null> {
+  const decision = await ensureGroupSenderKey(token, groupId, myUserId, memberIds);
+  if (decision === 'refuse') return null;
   const ids = [...new Set([...memberIds.map(String).filter(Boolean), myUserId])];
   const devices = await groupDevices(token, groupId, ids);
-  return !!devices && ids.every(uid => (devices[uid]?.length ?? 0) > 0 && devices[uid]!.every(bundleSupportsMedia));
+  if (decision === 'hcg1') return devices ? 'none' : null;
+  return devices && ids.every(uid => (devices[uid]?.length ?? 0) > 0 && devices[uid]!.every(bundleSupportsMedia)) ? 'all' : 'messages';
 }
 
 /** A member left or was removed (server `group:rekey`): next send rotates and redistributes. */

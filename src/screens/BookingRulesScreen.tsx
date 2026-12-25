@@ -34,12 +34,12 @@ type Def = {
 };
 
 const DEFS: Def[] = [
-  { key: 'minNoticeHours', title: 'Book at least', hint: 'Callers cannot book a slot that starts sooner than this.', options: opts(MIN_NOTICE_OPTIONS, hours), value: r => hours(r.minNoticeHours) },
-  { key: 'windowDays', title: 'Book up to', hint: 'Callers see open slots only this many days ahead.', options: opts(WINDOW_OPTIONS, n => `${n} days ahead`), value: r => `${r.windowDays} days ahead` },
-  { key: 'breakMinutes', title: 'Break between calls', hint: 'Slots next to a booked call are hidden for this long.', options: opts(BREAK_OPTIONS, n => (n ? `${n} min` : 'No break')), value: r => (r.breakMinutes ? `${r.breakMinutes} min` : 'None') },
-  { key: 'maxCallsPerDay', title: 'Most calls in a day', hint: 'Once reached, the day shows as full.', options: opts(MAX_CALLS_OPTIONS, n => `${n} calls`), value: r => String(r.maxCallsPerDay) },
-  { key: 'changeCutoffHours', title: 'Free change or refund', hint: 'You can move or change your free hours until this long before a call.', options: opts(CHANGE_CUTOFF_OPTIONS, n => `Up to ${n} h before`), value: r => `Up to ${r.changeCutoffHours} h before` },
-  { key: 'refundCutoffHours', title: 'If a caller cancels', hint: 'Cancel earlier than this: full refund. Later: no refund.', options: opts(REFUND_CUTOFF_OPTIONS, n => `Full refund > ${n} h`), value: r => `Full refund > ${r.refundCutoffHours} h` },
+  { key: 'minNoticeHours', title: 'Book at Least', hint: 'Callers cannot book a slot that starts sooner than this.', options: opts(MIN_NOTICE_OPTIONS, hours), value: r => hours(r.minNoticeHours) },
+  { key: 'windowDays', title: 'Book Up To', hint: 'Callers see open slots only this many days ahead.', options: opts(WINDOW_OPTIONS, n => `${n} days ahead`), value: r => `${r.windowDays} days ahead` },
+  { key: 'breakMinutes', title: 'Break Between Calls', hint: 'Slots next to a booked call are hidden for this long.', options: opts(BREAK_OPTIONS, n => (n ? `${n} min` : 'No break')), value: r => (r.breakMinutes ? `${r.breakMinutes} min` : 'None') },
+  { key: 'maxCallsPerDay', title: 'Most Calls in a Day', hint: 'Once reached, the day shows as full.', options: opts(MAX_CALLS_OPTIONS, n => `${n} calls`), value: r => String(r.maxCallsPerDay) },
+  { key: 'changeCutoffHours', title: 'Free Change or Refund', hint: 'You can move or change your free hours until this long before a call.', options: opts(CHANGE_CUTOFF_OPTIONS, n => `Up to ${n} h before`), value: r => `Up to ${r.changeCutoffHours} h before` },
+  { key: 'refundCutoffHours', title: 'If a Caller Cancels', hint: 'Cancel earlier than this: full refund. Later: no refund.', options: opts(REFUND_CUTOFF_OPTIONS, n => `Full refund > ${n} h`), value: r => `Full refund > ${r.refundCutoffHours} h` },
 ];
 
 const ICON: Record<Key, { Icon: typeof Clock; bg: string }> = {
@@ -86,7 +86,7 @@ export default function BookingRulesScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
-      <NavHeader title="Booking rules" onBack={() => nav.goBack()} />
+      <NavHeader title="Booking Rules" onBack={() => nav.goBack()} />
       {loading ? (
         <ActivityIndicator style={{ marginTop: 40 }} color={c.primary} accessibilityLabel="Loading your rules" />
       ) : !rules ? (
@@ -100,16 +100,16 @@ export default function BookingRulesScreen() {
           <View style={{ marginHorizontal: 14, borderRadius: radius.card, backgroundColor: c.cardBg, padding: 14 }}>
             <Row
               first
-              title="Confirm bookings automatically"
+              title="Confirm Bookings Automatically"
               subtitle="Off means you approve each one. Unanswered requests are refunded after 24 hours."
               toggle={{ value: rules.autoConfirm, onChange: v => void update({ autoConfirm: v }) }}
             />
           </View>
 
-          <SectionLabel>Hours and prices</SectionLabel>
+          <SectionLabel>Hours and Prices</SectionLabel>
           <Group>
-            <Row first {...tile(CalendarDays, '#0A84FF')} title="Weekly hours" onPress={() => nav.navigate('PremiumCallSetup')} />
-            <Row {...tile(Wallet, '#1FB37A')} title="Prices per length" onPress={() => nav.navigate('PremiumCallSetup')} />
+            <Row first {...tile(CalendarDays, '#0A84FF')} title="Weekly Hours" onPress={() => nav.navigate('PremiumCallSetup')} />
+            <Row {...tile(Wallet, '#1FB37A')} title="Prices Per Length" onPress={() => nav.navigate('PremiumCallSetup')} />
           </Group>
 
           <SectionLabel>Spacing</SectionLabel>
@@ -117,25 +117,25 @@ export default function BookingRulesScreen() {
             {(['minNoticeHours', 'windowDays', 'breakMinutes', 'maxCallsPerDay'] as Key[]).map((k, i) => rowFor(byKey(k), i === 0))}
           </Group>
 
-          <SectionLabel>If plans change</SectionLabel>
+          <SectionLabel>If Plans Change</SectionLabel>
           <Group>
             {rowFor(byKey('changeCutoffHours'), true)}
             {rowFor(byKey('refundCutoffHours'))}
-            <Row {...tile(ShieldCheck, c.error)} title="If you can't make it" subtitle="Caller is refunded and offered your next time" chevron={false} />
+            <Row {...tile(ShieldCheck, c.error)} title="If You Can't Make It" subtitle="Caller is refunded and offered your next time" chevron={false} />
           </Group>
 
-          <SectionLabel>Time off</SectionLabel>
+          <SectionLabel>Time Off</SectionLabel>
           <Group>
             <Row
               first
               {...tile(Moon, '#3A3A44')}
-              title="Pause new bookings"
+              title="Pause New Bookings"
               subtitle="Booked calls stay as they are"
               toggle={{ value: rules.paused, onChange: v => void update({ paused: v }) }}
             />
             <Row
               {...tile(CalendarOff, '#8E8E99')}
-              title="Days off"
+              title="Days Off"
               subtitle="Callers see these days as closed"
               value={rules.daysOff.length ? (rules.daysOff.length === 1 ? rules.daysOff[0] : `${rules.daysOff.length} set`) : 'None'}
               onPress={() => setDaysOpen(true)}
