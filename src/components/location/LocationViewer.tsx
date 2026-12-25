@@ -5,11 +5,11 @@ import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-cont
 import { useColors } from '../../context/ThemeContext';
 import { useT } from '../../hooks/useT';
 import { Button } from '../../ui';
-import { coordsText, type LatLng } from '../../services/location/geo';
+import { type LatLng } from '../../services/location/geo';
 import LeafletMap, { type MapHandle } from './MapView';
 import { openInMaps } from './openMaps';
 
-type Props = { visible: boolean; onClose: () => void; coords: LatLng; title: string; detail?: string; onStop?: () => void };
+type Props = { visible: boolean; onClose: () => void; coords: LatLng; title: string; detail?: string; name?: string; onStop?: () => void };
 
 export default function LocationViewer(props: Props) {
   return (
@@ -19,7 +19,7 @@ export default function LocationViewer(props: Props) {
   );
 }
 
-function ViewerBody({ onClose, coords, title, detail, onStop }: Props) {
+function ViewerBody({ onClose, coords, title, detail, name, onStop }: Props) {
   const c = useColors();
   const t = useT();
   const insets = useSafeAreaInsets();
@@ -49,8 +49,7 @@ function ViewerBody({ onClose, coords, title, detail, onStop }: Props) {
       </View>
       <View style={{ paddingHorizontal: 20, paddingTop: 14, paddingBottom: Math.max(insets.bottom, 16), gap: 10 }}>
         {detail ? <Text style={{ color: c.textPrimary, fontSize: 15, fontWeight: '600' }}>{detail}</Text> : null}
-        <Text selectable style={{ color: c.textSecondary, fontSize: 13 }}>{coordsText(coords)}</Text>
-        <Button title={t.loc_open_maps} onPress={() => openInMaps(coords, t.loc_open_maps, t.loc_cancel)} />
+        <Button title={t.loc_open_maps} onPress={() => openInMaps(coords, t.loc_open_maps, t.loc_cancel, name ?? t.loc_pinned)} />
         {onStop ? <Button title={t.loc_stop} variant="secondary" onPress={onStop} /> : null}
       </View>
     </View>

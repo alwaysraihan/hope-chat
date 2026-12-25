@@ -1,3 +1,4 @@
+import { visibleText } from '../../services/location/geo';
 import React from 'react';
 import { View, TouchableOpacity, Text, StyleSheet } from 'react-native';
 import Animated, { FadeInDown, FadeOutDown } from 'react-native-reanimated';
@@ -37,7 +38,7 @@ const ReplyMessageBar: React.FC<ReplyMessageBarProps> = ({
     if (isVoice) return '🎤 Voice message';
     if (isVideo) return '🎬 Video';
     if (isImage) return '📷 Photo';
-    const t = message.text ?? '';
+    const t = visibleText(message.text ?? '');
     return t.length > 80 ? t.substring(0, 80) + '…' : t;
   };
 

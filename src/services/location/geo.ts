@@ -15,29 +15,49 @@ export const TILE_HEADERS = { 'User-Agent': 'HopeChat/1.0 (mobile chat app)', Re
 
 const valid = (lat: number, lng: number) => Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
 const fix = (n: number) => n.toFixed(5);
-export const coordsText = (c: LatLng): string => `${fix(c.lat)}, ${fix(c.lng)}`;
 
 /* ───────── Message text ───────── */
 
 /**
  * A location travels inside the normal (encrypted) message content, so older apps show a map link.
- * Live shares add "#k=…": the key that encrypts this share's position updates.
+ * Live shares add "#k=…": the key that encrypts this share's position updates. A chosen place adds its name as
+ * "&q=…", which map apps show on the pin.
  */
-export function locationText(c: LatLng, live = false, key?: string | null): string {
+export function locationText(c: LatLng, live = false, key?: string | null, name?: string | null): string {
   const head = `\u{1F4CD} ${live ? 'Live location' : 'Location'}: https://maps.apple.com/?ll=${fix(c.lat)},${fix(c.lng)}`;
+  const label = String(name ?? '').replace(/\s+/g, ' ').trim();
+  if (label && !live) {
+    try { return `${head}&q=${encodeURIComponent([...label].slice(0, 80).join(''))}`; } catch { /* a broken character: no name */ }
+  }
   return key ? `${head}\n#k=${key}` : head;
 }
 
-const LOCATION_RE = /^\u{1F4CD} (Live location|Location): https:\/\/maps\.apple\.com\/\?ll=(-?\d{1,2}(?:\.\d+)?),(-?\d{1,3}(?:\.\d+)?)(?:\n#k=([A-Za-z0-9_-]{43}))?$/u;
+const LOCATION_RE = /^\u{1F4CD} (Live location|Location): https:\/\/maps\.apple\.com\/\?ll=(-?\d{1,2}(?:\.\d+)?),(-?\d{1,3}(?:\.\d+)?)(?:&q=([^\s&#]{1,1000}))?(?:\n#k=([A-Za-z0-9_-]{43}))?$/u;
 
 /** Only a message that is exactly a location; ordinary text that merely contains a maps link is left alone. */
-export function parseLocationText(text: unknown): (LatLng & { live: boolean; key: string | null }) | null {
+export function parseLocationText(text: unknown): (LatLng & { live: boolean; key: string | null; name?: string }) | null {
   const m = typeof text === 'string' ? LOCATION_RE.exec(text.trim()) : null;
   if (!m) return null;
   const lat = Number(m[2]);
   const lng = Number(m[3]);
-  return valid(lat, lng) ? { lat, lng, live: m[1] === 'Live location', key: m[4] ?? null } : null;
+  if (!valid(lat, lng)) return null;
+  let name = '';
+  try { name = decodeURIComponent(m[4] ?? '').replace(/\s+/g, ' ').trim().slice(0, 80); } catch { /* shown without a name */ }
+  return { lat, lng, live: m[1] === 'Live location', key: m[5] ?? null, ...(name ? { name } : {}) };
 }
+
+/** Asks the other person for their location. Plain words, so older apps and notifications read well too. */
+export const LOCATION_REQUEST_TEXT = '\u{1F4CD} Location request: please share your location';
+export const isLocationRequest = (text: unknown): boolean => typeof text === 'string' && text.trim() === LOCATION_REQUEST_TEXT;
+
+/** One line for lists, quotes, pins and search. Null: not a location. Never coordinates or a link. */
+export function locationLabel(text: unknown): string | null {
+  if (isLocationRequest(text)) return '\u{1F4CD} Location request';
+  const place = parseLocationText(text);
+  if (!place) return null;
+  return place.live ? '\u{1F4CD} Live location' : `\u{1F4CD} ${place.name ?? 'Location'}`;
+}
+export const visibleText = (text: string): string => locationLabel(text) ?? text;
 
 /* ───────── Position updates (end-to-end encrypted with the share's own key) ───────── */
 
@@ -155,7 +175,7 @@ export function tileLayout(c: LatLng, zoom: number, width: number, height: numbe
 
 /* ───────── Open in Maps ───────── */
 
-export const appleMapsUrl = (c: LatLng) => `https://maps.apple.com/?ll=${fix(c.lat)},${fix(c.lng)}&q=${fix(c.lat)},${fix(c.lng)}`;
+export const appleMapsUrl = (c: LatLng, name: string) => `https://maps.apple.com/?ll=${fix(c.lat)},${fix(c.lng)}&q=${encodeURIComponent(name)}`;
 export const googleMapsUrl = (c: LatLng) => `https://www.google.com/maps/search/?api=1&query=${fix(c.lat)},${fix(c.lng)}`;
 
 /* ───────── Messages from the map WebView ───────── */

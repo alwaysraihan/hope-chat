@@ -31,7 +31,7 @@ export const ATTRIBUTION_URL = 'https://www.openstreetmap.org/copyright';
 export const isMapPage = (url: string): boolean => url === 'about:blank' || url === MAP_BASE_URL;
 
 /** `pick`: my position as a dot, drag to move the centre pin. `view`: a pin that follows the shared position. */
-export function mapHtml(center: LatLng, mode: 'pick' | 'view', dark: boolean): string {
+export function mapHtml(center: LatLng, mode: 'pick' | 'view', dark: boolean, showMe = true): string {
   const lat = Number(center.lat);
   const lng = Number(center.lng);
   const acc = Number(center.accuracy) || 0;
@@ -57,9 +57,10 @@ map.attributionControl.setPrefix(false);
 L.tileLayer('${MAP_TILE_URL}',{maxZoom:19,attribution:'<a href="${ATTRIBUTION_URL}">${MAP_ATTRIBUTION}</a>'}).addTo(map);
 var ring=L.circle([${lat},${lng}],{radius:${acc},color:'#FF4E8C',weight:1,opacity:.5,fillOpacity:.12,interactive:false}).addTo(map);
 var mark=L.marker([${lat},${lng}],{interactive:false,keyboard:false,icon:L.divIcon(pick?{className:'',html:'<div class="me"></div>',iconSize:[22,22],iconAnchor:[11,11]}:{className:'',html:'<div class="pin"></div>',iconSize:[28,28],iconAnchor:[14,34]})}).addTo(map);
+${showMe ? '' : 'mark.setOpacity(0);'}
 map.on('dragend',function(){var c=map.getCenter().wrap();post({type:'moved',lat:c.lat,lng:c.lng})});
 window.hc={
-set:function(a,o,r,follow){mark.setLatLng([a,o]);ring.setLatLng([a,o]);ring.setRadius(r||0);if(follow)map.panTo([a,o])},
+set:function(a,o,r,follow){mark.setOpacity(1);mark.setLatLng([a,o]);ring.setLatLng([a,o]);ring.setRadius(r||0);if(follow)map.panTo([a,o])},
 recenter:function(a,o){map.setView([a,o],16)}
 };
 post({type:'ready'});

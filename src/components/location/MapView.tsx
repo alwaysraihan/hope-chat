@@ -11,15 +11,16 @@ import { ATTRIBUTION_URL, MAP_BASE_URL, isMapPage, mapHtml } from '../../service
 export type MapHandle = { set: (c: LatLng, follow?: boolean) => void; recenter: (c: LatLng) => void };
 
 /** Leaflet map. `initial` is read once; later positions go through the ref. */
-const LeafletMap = forwardRef<MapHandle, { initial: LatLng; mode: 'pick' | 'view'; onMoved?: (c: LatLng) => void; onReady?: () => void; label: string }>(
-  function LeafletMap({ initial, mode, onMoved, onReady, label }, ref) {
+const LeafletMap = forwardRef<MapHandle, { initial: LatLng; mode: 'pick' | 'view'; onMoved?: (c: LatLng) => void; onReady?: () => void; label: string; /** False: `initial` is a place, not where the person is. */ showMe?: boolean }>(
+  function LeafletMap({ initial, mode, onMoved, onReady, label, showMe = true }, ref) {
     const { isDark, colors } = useAppTheme();
     const t = useT();
     const web = useRef<WebView<object>>(null);
     const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
     const [attempt, setAttempt] = useState(0);
     const first = useRef(initial);
-    const source = useMemo(() => ({ html: mapHtml(first.current, mode, isDark), baseUrl: MAP_BASE_URL }), [mode, isDark]);
+    const firstShowsMe = useRef(showMe);
+    const source = useMemo(() => ({ html: mapHtml(first.current, mode, isDark, firstShowsMe.current), baseUrl: MAP_BASE_URL }), [mode, isDark]);
 
     useImperativeHandle(ref, () => ({
       set: (c, follow) => web.current?.injectJavaScript(`window.hc&&window.hc.set(${Number(c.lat)},${Number(c.lng)},${Number(c.accuracy) || 0},${!!follow});true;`),

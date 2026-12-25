@@ -35,6 +35,7 @@ import { clearSearchIndex } from './search/searchIndexStore';
 import { syncNotificationSharedStore } from './notifications/notificationShared';
 import { clearAllE2eeData } from './e2ee/sessionStore';
 import { clearGeocodeCache } from './geocode';
+import { clearSharedPlaces } from './location/recentPlaces';
 import { clearPeerIdentities } from './e2ee/safetyNumber';
 import { clearSenderKeys } from './e2ee/senderKey';
 import { clearGroupSenderKeyState } from './e2ee/groupSenderKeys';
@@ -142,6 +143,7 @@ export function performLogout(
   clearAllE2eeData();
   void clearEncryptedMedia();
   clearGeocodeCache();
+  clearSharedPlaces();
   clearPeerIdentities();
   // Group sender keys and cached peer bundles are key material too — leaving
   // them behind on a shared device would let the next account's owner decrypt

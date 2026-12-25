@@ -171,6 +171,7 @@ import { Dialog } from '../components/AppDialog';
 import MediaPreviewSheet, { type PickedMedia } from '../components/message/v2/MediaPreviewSheet';
 import DocumentPreviewSheet from '../components/message/v2/DocumentPreviewSheet';
 import { pickDocument, type PickedDocument } from '../services/v2/documents';
+import { locationLabel } from '../services/location/geo';
 import { buildDocumentWire, extensionOfName, parseDocumentWire } from '../services/v2/documentWire';
 import { translations } from '../i18n/translations';
 import { finishUpload, getUploadSignal, setUploadProgress, startUpload } from '../services/v2/uploadProgress';
@@ -198,8 +199,8 @@ export type HandleLongPress = (
 interface InboxContextValue {
   /** Encrypt text for this chat the same way a text message is. Null: refused. */
   sealOutgoing: (plain: string, ownId?: string) => Promise<string | null>;
-  /** False on v1 chats, where live location routes do not apply. */
-  liveLocationSupported: boolean;
+  /** An older one-to-one chat, numbered separately from groups and newer chats. */
+  isOldChat: boolean;
   /** Fetches the newest page now, for messages the server makes for us (a live location share). */
   refreshMessages: () => Promise<void>;
   // ── State
@@ -340,6 +341,8 @@ export type InboxRowActions = Pick<
   groupSeenThrough: (messageId: string) => string[];
   groupMembers: ReadonlyArray<{ userId: string; name: string; avatar?: string | null }>;
   isGroup: boolean;
+  /** An older one-to-one chat, numbered separately from groups and newer chats. */
+  isOldChat: boolean;
   peerAvatarUrl: string | null;
   peerName: string;
 };
@@ -3058,6 +3061,7 @@ export function InboxProvider({
         !msg.media &&
         msg.kind !== 'file' &&
         !parseDocumentWire(msg.text) &&
+        !locationLabel(msg.text) &&
         !msg.threadIntro &&
         !msg.donationRequest &&
         (msg.messageKind == null || msg.messageKind === 'text') &&
@@ -3561,7 +3565,7 @@ function isVideoAsset(asset: {
     () => ({
       sealOutgoing,
       /** Live location lives on v2 threads only; a v1 chat id could name someone else's thread. */
-      liveLocationSupported: useV2Messages,
+      isOldChat: !useV2Messages,
       refreshMessages: pollMessagesNow,
       // State
       mentionCandidates,
@@ -3717,10 +3721,11 @@ function isVideoAsset(asset: {
       groupSeenThrough: (messageId: string) => seenThrough(groupSeen, allMessagesRef.current, messageId),
       groupMembers,
       isGroup,
+      isOldChat: !useV2Messages,
       peerAvatarUrl,
       peerName,
     }),
-    [reactionEmojiRow, _conversationId, seenMessageId, groupSeen, groupMembers, isGroup, peerAvatarUrl, peerName],
+    [reactionEmojiRow, _conversationId, seenMessageId, groupSeen, groupMembers, isGroup, useV2Messages, peerAvatarUrl, peerName],
   );
 
   return (

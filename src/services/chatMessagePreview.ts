@@ -1,6 +1,6 @@
 import { decodePollText } from './v2/pollWire';
 import { chatInfoLine } from './chatInfoLineText';
-import { parseLocationText } from './location/geo';
+import { locationLabel } from './location/geo';
 import type {
   BookingCardPayload,
   BookingCardStatus,
@@ -265,8 +265,8 @@ function formatChatListPreviewBase(
   const senderIsLocal =
     !!lastSender && normalizeChatUserId(lastSender) === local;
 
-  const place = parseLocationText(last.content);
-  if (place) return `${senderIsLocal ? 'You: ' : ''}📍 ${place.live ? 'Live location' : 'Location'}`;
+  const place = locationLabel(last.content);
+  if (place) return `${senderIsLocal ? 'You: ' : ''}${place}`;
 
   // Polls: the question is inside the decrypted content. Never show the
   // server's "update HopeChat" text meant for old apps.

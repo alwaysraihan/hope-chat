@@ -1,7 +1,18 @@
+jest.mock('react-native-mmkv', () => ({
+  createMMKV: () => {
+    const m = new Map<string, string>();
+    return { getString: (k: string) => m.get(k), set: (k: string, v: string) => m.set(k, v), getBoolean: () => false, clearAll: () => m.clear(), getAllKeys: () => [...m.keys()] };
+  },
+}));
+
 import {
   HEARTBEAT_MS, MIN_SEND_GAP_MS, distanceMeters, liveEnded, locationText, newShareKey, openPosition,
   locateFailure, parseLocationText, parseMapMessage, parseTime, sealPosition, shouldSendUpdate, tileLayout,
+  LOCATION_REQUEST_TEXT, isLocationRequest, visibleText,
 } from '../src/services/location/geo';
+import { clearSharedPlaces, rememberPlace, sharedNearby } from '../src/services/location/recentPlaces';
+import { areaOf, mergeSuggestions, placesBefore, readServerPlaces } from '../src/services/location/suggestions';
+import { LIVE_PLANS, customPlan } from '../src/services/v2/interactive';
 import { isMapPage, mapHtml } from '../src/services/location/mapHtml';
 import { mapApiMessageToTimeline } from '../src/services/chatMessagePreview';
 
@@ -133,5 +144,44 @@ describe('why a position request failed', () => {
     expect(locateFailure(2, 'Location not available (FusedLocationProvider/lastLocation).', 'android')).toBe('timeout');
     expect(locateFailure(3, 'Location request timed out', 'android')).toBe('timeout');
     expect(locateFailure(undefined, undefined, 'ios')).toBe('timeout');
+  });
+});
+
+describe('names, requests and suggestions', () => {
+  it('a chosen place carries its name, in any script, and nothing else gets through', () => {
+    for (const name of ['City Hospital & Clinic #2', 'ঢাকা মেডিকেল কলেজ']) {
+      expect(parseLocationText(locationText(dhaka, false, null, name))).toEqual({ ...dhaka, live: false, key: null, name });
+    }
+    expect(parseLocationText(`${locationText(dhaka)}&q=%E0%A4%A`)).toEqual({ ...dhaka, live: false, key: null });
+    expect(locationText(dhaka, true, null, 'Home')).not.toContain('q=');
+  });
+  it('lists never show coordinates or links', () => {
+    expect(visibleText(locationText(dhaka))).toBe('📍 Location');
+    expect(visibleText(locationText(dhaka, false, null, 'City Hospital'))).toBe('📍 City Hospital');
+    expect(visibleText(locationText(dhaka, true, newShareKey()))).toBe('📍 Live location');
+    expect(visibleText(LOCATION_REQUEST_TEXT)).toBe('📍 Location request');
+    expect(visibleText('hello')).toBe('hello');
+    expect(isLocationRequest(`${LOCATION_REQUEST_TEXT} now`)).toBe(false);
+  });
+  it('the server gets the area, not the position', () => {
+    expect(areaOf({ lat: 23.78123, lng: 90.40123 })).toEqual({ lat: 23.78, lng: 90.4 });
+  });
+  it('places sent before come first, the most used first, only when close by', () => {
+    clearSharedPlaces();
+    rememberPlace(dhaka, 'Office', 1);
+    rememberPlace({ lat: 23.8203, lng: 90.4125 }, 'Home', 2);
+    rememberPlace({ lat: 23.82031, lng: 90.4125 }, 'Home', 3);
+    rememberPlace({ lat: 24.9, lng: 91.87 }, 'Sylhet', 4);
+    const before = placesBefore(dhaka);
+    expect(before.map(p => p.name)).toEqual(['Home', 'Office']);
+    const found = readServerPlaces({ source: 'device', places: [{ id: 'a', name: 'Same building', ...dhaka, type: 'school' }, { id: 'b', name: 'Hospital', lat: 23.815, lng: 90.4125, type: 'hospital' }, { id: 'c', name: 5 }] }, dhaka);
+    expect(mergeSuggestions(before, found.places).map(p => p.name)).toEqual(['Home', 'Office', 'Hospital']);
+    expect(sharedNearby(null).map(p => p.name)).toEqual(['Sylhet', 'Home', 'Office']);
+    clearSharedPlaces();
+    expect(placesBefore(dhaka)).toEqual([]);
+  });
+  it('offers the six times and a custom one', () => {
+    expect(LIVE_PLANS.map(p => p.id)).toEqual(['15m', '30m', '1h', '3h', '6h', '15h']);
+    expect(customPlan(150)).toEqual({ id: '150m', ms: 9_000_000 });
   });
 });

@@ -1,11 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { MapPin } from 'lucide-react-native';
+import { Hand, MapPin } from 'lucide-react-native';
 import { useColors } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { useT } from '../../hooks/useT';
-import { coordsText, formatClock, openPosition, parseLocationText, type LatLng } from '../../services/location/geo';
-import { cachedPlaceName, geocodeKey, reverseGeocode } from '../../services/geocode';
+import { formatClock, openPosition, parseLocationText, type LatLng } from '../../services/location/geo';
+import { usePlaceName } from '../../hooks/usePlaceName';
 import { stopLive, useLiveShare } from '../../services/location/liveStore';
 import { Dialog } from '../AppDialog';
 import { Toast } from '../Toast';
@@ -46,22 +46,6 @@ function Card({ coords, title, lines, live, isOwn, onPress, onLongPress, onStop 
   );
 }
 
-/** The place's name from this phone's own geocoder; null while looking or when there is none. */
-function usePlaceName(coords: LatLng | null, label?: string): string | null {
-  const key = coords && !label ? geocodeKey(coords.lat, coords.lng) : null;
-  const [found, setFound] = useState<{ key: string; name: string | null } | null>(null);
-  useEffect(() => {
-    if (!key) return;
-    let on = true;
-    const [lat, lng] = key.split(',').map(Number);
-    void reverseGeocode(lat!, lng!).then(name => { if (on) setFound({ key, name }); });
-    return () => { on = false; };
-  }, [key]);
-  if (label) return label;
-  if (!coords || !key) return null;
-  return found?.key === key ? found.name : cachedPlaceName(coords.lat, coords.lng);
-}
-
 /** A one-time location. */
 export function LocationBubble({ coords, label, ...common }: Common & { coords: LatLng | null; label?: string }) {
   const t = useT();
@@ -70,9 +54,45 @@ export function LocationBubble({ coords, label, ...common }: Common & { coords: 
   const place = usePlaceName(coords, label);
   return (
     <>
-      <Card {...common} coords={coords} title={title} lines={[place || (coords ? coordsText(coords) : t.loc_unavailable)]} onPress={() => setOpen(true)} />
-      {coords && open ? <LocationViewer visible onClose={() => setOpen(false)} coords={coords} title={title} detail={place ?? undefined} /> : null}
+      <Card {...common} coords={coords} title={title} lines={[place || (coords ? t.loc_pinned : t.loc_unavailable)]} onPress={() => setOpen(true)} />
+      {coords && open ? <LocationViewer visible onClose={() => setOpen(false)} coords={coords} title={title} detail={place ?? undefined} name={place ?? undefined} /> : null}
     </>
+  );
+}
+
+/** "Share your location?": the other person answers with a reply; the one who asked just sees that they did. */
+export function LocationRequestBubble({ isOwn, name, onAnswer }: { isOwn: boolean; name: string; onAnswer?: () => void }) {
+  const c = useColors();
+  const t = useT();
+  const openMenu = useOpenMessageMenu();
+  const title = isOwn ? t.loc_request_sent : t.loc_request_from.replace('{name}', name);
+  return (
+    <View style={{ width: W, borderRadius: 18, overflow: 'hidden', backgroundColor: c.cardBg, alignSelf: isOwn ? 'flex-end' : 'flex-start', borderWidth: 1, borderColor: c.hairline }}>
+      <Pressable
+        onPress={onAnswer}
+        onLongPress={openMenu ?? undefined}
+        delayLongPress={350}
+        accessibilityRole={onAnswer ? 'button' : 'text'}
+        accessibilityLabel={onAnswer ? `${title}. ${t.loc_request_answer}` : `${title}. ${t.loc_request_waiting}`}
+        style={{ padding: 14, gap: 12 }}
+      >
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,78,140,0.12)', alignItems: 'center', justifyContent: 'center' }}>
+            <Hand size={20} color={c.primary} />
+          </View>
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={{ color: c.textPrimary, fontWeight: '700', fontSize: 14, lineHeight: 19 }}>{title}</Text>
+            <Text style={{ color: c.textSecondary, fontSize: 12.5, lineHeight: 17 }}>{isOwn ? t.loc_request_waiting : t.loc_request_choice}</Text>
+          </View>
+        </View>
+        {onAnswer ? (
+          <View style={{ minHeight: 42, borderRadius: 21, backgroundColor: c.primary, flexDirection: 'row', gap: 7, alignItems: 'center', justifyContent: 'center' }}>
+            <MapPin size={16} color="#fff" />
+            <Text style={{ color: '#fff', fontWeight: '700', fontSize: 14 }}>{t.loc_request_answer}</Text>
+          </View>
+        ) : null}
+      </Pressable>
+    </View>
   );
 }
 
@@ -104,7 +124,7 @@ export function LiveLocationBubble({ chatId, messageId, text, meta, ...common }:
   const title = live.ended ? t.loc_live_ended : t.loc_live;
   const lines: string[] = [];
   if (!live.ended && live.expiresAt) lines.push(t.loc_live_until.replace('{time}', formatClock(live.expiresAt, lang)));
-  if (!live.ended && common.isOwn && !live.sending) lines.push(t.loc_not_updating);
+  if (!live.ended && !live.unknown && common.isOwn && !live.sending) lines.push(t.loc_not_updating);
   if (!live.ended && common.isOwn && live.sending) lines.push(t.loc_live_note);
   if (!live.ended && !common.isOwn && received.current) {
     const min = Math.floor((Date.now() - received.current.at) / 60_000);
@@ -122,7 +142,7 @@ export function LiveLocationBubble({ chatId, messageId, text, meta, ...common }:
 
   return (
     <>
-      <Card {...common} coords={coords} title={title} lines={lines} live={!live.ended} onPress={() => setOpen(true)} onStop={stop} />
+      <Card {...common} coords={coords} title={title} lines={lines} live={!live.ended && !live.unknown} onPress={() => setOpen(true)} onStop={stop} />
       {coords && open ? (
         <LocationViewer visible onClose={() => setOpen(false)} coords={coords} title={title} detail={lines[0]} onStop={stop ? () => { setOpen(false); setTimeout(stop, 400); } : undefined} />
       ) : null}

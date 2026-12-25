@@ -1,3 +1,4 @@
+import { visibleText } from '../../services/location/geo';
 import React, { useState, useCallback, useMemo } from 'react';
 import SheetModal, { SheetFlatList, SheetHandle } from '../../ui/SheetModal';
 import {
@@ -55,7 +56,7 @@ const ForwardModal: React.FC<Props> = ({ message, onClose }) => {
   // A photo, video or voice note shows its kind, not its address.
   const previewText = message.media
     ? { image: 'Photo', video: 'Video', voice: 'Voice message' }[message.media.type as 'image' | 'video' | 'voice'] ?? 'Attachment'
-    : message.text || forwardText;
+    : visibleText(message.text || forwardText);
 
   const styles = useMemo(
     () =>

@@ -1,3 +1,4 @@
+import { visibleText } from '../services/location/geo';
 import React, { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
@@ -61,9 +62,9 @@ const PinnedMessagesScreen = ({ navigation, route }: any) => {
             {pins.map((p, i) => (
               <View key={p.messageId} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10, padding: 12, borderTopWidth: i ? 0.5 : 0, borderTopColor: c.hairline }}>
                 <Avatar uri={photos[p.senderName]} name={p.senderName} size={40} />
-                <Pressable accessibilityRole="button" accessibilityLabel={`${p.senderName}: ${p.text}. Go to message`} onPress={() => jump(p)} style={{ flex: 1, minWidth: 0 }}>
+                <Pressable accessibilityRole="button" accessibilityLabel={`${p.senderName}: ${visibleText(p.text)}. Go to message`} onPress={() => jump(p)} style={{ flex: 1, minWidth: 0 }}>
                   <Text style={[type.rowTitle, { color: c.textPrimary }]} numberOfLines={1}>{p.senderName}</Text>
-                  <Text style={{ fontSize: 15, color: c.textPrimary, marginTop: 2 }} numberOfLines={3}>{p.text}</Text>
+                  <Text style={{ fontSize: 15, color: c.textPrimary, marginTop: 2 }} numberOfLines={3}>{visibleText(p.text)}</Text>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4 }}>
                     {p.scope === 'SELF' ? <Lock size={12} color={c.textSecondary} /> : <Clock size={12} color={c.textSecondary} />}
                     <Text style={[type.caption, { color: c.textSecondary, flex: 1 }]}>{`${kind === 'DM' ? scopeLabel(p) : `Pinned by ${pinnedBy(p)}`} · ${expiryLabel(p.expiresAt)}`}</Text>

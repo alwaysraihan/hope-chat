@@ -56,8 +56,10 @@ import { groupCallSystemText, parseGroupCallLine } from '../../utils/groupCallLi
 
 import { Dialog } from '../AppDialog';
 import PollMessage from '../interactive/PollMessage';
-import { LiveLocationBubble, LocationBubble } from '../location/LocationBubble';
-import { parseLocationText } from '../../services/location/geo';
+import { LiveLocationBubble, LocationBubble, LocationRequestBubble } from '../location/LocationBubble';
+import { isLocationRequest, parseLocationText } from '../../services/location/geo';
+import { liveChatRef } from '../../services/v2/interactive';
+import { answerLocationRequest } from '../../services/location/answerRequest';
 import UploadRing from './v2/UploadRing';
 import { ContactBubble, DownloadPlaceholder, ForwardedLabel, StickerBubble } from './TypedBubbles';
 import DocumentBubble from './v2/DocumentBubble';
@@ -329,7 +331,7 @@ const forcedMedia = new Set<string>();
 
 function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
   const { currentMessage, position, onPressReactions, isGroup, onSenderPress } = props;
-  const { handlePressReplyPreview, handleDelete, conversationId } = useInboxRowActions();
+  const { handlePressReplyPreview, handleDelete, handleReply, conversationId, isOldChat } = useInboxRowActions();
   const msg = currentMessage as ExtendedMessage;
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [previewType, setPreviewType] = useState<'image' | 'video'>('image');
@@ -687,10 +689,13 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
   // ── Typed kinds: file, location, contact, sticker, GIF ────────────────────
 
   const place = !msg.kind && !media ? parseLocationText(msg.text) : null;
+  // The older one-to-one chats have no message kinds: the text alone says it is live.
+  const oldLive = !!place?.live && isOldChat;
+  const locationRequest = !msg.kind && !media && isLocationRequest(msg.text);
   // Text that was decrypted late is still the raw wire: show it as the document it is.
   const lateDocument = msg.kind ? null : parseDocumentWire(msg.text);
   const typedKind = lateDocument ? 'file' : msg.kind;
-  if (place || (typedKind && ['file', 'location', 'location_live', 'contact', 'sticker', 'gif'].includes(typedKind))) {
+  if (place || locationRequest || (typedKind && ['file', 'location', 'location_live', 'contact', 'sticker', 'gif'].includes(typedKind))) {
     const km: Record<string, any> | undefined = lateDocument ?? msg.kindMeta;
     const who = senderName || String(msg.user?.name ?? '') || 'Someone';
     const lat = typeof km?.lat === 'number' ? km.lat : typeof km?.latitude === 'number' ? km.latitude : undefined;
@@ -711,11 +716,18 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
           ) : null}
           {msg.kind === 'contact' ? <ContactBubble meta={km} isOwn={isOwn} /> : null}
           {bare ? <StickerBubble meta={km} isGif={msg.kind === 'gif'} isOwn={isOwn} autoDownload={autoPhoto} /> : null}
-          {place || msg.kind === 'location' ? (
-            <LocationBubble isOwn={isOwn} coords={place ?? coords ?? null} label={typeof km?.label === 'string' ? km.label : undefined} />
+          {(place && !oldLive) || msg.kind === 'location' ? (
+            <LocationBubble isOwn={isOwn} coords={place ?? coords ?? null} label={place?.name ?? (typeof km?.label === 'string' ? km.label : undefined)} />
           ) : null}
-          {msg.kind === 'location_live' ? (
-            <LiveLocationBubble isOwn={isOwn} chatId={String(conversationId ?? '')} messageId={String(msg._id)} text={String(msg.text ?? '')} meta={km} />
+          {locationRequest ? (
+            <LocationRequestBubble
+              isOwn={isOwn}
+              name={who.split(' ')[0]!}
+              onAnswer={isOwn || !conversationId ? undefined : () => { handleReply(msg as IMessage); answerLocationRequest(String(conversationId)); }}
+            />
+          ) : null}
+          {msg.kind === 'location_live' || oldLive ? (
+            <LiveLocationBubble isOwn={isOwn} chatId={liveChatRef(String(conversationId ?? ''), isOldChat)} messageId={String(msg._id)} text={String(msg.text ?? '')} meta={km} />
           ) : null}
           {msg.failed ? <FailedMessageRow message={msg as IMessage} /> : null}
         </View>

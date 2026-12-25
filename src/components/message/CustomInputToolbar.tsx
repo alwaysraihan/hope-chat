@@ -34,8 +34,10 @@ import AttachSheet from './v2/AttachSheet';
 import PollComposer from '../interactive/PollComposer';
 import LocationPicker from '../location/LocationPicker';
 import { startLive } from '../../services/location/liveStore';
+import { LOCATION_REQUEST_TEXT, visibleText } from '../../services/location/geo';
+import { onAnswerRequest } from '../../services/location/answerRequest';
 import SchedulePicker from '../interactive/SchedulePicker';
-import { addScheduled } from '../../services/v2/interactive';
+import { addScheduled, liveChatRef } from '../../services/v2/interactive';
 import { Toast } from '../Toast';
 import ProductPickerSheet from '../shop/ProductPickerSheet';
 import { useShopCatalogue } from '../shop/useShopCatalogue';
@@ -77,7 +79,7 @@ const getReplyPreviewText = (replyTo: ExtendedMessage): string => {
   if (replyTo.media?.type === 'video') return 'Video';
   if (replyTo.media?.type === 'image') return 'Photo';
   const text = replyTo.text ?? '';
-  return isCiphertext(text) ? 'Message' : text;
+  return isCiphertext(text) ? 'Message' : visibleText(text);
 };
 
 const ReplyPreviewBar: React.FC<{
@@ -186,13 +188,20 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
     conversationId: threadId,
     peerName: threadName,
     sealOutgoing,
-    liveLocationSupported,
+    isOldChat,
     refreshMessages,
   } = useInbox();
   const { isDark, colors, overPicture: glass } = useAppTheme();
   const [showAttach, setShowAttach] = useState(false);
   const [showPoll, setShowPoll] = useState(false);
   const [showLocation, setShowLocation] = useState(false);
+  /** The screen was opened by tapping someone's location request, so what is sent is the reply to it. */
+  const [answering, setAnswering] = useState(false);
+  useEffect(() => onAnswerRequest(chatId => {
+    if (chatId !== String(threadId ?? '')) return;
+    setAnswering(true);
+    setShowLocation(true);
+  }), [threadId]);
   const [showProducts, setShowProducts] = useState(false);
   const navigation = useNavigation<any>();
   const isShop = !!props.shopChat;
@@ -572,14 +581,22 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
       ) : null}
       <LocationPicker
         visible={showLocation}
-        onClose={() => setShowLocation(false)}
+        onClose={() => {
+          setShowLocation(false);
+          if (answering) { setAnswering(false); clearReply(); }
+        }}
         onSendOnce={text => onSendRef.current?.({ text }, true)}
+        onRequest={answering ? undefined : () => onSendRef.current?.({ text: LOCATION_REQUEST_TEXT }, true)}
         onStartLive={
-          liveLocationSupported && threadId
+          threadId
             ? async (coords, plan) => {
-                const r = await startLive({ chatId: String(threadId), coords, plan, seal: sealOutgoing });
+                const quoted = String(replyTo?._id ?? '');
+                const r = await startLive({
+                  chatId: liveChatRef(String(threadId), isOldChat), coords, plan, seal: sealOutgoing,
+                  replyToId: /^\d+$/.test(quoted) ? quoted : undefined,
+                });
                 // The server makes this message, so there is no bubble on screen yet, and our own socket echo is skipped.
-                if (r === 'ok') void refreshMessages();
+                if (r === 'ok') { clearReply(); void refreshMessages(); }
                 return r;
               }
             : undefined

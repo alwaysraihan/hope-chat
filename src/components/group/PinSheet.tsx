@@ -1,3 +1,4 @@
+import { visibleText } from '../../services/location/geo';
 import React, { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 import { Pin as PinIcon, Users } from 'lucide-react-native';
@@ -45,7 +46,7 @@ export function PinSheet({ visible, chatId, isGroup, canPin = true, adminNames =
     getPins(chatId, peerUserId, v1).then(ps => {
       if (!live || !ps.length) return;
       const o = [...ps].sort((a, b) => a.createdAt - b.createdAt)[0];
-      if (o.text) setOldest(o.text);
+      if (o.text) setOldest(visibleText(o.text));
     }).catch(() => {});
     return () => { live = false; };
   }, [limit, chatId, peerUserId, v1]);
@@ -91,7 +92,7 @@ export function PinSheet({ visible, chatId, isGroup, canPin = true, adminNames =
       <SheetTitle title="Pin message" />
       <View style={{ marginHorizontal: 22, marginBottom: 6, padding: 12, borderRadius: 14, backgroundColor: c.cardBg }}>
         <Text style={[type.caption, { color: c.primaryStrong, fontWeight: '700' }]}>{message.senderName}</Text>
-        <Text style={[type.sub, { color: c.textPrimary }]} numberOfLines={2}>{message.text}</Text>
+        <Text style={[type.sub, { color: c.textPrimary }]} numberOfLines={2}>{visibleText(message.text)}</Text>
       </View>
       {isGroup ? (
         <View style={{ flexDirection: 'row', gap: 10, marginHorizontal: 22, marginTop: 6 }}>
