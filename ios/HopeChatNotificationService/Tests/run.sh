@@ -3,5 +3,5 @@
 set -e
 cd "$(dirname "$0")"
 out="$(mktemp -d)/nse-crypto-test"
-swiftc -O ../HopeChatCrypto.swift ../NotificationService.swift main.swift -o "$out"
+swiftc -O ../HopeChatCrypto.swift ../HopeChatKeyVault.swift ../HopeChatRatchet.swift ../NotificationService.swift main.swift -o "$out"
 "$out"

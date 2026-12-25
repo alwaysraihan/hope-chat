@@ -1,3 +1,4 @@
+import PlaceText from '../location/PlaceText';
 import { visibleText } from '../../services/visibleText';
 import React, { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
@@ -92,7 +93,7 @@ export function PinSheet({ visible, chatId, isGroup, canPin = true, adminNames =
       <SheetTitle title="Pin message" />
       <View style={{ marginHorizontal: 22, marginBottom: 6, padding: 12, borderRadius: 14, backgroundColor: c.cardBg }}>
         <Text style={[type.caption, { color: c.primaryStrong, fontWeight: '700' }]}>{message.senderName}</Text>
-        <Text style={[type.sub, { color: c.textPrimary }]} numberOfLines={2}>{visibleText(message.text)}</Text>
+        <PlaceText source={message.text} style={[type.sub, { color: c.textPrimary }]} numberOfLines={2} />
       </View>
       {isGroup ? (
         <View style={{ flexDirection: 'row', gap: 10, marginHorizontal: 22, marginTop: 6 }}>

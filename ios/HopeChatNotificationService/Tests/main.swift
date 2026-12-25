@@ -80,8 +80,9 @@ NotificationService.makePrivate(secret, bn: true)
 check("private content in Bangla", secret.body == "নতুন মেসেজ")
 // Previews: wire formats become labels, and the setting decides what shows.
 for (wire, label) in [
-  ("📍 Live location: https://maps.apple.com/?ll=23.78000,90.41000\n#k=abcDEF", "📍 Live location"),
-  ("📍 Location: https://maps.apple.com/?ll=23.78000,90.41000", "📍 Location"),
+  ("📍 Live location: https://maps.apple.com/?ll=23.78000,90.41000\n#k=abcDEF", "Live location"),
+  ("📍 Location request: please share your location", "Location request"),
+  ("📍 Location: https://maps.apple.com/?ll=23.78000,90.41000", "Location"),
   ("https://cdn.hopenity.com/x/upload-1.jpg?v=2", "📷 Photo"),
   ("https://cdn.hopenity.com/x/upload-1.mp4", "🎬 Video"),
   ("https://cdn.hopenity.com/x/upload-1.m4a", "🎤 Voice message"),

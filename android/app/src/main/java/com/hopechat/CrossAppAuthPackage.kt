@@ -16,6 +16,7 @@ class CrossAppAuthPackage : ReactPackage {
       HopeChatGeocoderModule(reactContext),
       HopeChatVideoTrimSupportModule(reactContext),
       HopeChatSecureModule(reactContext),
+      HopeChatConversationModule(reactContext),
     )
   }
 
