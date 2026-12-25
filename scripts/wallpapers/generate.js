@@ -143,6 +143,7 @@ ${pennants(300, 62, 13, ['#C8202F', '#F6B32C', '#177E72', '#E4572E'])}<g transfo
 };
 
 Object.assign(ART, require('./scenes')({ W, H, rng, svg, lin, fill, g, mesh, ridge, petal, ringOf, D }));
+Object.assign(ART, require('./cats')({ W, H, rng, svg, lin, fill, g, ridge, petal, ringOf }));
 
 (async () => {
   fs.mkdirSync(path.join(OUT, 'thumbs'), { recursive: true });

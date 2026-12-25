@@ -267,7 +267,7 @@ const local = (id: number, group: ThemeGroup, name: string, wallpaper: string, b
  * in chats: move them here, never renumber them.
  */
 export const THEME_ORDER = [
-  1, 21, 2, 5, 3, 22, 11, 14, 4, 23, // Default, Bhalobasha, Night, Sunset, Ocean, Space, Shiuli, Jonaki, Mint, City Night
+  1, 21, 2, 25, 22, 5, 14, 3, 11, 4, 23, // Default, Bhalobasha, Night, Biral, Space, Sunset, Jonaki, Ocean, Shiuli, Mint, City Night
   6, 7, 9, 15, // Boishakh, Eid, Falgun, Bijoy
   8, 18, 13, 17, 12, 10, 20, 24, 16, 19, // Shapla, Rickshaw Art, Kash Phul, Jamdani, Krishnachura, Monsoon, Chithi, Mountains, Nakshi Kantha, Cha Bagan
 ];
@@ -280,7 +280,7 @@ export const THEME_ORDER = [
 export function getThemeGallery(): ThemeEntry[] {
   const info: Record<number, [string, string | undefined]> = {
     1: ['The HopeChat pink. Follows light and dark.', undefined],
-    2: ['Soft aurora on a dark sky, violet bubbles.', 'aurora-night'],
+    2: ['A cat on the roof under a big moon.', 'moon-cat'],
     3: ['A sailboat on a calm Padma morning.', 'padma'],
     4: ['Soft green sprigs, light and quiet.', 'mint'],
     5: ['Warm peach to rose at the end of the day.', 'sunset'],
@@ -291,7 +291,7 @@ export function getThemeGallery(): ThemeEntry[] {
     local(7, 'Festival', 'Eid', 'eid', '#0F4A42', '#12805F', 'Golden lanterns over a quiet mosque.', { dark: true, celebrate: 'eid' }),
     local(9, 'Festival', 'Falgun', 'falgun', '#FFEBB0', '#C2410C', 'Marigold garlands for spring.', { celebrate: 'petals' }),
     local(15, 'Festival', 'Bijoy', 'bijoy', '#0B6B47', '#C62839', 'The Martyrs’ Memorial against a red sun.', { dark: true, celebrate: 'confetti' }),
-    local(21, 'Classic', 'Bhalobasha', 'hearts', '#FFC4D6', '#FF4E8C', 'Hearts for the one you love.', { celebrate: 'hearts' }),
+    local(21, 'Classic', 'Bhalobasha', 'cuddle', '#FFE9DC', '#FF4E8C', 'Two cats close together under bagan bilash.', { celebrate: 'hearts' }),
     local(16, 'Bangla', 'Nakshi Kantha', 'nakshi', '#FBF4E8', '#A32740', 'Lotus and fish in running stitch.'),
     local(17, 'Bangla', 'Jamdani', 'jamdani', '#1D2A52', '#4A5FC1', 'Midnight cloth with a golden border.', { dark: true }),
     local(18, 'Bangla', 'Rickshaw Art', 'rickshaw', '#12665F', '#B4501A', 'Bold painted flowers from the back of a rickshaw.', { dark: true }),
@@ -304,7 +304,8 @@ export function getThemeGallery(): ThemeEntry[] {
     local(14, 'Nature', 'Jonaki', 'jonaki', '#12394B', '#1F7A5C', 'Fireflies over a sleeping village.', { dark: true }),
     local(19, 'Nature', 'Cha Bagan', 'cha', '#EAF6E6', '#3B6E2C', 'Morning light on the tea hills of Sylhet.'),
     local(24, 'Nature', 'Mountains', 'mountains', '#C9DDEE', '#2F5F8F', 'Snow peaks and pine woods at dawn.'),
-    local(22, 'Classic', 'Space', 'space', '#090B1E', '#6D4FD8', 'Stars and a ringed planet.', { dark: true }),
+    local(25, 'Classic', 'Biral', 'biral', '#FFF7EE', '#BC5357', 'Sleepy cats, flowers and yarn.'),
+    local(22, 'Classic', 'Space', 'star-cats', '#101C44', '#3565D8', 'Two cats watching the Milky Way.', { dark: true }),
     local(23, 'Classic', 'City Night', 'city', '#33306B', '#9C3F7E', 'Lit windows after dark.', { dark: true }),
   ];
   const place = (id: number) => { const i = THEME_ORDER.indexOf(id); return i < 0 ? THEME_ORDER.length : i; };

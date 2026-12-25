@@ -13,6 +13,10 @@ export type Wallpaper = { id: string; name: string; group: WallpaperGroup; dark:
 export const WALLPAPERS: Wallpaper[] = [
   { id: 'classic', name: 'Classic', group: 'Popular', dark: false, night: 'classic-dark', source: require('../../assets/wallpapers/classic.jpg'), thumb: require('../../assets/wallpapers/thumbs/classic.jpg') },
   { id: 'classic-dark', name: 'Classic Dark', group: 'Popular', dark: true, source: require('../../assets/wallpapers/classic-dark.jpg'), thumb: require('../../assets/wallpapers/thumbs/classic-dark.jpg') },
+  { id: 'moon-cat', name: 'Moon Cat', group: 'Popular', dark: true, source: require('../../assets/wallpapers/moon-cat.jpg'), thumb: require('../../assets/wallpapers/thumbs/moon-cat.jpg') },
+  { id: 'cuddle', name: 'Bagan Bilash', group: 'Popular', dark: false, source: require('../../assets/wallpapers/cuddle.jpg'), thumb: require('../../assets/wallpapers/thumbs/cuddle.jpg') },
+  { id: 'star-cats', name: 'Star Cats', group: 'Popular', dark: true, source: require('../../assets/wallpapers/star-cats.jpg'), thumb: require('../../assets/wallpapers/thumbs/star-cats.jpg') },
+  { id: 'biral', name: 'Biral', group: 'Popular', dark: false, source: require('../../assets/wallpapers/biral.jpg'), thumb: require('../../assets/wallpapers/thumbs/biral.jpg') },
   { id: 'meadow', name: 'Meadow', group: 'Popular', dark: false, source: require('../../assets/wallpapers/meadow.jpg'), thumb: require('../../assets/wallpapers/thumbs/meadow.jpg') },
   { id: 'sky', name: 'Sky', group: 'Popular', dark: false, source: require('../../assets/wallpapers/sky.jpg'), thumb: require('../../assets/wallpapers/thumbs/sky.jpg') },
   { id: 'hearts', name: 'Hearts', group: 'Popular', dark: false, source: require('../../assets/wallpapers/hearts.jpg'), thumb: require('../../assets/wallpapers/thumbs/hearts.jpg') },

@@ -21,7 +21,7 @@ describe('chat wallpapers', () => {
   });
   it('white text stays readable on every theme bubble except the brand pink', () => {
     const lum = (h: string) => { const [r, g, b] = [1, 3, 5].map(i => { const v = parseInt(h.slice(i, i + 2), 16) / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
-    for (const t of getThemeGallery()) if (t.id > 5 && t.outgoing !== '#FF4E8C') expect(1.05 / (lum(t.outgoing) + 0.05)).toBeGreaterThan(4.5);
+    for (const t of getThemeGallery()) if ((t.id > 5 || t.id === 2) && t.outgoing !== '#FF4E8C') expect(1.05 / (lum(t.outgoing) + 0.05)).toBeGreaterThan(4.5);
   });
   it('themes come in the chosen order, each placed once, with the default first', () => {
     expect(getThemeGallery().map(t => t.id)).toEqual(THEME_ORDER);
