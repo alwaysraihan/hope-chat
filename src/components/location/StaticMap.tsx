@@ -34,7 +34,7 @@ function StaticMap({ coords, width, height, live, ended }: { coords: LatLng; wid
       {ended ? <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: isDark ? 'rgba(0,0,0,0.35)' : 'rgba(255,255,255,0.5)' }} /> : null}
       {live ? <View style={{ position: 'absolute', left: width / 2 - 22, top: height / 2 - 22, width: 44, height: 44 }}><Waves size={44} color="#FF4E8C" times={6} /></View> : null}
       <DroppingPin id={live ? 'live' : `${coords.lat},${coords.lng}`} style={{ position: 'absolute', left: width / 2 - 14, top: height / 2 - 34 }} />
-      <Text style={{ position: 'absolute', right: 0, bottom: 0, fontSize: 9, paddingHorizontal: 4, color: '#333', backgroundColor: 'rgba(255,255,255,0.75)' }}>{MAP_ATTRIBUTION}</Text>
+      <Text maxFontSizeMultiplier={1} style={{ position: 'absolute', left: 8, bottom: 4, fontSize: 8.5, fontWeight: '500', color: isDark ? '#E4E4E8' : '#4B4F58', textShadowColor: isDark ? '#000' : '#fff', textShadowRadius: 3 }}>{MAP_ATTRIBUTION}</Text>
     </View>
   );
 }

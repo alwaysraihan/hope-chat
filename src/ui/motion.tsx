@@ -174,7 +174,7 @@ export function Segments<K extends string>({ items, value, onChange }: { items: 
   useEffect(() => { x.value = withSpring(at, SPRING.settle); }, [at, x]);
   const slid = useAnimatedStyle(() => ({ transform: [{ translateX: x.value * each }] }));
   return (
-    <View accessibilityRole="tablist" onLayout={e => setW(e.nativeEvent.layout.width)} style={[styles.track, { backgroundColor: c.surface2 }]}>
+    <View accessibilityRole="tablist" onLayout={e => setW(e.nativeEvent.layout.width)} style={styles.track}>
       {each ? <Animated.View style={[styles.thumb, { width: each, backgroundColor: c.cardBg }, slid]} /> : null}
       {items.map(i => (
         <Pressable key={i.key} testID={i.testID} onPress={() => { if (i.key !== value) { haptic('select'); onChange(i.key); } }} accessibilityRole="tab" accessibilityState={{ selected: i.key === value }} style={styles.segment}>
@@ -186,7 +186,8 @@ export function Segments<K extends string>({ items, value, onChange }: { items: 
 }
 
 const styles = StyleSheet.create({
-  track: { flexDirection: 'row', height: 42, borderRadius: 21, padding: 4, marginHorizontal: 14, marginTop: 8, marginBottom: 6 },
+  // Not a theme colour: over a chat's wallpaper those turn almost white, and the chosen part would not show.
+  track: { backgroundColor: 'rgba(120,120,128,0.16)', flexDirection: 'row', height: 42, borderRadius: 21, padding: 4, marginHorizontal: 14, marginTop: 8, marginBottom: 6 },
   thumb: { position: 'absolute', left: 4, top: 4, bottom: 4, borderRadius: 17, shadowColor: '#000', shadowOpacity: 0.1, shadowRadius: 4, shadowOffset: { width: 0, height: 2 }, elevation: 2 },
   segment: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   center: { alignItems: 'center', justifyContent: 'center' },

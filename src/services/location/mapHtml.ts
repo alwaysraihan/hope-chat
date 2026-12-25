@@ -44,7 +44,7 @@ export function mapHtml(center: LatLng, mode: 'pick' | 'view', dark: boolean, sh
 <link rel="stylesheet" href="${LEAFLET_CSS}" integrity="${CSS_SRI}" crossorigin="anonymous">
 <style>
 html,body,#map{height:100%;margin:0;background:${dark ? '#17171a' : '#eef0f3'}}
-${dark ? '.leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.9) contrast(.9)}.leaflet-control-attribution{background:rgba(0,0,0,.6)!important;color:#bbb}.leaflet-control-attribution a{color:#ddd!important}' : ''}
+${dark ? '.leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.9) contrast(.9)}' : ''}
 .me{width:16px;height:16px;border-radius:50%;background:#FF4E8C;border:3px solid #fff;box-shadow:0 1px 6px rgba(0,0,0,.4)}
 .pin{width:28px;height:28px;border-radius:50% 50% 50% 0;background:#FF4E8C;border:3px solid #fff;box-sizing:border-box;transform:rotate(-45deg);box-shadow:0 2px 8px rgba(0,0,0,.35)}
 .me,.live{position:relative}
@@ -54,6 +54,8 @@ ${dark ? '.leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.9) 
 @keyframes wave{0%{transform:scale(.8);opacity:.45}100%{transform:scale(3);opacity:0}}
 @media (prefers-reduced-motion:reduce){.me:before,.live:before{animation:none}}
 .leaflet-bottom{margin-bottom:${MAP_PANEL_OVERLAP}px}
+.leaflet-control-attribution{background:none!important;margin:0 0 3px 10px!important;padding:0!important}
+.leaflet-control-attribution a{color:${dark ? '#c9c9ce' : '#5b5f68'}!important;font:500 10px -apple-system,Roboto,sans-serif;text-decoration:none!important;text-shadow:0 0 2px ${dark ? '#000' : '#fff'},0 0 2px ${dark ? '#000' : '#fff'},0 0 3px ${dark ? '#000' : '#fff'}}
 .pin:after{content:'';position:absolute;left:7px;top:7px;width:8px;height:8px;border-radius:50%;background:#fff}
 </style></head><body><div id="map"></div>
 <script src="${LEAFLET_JS}" integrity="${JS_SRI}" crossorigin="anonymous"></script>
@@ -63,7 +65,7 @@ function post(m){window.ReactNativeWebView&&window.ReactNativeWebView.postMessag
 if(!window.L){post({type:'error'});return}
 var pick=${mode === 'pick'};
 var map=L.map('map',{zoomControl:false}).setView([${lat},${lng}],16);
-map.attributionControl.setPrefix(false);
+map.attributionControl.setPrefix(false).setPosition('bottomleft');
 L.tileLayer('${MAP_TILE_URL}',{maxZoom:19,attribution:'<a href="${ATTRIBUTION_URL}">${MAP_ATTRIBUTION}</a>'}).addTo(map);
 var ring=L.circle([${lat},${lng}],{radius:${acc},color:'#FF4E8C',weight:1,opacity:.5,fillOpacity:.12,interactive:false}).addTo(map);
 var mark=L.marker([${lat},${lng}],{interactive:false,keyboard:false,icon:L.divIcon(pick?{className:'',html:'<div class="me"></div>',iconSize:[22,22],iconAnchor:[11,11]}:{className:'',html:'<div${live ? ' class="live"' : ''}><div class="pin"></div></div>',iconSize:[28,28],iconAnchor:[14,34]})}).addTo(map);

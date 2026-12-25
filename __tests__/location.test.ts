@@ -125,7 +125,7 @@ describe('map WebView', () => {
     ]);
     expect(html).toContain("default-src 'none'");
     expect(html).toContain("img-src https://tile.openstreetmap.org data:; connect-src 'none'");
-    expect(html).toContain('© OpenStreetMap contributors');
+    expect(html).toContain('© OpenStreetMap');
   });
 });
 

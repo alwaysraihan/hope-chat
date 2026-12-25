@@ -7,10 +7,11 @@ export type LatLng = { lat: number; lng: number; accuracy?: number };
 /**
  * Raster tiles. tile.openstreetmap.org is fine for light use only (policy: identify the app, show attribution,
  * no bulk fetching). For real production traffic point MAP_TILE_URL at a tile provider and set MAP_ATTRIBUTION
- * to what it requires. The attribution must stay visible on every map, full size or preview.
+ * to what it requires. The attribution must stay visible on every map, full size or preview: the tile policy forbids
+ * covering it or putting it behind a button. It may be quiet, so it is small text without a box.
  */
 export const MAP_TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
-export const MAP_ATTRIBUTION = '© OpenStreetMap contributors';
+export const MAP_ATTRIBUTION = '© OpenStreetMap';
 export const TILE_HEADERS = { 'User-Agent': 'HopeChat/1.0 (mobile chat app)', Referer: 'https://hopenity.com/' };
 
 const valid = (lat: number, lng: number) => Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;

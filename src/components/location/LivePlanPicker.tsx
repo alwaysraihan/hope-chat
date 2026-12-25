@@ -1,8 +1,9 @@
 import React from 'react';
-import { Text, View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
 import { Minus, Plus } from 'lucide-react-native';
 import { useColors } from '../../context/ThemeContext';
 import { useLanguage } from '../../context/LanguageContext';
+import { Chip } from '../../ui';
 import { Bump, Press } from '../../ui/motion';
 import { useT } from '../../hooks/useT';
 import { CUSTOM_LIVE_MAX, CUSTOM_LIVE_MIN, LIVE_PLANS, customPlan, type LivePlan } from '../../services/v2/interactive';
@@ -26,20 +27,6 @@ export default function LivePlanPicker({ plan, custom, onPlan, onCustom }: {
   const hours = Math.floor(total / 60);
   const minutes = total % 60;
 
-  const chip = (key: string, text: string, on: boolean, onPress: () => void) => (
-    <Press
-      scale={0.94}
-      feel="select"
-      key={key}
-      onPress={onPress}
-      accessibilityRole="radio"
-      accessibilityState={{ selected: on }}
-      style={{ minWidth: '22%', flexGrow: 1, minHeight: 44, borderRadius: 14, paddingHorizontal: 6, borderWidth: 1.5, borderColor: on ? c.primary : c.background, backgroundColor: on ? 'rgba(255,78,140,0.12)' : c.background, alignItems: 'center', justifyContent: 'center' }}
-    >
-      <Text numberOfLines={1} style={{ color: on ? c.primary : c.textPrimary, fontWeight: '700', fontSize: 13 }}>{text}</Text>
-    </Press>
-  );
-
   const stepper = (name: string, value: number, step: number) => {
     const set = (by: number) => onCustom(customPlan(clamp(total + by)));
     const button = (by: number, Icon: typeof Plus, says: string) => {
@@ -51,7 +38,7 @@ export default function LivePlanPicker({ plan, custom, onPlan, onCustom }: {
       );
     };
     return (
-      <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', borderRadius: 14, backgroundColor: c.background }}>
+      <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', borderRadius: 14, backgroundColor: c.cardBg }}>
         {button(-step, Minus, t.loc_less)}
         <View style={{ flex: 1, alignItems: 'center' }}>
           <Bump value={value}><Text style={{ color: c.textPrimary, fontSize: 17, fontWeight: '700', fontVariant: ['tabular-nums'] }}>{num(value)}</Text></Bump>
@@ -63,11 +50,12 @@ export default function LivePlanPicker({ plan, custom, onPlan, onCustom }: {
   };
 
   return (
-    <View style={{ gap: 8 }}>
-      <View accessibilityRole="radiogroup" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-        {LIVE_PLANS.map(p => chip(p.id, label(p), !custom && plan.id === p.id, () => onPlan(p)))}
-        {chip('custom', t.loc_custom, custom, () => onCustom(customPlan(clamp(Math.round(total / STEP) * STEP))))}
-      </View>
+    <View style={{ gap: 12 }}>
+      {/* One line that slides, edge to edge: the last one cut off shows there is more. */}
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityRole="radiogroup" style={{ marginHorizontal: -16 }} contentContainerStyle={{ gap: 8, paddingHorizontal: 16 }}>
+        {LIVE_PLANS.map(p => <Chip key={p.id} label={label(p)} active={!custom && plan.id === p.id} onPress={() => onPlan(p)} />)}
+        <Chip label={t.loc_custom} active={custom} onPress={() => onCustom(customPlan(clamp(Math.round(total / STEP) * STEP)))} />
+      </ScrollView>
       {custom ? (
         <View style={{ flexDirection: 'row', gap: 8 }}>
           {stepper(t.loc_hours, hours, 60)}
