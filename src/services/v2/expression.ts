@@ -262,42 +262,56 @@ const local = (id: number, group: ThemeGroup, name: string, wallpaper: string, b
 });
 
 /**
+ * The order people see. Everyday looks come first, then the festivals, then the rest of Bangladesh.
+ * Neighbours differ in colour, and light and dark take turns, so each swipe feels new. Ids are saved
+ * in chats: move them here, never renumber them.
+ */
+export const THEME_ORDER = [
+  1, 21, 2, 5, 3, 22, 11, 14, 4, 23, // Default, Bhalobasha, Night, Sunset, Ocean, Space, Shiuli, Jonaki, Mint, City Night
+  6, 7, 9, 15, // Boishakh, Eid, Falgun, Bijoy
+  8, 18, 13, 17, 12, 10, 20, 24, 16, 19, // Shapla, Rickshaw Art, Kash Phul, Jamdani, Krishnachura, Monsoon, Chithi, Mountains, Nakshi Kantha, Cha Bagan
+];
+
+/**
  * Gallery list. The server stores the id as text and shares it with everyone in the chat; an app that
  * does not know an id shows the plain background. Every outgoing colour carries white text.
+ * Comes back in THEME_ORDER.
  */
 export function getThemeGallery(): ThemeEntry[] {
   const info: Record<number, [string, string | undefined]> = {
     1: ['The HopeChat pink. Follows light and dark.', undefined],
     2: ['Soft aurora on a dark sky, violet bubbles.', 'aurora-night'],
     3: ['A sailboat on a calm Padma morning.', 'padma'],
-    4: ['Fresh, light and quiet.', 'mint'],
+    4: ['Soft green sprigs, light and quiet.', 'mint'],
     5: ['Warm peach to rose at the end of the day.', 'sunset'],
   };
-  return [
+  const all = [
     ...getThemePreviews().map((t): ThemeEntry => ({ ...t, group: t.id === 3 || t.id === 5 ? 'Nature' : 'Classic', description: info[t.id]?.[0] ?? '', wallpaper: info[t.id]?.[1] })),
     local(6, 'Festival', 'Boishakh', 'boishakh', '#FFF1DF', '#B3142D', 'Alpona, an owl mask and paper pennants.', { celebrate: 'confetti' }),
-    local(7, 'Festival', 'Eid', 'eid', '#0F4A42', '#8A6414', 'Crescent, lanterns and a deep green night.', { dark: true, celebrate: 'eid' }),
-    local(9, 'Festival', 'Falgun', 'falgun', '#FFEBB0', '#92400E', 'Marigold garlands for spring.', { celebrate: 'petals' }),
-    local(15, 'Festival', 'Bijoy', 'bijoy', '#0B6B47', '#8A6414', 'A red sun over green fields for Victory Day.', { dark: true, celebrate: 'confetti' }),
-    local(21, 'Festival', 'Bhalobasha', 'hearts', '#FFC4D6', '#B4232F', 'Hearts for the one you love.', { celebrate: 'hearts' }),
-    local(16, 'Bangla', 'Nakshi Kantha', 'nakshi', '#FBF4E8', '#A32740', 'Rows of running stitch around a lotus.'),
-    local(17, 'Bangla', 'Jamdani', 'jamdani', '#1D2A52', '#4A5FC1', 'Woven flowers on midnight cloth.', { dark: true }),
+    local(7, 'Festival', 'Eid', 'eid', '#0F4A42', '#12805F', 'Golden lanterns over a quiet mosque.', { dark: true, celebrate: 'eid' }),
+    local(9, 'Festival', 'Falgun', 'falgun', '#FFEBB0', '#C2410C', 'Marigold garlands for spring.', { celebrate: 'petals' }),
+    local(15, 'Festival', 'Bijoy', 'bijoy', '#0B6B47', '#C62839', 'The Martyrs’ Memorial against a red sun.', { dark: true, celebrate: 'confetti' }),
+    local(21, 'Classic', 'Bhalobasha', 'hearts', '#FFC4D6', '#FF4E8C', 'Hearts for the one you love.', { celebrate: 'hearts' }),
+    local(16, 'Bangla', 'Nakshi Kantha', 'nakshi', '#FBF4E8', '#A32740', 'Lotus and fish in running stitch.'),
+    local(17, 'Bangla', 'Jamdani', 'jamdani', '#1D2A52', '#4A5FC1', 'Midnight cloth with a golden border.', { dark: true }),
     local(18, 'Bangla', 'Rickshaw Art', 'rickshaw', '#12665F', '#B4501A', 'Bold painted flowers from the back of a rickshaw.', { dark: true }),
     local(20, 'Bangla', 'Chithi', 'chithi', '#FBF3E4', '#8A4B2A', 'Letter paper with little drawings.'),
     local(8, 'Nature', 'Shapla', 'shapla', '#CDE8DD', '#0F766E', 'Water lilies on a still pond.'),
-    local(10, 'Nature', 'Monsoon', 'monsoon', '#40566B', '#1B6A8C', 'Soft rain over dark hills.', { dark: true }),
-    local(11, 'Nature', 'Shiuli', 'shiuli', '#FFE0E9', '#A8124F', 'Autumn shiuli scattered on pink.', { celebrate: 'petals' }),
-    local(12, 'Nature', 'Krishnachura', 'krishnachura', '#FFEBDD', '#2F6B2A', 'Flame-red blossoms of early summer.', { celebrate: 'petals' }),
+    local(10, 'Nature', 'Monsoon', 'monsoon', '#40566B', '#1273A8', 'Kadam flowers in the soft rain.', { dark: true }),
+    local(11, 'Nature', 'Shiuli', 'shiuli', '#FFE0E9', '#FF4E8C', 'Autumn shiuli scattered on pink.', { celebrate: 'petals' }),
+    local(12, 'Nature', 'Krishnachura', 'krishnachura', '#FFEBDD', '#C8321C', 'Flame-red blossoms of early summer.', { celebrate: 'petals' }),
     local(13, 'Nature', 'Kash Phul', 'kash', '#BFE0F8', '#1D64A8', 'White kash under a clear autumn sky.'),
     local(14, 'Nature', 'Jonaki', 'jonaki', '#12394B', '#1F7A5C', 'Fireflies over a sleeping village.', { dark: true }),
     local(19, 'Nature', 'Cha Bagan', 'cha', '#EAF6E6', '#3B6E2C', 'Morning light on the tea hills of Sylhet.'),
-    local(24, 'Nature', 'Mountains', 'mountains', '#C9DDEE', '#2F5F8F', 'Blue ridges fading into the dawn.'),
+    local(24, 'Nature', 'Mountains', 'mountains', '#C9DDEE', '#2F5F8F', 'Snow peaks and pine woods at dawn.'),
     local(22, 'Classic', 'Space', 'space', '#090B1E', '#6D4FD8', 'Stars and a ringed planet.', { dark: true }),
     local(23, 'Classic', 'City Night', 'city', '#33306B', '#9C3F7E', 'Lit windows after dark.', { dark: true }),
   ];
+  const place = (id: number) => { const i = THEME_ORDER.indexOf(id); return i < 0 ? THEME_ORDER.length : i; };
+  return all.sort((a, b) => place(a.id) - place(b.id));
 }
 
-export const THEME_FILTERS: Array<'All' | ThemeGroup> = ['All', 'Festival', 'Bangla', 'Nature', 'Classic'];
+export const THEME_FILTERS: Array<'All' | ThemeGroup> = ['All', 'Classic', 'Nature', 'Bangla', 'Festival'];
 export function filterThemes(list: ThemeEntry[], group: 'All' | ThemeGroup): ThemeEntry[] {
   return group === 'All' ? list : list.filter(t => t.group === group);
 }

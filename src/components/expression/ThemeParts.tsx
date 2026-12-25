@@ -42,7 +42,7 @@ export function viewLook(app: AppColors, isDark: boolean, themes: ThemeEntry[], 
 }
 
 /** Designs whose best part is low in the picture. */
-const LOW = new Set(['kash', 'bijoy', 'cha', 'mountains', 'city'].map(id => WALLPAPERS.find(w => w.id === id)?.source));
+const LOW = new Set(['kash', 'bijoy', 'cha', 'mountains', 'city', 'shapla', 'jamdani', 'sunset', 'padma'].map(id => WALLPAPERS.find(w => w.id === id)?.source));
 
 /** The picture or colour of a look, with its blur and dim. The large one has the size it gets in the chat. */
 export function Backdrop({ look, small }: { look: LookView; small?: boolean }) {
@@ -50,7 +50,7 @@ export function Backdrop({ look, small }: { look: LookView; small?: boolean }) {
   const src = small ? look.thumb : look.source;
   return (
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: look.bg, overflow: 'hidden' }]}>
-      {src != null ? <Image source={src} style={small ? COVER : [styles.real, { height }, LOW.has(look.source as number) ? styles.low : styles.high]} resizeMode="cover" blurRadius={small ? look.blur / 4 : look.blur} fadeDuration={0} /> : null}
+      {src != null ? <Image source={src} style={small && typeof src !== 'number' ? COVER : [styles.real, small ? styles.whole : { height }, LOW.has(look.source as number) ? styles.low : styles.high]} resizeMode="cover" blurRadius={small ? look.blur / 4 : look.blur} fadeDuration={0} /> : null}
       {look.dim > 0 ? <View style={[COVER, { backgroundColor: `rgba(0,0,0,${look.dim / 100})` }]} /> : null}
     </View>
   );
@@ -269,6 +269,8 @@ export function Dial({ label, value, max, step = 5, unit = '%', onChange }: { la
 const lift = { shadowColor: '#000', shadowOpacity: 0.16, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 4 };
 const styles = StyleSheet.create({
   real: { position: 'absolute', left: 0, width: '100%' },
+  /** The shape of our own pictures, so a tile shows the chosen end instead of the middle. */
+  whole: { height: undefined, aspectRatio: 1080 / 2340 },
   high: { top: 0 },
   low: { bottom: 0 },
   chat: { position: 'absolute', left: 14, right: 14, bottom: 52, gap: 6 },

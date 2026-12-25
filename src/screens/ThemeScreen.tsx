@@ -81,13 +81,7 @@ const ThemeScreen = ({ navigation, route }: { navigation: any; route?: any }) =>
     });
   }, [conversationId]);
 
-  const gallery = useMemo(() => {
-    const all = getThemeGallery();
-    const order = THEME_FILTERS.slice(1).filter(g => g !== 'Classic');
-    const classic = all.filter(t => t.group === 'Classic');
-    // The default first, then the festivals and the rest by group.
-    return [...classic.slice(0, 1), ...order.flatMap(g => all.filter(t => t.group === g)), ...classic.slice(1)];
-  }, []);
+  const gallery = useMemo(() => getThemeGallery(), []);
   const [previewId, setPreviewId] = useState(selectedTheme || 1);
   const [filter, setFilter] = useState<'All' | ThemeGroup>('All');
   const [undo, setUndo] = useState<{ label: string } | null>(null);
