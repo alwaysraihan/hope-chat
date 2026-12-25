@@ -39,6 +39,7 @@ import {
   notifyPeerCallRejected,
 } from '../services/invitePeerToHopeChatCall';
 import {
+  isCallAnswered,
   isCallCancelled,
   markCallAnswered,
   markCallCancelled,
@@ -247,7 +248,7 @@ const IncomingCallScreen: React.FC<Props> = ({ navigation, route }) => {
   // Stop ringing on our own schedule if no cancel signal ever lands.
   useEffect(() => {
     const t = setTimeout(() => {
-      if (acceptedRef.current) return;
+      if (acceptedRef.current || isCallAnswered(liveKitRoom, sentAtMs)) return;
       stopIncomingCallRingtone();
       Vibration.cancel();
       void cancelAndroidIncomingCallNotification();
@@ -287,7 +288,8 @@ const IncomingCallScreen: React.FC<Props> = ({ navigation, route }) => {
 
   useEffect(() => {
     const sub = navigation.addListener('beforeRemove', () => {
-      if (acceptedRef.current) return;
+      // Answered here, on this screen or on the phone's own call screen.
+      if (acceptedRef.current || isCallAnswered(liveKitRoom, sentAtMs)) return;
       // Taken on another of this person's devices: not a missed call.
       if (liveKitRoom && wasCallHandledElsewhere(liveKitRoom, sentAtMs)) return;
       if (conversationId?.trim() && callerId?.trim()) {

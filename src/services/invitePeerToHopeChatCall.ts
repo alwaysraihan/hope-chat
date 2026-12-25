@@ -151,6 +151,32 @@ export async function notifyCallRinging(params: {
   }
 }
 
+/**
+ * Is this call still ringing for me? A phone woken by a push may have missed the "caller hung up"
+ * signal, which went out before it was connected. Null when unknown (no network, older server).
+ */
+export async function readRingStatus(params: {
+  token: string | null | undefined;
+  liveKitRoom: string;
+  sentAtMs?: number;
+}): Promise<'ringing' | 'over' | 'answered' | 'declined' | null> {
+  const auth = params.token ? bearer(params.token) : '';
+  if (!auth || !params.liveKitRoom) return null;
+  try {
+    const base = API_BASE_URL.replace(/\/+$/, '');
+    const res = await fetch(`${base}/api/v1/chats/hopechat-call-status`, {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json', Authorization: auth },
+      body: JSON.stringify({ liveKitRoom: params.liveKitRoom, sentAt: params.sentAtMs }),
+    });
+    if (!res.ok) return null;
+    const status = (await res.json())?.responseObject?.status;
+    return ['ringing', 'over', 'answered', 'declined'].includes(status) ? status : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Emitted when a call is answered here, so an iPhone's own CallKit ring for it stops too. */
 export const CALL_TAKEN_HERE_EVENT = 'hopechat:call_taken_here_v1';
 

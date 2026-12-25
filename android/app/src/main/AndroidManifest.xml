@@ -45,6 +45,9 @@
   <uses-permission android:name="android.permission.WAKE_LOCK" />
 
   <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+  <!-- Lets a ringing call show even when the person turned notifications off
+       (HopeChatIncomingCall.kt). No runtime prompt. -->
+  <uses-permission android:name="android.permission.MANAGE_OWN_CALLS" />
 
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
@@ -118,6 +121,30 @@
       android:exported="false"
       android:foregroundServiceType="microphone|camera"
       tools:replace="android:foregroundServiceType" />
+
+    <!-- Incoming calls while the app is closed: rings before JavaScript has started. -->
+    <receiver
+      android:name=".HopeChatCallPushReceiver"
+      android:exported="true"
+      android:permission="com.google.android.c2dm.permission.SEND">
+      <intent-filter>
+        <action android:name="com.google.android.c2dm.intent.RECEIVE" />
+      </intent-filter>
+    </receiver>
+    <receiver
+      android:name=".HopeChatCallActionReceiver"
+      android:exported="false" />
+    <service
+      android:name=".HopeChatCallDeclineService"
+      android:exported="false" />
+    <service
+      android:name=".HopeChatConnectionService"
+      android:exported="true"
+      android:permission="android.permission.BIND_TELECOM_CONNECTION_SERVICE">
+      <intent-filter>
+        <action android:name="android.telecom.ConnectionService" />
+      </intent-filter>
+    </service>
 
     <activity
       android:name=".MainActivity"

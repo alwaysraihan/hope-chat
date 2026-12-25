@@ -2,10 +2,9 @@
  * Call-reliability guard — detects device-level settings that silently break
  * incoming calls when the app is backgrounded/killed.
  *
- * Only ONE condition prompts the user: notifications disabled — without them
- * Android cannot show the full-screen incoming-call UI from the background at
- * all, so there is no code-level workaround. (Foreground calls still work via
- * socket.)
+ * Only ONE condition prompts the user: notifications disabled. Calls still ring
+ * then (Android: HopeChatIncomingCall.kt, iPhone: CallKit), but messages stay
+ * silent, so the prompt talks about messages only.
  *
  * Battery-optimization / OEM power-manager prompts were deliberately REMOVED
  * (2026-07): they fired for nearly every user (battery optimization is on by
@@ -107,7 +106,7 @@ export async function ensureCallReliability(): Promise<void> {
         kind: 'notifications',
         title: 'Turn on notifications',
         message:
-          'Notifications are off, so HopeChat can’t ring when the app is closed. Turn them on to never miss a call or message.',
+          'Notifications are off, so you won’t see new messages while HopeChat is closed. Turn them on to never miss one.',
       });
     }
   } catch {

@@ -4,6 +4,7 @@ import React_RCTAppDelegate
 import ReactAppDependencyProvider
 import livekit_react_native
 import RNBootSplash
+import CallKit
 import PushKit
 import StoreKit
 // RNCallKeep / RNVoipPushNotification are exposed via hopeChat-Bridging-Header.h
@@ -14,6 +15,7 @@ import FirebaseCore
 @main
 class AppDelegate: UIResponder, UIApplicationDelegate, PKPushRegistryDelegate {
   var voipRegistry: PKPushRegistry?
+  private let callObserver = CXCallObserver()
 
   /**
    * CallKit is not allowed in China (MIIT; App Review guideline 5). Off when the
@@ -62,13 +64,14 @@ class AppDelegate: UIResponder, UIApplicationDelegate, PKPushRegistryDelegate {
     let callKitAllowed = AppDelegate.computeCallKitAllowed()
     UserDefaults.standard.set(callKitAllowed, forKey: AppDelegate.callKitAllowedKey)
     if callKitAllowed {
-      // CallKit reads the settings JS saved last time; a VoIP push can arrive
-      // before JS runs after an update, so add the ringtone here too.
-      let key = "RNCallKeepSettings"
-      if var settings = UserDefaults.standard.dictionary(forKey: key) {
-        settings["ringtoneSound"] = "hc_ringtone.caf"
-        UserDefaults.standard.set(settings, forKey: key)
-      }
+      // Before any push: without its settings CallKit shows nothing, and iOS ends an app that takes
+      // a VoIP push without showing a call. Answers given before JS runs are kept for it.
+      RNCallKeep.setup([
+        "appName": "HopeChat",
+        "supportsVideo": true,
+        "includesCallsInRecents": true,
+        "ringtoneSound": "hc_ringtone.caf",
+      ])
       let registry = PKPushRegistry(queue: DispatchQueue.main)
       registry.delegate = self
       registry.desiredPushTypes = [.voIP]
@@ -94,8 +97,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate, PKPushRegistryDelegate {
    * Apple requires CallKit to be told about an incoming call SYNCHRONOUSLY,
    * before this method returns (or `completion()` is called) — skipping this,
    * or being late enough times, gets VoIP push delivery throttled or revoked
-   * for the app. `uuid`/`callerName`/`handle` are whatever the backend's
-   * call-invite payload put in the push (see the backend's direct-APNs VoIP
+   * for the app. None of this needs notification permission.
+   * `uuid`/`callerName`/`handle` are whatever the backend's call-invite payload put in the push (see the backend's direct-APNs VoIP
    * send path), not derived here.
    */
   func pushRegistry(
@@ -110,16 +113,16 @@ class AppDelegate: UIResponder, UIApplicationDelegate, PKPushRegistryDelegate {
       return
     }
     let dict = payload.dictionaryPayload
-    let uuid = (dict["uuid"] as? String) ?? UUID().uuidString
+    // CallKit takes a real UUID only; anything else would mean no call shown.
+    let uuid = (dict["uuid"] as? String).flatMap { UUID(uuidString: $0) } ?? UUID()
     let callerName = (dict["callerName"] as? String) ?? "Incoming call"
     let handle = (dict["handle"] as? String) ?? callerName
     let hasVideo = (dict["hasVideo"] as? Bool) ?? false
 
-    RNVoipPushNotificationManager.addCompletionHandler(uuid, completionHandler: completion)
     RNVoipPushNotificationManager.didReceiveIncomingPush(with: payload, forType: type.rawValue)
 
     RNCallKeep.reportNewIncomingCall(
-      uuid,
+      uuid.uuidString,
       handle: handle,
       handleType: "generic",
       hasVideo: hasVideo,
@@ -130,15 +133,35 @@ class AppDelegate: UIResponder, UIApplicationDelegate, PKPushRegistryDelegate {
       supportsUngrouping: false,
       fromPushKit: true,
       payload: dict,
-      withCompletionHandler: nil
+      withCompletionHandler: completion
     )
+
+    // Rings on its own from here. React Native starts alongside, so that Answer has a call to join
+    // and the caller hanging up is heard.
+    let app = UIApplication.shared
+    var task = UIBackgroundTaskIdentifier.invalid
+    let endTask = {
+      guard task != .invalid else { return }
+      app.endBackgroundTask(task)
+      task = .invalid
+    }
+    task = app.beginBackgroundTask(withName: "incoming-call", expirationHandler: endTask)
+    ReactNativeHost.shared.startWithoutWindow()
+
+    // The caller gives up after a minute; the ring must not outlive that when no signal gets here.
+    DispatchQueue.main.asyncAfter(deadline: .now() + 60) { [weak self] in
+      let stillRinging = self?.callObserver.calls.contains {
+        $0.uuid == uuid && !$0.hasConnected && !$0.hasEnded
+      } ?? false
+      if stillRinging {
+        RNCallKeep.endCall(withUUID: uuid.uuidString, reason: Int32(CXCallEndedReason.unanswered.rawValue))
+      }
+      endTask()
+    }
   }
 }
 
 class ReactNativeDelegate: RCTDefaultReactNativeFactoryDelegate {
-  var window: UIWindow?
-  var reactNativeFactory: RCTReactNativeFactory?
-
   @objc func customizeRootView(_ rootView: RCTRootView) {
     RNBootSplash.initWithStoryboard("BootSplash", rootView: rootView)
     // The app's own light or dark setting arrives while the splash is up: keep the look iOS launched with.

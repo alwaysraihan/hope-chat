@@ -1,8 +1,8 @@
 import { getApp } from '@react-native-firebase/app';
 import { getMessaging, setBackgroundMessageHandler } from '@react-native-firebase/messaging';
 import notifee, { EventType } from '@notifee/react-native';
-import { DeviceEventEmitter } from 'react-native';
-import { handleMessageNotificationAction } from '../notifications/notificationReply';
+import { AppRegistry, DeviceEventEmitter } from 'react-native';
+import { currentSession, handleMessageNotificationAction } from '../notifications/notificationReply';
 import { startIosReplyQueue } from '../notifications/iosReplyQueue';
 import { registerMessageNotificationCategory } from '../notifications/messageNotification';
 
@@ -18,9 +18,8 @@ import {
 } from '../notifications/messageNotification';
 
 import {
-  cancelAndroidIncomingCallNotification,
+  cancelAndroidRing,
   displayAndroidIncomingCallNotification,
-  ensureIncomingCallAndroidChannel,
   INCOMING_CALL_ANDROID_CHANNEL_ID,
 } from './androidIncomingCallUi';
 import {
@@ -39,11 +38,7 @@ import {
   setPendingOpenActiveCall,
 } from '../livekit/pendingCallScreenOpen';
 import {
-  startIncomingCallRingtone,
-  stopIncomingCallRingtone,
-  setPendingAutoAcceptData,
   setPendingRejectData,
-  clearPendingAutoAcceptData,
 } from './callRingtone';
 
 // ── Messaging notifications ───────────────────────────────────────────────────
@@ -100,11 +95,6 @@ notifee.onBackgroundEvent(async ({ type, detail }) => {
       detail.input,
     ).catch(() => false);
     if (handled) return;
-  }
-
-  if (type === EventType.DISMISSED) {
-    stopIncomingCallRingtone();
-    return;
   }
 
   if (__DEV__) {
@@ -166,71 +156,32 @@ notifee.onBackgroundEvent(async ({ type, detail }) => {
       return;
     }
 
-    if (actionId === 'reject') {
-      if (__DEV__) console.log('[HopeChat DEBUG][bg] REJECT pressed');
-      stopIncomingCallRingtone();
-      if (notifId) await notifee.cancelNotification(notifId);
-      const notifData = detail.notification?.data as Record<string, string> | undefined;
-      if (notifData) {
-        // Still record it, so the main app writes the missed-call row and clears
-        // any pending ring UI when it next opens.
-        try { setPendingRejectData(JSON.stringify(notifData)); } catch { /* noop */ }
+  }
+});
 
-        // ...but tell the SERVER right now. Decline has no launchActivity — the
-        // app is never brought up — so deferring this to "next foreground" left
-        // the caller ringing until the callee happened to open HopeChat, which
-        // is indistinguishable from the Decline button doing nothing.
-        const room = String(notifData.liveKitRoom ?? notifData.room ?? '').trim();
-        const token = store.getState().auth.token;
-        // Declining a group ring only stops this person's own phones: others can still answer.
-        if (room && notifData.isGroupCall === 'true') {
-          await notifyCallHandledHere({ token, liveKitRoom: room, outcome: 'declined' });
-        }
-        if (room && token && notifData.isGroupCall !== 'true') {
-          try {
-            await notifyCallEndedByRoom({ token, liveKitRoom: room });
-            if (__DEV__) console.log('[HopeChat DEBUG][bg] REJECT notifyCallEndedByRoom OK');
-          } catch (e) {
-            if (__DEV__) console.log('[HopeChat DEBUG][bg] REJECT notifyCallEndedByRoom FAILED', e);
-            /* best-effort — the pending record above is the fallback */
-          }
-        } else if (__DEV__) {
-          console.log('[HopeChat DEBUG][bg] REJECT skipped notifyCallEndedByRoom — missing room or token', { room, hasToken: !!token });
-        }
-      } else if (__DEV__) {
-        console.log('[HopeChat DEBUG][bg] REJECT — notification had no data payload');
-      }
-      return;
+// ── Decline on the call notification (Android) ─────────────────────────────────
+
+/**
+ * Started by HopeChatCallDeclineService. Declining never opens the app, so the caller is told from
+ * here, or they would keep ringing until this person happened to open HopeChat.
+ */
+AppRegistry.registerHeadlessTask('HopeChatCallDeclined', () => async (task: { json?: string }) => {
+  if (!task?.json) return;
+  try {
+    const data = JSON.parse(task.json) as Record<string, string>;
+    // Kept as well, so the app writes the missed-call row when it next opens.
+    setPendingRejectData(task.json);
+    const room = String(data.liveKitRoom ?? data.room ?? '').trim();
+    const token = currentSession()?.token;
+    if (!room || !token) return;
+    // Declining a group ring only stops this person's own phones: others can still answer.
+    if (data.isGroupCall === 'true') {
+      await notifyCallHandledHere({ token, liveKitRoom: room, outcome: 'declined' });
+    } else {
+      await notifyCallEndedByRoom({ token, liveKitRoom: room });
     }
-
-    if (actionId === 'accept') {
-      if (__DEV__) console.log('[HopeChat DEBUG][bg] ACCEPT pressed');
-      stopIncomingCallRingtone();
-      if (notifId) await notifee.cancelNotification(notifId);
-      // Store the call data in the native module (shared across JS contexts in the same
-      // process). When the main app comes to foreground it reads this and auto-accepts.
-      const notifData = detail.notification?.data;
-      // Now, not when the app has finished opening: the other phones are still ringing.
-      void notifyCallHandledHere({
-        token: store.getState().auth.token,
-        liveKitRoom: String(notifData?.liveKitRoom ?? notifData?.room ?? ''),
-        outcome: 'answered',
-      });
-      if (notifData) {
-        try {
-          setPendingAutoAcceptData(JSON.stringify(notifData));
-          if (__DEV__) console.log('[HopeChat DEBUG][bg] ACCEPT setPendingAutoAcceptData OK', notifData);
-        } catch (e) {
-          if (__DEV__) console.log('[HopeChat DEBUG][bg] ACCEPT setPendingAutoAcceptData FAILED', e);
-        }
-      } else if (__DEV__) {
-        console.log('[HopeChat DEBUG][bg] ACCEPT — notification had no data payload');
-      }
-      return;
-    }
-
-    // Default body tap: stop ringtone; app opens normally via launchActivity.
-    stopIncomingCallRingtone();
+  } catch {
+    /* the pending record above is the fallback */
   }
 });
 
@@ -309,8 +260,8 @@ setBackgroundMessageHandler(messaging, async remoteMessage => {
   if (isCancelled) {
     const handled = readCallHandled(data);
     if (handled?.byThisDevice) return; // this phone took the call
-    stopIncomingCallRingtone();
-    await cancelAndroidIncomingCallNotification();
+    const cancelledRoom = data.liveKitRoom || data.room;
+    cancelAndroidRing(cancelledRoom, callPayloadSentAtMs(data), !!handled);
     // A running app may still show the ring screen, or CallKit on an iPhone.
     DeviceEventEmitter.emit(BACKGROUND_CALL_CANCELLED_EVENT, data);
     // The other side ended it: the ongoing-call notification and its foreground
@@ -321,13 +272,8 @@ setBackgroundMessageHandler(messaging, async remoteMessage => {
         await stopLiveKitCallForeground();
       } catch { /* best-effort */ }
     }
-    // If the user pressed "Accept" on the notification before the call was
-    // cancelled, discard the stored auto-accept data so the app doesn't
-    // join a dead LiveKit room when it next foregrounds.
-    await clearPendingAutoAcceptData();
     // Track the cancelled room so a late-arriving incoming_call FCM for the
     // same room is silently discarded (FCM ordering is not guaranteed).
-    const cancelledRoom = data.liveKitRoom || data.room;
     if (typeof cancelledRoom === 'string' && cancelledRoom.length > 0) {
       markBgRoomCancelled(cancelledRoom, callPayloadSentAtMs(data));
     }
@@ -335,7 +281,8 @@ setBackgroundMessageHandler(messaging, async remoteMessage => {
   }
 
   // ── Incoming call — show full-screen call UI.
-  const parsed = parseIncomingCallPayload(data);
+  // The push itself expires after a minute, so its age needs no second check here.
+  const parsed = parseIncomingCallPayload(data, { anyAge: true });
   if (parsed) {
     // Guard against FCM ordering race: if a cancel for this room already arrived,
     // don't ring — the call is dead on the caller's side.
@@ -356,28 +303,15 @@ setBackgroundMessageHandler(messaging, async remoteMessage => {
       return;
     }
 
-    await ensureIncomingCallAndroidChannel();
-    await displayAndroidIncomingCallNotification(parsed);
-    startIncomingCallRingtone();
+    // Usually ringing already: HopeChatCallPushReceiver started it before JavaScript was up, and it
+    // stops by itself after a minute.
+    if (!(await displayAndroidIncomingCallNotification(parsed))) return;
     // Tell the caller it is ringing. A phone woken by this push has no socket
     // yet, so the socket ack never fired and the caller saw "Calling…" throughout.
-    void notifyCallRinging({
-      token: store.getState().auth.token,
+    await notifyCallRinging({
+      token: currentSession()?.token,
       liveKitRoom: parsed.liveKitRoom,
     });
-
-    // Auto-cancel the notification after the ring timeout (60 s) so a sleeping
-    // phone doesn't ring indefinitely when the cancel FCM is delayed or dropped.
-    // This is a safety net — the explicit call_cancelled FCM cancels it sooner.
-    const ringRoom = parsed.liveKitRoom;
-    setTimeout(async () => {
-      // Only cancel if this is still the same call (not replaced by a new one).
-      try {
-        stopIncomingCallRingtone();
-        await cancelAndroidIncomingCallNotification();
-        await clearPendingAutoAcceptData();
-      } catch { /* best-effort */ }
-    }, 60_000);
     return;
   }
 

@@ -6,6 +6,7 @@ import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 import com.facebook.react.ReactActivity
+import com.facebook.react.ReactApplication
 import com.facebook.react.ReactActivityDelegate
 import com.facebook.react.defaults.DefaultNewArchitectureEntryPoint.fabricEnabled
 import com.facebook.react.defaults.DefaultReactActivityDelegate
@@ -24,18 +25,33 @@ class MainActivity : ReactActivity() {
     allowShowOnLockScreenForCalls()
     RNBootSplash.init(this, R.style.BootTheme)
     super.onCreate(savedInstanceState)
+    answerCallFrom(intent)
     maybeRequestDismissKeyguard()
   }
 
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
     setIntent(intent)
+    answerCallFrom(intent)
     maybeRequestDismissKeyguard()
   }
 
   override fun onResume() {
     super.onResume()
     maybeRequestDismissKeyguard()
+  }
+
+  /** Answer on the call notification. JavaScript joins the call as soon as it can. */
+  private fun answerCallFrom(intent: Intent?) {
+    if (intent?.action != HopeChatIncomingCall.ACTION_ANSWER) return
+    // Once only: Android hands the same intent back when it recreates the activity.
+    intent.action = Intent.ACTION_MAIN
+    if ((intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return
+    if (HopeChatIncomingCall.answer(this)) {
+      // An app that is already open gets no "became active" to check on.
+      (application as ReactApplication).reactHost?.currentReactContext
+        ?.emitDeviceEvent("hopechat:native_call_answered_v1", null)
+    }
   }
 
   /**

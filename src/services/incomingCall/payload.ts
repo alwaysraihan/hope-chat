@@ -58,8 +58,16 @@ export function normalizeFcmData(
   return out;
 }
 
+/** The caller gives up after this long, so an older invite is a dead one. */
+const RING_WINDOW_MS = 60_000;
+
+/**
+ * `anyAge`: for a call the person can see ringing or has just answered. The age check compares the
+ * phone's clock with the server's, so answering late, or on a phone whose clock is wrong, did nothing.
+ */
 export function parseIncomingCallPayload(
   data: Record<string, string> | undefined | null,
+  opts: { anyAge?: boolean } = {},
 ): IncomingCallPayload | null {
   if (!data) return null;
 
@@ -161,12 +169,11 @@ export function parseIncomingCallPayload(
   );
 
   // Reject stale call invites — prevents ghost IncomingCallScreen after call ends.
-  // FCM can deliver messages minutes late on congested networks; a ts > 30s old
-  // means the call has already timed out or ended on the caller's side.
+  // FCM can deliver messages minutes late on congested networks.
   const tsStr = pickString(data, 'ts', 'timestamp', 'sentAt');
-  if (tsStr) {
+  if (tsStr && !opts.anyAge) {
     const sentAt = Number(tsStr);
-    if (Number.isFinite(sentAt) && Date.now() - sentAt > 30_000) {
+    if (Number.isFinite(sentAt) && Date.now() - sentAt > RING_WINDOW_MS) {
       // Silently drop — this FCM arrived too late.
       return null;
     }
