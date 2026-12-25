@@ -47,7 +47,7 @@ export const BookCard = memo(function BookCard(p: BookCardProps) {
       >
         <View style={[s.photo, { height, backgroundColor: tone.tint }]}>
           {p.uri && !failed ? (
-            <FastImage source={{ uri: p.uri }} style={s.fill as any} resizeMode="cover" onError={() => setFailed(true)} />
+            <FastImage source={{ uri: p.uri }} style={s.fill as any} resizeMode="cover" transition="fade" onError={() => setFailed(true)} />
           ) : (
             <View style={[s.fill, s.mid]}>
               <Text style={[s.initial, { color: tone.solid }]}>{Array.from(p.name.trim())[0]?.toUpperCase() ?? '?'}</Text>

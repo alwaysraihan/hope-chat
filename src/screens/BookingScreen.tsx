@@ -18,17 +18,18 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
-import { useSharedValue } from 'react-native-reanimated';
-import { createMMKV } from 'react-native-mmkv';
 import { CalendarCheck, Search, Users, type LucideIcon } from 'lucide-react-native';
-import { useColors } from '../context/ThemeContext';
+import { ChatPaletteProvider, useAppTheme } from '../context/ThemeContext';
+import { ScreenBars } from '../ui/ScreenBars';
 import { Button, Chip, CountBadge, EmptyState, ErrorState, IconButton, LargeTitleHeader, SearchField, type } from '../ui';
-import { BookCard, BookCardSkeleton } from '../components/booking/browse/BookCard';
+import { BookCard } from '../components/booking/browse/BookCard';
 import { ALL, PAGE, WISH, browseCards, nextCall, roleOf } from '../components/booking/browse/browseList';
 import { categoryIcon } from '../components/booking/browse/categoryIcon';
 import { NextBookingBar } from '../components/booking/browse/NextBookingBar';
+import { BookSkeleton, ChipsSkeleton } from '../components/booking/browse/BookSkeleton';
+import { SLIDES, loadDirectory, savedDirectory } from '../components/booking/browse/directoryCache';
 import { CategoryEmpty } from '../components/booking/browse/CategoryEmpty';
-import { CoverGlow, CoverSlides } from '../components/booking/browse/CoverSlides';
+import { CoverGlow, CoverSlides, ON_COVER } from '../components/booking/browse/CoverSlides';
 import type { Service } from '../components/booking/browse/serviceColors';
 import { fmtDay, fmtTime } from '../components/booking/caller/format';
 import SwipeRail from '../components/tabs/SwipeRail';
@@ -37,7 +38,6 @@ import { useAppSelector } from '../hooks/redux';
 import { selectAuthToken, selectHopenityProfile } from '../redux/features/auth/authSlice';
 import {
   fetchMyBookings,
-  fetchPremiumDirectory,
   isBookingActive,
   type CallBooking,
   type PremiumCard,
@@ -45,28 +45,17 @@ import {
 } from '../services/premiumCallService';
 import { currencyForCountry, shortPriceFromUSD } from '../utils/currency';
 
-const kv = createMMKV({ id: 'hopechat-premium-directory-v1' });
-function readCached(): PremiumDirectory | null {
-  try {
-    const raw = kv.getString('dir');
-    return raw ? (JSON.parse(raw) as PremiumDirectory) : null;
-  } catch {
-    return null;
-  }
-}
-
 /** The phone's own Bangla formatting can still return 0-9. */
 const bnDigits = (n: number | string) => String(n).replace(/\d/g, d => '০১২৩৪৫৬৭৮৯'[Number(d)]);
 
 const GAP = 14;
 const ROW_GAP = 22;
 const SIDE = 16;
-const SLIDES = 6;
 /** How far down the slides' colour reaches before it has faded into the page. */
-const GLOW = 480;
+const GLOW = 540;
 
 const BookingScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
-  const colors = useColors();
+  const { colors, isDark } = useAppTheme();
   const { lang } = useLanguage();
   const bn = lang === 'bn';
   const { width } = useWindowDimensions();
@@ -78,7 +67,7 @@ const BookingScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const myId = profile?.userId;
   const currency = useMemo(() => currencyForCountry(profile?.country), [profile?.country]);
 
-  const [dir, setDir] = useState<PremiumDirectory | null>(readCached);
+  const [dir, setDir] = useState<PremiumDirectory | null>(savedDirectory);
   const [loading, setLoading] = useState(dir == null);
   const [refreshing, setRefreshing] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -87,19 +76,13 @@ const BookingScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const [query, setQuery] = useState('');
   const [shown, setShown] = useState(PAGE);
   const [focused, setFocused] = useState<string | null>(null);
-  const scrollY = useSharedValue(0);
+  // The slides are in view: the header wears the cover's colours.
+  const [atTop, setAtTop] = useState(true);
 
   const load = useCallback(async () => {
-    const d = await fetchPremiumDirectory();
+    const d = await loadDirectory();
     setLoadFailed(!d);
-    if (d) {
-      setDir(d);
-      try {
-        kv.set('dir', JSON.stringify(d));
-      } catch {
-        /* best-effort */
-      }
-    }
+    if (d) setDir(d);
     setLoading(false);
     setRefreshing(false);
   }, []);
@@ -253,9 +236,14 @@ const BookingScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
     </View>
   );
 
+  const onCover = slides.length > 0 && atTop;
+  const head = onCover ? ON_COVER : colors;
+
   return (
     <View style={[s.root, { backgroundColor: colors.white }]}>
-      {slides.length > 0 && focused ? <CoverGlow userId={focused} scrollY={scrollY} height={GLOW} /> : null}
+      {slides.length > 0 ? <CoverGlow userId={slides.some(x => x.id === focused) ? focused! : (slides[1] ?? slides[0]).id} on={atTop} height={GLOW} /> : null}
+      {onCover && !isDark ? <ScreenBars icons="light" /> : null}
+      <ChatPaletteProvider colors={head} isDark={isDark || onCover} overPicture={false}>
       <LargeTitleHeader
         style={slides.length > 0 ? s.clear : undefined}
         title={lang === 'bn' ? 'বুকিং' : 'Book'}
@@ -264,7 +252,7 @@ const BookingScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
             <IconButton
               onPress={() => navigation.navigate('MyBookings')}
               label={`My bookings${activeBookings ? `, ${activeBookings} active` : ''}`}
-              icon={<CalendarCheck size={22} color={colors.textPrimary} />}
+              icon={<CalendarCheck size={22} color={head.textPrimary} />}
             />
             {activeBookings > 0 ? (
               <View style={{ position: 'absolute', top: 0, right: 0 }}>
@@ -281,7 +269,7 @@ const BookingScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
           autoCorrect={false}
           clearButtonMode="while-editing"
         />
-        {chips.length > 1 ? (
+        {loading ? <ChipsSkeleton /> : chips.length > 1 ? (
           <SwipeRail>
           <ScrollView ref={chipsRef} horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} contentContainerStyle={s.chips}>
             {chips.map(ch => (
@@ -291,11 +279,10 @@ const BookingScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
           </SwipeRail>
         ) : null}
       </LargeTitleHeader>
+      </ChatPaletteProvider>
 
       {loading ? (
-        <View style={s.skeleton} accessible accessibilityLabel={bn ? 'লোড হচ্ছে' : 'Loading'}>
-          {[0, 1, 2, 3, 4, 5].map(i => <BookCardSkeleton key={i} width={cardW} />)}
-        </View>
+        <BookSkeleton width={width} side={SIDE} gap={GAP} cardWidth={cardW} label={bn ? 'লোড হচ্ছে' : 'Loading'} />
       ) : (
         <FlatList
           ref={listRef}
@@ -311,7 +298,7 @@ const BookingScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
           onEndReachedThreshold={0.6}
           initialNumToRender={6}
           windowSize={7}
-          onScroll={e => { scrollY.value = e.nativeEvent.contentOffset.y; }}
+          onScroll={e => setAtTop(e.nativeEvent.contentOffset.y < 90)}
           scrollEventThrottle={16}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
@@ -360,7 +347,6 @@ const s = StyleSheet.create({
   heading: { flexDirection: 'row', alignItems: 'baseline', gap: 8, marginTop: 8 },
   count: { fontSize: 15, fontWeight: '600' },
   pair: { paddingHorizontal: SIDE, gap: GAP },
-  skeleton: { flexDirection: 'row', flexWrap: 'wrap', columnGap: GAP, rowGap: ROW_GAP, paddingHorizontal: SIDE, paddingTop: 6 },
 });
 
 export default BookingScreen;

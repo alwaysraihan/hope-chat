@@ -3,47 +3,38 @@
  * neighbour peeking in on both sides, dots show the place, and the top of the screen takes its colour
  * from their cover (CoverGlow). Each card is their own cover with their photo and one button to book.
  */
-import React, { memo, useCallback, useEffect, useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { memo, useEffect, useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   FadeIn, FadeOut, interpolate, runOnJS, useAnimatedReaction, useAnimatedRef, useAnimatedScrollHandler, useAnimatedStyle,
-  useReducedMotion, useSharedValue, type SharedValue,
+  useReducedMotion, useSharedValue, withTiming, type SharedValue,
 } from 'react-native-reanimated';
-import { createMMKV } from 'react-native-mmkv';
 import FastImage from '@d11/react-native-fast-image';
 import LinearGradient from 'react-native-linear-gradient';
-import { useAppTheme, useColors } from '../../../context/ThemeContext';
-import { fetchPublicPerson } from '../../../services/premiumCallService';
+import { darkColors, useAppTheme, useColors } from '../../../context/ThemeContext';
 import { Avatar } from '../../../ui';
 import VerifiedBadge from '../../VerifiedBadge';
 import SwipeRail from '../../tabs/SwipeRail';
+import { askCover, savedCover } from './directoryCache';
 import { ServiceIcon, serviceColors, type Service } from './serviceColors';
 
-const kv = createMMKV({ id: 'hopechat-booking-covers-v1' });
-const asked = new Set<string>();
 const GAP = 12;
 const FACE = 60;
 const FOOT = 'rgba(16,14,20,0.96)';
 
-/** Their cover: the saved one at once, checked again once each time the app runs. */
-function useCover(userId: string): string | null {
-  const [cover, setCover] = useState<string | null>(() => kv.getString(userId) || null);
+/** The saved cover at once, then the current one. Undefined while we don't know yet, null when they have none. */
+function useCover(userId: string): string | null | undefined {
+  const [found, setFound] = useState<{ id: string; cover: string | null } | null>(null);
   useEffect(() => {
-    if (asked.has(userId)) return;
-    asked.add(userId);
     let live = true;
-    fetchPublicPerson(userId).then(p => {
-      if (!p) {
-        asked.delete(userId); // could not be read: ask again next time
-        return;
-      }
-      kv.set(userId, p.cover ?? '');
-      if (live) setCover(p.cover);
-    });
+    askCover(userId).then(cover => { if (live) setFound({ id: userId, cover }); });
     return () => { live = false; };
   }, [userId]);
-  return cover;
+  return found?.id === userId ? found.cover : savedCover(userId);
 }
+
+export const SLIDE_GAP = GAP;
+export const slideWidth = (screen: number) => Math.min(Math.round(screen * 0.8), 400);
 
 export type Slide = {
   id: string;
@@ -86,12 +77,12 @@ const CoverSlide = memo(function CoverSlide({ slide: p, width, index, x, onOpen,
       >
         {/* Below the cover the card is the same picture, blurred, under a dark shade: white text always reads. */}
         {uri ? (
-          <Image source={{ uri }} blurRadius={30} resizeMode="cover" style={s.fill as any} accessible={false} />
-        ) : (
+          <FastImage source={{ uri }} blurRadius={30} resizeMode="cover" style={s.fill as any} accessible={false} />
+        ) : cover === undefined ? null : (
           <LinearGradient colors={['#7C5CFF', '#FF4E8C']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.fill} />
         )}
         <View style={{ height: coverH }}>
-          {uri ? <FastImage source={{ uri }} style={s.fill as any} resizeMode="cover" onError={() => setFailed(uri)} /> : null}
+          {uri ? <FastImage source={{ uri }} style={s.fill as any} resizeMode="cover" transition="fade" onError={() => setFailed(uri)} /> : null}
           {/* The cover melts into a near-black foot; the same colour starts the part below, so no line shows. */}
           <LinearGradient colors={['rgba(16,14,20,0)', FOOT]} style={s.coverShade} />
           {p.anytime ? (
@@ -133,7 +124,7 @@ const CoverSlide = memo(function CoverSlide({ slide: p, width, index, x, onOpen,
 /** `width` is the screen's. `onFocus` names the person in the middle. */
 export function CoverSlides({ slides, width, side, onFocus, ...handlers }: { slides: Slide[]; width: number; side: number; onFocus: (id: string) => void } & Handlers) {
   const c = useColors();
-  const w = Math.min(Math.round(width * 0.8), 400);
+  const w = slideWidth(width);
   const step = w + GAP;
   // Opens on the second card, so there is a neighbour on both sides from the start.
   const start = slides.length > 1 ? 1 : 0;
@@ -178,30 +169,32 @@ export function CoverSlides({ slides, width, side, onFocus, ...handlers }: { sli
   );
 }
 
-/** Behind the top of the screen: the focused person's cover, blurred into a soft colour that fades into the page. */
-export function CoverGlow({ userId, scrollY, height }: { userId: string; scrollY: SharedValue<number>; height: number }) {
-  const { isDark } = useAppTheme();
+/** Colours for the header while it sits on a cover: white text and see-through fields, in light and dark mode. */
+export const ON_COVER = {
+  ...darkColors,
+  textSecondary: 'rgba(255,255,255,0.88)',
+  surface: 'rgba(255,255,255,0.14)',
+  surface2: 'rgba(255,255,255,0.15)',
+};
+
+/** Behind the top of the screen: the focused person's cover, blurred, in its own colours, fading into the page. */
+export function CoverGlow({ userId, on, height }: { userId: string; /** False once the slides are scrolled away. */ on: boolean; height: number }) {
   const c = useColors();
   const still = useReducedMotion();
-  const [cover, setCover] = useState(() => kv.getString(userId) || null);
-  const read = useCallback(() => setCover(kv.getString(userId) || null), [userId]);
-  useEffect(() => {
-    read();
-    const sub = kv.addOnValueChangedListener(k => { if (k === userId) read(); });
-    return () => sub.remove();
-  }, [read, userId]);
-  // Gone once the slides are scrolled away, so the header sits on the plain page over the list.
-  const fade = useAnimatedStyle(() => ({ opacity: interpolate(scrollY.value, [0, 180], [1, 0], 'clamp') }));
-  // Light enough for dark text on any cover, dark enough for white text in dark mode.
-  const veil = isDark ? ['rgba(11,11,15,0.68)', 'rgba(11,11,15,0.72)', c.white] : ['rgba(255,245,249,0.9)', 'rgba(255,245,249,0.84)', c.white];
+  const cover = useCover(userId);
+  const fade = useAnimatedStyle(() => ({ opacity: withTiming(on ? 1 : 0, { duration: still ? 0 : 200 }) }), [on, still]);
   return (
     <Animated.View pointerEvents="none" style={[s.glow, { height }, fade]}>
+      {/* Dark while the cover is on its way, the brand colours for someone without one. */}
+      {cover === null ? <LinearGradient colors={['#7C5CFF', '#FF4E8C']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.fill} /> : <View style={[s.fill, s.waiting]} />}
       {cover ? (
         <Animated.View key={cover} entering={still ? undefined : FadeIn.duration(350)} exiting={still ? undefined : FadeOut.duration(350)} style={s.fill}>
-          <Image source={{ uri: cover }} blurRadius={50} resizeMode="cover" style={s.fill as any} accessible={false} />
+          <FastImage source={{ uri: cover }} blurRadius={50} resizeMode="cover" style={s.fill as any} accessible={false} />
         </Animated.View>
       ) : null}
-      <LinearGradient colors={veil} locations={[0, 0.6, 1]} style={s.fill} />
+      {/* Dark enough for white text on a white cover; a warm tint, not black, so such a cover does not turn grey. */}
+      <LinearGradient colors={['rgba(38,8,36,0.56)', 'rgba(38,8,36,0.4)']} style={s.fill} />
+      <LinearGradient colors={[c.white + '00', c.white]} locations={[0.5, 1]} style={s.fill} />
     </Animated.View>
   );
 }
@@ -224,6 +217,7 @@ const s = StyleSheet.create({
   from: { fontSize: 14, fontWeight: '400', color: 'rgba(255,255,255,0.82)' },
   book: { position: 'absolute', right: 14, bottom: 16, height: 44, borderRadius: 22, paddingHorizontal: 17, flexDirection: 'row', alignItems: 'center', gap: 7 },
   bookText: { color: '#fff', fontSize: 15, fontWeight: '700' },
+  waiting: { backgroundColor: '#3A2338' },
   dots: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6, marginTop: 14 },
   dot: { width: 7, height: 7, borderRadius: 4 },
   dotOn: { width: 22 },
