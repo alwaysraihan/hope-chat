@@ -36,6 +36,8 @@ import { useInboxRowActions } from '../../context/InboxContext';
 import { themedStyles, colorss } from '../../theme';
 import { getAutoSavePhotos } from '../../services/chatPrefs';
 import { Toast } from '../Toast';
+import StickerView from '../stickers/StickerView';
+import { parseSticker } from '../../services/v2/stickerWire';
 import BigEmoji from '../expression/BigEmoji';
 import { hasEmoji, splitEmoji, INLINE_EMOJI_SCALE } from '../../utils/emoji';
 import { isBigEmoji, getExpressionPrefs } from '../../services/v2/expression';
@@ -1020,7 +1022,8 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
   }
 
   // One to three emoji on their own: shown large, no bubble (when the setting is on).
-  if (!isCallLogText && isBigEmoji(rawText) && getExpressionPrefs().bigEmoji) {
+  const sticker = !isCallLogText && !!parseSticker(rawText);
+  if (sticker || (!isCallLogText && isBigEmoji(rawText) && getExpressionPrefs().bigEmoji)) {
     return (
       <Reaction {...reactionProps}>
         <View style={[styles.column, isOwn ? styles.alignRight : leftAlign, runGap]}>
@@ -1030,7 +1033,11 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
           {ReplySnippet ? (
             <View style={[styles.replyWrap, isOwn ? styles.replyOwn : styles.replyOther]}>{ReplySnippet}</View>
           ) : null}
-          <BigEmoji text={rawText} mine={isOwn} />
+          {sticker ? (
+            <View accessible accessibilityLabel={`Sticker: ${rawText.trim()}`}><StickerView text={rawText.trim()} size={150} /></View>
+          ) : (
+            <BigEmoji text={rawText} mine={isOwn} />
+          )}
         </View>
       </Reaction>
     );

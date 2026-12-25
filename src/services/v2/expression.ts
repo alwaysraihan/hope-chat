@@ -1,7 +1,7 @@
 import { emojiOnlyCount } from '../../utils/emoji';
 import { buildGifText } from './gifWire';
+import { HOPE_STICKERS, WORD_STICKERS, wordSticker } from './stickerWire';
 import { createMMKV, type MMKV } from 'react-native-mmkv';
-import { V2_MOCKS_ENABLED } from './mockFlag';
 import { v2Request } from './v2Http';
 import { getThemePreviews, type ThemePreview } from './chatInfo';
 
@@ -325,7 +325,9 @@ export function mapStickerPack(x: any): StickerPackInfo | null {
   if (!x || x.id == null) return null;
   const glyphs = (Array.isArray(x.stickers) ? x.stickers : [])
     .map((s: any) => (typeof s === 'string' ? s : s?.text ?? s?.glyph ?? s?.emoji))
-    .filter((g: unknown): g is string => typeof g === 'string' && g.length > 0);
+    .filter((g: unknown): g is string => typeof g === 'string' && g.trim().length > 0)
+    // Words are drawn as stickers here and in the chat; a lone emoji is already drawn large.
+    .map((g: string) => (emojiOnlyCount(g) === 1 ? g : wordSticker(g)));
   if (!glyphs.length) return null;
   const size = Number(x.manifest?.size);
   return {
@@ -352,31 +354,34 @@ export async function refreshStickers(): Promise<boolean> {
   return true;
 }
 
+/** Drawn by the app itself, so there are always stickers: offline, on a new phone and before any server pack. */
+const STARTER_PACKS: StickerPackInfo[] = [
+  { id: 'hope', name: 'Hope', emoji: HOPE_STICKERS[0], stickers: HOPE_STICKERS, sizeMb: 0, animated: true, category: 'Featured' },
+  { id: 'kotha', name: 'বাংলা কথা', emoji: WORD_STICKERS[0], stickers: WORD_STICKERS, sizeMb: 0, animated: true, category: 'Bangla' },
+];
+const STARTER_IDS = STARTER_PACKS.map(p => p.id);
+
 export function getStickerPacks(): StickerPackInfo[] {
-  if (packCache) return packCache;
-  if (!V2_MOCKS_ENABLED) return [];
-  return [
-    { id: 'eid', name: 'Eid Mubarak', emoji: '🌙', stickers: ['🌙', '🕌', '🍬', '🐐', '🎆', '🤲', '🌟', '💚'], sizeMb: 1.8, animated: true, category: 'Festive' },
-    { id: 'cha', name: 'Cha-er Adda', emoji: '☕', stickers: ['☕', '🍵', '🥟', '🛺', '☔', '📚', '😋', '🥱'], sizeMb: 1.2, animated: true, category: 'Bangla' },
-    { id: 'rain', name: 'Brishti', emoji: '☔', stickers: ['☔', '🌧️', '🌈', '🪷', '🐸', '🚤', '🌾', '🧥'], sizeMb: 2.1, animated: true, category: 'Bangla' },
-    { id: 'ilish', name: 'Ilish Mach', emoji: '🐟', stickers: ['🐟', '🍛', '🌶️', '🍚', '😋', '🔥', '🍋', '🥄'], sizeMb: 0.9, animated: false, category: 'Featured' },
-  ];
+  if (packCache) return [...STARTER_PACKS, ...packCache];
+  return STARTER_PACKS;
 }
 
 // Installed pack ids: kept on the device and mirrored to GET/PUT /api/v2/me/sticker-packs.
-export function getInstalledPackIds(): string[] {
+function addedPackIds(): string[] {
   try {
     const raw = store().getString('packs');
-    if (raw) return JSON.parse(raw) as string[];
+    if (raw) return (JSON.parse(raw) as string[]).filter(x => !STARTER_IDS.includes(x));
   } catch { /* fall through */ }
-  return V2_MOCKS_ENABLED && !packCache ? ['eid'] : [];
+  return [];
 }
+/** The app's own packs are always there; the rest are the ones added from the store. */
+export const getInstalledPackIds = (): string[] => [...STARTER_IDS, ...addedPackIds()];
 export function setPackInstalled(id: string, on: boolean): string[] {
-  const cur = getInstalledPackIds().filter(x => x !== id);
-  const next = on ? [...cur, id] : cur;
+  const cur = addedPackIds().filter(x => x !== id);
+  const next = on && !STARTER_IDS.includes(id) ? [...cur, id] : cur;
   try { store().set('packs', JSON.stringify(next)); } catch { /* ignore */ }
   if (packCache) void v2Request('PUT', '/api/v2/me/sticker-packs', { packIds: next });
-  return next;
+  return [...STARTER_IDS, ...next];
 }
 
 /** `url` is the small picture for the list; `text` is what a message with this GIF carries. */
@@ -400,13 +405,14 @@ export const gifsAvailable = (): boolean => gifsLive;
  * GET /api/v2/gifs/search?q= (or /trending when the query is empty). The server proxies the provider and never
  * receives the chat or user.
  */
-export async function fetchGifs(query: string): Promise<{ available: boolean; items: GifInfo[] }> {
+export async function fetchGifs(query: string, cursor?: string): Promise<{ available: boolean; items: GifInfo[]; next?: string }> {
   const q = query.trim();
-  const r = await v2Request('GET', q ? `/api/v2/gifs/search?q=${encodeURIComponent(q)}` : '/api/v2/gifs/trending');
+  const r = await v2Request('GET', (q ? `/api/v2/gifs/search?q=${encodeURIComponent(q)}` : '/api/v2/gifs/trending') + (cursor ? `${q ? '&' : '?'}cursor=${encodeURIComponent(cursor)}` : ''));
   if (r.ok) {
     gifsLive = true;
     const rows = Array.isArray(r.data) ? r.data : Array.isArray(r.data?.items) ? r.data.items : Array.isArray(r.data?.results) ? r.data.results : [];
-    return { available: true, items: rows.map((g: any, i: number) => mapGif(g, i)).filter(Boolean) as GifInfo[] };
+    const next = r.data?.nextCursor;
+    return { available: true, items: rows.map((g: any, i: number) => mapGif(g, i)).filter(Boolean) as GifInfo[], next: next ? String(next) : undefined };
   }
   return { available: false, items: [] };
 }

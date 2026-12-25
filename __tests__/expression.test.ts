@@ -56,11 +56,11 @@ describe('helpers', () => {
 });
 
 describe('adapters with mocks off', () => {
-  it('return empty', () => {
+  it('show only what the app draws itself', () => {
     jest.resetModules();
     jest.doMock('../src/services/v2/mockFlag', () => ({ V2_MOCKS_ENABLED: false }));
     const m = require('../src/services/v2/expression');
-    expect(m.getStickerPacks()).toEqual([]);
+    expect(m.getStickerPacks().map((p: any) => p.id)).toEqual(['hope', 'kotha']);
     // Themes are drawn by the app itself, so they do not depend on sample data.
     expect(m.getThemeGallery()).toHaveLength(11);
   });
