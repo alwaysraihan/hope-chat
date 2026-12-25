@@ -36,6 +36,7 @@ import { Pop, Press, Turned } from '../../ui/motion';
 import AttachSheet from './v2/AttachSheet';
 import PollComposer from '../interactive/PollComposer';
 import LocationPicker from '../location/LocationPicker';
+import { onTapOutsideTray } from './trayDismiss';
 import { startLive } from '../../services/location/liveStore';
 import { LOCATION_REQUEST_TEXT } from '../../services/location/geo';
 import { visibleText } from '../../services/visibleText';
@@ -219,17 +220,21 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
   const { bottom } = useSafeAreaInsets();
   const isKeyboardVisible = useKeyboardVisible();
 
-  // Android Back closes the open tray first; only the next press leaves the chat.
+  // A tap on the messages or Android Back closes the open tray first; only the next press leaves the chat.
   const trayOpen = showEmojiPicker || showQuick;
   useEffect(() => {
     if (!trayOpen) return;
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (!navigation.isFocused()) return false;
+    const close = () => {
       setShowEmojiPicker(false);
       setShowQuick(false);
+    };
+    const stopTaps = onTapOutsideTray(close);
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (!navigation.isFocused()) return false;
+      close();
       return true;
     });
-    return () => sub.remove();
+    return () => { stopTaps(); sub.remove(); };
   }, [trayOpen, navigation]);
 
   const replyHeight = useRef(new Animated.Value(0)).current;
@@ -565,7 +570,7 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
 
       {showEmojiPicker ? (
         // Shorter while its own search field has the keyboard up, so the chat stays visible.
-        <View style={styles.tray}>
+        <View style={[styles.tray, { marginBottom: -bottomPadding, paddingBottom: bottomPadding, backgroundColor: colors.cardBg }]}>
           <ExpressionTray
             height={isKeyboardVisible ? 190 : 330}
             onEmoji={appendEmoji}
