@@ -23,7 +23,6 @@ class MainActivity : ReactActivity() {
     supportFragmentManager.fragmentFactory = RNScreensFragmentFactory()
     allowShowOnLockScreenForCalls()
     RNBootSplash.init(this, R.style.BootTheme)
-    SplashCircle.attach(this)
     super.onCreate(savedInstanceState)
     maybeRequestDismissKeyguard()
   }

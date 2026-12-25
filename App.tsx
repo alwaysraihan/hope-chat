@@ -429,7 +429,7 @@ const NavigationWithAuthKey = () => {
         // Flush any screen nav that arrived while the bundle was still loading
         // (cold-start Book Call / Hope Wish / PremiumCallSetup deep links).
         flushPendingScreenNav();
-        // The splash and its circle fade into the app; a ringing call shows at once.
+        // The splash fades into the app; a ringing call shows at once.
         hideSplash(ringing || /call/i.test(navigationRef.getCurrentRoute()?.name ?? ''));
       }}
     >
