@@ -2,36 +2,49 @@
 const { Paint, W, H, rng, noise, fbm, mix, clamp, step, hex, mixc, ramp, pointed, petalShape } = require('./paint');
 const wide = v => Math.sin(Math.PI * Math.min(1, v * 0.86 + 0.05)) ** 0.55;
 
-/** Out-of-focus garden light: soft blobs and round highlights. */
-const bokeh = (p, r, n, colours, { y0 = 0, y1 = H, min = 24, max = 90, a = 0.2 } = {}) => { for (let i = 0; i < n; i++) { const x = r() * W, y = y0 + r() * (y1 - y0), R = min + r() ** 2 * (max - min), c = hex(colours[Math.floor(r() * colours.length)]), k = a * (0.4 + r() * 0.6); p.disc(x, y, R, (u, v) => { const d = Math.hypot(u, v), e = 0.12 * step(0.75, 0.97, d); return [c[0] + e * 90, c[1] + e * 90, c[2] + e * 90]; }, k, 5); } };
-
 /** A glossy leaf with a midrib and side veins. */
 const leaf = (p, x, y, len, wd, deg, dark, light, bend = 0.12, alpha = 1) => { const D = hex(dark), L = hex(light); p.dab(x, y, len, wd, deg, v => Math.sin(Math.PI * v ** 0.8) ** 0.85, (u, v) => { const vein = Math.abs((((v * 9 - Math.abs(u) * 2.1) % 1) + 1) % 1 - 0.5), rib = Math.abs(u) < 0.045 ? 0.35 : 0, l = (u < 0 ? 0.62 : 0.3) + 0.2 * Math.cos(u * 3) * (1 - v) + rib - step(0.1, 0, vein) * 0.12 + (noise(u * 9 + x, v * 22) - 0.5) * 0.1 + 0.25 * Math.exp(-(((u + 0.45) / 0.16) ** 2)) * Math.sin(v * 3.1); return mixc(D, L, clamp(l)); }, alpha, bend); };
 
-/** Marigold: ring over ring of ruffled petals, dark in the folds. */
-const marigold = (p, x, y, R, r, tone = 0, squash = 1) => {
-  const [deep, mid, tip] = [['#A63A00', '#F07A08', '#FFB02E'], ['#B06A00', '#F9B010', '#FFE05A']][tone].map(hex);
-  p.shadow(x + R * 0.12, y + R * 0.22, R * 1.35, R * 1.3 * squash, 0.5, [70, 28, 6]);
-  for (let ring = 0; ring < 8; ring++) { const k = 1 - ring / 8, n = Math.round(9 + 15 * k), off = r() * 360; for (let i = 0; i < n; i++) { const deg = off + (i / n) * 360 + (r() - 0.5) * 14, a = (deg * Math.PI) / 180, base = R * (k * 0.62), len = R * (0.3 + 0.1 * r()) * (0.75 + k * 0.4), lit = clamp(0.62 - Math.cos(a - 0.6) * -0.24 + (r() - 0.5) * 0.24 - k * 0.08), ph = r() * 6; p.dab(x + Math.sin(a) * base, y - Math.cos(a) * base * squash, len, R * 0.15, deg, v => wide(v) * (1 + 0.1 * Math.sin(v * 16 + ph)), (u, v) => { const c = v < 0.5 ? mixc(deep, mid, step(0, 0.5, v)) : mixc(mid, tip, step(0.5, 1, v)); const f = 0.72 + lit * 0.42 - Math.abs(u) * 0.12 + (Math.abs(u) < 0.14 ? 0.06 : 0); return [c[0] * f, c[1] * f, c[2] * f]; }); } }
+/** One palash flower: a dark velvet cup, a broad petal folded back and a long keel curved like a beak. */
+const palash = (p, x, y, L, deg, r) => {
+  const sd = r() < 0.5 ? -1 : 1, f = 0.86 + r() * 0.2, D = hex('#A81E06'), M = hex('#F0480F'), T = hex('#FF9A45');
+  const petal = (len, wd, d, bend, k) => p.dab(x, y, len, wd, d, v => Math.sin(Math.PI * Math.min(1, v * 0.9 + 0.07)) ** 0.75, (u, v) => { const l = clamp(0.5 - u * 0.32 * sd + v * 0.26 + k), c = l < 0.5 ? mixc(D, M, l * 2) : mixc(M, T, l * 2 - 1), q = f * (1 - 0.12 * (Math.abs(u) < 0.08 ? 1 : 0) + 0.05 * Math.sin(u * 20)); return [Math.min(255, c[0] * q), c[1] * q, c[2] * q]; }, 1, bend);
+  petal(L * 0.74, L * 0.21, deg - sd * 46, -sd * 0.3, 0.16); petal(L * 0.8, L * 0.13, deg + sd * 30, sd * 0.2, -0.16); petal(L * 0.82, L * 0.13, deg - sd * 10, sd * 0.24, 0.02); petal(L, L * 0.15, deg + sd * 8, sd * 0.36, 0.08);
+  p.dab(x - Math.sin((deg * Math.PI) / 180) * L * 0.13, y + Math.cos((deg * Math.PI) / 180) * L * 0.13, L * 0.33, L * 0.115, deg, v => Math.sin(Math.PI * Math.min(1, v * 0.7 + 0.12)) ** 0.6, (u, v) => mixc([34, 22, 14], [112, 84, 46], clamp(0.42 - u * 0.4 + v * 0.2)));
 };
 
-/* ── Falgun: marigold garlands in warm spring light ── */
+/* ── Falgun: palash in flower along a village path, and a kokil ── */
 const falgun = async () => {
-  const p = new Paint(), r = rng(7), sky = ramp([[0, '#F6B93B'], [0.3, '#FBD67A'], [0.6, '#FCE7AE'], [0.82, '#EBCF7E'], [1, '#B9A344']]);
-  p.all((x, y) => { const n = fbm(x / 520 + 1, y / 520, 3) - 0.5, c = sky(y / H + n * 0.3); return [c[0] + n * 26, c[1] + n * 30, c[2] + n * 10]; });
-  p.glow(640, 760, 900, '#FFF1C4', 0.55, 1.8); bokeh(p, r, 46, ['#FFF3C2', '#FFE08A', '#FFFFFF', '#FFC95C'], { max: 110, a: 0.2 }); bokeh(p, r, 24, ['#7E9A35', '#D8862B', '#F4B63F'], { y0: 1800, max: 130, a: 0.26 });
-  for (let i = 0; i < 5; i++) p.area(0, 0, W, 1700, (x, y) => { const d = (x - 1180 + y * 0.52 + i * 250) / (56 + i * 12); return [255, 246, 206, 0.1 * Math.exp(-d * d) * (1 - y / 1700)]; });
-  /* The garlands: far threads first, then the near ones. */
-  const swag = (x0, y0, x1, y1, sag, R, tone) => { const n = Math.round(Math.hypot(x1 - x0, sag * 1.6) / (R * 1.02)), pts = []; for (let i = 0; i <= n; i++) { const t = i / n; pts.push([mix(x0, x1, t), mix(y0, y1, t) + 4 * sag * t * (1 - t), (i + tone) % 5 === 0 ? 1 : 0]); } pts.forEach(q => marigold(p, q[0] + (r() - 0.5) * 5, q[1] + (r() - 0.5) * 5, R * (0.94 + r() * 0.14), r, tone ? 1 - q[2] : q[2], 0.95)); };
-  const hang = (x, y0, y1, R, tone) => { for (let y = y0; y < y1; y += R * 1.08) marigold(p, x + Math.sin(y / 160 + x) * 5, y, R * (0.94 + r() * 0.14), r, (Math.round((y - y0) / (R * 1.08)) % 4 === 3 ? 1 - tone : tone), 0.9); for (const d of [-26, 0, 26]) leaf(p, x, y1 + R * 0.2, 104, 21, 180 + d, '#1E4A14', '#7FAE3C'); };
-  swag(-40, -30, 1120, -30, 150, 34, 1);
-  hang(196, 40, 520, 33, 1); hang(884, 40, 560, 33, 1);
-  swag(-40, -10, 540, 40, 210, 47, 0); swag(540, 40, 1120, -10, 210, 47, 0); hang(52, 60, 900, 45, 0); hang(1030, 60, 1000, 45, 0); hang(540, 60, 330, 45, 1);
-  for (let i = 0; i < 18; i++) { const x = 160 + r() * 760, y = 620 + r() * 1250, c = hex(r() < 0.5 ? '#F28A12' : '#FFC52E'), f = 0.8 + r() * 0.3; p.dab(x, y, 24 + r() * 16, 8 + r() * 5, r() * 360, wide, (u, v) => mixc(c, [255, 236, 160], v * 0.5 + u * 0.15).map(k => k * f), 0.88, (r() - 0.5) * 0.5); }
-  const heapUp = [[60, 2260, 100, 0], [205, 2330, 92, 1], [1015, 2250, 104, 1], [880, 2335, 90, 0], [340, 2368, 76, 0], [750, 2372, 72, 1], [130, 2150, 70, 1], [950, 2140, 72, 0], [28, 2080, 58, 0], [1052, 2072, 60, 1]];
-  for (const [x, y, k] of heapUp) for (let i = 0; i < 3; i++) leaf(p, x, y, k * 1.9, k * 0.36, (x < 540 ? 24 : -24) + (i - 1) * 46 + r() * 14, '#1C4514', '#86B442');
-  heapUp.sort((a, b) => a[1] - b[1]).forEach(([x, y, k, t]) => marigold(p, x, y, k, r, t));
-  return p.done({ vignette: 0.12 });
+  const p = new Paint(), r = rng(9), hor = 1180, sun = [330, 700], sky = ramp([[0, '#6FB3DC'], [0.4, '#A9D3E6'], [0.72, '#F5E6C8'], [1, '#FFDFA8']]);
+  p.area(0, 0, W, hor + 2, (x, y) => sky(y / hor)); p.glow(...sun, 1000, '#FFEDBE', 0.6, 2); p.clouds({ hor, seed: 9, cover: 0.52, soft: 0.26, lit: '#FFFDF4', shade: '#C9D5DA', sun, size: 1.3, alpha: 0.7 });
+  p.land(x => 1120 - 46 * fbm(x / 190 + 5, 1, 5), () => [168, 184, 150, 0.8], 5); for (let i = 0; i < 14; i++) p.crown(i * 84 - 10, 1152 - r() * 16, 74, 42, r, { n: 700, size: 8, dark: '#6F8A58', light: '#C6CF92', sun: [-0.5, -0.8] }); p.mist(1150, 90, '#FFEFCB', 0.7);
+  /* The ground: young grass, a pale earth path, and petals lying thicker under the trees. */
+  const mid = q => 560 + 70 * Math.sin(q * 3.4) - 20 * q, half = q => 14 + 235 * q ** 1.15;
+  p.area(0, hor, W, H, (x, y) => { const q = (y - hor) / (H - hor), s = 1 / (0.05 + q), g = fbm(x * s / 26, s * 22, 4) - 0.5, big = fbm(x / 200, y / 90, 4) - 0.5; let c = mixc([176, 186, 98], [92, 128, 50], clamp(q * 0.9 + big * 0.7)); c = [c[0] + g * 46, c[1] + g * 46, c[2] + g * 28]; const d = Math.abs(x - mid(q)) / half(q) + (fbm(x / 34, y / 16, 4) - 0.5) * 0.5, e = [226 + g * 30 + big * 26, 194 + g * 28 + big * 24, 146 + g * 26 + big * 20]; return mixc(e, c, step(0.82, 1.12, d)); });
+  for (const [x, y, rx] of [[120, 1290, 330], [1000, 1330, 360], [60, 1560, 420], [1050, 1640, 430]]) p.shadow(x, y, rx, rx * 0.2, 0.34, [62, 60, 30]);
+  for (const [n, y0, y1, h, a, b] of [[900, 1200, 1480, 22, -20, 510], [800, 1200, 1480, 22, 690, 1100], [700, 1480, 1760, 44, -20, 430], [560, 1480, 1760, 44, 765, 1100], [900, 1760, 2400, 78, -20, 350], [700, 1760, 2400, 78, 850, 1100]]) p.grass(r, n, y0, y1, h, '#4A7826', '#B7CC66', { x0: a, x1: b });
+  const petals = Array.from({ length: 1500 }, () => { const q = r() ** 1.35, side = r() < 0.82, o = (r() + r()) / 2; return [side ? (r() < 0.5 ? o * 400 : W - o * 400) : r() * W, hor + 40 + q * 1130, r()]; }).sort((a, b) => a[1] - b[1]);
+  for (const [x, y, k] of petals) { const q = (y - hor) / (H - hor), l = 5 + q * 34 * (0.7 + k * 0.5), c = mixc([186, 40, 10], [255, 142, 58], k); if (q > 0.3) p.shadow(x + 2, y + l * 0.16, l * 0.8, l * 0.3, 0.3, [50, 34, 14]); p.dab(x - l / 2, y, l, l * 0.17, 62 + r() * 56, wide, (u, v) => mixc(c, [255, 188, 112], clamp(v * 0.35 - u * 0.25)), 0.95, (r() - 0.5) * 0.7); }
+  /* Palash trees: crooked trunks, bare of leaves, crowned in flame. */
+  const tree = (x, y, h, haze) => {
+    const B = mixc([58, 44, 34], [236, 216, 176], haze), BL = mixc([150, 124, 94], [246, 228, 190], haze), bark = u => mixc(BL, B, clamp(0.5 + u * 0.55)), tips = [], fork = (a, b, dir, len, wd, left) => { const ex = a + Math.cos(dir) * len, ey = b + Math.sin(dir) * len, k = (r() - 0.5) * len * 0.4; p.limb(a, b, (a + ex) / 2 + k, (b + ey) / 2 + Math.abs(k) * 0.4, ex, ey, wd, wd * 0.62, bark); tips.push([ex, ey]); if (left) for (const d of [-0.55, 0.12, 0.62]) fork(ex, ey, dir + d + (r() - 0.5) * 0.4, len * (0.62 + r() * 0.2), wd * 0.6, left - 1); };
+    fork(x, y, -1.57 + (x < 540 ? 0.14 : -0.14), h * 0.38, h * 0.034, 3);
+    const hx = c => `#${mixc(hex(c), [250, 222, 172], haze).map(v => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
+    tips.sort((a, b) => b[1] - a[1]).forEach(([a, b], i) => { if (i > 1) p.crown(a, b - h * 0.02, h * 0.11, h * 0.075, r, { n: Math.round(clamp(h * 0.5, 80, 380)), size: clamp(h * 0.017, 3.4, 13), dark: hx('#C2300A'), light: hx('#FFAA52'), sun: [x > sun[0] ? -0.7 : 0.6, -0.7], alpha: 0.95 }); });
+  };
+  for (const t of [[430, 1206, 190, 0.5], [690, 1210, 210, 0.48], [330, 1226, 290, 0.32], [800, 1236, 330, 0.28], [170, 1300, 520, 0.12], [960, 1330, 580, 0.08]]) tree(...t);
+  p.mist(1186, 80, '#FBECC6', 0.7, 8);
+  for (let i = 0; i < 4; i++) p.area(0, 500, W, 1900, (x, y) => { const d = (x - 60 - (y - 500) * 0.5 - i * 190) / (44 + i * 10); return [255, 240, 196, 0.1 * Math.exp(-d * d) * step(500, 800, y) * step(1900, 1300, y)]; });
+  /* The near branch, heavy with flowers, where the kokil sits. */
+  const bark = u => mixc([44, 33, 26], [146, 120, 92], clamp(0.42 - u * 0.5)), knots = (x0, y0, x1, y1, x2, y2, a, b, n, L, from = 0) => { p.limb(x0, y0, x1, y1, x2, y2, a, b, bark); const at = t => { const q = 1 - t; return [q * q * x0 + 2 * q * t * x1 + t * t * x2, q * q * y0 + 2 * q * t * y1 + t * t * y2]; }; const l = []; n *= 2; for (let i = 0; i < n; i++) { const t = from + (1 - from) * (i + r()) / n, [x, y] = at(t), up = r() < 0.72; l.push([x + (r() - 0.5) * 22, y + (up ? -1 : 1) * r() * 16, L * (0.66 + r() * 0.34), up ? (r() - 0.5) * 150 : 180 + (r() - 0.5) * 100]); } const [ex, ey] = at(1), dir = (Math.atan2(ex - x1, y1 - ey) * 180) / Math.PI; for (let i = 0; i < 8; i++) l.push([ex - Math.sin(dir / 57.3) * i * 9, ey + Math.cos(dir / 57.3) * i * 9, L * (0.62 + i * 0.05), dir + (i % 2 ? 1 : -1) * (12 + i * 9) + r() * 16]); if (n) for (let i = 0; i < 5; i++) { const a = dir + (r() - 0.5) * 60, k = 20 + r() * 26, bx = ex + Math.sin(a / 57.3) * k, by = ey - Math.cos(a / 57.3) * k; p.limb(ex, ey, (ex + bx) / 2, (ey + by) / 2, bx, by, 3, 2.4, bark); p.dab(bx, by, 22, 7.5, a, wide, (u, v) => mixc([52, 34, 20], v > 0.55 ? [232, 92, 30] : [122, 92, 50], clamp(0.5 - u * 0.4 + v * 0.3))); } if (n) l.sort((a, b) => b[2] - a[2]).forEach(q => palash(p, ...q, r)); };
+  knots(1110, 250, 900, 330, 770, 300, 15, 7, 8, 84, 0.2); knots(1000, 296, 960, 420, 850, 520, 8, 4, 10, 80, 0.25); knots(1110, 420, 1040, 520, 1010, 660, 9, 4, 9, 80, 0.15); knots(1100, 60, 900, 120, 700, 90, 13, 6, 9, 84, 0.1);
+  knots(-30, 640, 160, 600, 330, 612, 17, 9, 0, 1); knots(318, 611, 410, 618, 480, 540, 9.4, 4, 6, 76, 0.45); knots(40, 626, 60, 720, 130, 800, 9, 4, 8, 78, 0.3); knots(-30, 330, 90, 350, 210, 290, 12, 5, 9, 82, 0.2);
+  /* Kokil: glossy black with a red eye and a pale bill. */
+  await p.svg(`<defs><linearGradient id="k" x1="0" y1="0" x2=".5" y2="1"><stop offset="0" stop-color="#3C4C66"/><stop offset=".35" stop-color="#1A2233"/><stop offset="1" stop-color="#07090F"/></linearGradient></defs><g transform="translate(232 602)"><path d="M-22-36C-58 10-78 74-86 150L-62 158-48 146C-34 92-14 34 14 0Z" fill="#0B0E17"/><path d="M-60 92-78 150M-46 88-60 152" stroke="#33415A" stroke-width="2.4"/><path d="M52-150C70-146 80-132 78-114 76-98 70-88 70-74 70-36 44 2 4 4-24 4-38-14-32-44-24-86 0-108 10-128 18-146 34-154 52-150Z" fill="url(#k)"/><path d="M-30-46C-10-84 16-88 30-66 36-34 8-4-26 30-44 38-44-14-30-46Z" fill="#10151F"/><path d="M-26-36C-8-64 10-70 22-58M-32-12C-12-38 8-46 24-40M-36 10C-18-10-2-20 14-20" stroke="#4A5C7C" stroke-width="3" fill="none" stroke-linecap="round" opacity=".75"/><path d="M76-130C94-130 108-122 116-110 102-108 88-108 77-112Z" fill="#B9C7A0"/><path d="M78-120 114-110" stroke="#6F7D5C" stroke-width="2"/><circle cx="58" cy="-128" r="7.5" fill="#D9231C"/><circle cx="59" cy="-128" r="3.6" fill="#120406"/><circle cx="61" cy="-130.500" r="1.500" fill="#fff"/><path d="M4 2 0 16M18 0 18 14" stroke="#4A4F58" stroke-width="6" stroke-linecap="round"/></g>`, (x, y, c) => { const g = (noise(x / 2.5, y / 7) - 0.5) * 12; return [c[0] + g, c[1] + g, c[2] + g]; });
+  /* A few flowers drifting down, and whole ones resting in the grass close to us. */
+  for (let i = 0; i < 9; i++) palash(p, 120 + r() * 840, 820 + r() * 700, 30 + r() * 16, r() * 360, r);
+  for (const [x, y, L] of [[86, 2130, 112], [214, 2236, 120], [40, 2262, 104], [990, 2110, 112], [880, 2236, 122], [1046, 2256, 108], [330, 2304, 92], [760, 2312, 92]]) { p.shadow(x + 10, y + 22, L, L * 0.32, 0.5, [40, 34, 12]); palash(p, x - L * 0.4, y, L, 74 + r() * 40, r); }
+  return p.done({ vignette: 0.1 });
 };
 
 /** A water lily seen a little from above; R is its half width. */
@@ -121,7 +134,7 @@ const monsoon = async () => {
   return p.done({ vignette: 0.16 });
 };
 
-/* ── Chithi: a letter on old paper, with its envelope, stamp and pen ── */
+/* ── Chithi: a letter on old paper, with its envelope and pen ── */
 const chithi = async () => {
   const p = new Paint(), r = rng(20);
   const paper = (x, y, base, k = 1) => { const f = fbm(x / 260, y / 260, 4) - 0.5, g = fbm(x / 7, y / 7, 3) - 0.5, fib = noise(x / 34 + fbm(x / 60, y / 60, 2) * 4, y / 1.6) - 0.5, s = f * 26 * k + g * 13 + fib * 5; return [base[0] + s, base[1] + s * 1.05, base[2] + s * 1.3]; };
@@ -131,11 +144,6 @@ const chithi = async () => {
   for (let y = 300; y < 2020; y += 62) p.limb(70, y, 540, y + (r() - 0.5) * 2, W - 70, y, 0.9, 0.9, [112, 138, 168], 0.26);
   p.limb(150, 60, 151, 1100, 150, 2050, 1, 1, [196, 84, 84], 0.3);
   const tint = (x, y, c) => { const g = (fbm(x / 8, y / 8, 3) - 0.5) * 16 + (fbm(x / 170, y / 170, 3) - 0.5) * 22; return [c[0] + g, c[1] + g, c[2] + g]; };
-  /* Stamp with a shapla, and its postmark. */
-  let teeth = ''; for (let i = 0; i <= 12; i++) teeth += `<circle cx="${i * 15}" cy="0" r="5"/><circle cx="${i * 15}" cy="220" r="5"/>`; for (let i = 0; i <= 14; i++) teeth += `<circle cx="0" cy="${(i * 220) / 14}" r="5"/><circle cx="180" cy="${(i * 220) / 14}" r="5"/>`;
-  p.shadow(916, 176, 140, 160, 0.4, [80, 54, 24]);
-  await p.svg(`<defs><mask id="m"><rect width="180" height="220" fill="#fff"/><g fill="#000">${teeth}</g></mask><linearGradient id="sk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2D7F86"/><stop offset="1" stop-color="#8EC3AE"/></linearGradient></defs><g transform="translate(832 56) rotate(4)"><g mask="url(#m)"><rect width="180" height="220" fill="#FBF6E8"/><rect x="15" y="15" width="150" height="190" fill="url(#sk)"/><g transform="translate(90 138)">${[-72, 72, -50, 50, -26, 26, 0].map((d, i) => `<path d="M0 0C-17-24-13-56 0-74 13-56 17-24 0 0Z" transform="rotate(${d})" fill="${i % 2 ? '#F7B9CE' : '#FFF1F5'}" stroke="#D9799B" stroke-width="1.4"/>`).join('')}<path d="M-64 6C-30 22 30 22 64 6 40 34-40 34-64 6Z" fill="#1F5F4A"/></g><rect x="15" y="184" width="150" height="21" fill="#FBF6E8" opacity=".9"/><path d="M34 195H146" stroke="#2D5F62" stroke-width="5" stroke-dasharray="12 5 20 5 8 5"/></g></g>`, tint);
-  await p.svg(`<g transform="translate(800 236) rotate(-14)" fill="none" stroke="#3B3A44" stroke-opacity=".5" stroke-width="5"><circle r="84"/><circle r="56" stroke-width="3"/><path d="M-50-8H50M-50 12H50" stroke-width="3"/>${[-34, -12, 10, 32].map(y => `<path d="M88 ${y}q26-14 52 0t52 0 52 0"/>`).join('')}</g>`, tint);
   /* Envelope with an airmail edge and a wax seal, tucked in at the bottom. */
   p.shadow(560, 2230, 640, 240, 0.6, [70, 46, 22]);
   let air = ''; for (let i = -1; i < 24; i++) air += `<path d="M${i * 52} 0h26l-14 24h-26Z" fill="${i % 2 ? '#C8323C' : '#2F5F9E'}"/>`;
