@@ -42,7 +42,7 @@ export function viewLook(app: AppColors, isDark: boolean, themes: ThemeEntry[], 
 }
 
 /** Designs whose best part is low in the picture. */
-const LOW = new Set(['kash', 'bijoy', 'cha', 'mountains', 'city', 'shapla', 'jamdani', 'sunset', 'padma', 'moon-cat', 'star-cats', 'cuddle'].map(id => WALLPAPERS.find(w => w.id === id)?.source));
+const LOW = new Set(['kash', 'shapla', 'city', 'padma', 'moon-cat', 'star-cats', 'cuddle'].map(id => WALLPAPERS.find(w => w.id === id)?.source));
 
 /** The picture or colour of a look, with its blur and dim. The large one has the size it gets in the chat. */
 export function Backdrop({ look, small }: { look: LookView; small?: boolean }) {
@@ -57,7 +57,7 @@ export function Backdrop({ look, small }: { look: LookView; small?: boolean }) {
 }
 
 const SAYS: Record<number, string> = {
-  2: 'চাঁদটা দেখেছিস? 🌕', 22: 'আকাশ ভরা তারা ✨', 25: 'বিড়ালটা ঘুমাচ্ছে 🐱',
+  2: 'চাঁদটা দেখেছিস? 🌕', 3: 'কক্সবাজার যাবি? 🌊', 5: 'সূর্যাস্তটা দেখ 🌅', 8: 'শাপলা তুলতে যাবি? 🌸', 24: 'পাহাড়ে যাবি? 🏔️', 22: 'আকাশ ভরা তারা ✨', 25: 'বিড়ালটা ঘুমাচ্ছে 🐱', 26: 'আয়, পাশে বস 🐾',
   6: 'শুভ নববর্ষ! 🎉', 7: 'ঈদ মোবারক 🌙', 9: 'বসন্ত এসে গেছে 🌼', 10: 'বৃষ্টি নামছে ☔', 11: 'শিউলি কুড়াতে যাবি?', 12: 'রাস্তাটা লাল হয়ে আছে 🌺',
   13: 'শরৎ এসে গেছে ☁️', 14: 'জোনাকি দেখতে আয় ✨', 15: 'বিজয়ের শুভেচ্ছা 🇧🇩', 19: 'এক কাপ চা হবে? ☕', 20: 'তোমার চিঠি পেয়েছি 💌', 21: 'তোকে মিস করছি ❤️',
 };

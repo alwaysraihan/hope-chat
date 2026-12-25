@@ -267,9 +267,9 @@ const local = (id: number, group: ThemeGroup, name: string, wallpaper: string, b
  * in chats: move them here, never renumber them.
  */
 export const THEME_ORDER = [
-  1, 21, 2, 25, 22, 5, 14, 3, 11, 4, 23, // Default, Bhalobasha, Night, Biral, Space, Sunset, Jonaki, Ocean, Shiuli, Mint, City Night
+  1, 21, 2, 26, 22, 25, 14, 5, 3, 11, 4, 23, // Default, Love, Night, Cat Love, Space, Biral, Jonaki, Sunset, Ocean, Shiuli, Mint, City Night
   6, 7, 9, 15, // Boishakh, Eid, Falgun, Bijoy
-  8, 18, 13, 17, 12, 10, 20, 24, 16, 19, // Shapla, Rickshaw Art, Kash Phul, Jamdani, Krishnachura, Monsoon, Chithi, Mountains, Nakshi Kantha, Cha Bagan
+  8, 19, 13, 12, 10, 24, 20, // Shapla, Cha Bagan, Kash Phul, Krishnachura, Monsoon, Mountains, Chithi
 ];
 
 /**
@@ -281,29 +281,27 @@ export function getThemeGallery(): ThemeEntry[] {
   const info: Record<number, [string, string | undefined]> = {
     1: ['The HopeChat pink. Follows light and dark.', undefined],
     2: ['A cat on the roof under a big moon.', 'moon-cat'],
-    3: ['A sailboat on a calm Padma morning.', 'padma'],
+    3: ['Clear water and white sand at Cox’s Bazar.', 'beach'],
     4: ['Soft green sprigs, light and quiet.', 'mint'],
-    5: ['Warm peach to rose at the end of the day.', 'sunset'],
+    5: ['A country boat going home on the Padma.', 'sunset'],
   };
   const all = [
     ...getThemePreviews().map((t): ThemeEntry => ({ ...t, group: t.id === 3 || t.id === 5 ? 'Nature' : 'Classic', description: info[t.id]?.[0] ?? '', wallpaper: info[t.id]?.[1] })),
     local(6, 'Festival', 'Boishakh', 'boishakh', '#FFF1DF', '#B3142D', 'Alpona, an owl mask and paper pennants.', { celebrate: 'confetti' }),
     local(7, 'Festival', 'Eid', 'eid', '#0F4A42', '#12805F', 'Golden lanterns over a quiet mosque.', { dark: true, celebrate: 'eid' }),
     local(9, 'Festival', 'Falgun', 'falgun', '#FFEBB0', '#C2410C', 'Marigold garlands for spring.', { celebrate: 'petals' }),
-    local(15, 'Festival', 'Bijoy', 'bijoy', '#0B6B47', '#C62839', 'The Martyrs’ Memorial against a red sun.', { dark: true, celebrate: 'confetti' }),
-    local(21, 'Classic', 'Bhalobasha', 'cuddle', '#FFE9DC', '#FF4E8C', 'Two cats close together under bagan bilash.', { celebrate: 'hearts' }),
-    local(16, 'Bangla', 'Nakshi Kantha', 'nakshi', '#FBF4E8', '#A32740', 'Lotus and fish in running stitch.'),
-    local(17, 'Bangla', 'Jamdani', 'jamdani', '#1D2A52', '#4A5FC1', 'Midnight cloth with a golden border.', { dark: true }),
-    local(18, 'Bangla', 'Rickshaw Art', 'rickshaw', '#12665F', '#B4501A', 'Bold painted flowers from the back of a rickshaw.', { dark: true }),
-    local(20, 'Bangla', 'Chithi', 'chithi', '#FBF3E4', '#8A4B2A', 'Letter paper with little drawings.'),
-    local(8, 'Nature', 'Shapla', 'shapla', '#CDE8DD', '#0F766E', 'Water lilies on a still pond.'),
-    local(10, 'Nature', 'Monsoon', 'monsoon', '#40566B', '#1273A8', 'Kadam flowers in the soft rain.', { dark: true }),
+    local(15, 'Festival', 'Bijoy', 'bijoy', '#0B6B47', '#C62839', 'The Martyrs’ Memorial and a red sun, still in the water.', { dark: true, celebrate: 'confetti' }),
+    local(21, 'Classic', 'Love', 'hearts', '#FFDCE8', '#FF4E8C', 'Hearts for the one you love.', { celebrate: 'hearts' }),
+    local(26, 'Classic', 'Cat Love', 'cuddle', '#FFE9DC', '#FF4E8C', 'Two cats close together under bagan bilash.', { celebrate: 'hearts' }),
+    local(20, 'Bangla', 'Chithi', 'chithi', '#FBF3E4', '#8A4B2A', 'An old letter, its stamp and a fountain pen.'),
+    local(8, 'Bangla', 'Shapla', 'shapla', '#CDE8DD', '#0F766E', 'Water lilies on a still beel in the morning.'),
+    local(10, 'Nature', 'Monsoon', 'monsoon', '#40566B', '#1273A8', 'Kadam flowers and rain on the river.', { dark: true }),
     local(11, 'Nature', 'Shiuli', 'shiuli', '#FFE0E9', '#FF4E8C', 'Autumn shiuli scattered on pink.', { celebrate: 'petals' }),
-    local(12, 'Nature', 'Krishnachura', 'krishnachura', '#FFEBDD', '#C8321C', 'Flame-red blossoms of early summer.', { celebrate: 'petals' }),
-    local(13, 'Nature', 'Kash Phul', 'kash', '#BFE0F8', '#1D64A8', 'White kash under a clear autumn sky.'),
+    local(12, 'Bangla', 'Krishnachura', 'krishnachura', '#FFEBDD', '#C8321C', 'Flame-red blossoms of early summer.', { celebrate: 'petals' }),
+    local(13, 'Bangla', 'Kash Phul', 'kash', '#BFE0F8', '#1D64A8', 'White kash by the river under an autumn sky.'),
     local(14, 'Nature', 'Jonaki', 'jonaki', '#12394B', '#1F7A5C', 'Fireflies over a sleeping village.', { dark: true }),
-    local(19, 'Nature', 'Cha Bagan', 'cha', '#EAF6E6', '#3B6E2C', 'Morning light on the tea hills of Sylhet.'),
-    local(24, 'Nature', 'Mountains', 'mountains', '#C9DDEE', '#2F5F8F', 'Snow peaks and pine woods at dawn.'),
+    local(19, 'Bangla', 'Cha Bagan', 'cha', '#EAF6E6', '#B4501A', 'Morning mist over the tea hills of Sylhet.'),
+    local(24, 'Nature', 'Mountains', 'mountains', '#2F5771', '#B5503A', 'First light on the snow, mist in the pines.', { dark: true }),
     local(25, 'Classic', 'Biral', 'biral', '#FFF7EE', '#BC5357', 'Sleepy cats, flowers and yarn.'),
     local(22, 'Classic', 'Space', 'star-cats', '#101C44', '#3565D8', 'Two cats watching the Milky Way.', { dark: true }),
     local(23, 'Classic', 'City Night', 'city', '#33306B', '#9C3F7E', 'Lit windows after dark.', { dark: true }),

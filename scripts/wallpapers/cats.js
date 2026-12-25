@@ -11,17 +11,6 @@ module.exports = ({ W, H, rng, svg, lin, fill, g, ridge, petal, ringOf }) => {
   /* A cat sitting with its back to us. The feet are at 0,0. */
   const BACK = 'M-74 0C-108-52-92-138-50-180-68-198-72-226-64-252-62-276-58-296-50-314-38-302-26-288-18-276-6-280 6-280 18-276 26-288 38-302 50-314 58-296 62-276 64-252 72-226 68-198 50-180 92-138 108-52 74 0Z';
 
-  /* ── Night: a cat on the roof under a big moon ── */
-  const night = () => {
-    const tiles = () => { let o = ''; for (let row = 0; row < 7; row++) { const y = 1830 + row * 78, w = 90; for (let x = row % 2 ? -45 : 0; x < W + w; x += w) o += `<path d="M${x - w / 2} ${y}H${x + w / 2}V${y + 62}Q${x} ${y + 104} ${x - w / 2} ${y + 62}Z" fill="url(#t${row % 2})" stroke="#1A0E12" stroke-width="5"/><path d="M${x - 30} ${y + 8}V${y + 58}" stroke="#D98A6A" stroke-opacity="${(0.26 - row * 0.034).toFixed(2)}" stroke-width="6" stroke-linecap="round"/>`; } return o; };
-    const con = pts => `<g stroke="#F6E7C6" stroke-width="2.5" stroke-opacity=".5" fill="none"><path d="M${pts.map(p => p.join(' ')).join('L')}"/></g>${pts.map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="${i % 3 ? 5 : 8}" fill="#FFF6DE"/>`).join('')}`;
-    return svg(`<defs>${lin('s', [[0, '#0B0D1C'], [0.5, '#15162B'], [0.8, '#2A2038']])}${rad('gl', [[0, '#FFE0A3', 0.42], [0.5, '#FFD08A', 0.16], [1, '#FFD08A', 0]])}${lin('t0', [[0, '#6E3B38'], [1, '#3F2026']])}${lin('t1', [[0, '#643434'], [1, '#391C23']])}${lin('sh', [[0, '#0B0710', 0], [1, '#0B0710', 0.85]])}</defs>${fill('url(#s)')}${stars(5, 210, 0, 1750, '#FFF4DA')}
-${con([[150, 420], [250, 372], [338, 410], [392, 330], [470, 318]])}${con([[770, 560], [850, 500], [900, 590], [975, 556]])}${twinkle(860, 270, 1.1, '#FFF4DA')}${twinkle(170, 800, 0.6, '#FFF4DA')}${twinkle(950, 860, 0.5, '#FFF4DA')}
-<circle cx="540" cy="1440" r="820" fill="url(#gl)"/>${moon(540, 1440, 400, '#FFF1D0', '#EBC98F', '#C9A068', 11)}
-${tiles()}<path d="M-10 1806H1090V1846H-10Z" fill="#7D4640"/><path d="M-10 1806H1090V1816H-10Z" fill="#C98A6C" opacity=".6"/><rect y="1830" width="${W}" height="520" fill="url(#sh)"/>
-<g transform="translate(620 1812) scale(1.15)"><path d="M56-14C120-4 128 60 88 98 70 116 46 104 54 86" stroke="#0A0A12" stroke-width="25" fill="none" stroke-linecap="round"/><path d="${BACK}" fill="#0A0A12"/><path d="M68-6C100-54 84-136 46-178 64-198 68-226 62-252L51-308" stroke="#FFE1AC" stroke-opacity=".55" stroke-width="4" fill="none" stroke-linecap="round"/></g>`);
-  };
-
   /* ── Space: two cats and the Milky Way ── */
   const space = () => {
     const r = rng(23);
@@ -95,5 +84,5 @@ ${g(250, 2140, 2, 1.05, sit(grey, { patch: '<path d="M0-90C-30-50-60 0-60 60H60C
 ${fl(1.15, 10, 545, 620)}${fl(0.7, 40, 620, 700, '#F9D3A8')}${twig(500, 330, 18, 1)}${twig(1010, 260, -16, 0.9)}${hr(620, 180, 12, 0.8)}${fish(110, 700, -14, 0.9)}${twig(590, 1180, 24, 1)}${hr(530, 860, -14, 0.75)}${yarn(600, 1410, 0.95)}${fl(1.1, 0, 1000, 1390)}${fl(0.75, 30, 80, 1300, '#F9D3A8')}${twig(90, 1890, -14, 0.95)}${fl(1, 20, 540, 1840)}${hr(1010, 1960, 14, 0.8)}${fish(560, 2080, 12, 0.9)}${hr(70, 80, -12, 0.7)}${fl(0.9, 0, 860, 110)}<g fill="#F3BDB9">${paw(560, 1010, 20, 0.8)}${paw(990, 800, -18, 0.8)}${paw(480, 1690, -14, 0.75)}${paw(560, 2270, 16, 0.75)}</g></g>`);
   };
 
-  return { 'moon-cat': night, 'star-cats': space, cuddle, biral };
+  return { 'star-cats': space, cuddle, biral };
 };

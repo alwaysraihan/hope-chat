@@ -14,7 +14,7 @@ export const WALLPAPERS: Wallpaper[] = [
   { id: 'classic', name: 'Classic', group: 'Popular', dark: false, night: 'classic-dark', source: require('../../assets/wallpapers/classic.jpg'), thumb: require('../../assets/wallpapers/thumbs/classic.jpg') },
   { id: 'classic-dark', name: 'Classic Dark', group: 'Popular', dark: true, source: require('../../assets/wallpapers/classic-dark.jpg'), thumb: require('../../assets/wallpapers/thumbs/classic-dark.jpg') },
   { id: 'moon-cat', name: 'Moon Cat', group: 'Popular', dark: true, source: require('../../assets/wallpapers/moon-cat.jpg'), thumb: require('../../assets/wallpapers/thumbs/moon-cat.jpg') },
-  { id: 'cuddle', name: 'Bagan Bilash', group: 'Popular', dark: false, source: require('../../assets/wallpapers/cuddle.jpg'), thumb: require('../../assets/wallpapers/thumbs/cuddle.jpg') },
+  { id: 'cuddle', name: 'Cat Love', group: 'Popular', dark: false, source: require('../../assets/wallpapers/cuddle.jpg'), thumb: require('../../assets/wallpapers/thumbs/cuddle.jpg') },
   { id: 'star-cats', name: 'Star Cats', group: 'Popular', dark: true, source: require('../../assets/wallpapers/star-cats.jpg'), thumb: require('../../assets/wallpapers/thumbs/star-cats.jpg') },
   { id: 'biral', name: 'Biral', group: 'Popular', dark: false, source: require('../../assets/wallpapers/biral.jpg'), thumb: require('../../assets/wallpapers/thumbs/biral.jpg') },
   { id: 'meadow', name: 'Meadow', group: 'Popular', dark: false, source: require('../../assets/wallpapers/meadow.jpg'), thumb: require('../../assets/wallpapers/thumbs/meadow.jpg') },
@@ -23,7 +23,7 @@ export const WALLPAPERS: Wallpaper[] = [
   { id: 'coral', name: 'Coral', group: 'Popular', dark: false, source: require('../../assets/wallpapers/coral.jpg'), thumb: require('../../assets/wallpapers/thumbs/coral.jpg') },
   { id: 'violet', name: 'Violet', group: 'Popular', dark: true, source: require('../../assets/wallpapers/violet.jpg'), thumb: require('../../assets/wallpapers/thumbs/violet.jpg') },
   { id: 'ocean', name: 'Ocean', group: 'Popular', dark: true, source: require('../../assets/wallpapers/ocean.jpg'), thumb: require('../../assets/wallpapers/thumbs/ocean.jpg') },
-  { id: 'mountains', name: 'Mountains', group: 'Popular', dark: false, source: require('../../assets/wallpapers/mountains.jpg'), thumb: require('../../assets/wallpapers/thumbs/mountains.jpg') },
+  { id: 'mountains', name: 'Mountains', group: 'Popular', dark: true, source: require('../../assets/wallpapers/mountains.jpg'), thumb: require('../../assets/wallpapers/thumbs/mountains.jpg') },
   { id: 'city', name: 'City Night', group: 'Popular', dark: true, source: require('../../assets/wallpapers/city.jpg'), thumb: require('../../assets/wallpapers/thumbs/city.jpg') },
   { id: 'space', name: 'Space', group: 'Popular', dark: true, source: require('../../assets/wallpapers/space.jpg'), thumb: require('../../assets/wallpapers/thumbs/space.jpg') },
   { id: 'beach', name: 'Beach', group: 'Popular', dark: false, source: require('../../assets/wallpapers/beach.jpg'), thumb: require('../../assets/wallpapers/thumbs/beach.jpg') },
@@ -38,9 +38,6 @@ export const WALLPAPERS: Wallpaper[] = [
   { id: 'mint', name: 'Mint', group: 'HopeChat', dark: false, source: require('../../assets/wallpapers/mint.jpg'), thumb: require('../../assets/wallpapers/thumbs/mint.jpg') },
   { id: 'boishakh', name: 'Boishakh', group: 'Bangla', dark: false, source: require('../../assets/wallpapers/boishakh.jpg'), thumb: require('../../assets/wallpapers/thumbs/boishakh.jpg') },
   { id: 'alpona', name: 'Alpona', group: 'Bangla', dark: false, source: require('../../assets/wallpapers/alpona.jpg'), thumb: require('../../assets/wallpapers/thumbs/alpona.jpg') },
-  { id: 'nakshi', name: 'Nakshi Kantha', group: 'Bangla', dark: false, source: require('../../assets/wallpapers/nakshi.jpg'), thumb: require('../../assets/wallpapers/thumbs/nakshi.jpg') },
-  { id: 'jamdani', name: 'Jamdani', group: 'Bangla', dark: true, source: require('../../assets/wallpapers/jamdani.jpg'), thumb: require('../../assets/wallpapers/thumbs/jamdani.jpg') },
-  { id: 'rickshaw', name: 'Rickshaw Art', group: 'Bangla', dark: true, source: require('../../assets/wallpapers/rickshaw.jpg'), thumb: require('../../assets/wallpapers/thumbs/rickshaw.jpg') },
   { id: 'eid', name: 'Eid Night', group: 'Bangla', dark: true, source: require('../../assets/wallpapers/eid.jpg'), thumb: require('../../assets/wallpapers/thumbs/eid.jpg') },
   { id: 'falgun', name: 'Falgun', group: 'Bangla', dark: false, source: require('../../assets/wallpapers/falgun.jpg'), thumb: require('../../assets/wallpapers/thumbs/falgun.jpg') },
   { id: 'bijoy', name: 'Bijoy', group: 'Bangla', dark: true, source: require('../../assets/wallpapers/bijoy.jpg'), thumb: require('../../assets/wallpapers/thumbs/bijoy.jpg') },
@@ -52,7 +49,7 @@ export const WALLPAPERS: Wallpaper[] = [
   { id: 'jonaki', name: 'Jonaki', group: 'Nature', dark: true, source: require('../../assets/wallpapers/jonaki.jpg'), thumb: require('../../assets/wallpapers/thumbs/jonaki.jpg') },
   { id: 'cha', name: 'Cha Bagan', group: 'Nature', dark: false, source: require('../../assets/wallpapers/cha.jpg'), thumb: require('../../assets/wallpapers/thumbs/cha.jpg') },
   { id: 'monsoon', name: 'Monsoon', group: 'Nature', dark: true, source: require('../../assets/wallpapers/monsoon.jpg'), thumb: require('../../assets/wallpapers/thumbs/monsoon.jpg') },
-  { id: 'sunset', name: 'Sunset', group: 'Nature', dark: false, source: require('../../assets/wallpapers/sunset.jpg'), thumb: require('../../assets/wallpapers/thumbs/sunset.jpg') },
+  { id: 'sunset', name: 'Sunset', group: 'Nature', dark: true, source: require('../../assets/wallpapers/sunset.jpg'), thumb: require('../../assets/wallpapers/thumbs/sunset.jpg') },
 ];
 export const WALLPAPER_GROUPS: WallpaperGroup[] = ['Popular', 'HopeChat', 'Bangla', 'Nature'];
 

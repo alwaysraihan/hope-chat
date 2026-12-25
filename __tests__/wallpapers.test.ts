@@ -40,7 +40,7 @@ describe('chat wallpapers', () => {
   });
   it('uses the all-chats theme only when the chat has none', () => {
     const global = { themePresetId: 3, wallpaperUri: null };
-    expect(resolveBackdrop({ ...base, global })!.bubbleOut).toBe('#0A84FF');
+    expect(resolveBackdrop({ ...base, global })!.bubbleOut).toBe('#0B63C5');
     expect(resolveBackdrop({ ...base, global, conv: { themePresetId: 1 } })).toBeNull();
     expect(resolveBackdrop({ ...base, global, remotePreset: 4 })!.bubbleOut).toBe('#0F9D8A');
   });

@@ -23,8 +23,8 @@ export function getThemePreviews(): ThemePreview[] {
   return [
     { id: 1, name: 'Default', bg: ['#F4F4F7'], incoming: '#FFFFFF', outgoing: '#FF4E8C', outgoingText: '#FFFFFF', incomingText: '#14141A' },
     { id: 2, name: 'Night', bg: ['#15162B'], incoming: '#2A2A35', outgoing: '#B85C0A', outgoingText: '#FFFFFF', incomingText: '#F2F2F7' },
-    { id: 3, name: 'Ocean', bg: ['#D9F0FF', '#C9E2FF'], incoming: '#FFFFFF', outgoing: '#0A84FF', outgoingText: '#FFFFFF', incomingText: '#14141A' },
+    { id: 3, name: 'Ocean', bg: ['#D9F0FF', '#C9E2FF'], incoming: '#FFFFFF', outgoing: '#0B63C5', outgoingText: '#FFFFFF', incomingText: '#14141A' },
     { id: 4, name: 'Mint', bg: ['#E6F6F2'], incoming: '#FFFFFF', outgoing: '#0F9D8A', outgoingText: '#FFFFFF', incomingText: '#14141A' },
-    { id: 5, name: 'Sunset', bg: ['#FFE3C8', '#FFC6D9'], incoming: '#FFFFFFD9', outgoing: '#FF4E8C', outgoingText: '#FFFFFF', incomingText: '#14141A' },
+    { id: 5, name: 'Sunset', bg: ['#8F5F9C', '#4B3F78'], incoming: '#2B2140', outgoing: '#C2451E', outgoingText: '#FFFFFF', incomingText: '#F4F4F6' },
   ];
 }
