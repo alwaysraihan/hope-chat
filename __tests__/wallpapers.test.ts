@@ -15,6 +15,7 @@ const base = { isDark: false, conv: {}, convWp: DEFAULT_WALLPAPER, global: { the
 describe('chat wallpapers', () => {
   it('every theme and night version points at a real wallpaper, and ids are unique', () => {
     expect(new Set(WALLPAPERS.map(w => w.id)).size).toBe(WALLPAPERS.length);
+    expect(new Set(getThemeGallery().map(t => t.id)).size).toBe(getThemeGallery().length);
     for (const t of getThemeGallery()) if (t.id !== 1) expect(wallpaperById(t.wallpaper)).not.toBeNull();
     for (const w of WALLPAPERS) if (w.night) expect(wallpaperById(w.night)?.dark).toBe(true);
   });

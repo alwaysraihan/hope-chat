@@ -1,19 +1,26 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Dimensions, Pressable, ScrollView, Text, View } from 'react-native';
-import { Image as ImageIcon, Smile, Sparkles } from 'lucide-react-native';
-import { NavHeader, Group, Row, Chip, Button } from '../ui';
+import { ScrollView, Text, View } from 'react-native';
+import { Directions, Gesture, GestureDetector } from 'react-native-gesture-handler';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
+import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
+import { CheckCircle2, Image as ImageIcon, Smile, Sparkles, type LucideIcon } from 'lucide-react-native';
+import { Button, Chip, IconTile, Press, haptic } from '../ui';
+import { ScreenBars } from '../ui/ScreenBars';
 import {
   THEME_FILTERS,
   filterThemes,
   getThemeGallery,
   getWallpaperSettings,
   DEFAULT_WALLPAPER,
+  type ScreenEffect,
   type ThemeGroup,
   type WallpaperSettings,
 } from '../services/v2/expression';
-import { PLAIN_URI, WALLPAPERS, builtInOf, forgetPhoto, keepPhoto, wallpaperById, builtInUri } from '../services/v2/wallpapers';
-import { ThemePreviewCard, ThemeTile } from '../components/expression/ThemeParts';
-import WallpaperPanel from '../components/expression/WallpaperPanel';
+import { PLAIN_URI, builtInOf, forgetPhoto, keepPhoto } from '../services/v2/wallpapers';
+import { DesignStrip, FadingBackdrop, SampleChat, StagePanel, StageTop, ThemePager, viewLook, type StripItem } from '../components/expression/ThemeParts';
+import WallpaperPanel, { nextDesign } from '../components/expression/WallpaperPanel';
+import LookConfirmSheet, { type LookChange } from '../components/expression/LookConfirmSheet';
+import EffectPlayer from '../components/expression/EffectPlayer';
 import { getEffectiveAppearance } from '../services/chatPrefs';
 import { applyRemoteLook, decodeLook, encodeLook, isPrivateWallpaper, readLook, writeLook, type LookSnapshot } from '../services/chatLook';
 import { useGroup } from '../components/group/useGroup';
@@ -25,14 +32,9 @@ import { sendChatInfoLine, themeLineText, wallpaperLineText } from '../services/
 import { callSocket } from '../services/callSocket';
 import { useChats } from '../context/ChatsContext';
 import { Toast } from '../components/Toast';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-
-const SCREEN_WIDTH = Dimensions.get('window').width;
-// The route is a fit-to-contents formSheet, which collapses flex:1 and hides the header and bottom bar. A fixed height keeps both visible.
 
 const ThemeScreen = ({ navigation, route }: { navigation: any; route?: any }) => {
   const { isDark, colors } = useAppTheme();
-  const insets = useSafeAreaInsets();
   const conversationId: string | undefined = route?.params?.conversationId;
   const token = useAppSelector(selectAuthToken);
   const myUserId = useAppSelector(selectHopenityProfile)?.userId;
@@ -80,10 +82,12 @@ const ThemeScreen = ({ navigation, route }: { navigation: any; route?: any }) =>
   }, [conversationId]);
 
   const gallery = useMemo(() => {
-    // The default theme follows light and dark, so its preview must too.
-    const all = getThemeGallery().map(t => (t.id === 1 ? { ...t, bg: [colors.cardBg], incoming: colors.bubbleIn, incomingText: colors.bubbleTextIn, outgoing: colors.bubbleOut, outgoingText: colors.bubbleTextOut } : t));
-    return [...all.filter(t => t.id === 1), ...all.filter(t => t.id !== 1)];
-  }, [colors]);
+    const all = getThemeGallery();
+    const order = THEME_FILTERS.slice(1).filter(g => g !== 'Classic');
+    const classic = all.filter(t => t.group === 'Classic');
+    // The default first, then the festivals and the rest by group.
+    return [...classic.slice(0, 1), ...order.flatMap(g => all.filter(t => t.group === g)), ...classic.slice(1)];
+  }, []);
   const [previewId, setPreviewId] = useState(selectedTheme || 1);
   const [filter, setFilter] = useState<'All' | ThemeGroup>('All');
   const [undo, setUndo] = useState<{ label: string } | null>(null);
@@ -94,12 +98,13 @@ const ThemeScreen = ({ navigation, route }: { navigation: any; route?: any }) =>
     const l = savedLook();
     setSelectedTheme(l.themeId);
     setPreviewId(l.themeId);
+    // Never a theme that the chosen filter hides.
+    setFilter(f => (filterThemes(gallery, f).some(t => t.id === l.themeId) ? f : 'All'));
     setWp(l.settings);
     setWpUri(l.wallpaperUri ?? '');
   };
   const shown = gallery.find(t => t.id === previewId) ?? gallery[0];
   const current = gallery.find(t => t.id === selectedTheme) ?? gallery[0];
-  const tileW = (SCREEN_WIDTH - 28 - 20) / 3;
 
   useEffect(() => {
     if (!undo) return;
@@ -107,11 +112,20 @@ const ThemeScreen = ({ navigation, route }: { navigation: any; route?: any }) =>
     return () => clearTimeout(t);
   }, [undo]);
 
-  // Preview what the chat will show: some wallpapers have a night version of their own.
-  const art = builtInOf(wpUri);
-  const night = isDark ? wallpaperById(art?.night) : null;
-  const previewUri = mode === 'wallpaper' ? (night ? builtInUri(night.id) : wpUri.trim() || null) : null;
-  const darkArt = !wp.color && (!!night || !!art?.dark);
+  const lookOf = (themeId: number, uri: string | null = null, settings: WallpaperSettings = DEFAULT_WALLPAPER) => viewLook(colors, isDark, gallery, themeId, uri, settings);
+  const strip = useMemo<StripItem[]>(
+    () => filterThemes(gallery, filter).map(t => ({ id: String(t.id), name: t.name, label: `${t.name} theme`, look: viewLook(colors, isDark, gallery, t.id) })),
+    [gallery, filter, colors, isDark],
+  );
+  const chooseFilter = (f: 'All' | ThemeGroup) => {
+    const list = filterThemes(gallery, f);
+    if (!list.some(t => t.id === previewId)) setPreviewId(list[0]!.id);
+    setFilter(f);
+  };
+  // Leaving the wallpaper part without setting it: back to what the chat has.
+  const closeWallpaper = () => { setMode('gallery'); showSaved(); };
+  const [ask, setAsk] = useState<(LookChange & { run: () => void }) | null>(null);
+  const [party, setParty] = useState<{ effect: ScreenEffect; key: number } | null>(null);
 
   // While Undo is showing: the look to go back to, and the lines to post once the change stands. A change
   // taken back is never announced, and a replaced photo is deleted only when it can no longer return.
@@ -210,66 +224,115 @@ const ThemeScreen = ({ navigation, route }: { navigation: any; route?: any }) =>
     change({ themeId: selectedTheme, wallpaperUri: null, settings: { ...DEFAULT_WALLPAPER } }, { theme: pendingRef.current?.theme, wallpaper: wallpaperLineText(null) }, 'Wallpaper');
   };
   const own = conversationId ? savedLook() : null;
-
-  const preview = <ThemePreviewCard theme={mode === 'wallpaper' ? (wpUri === PLAIN_URI && !wp.color ? gallery[0] : darkArt ? { ...current, incoming: '#23232C', incomingText: '#F4F4F6' } : current) : shown} wallpaperUri={previewUri} wallpaperColor={mode === 'wallpaper' ? wp.color : null} dim={mode === 'wallpaper' && (wpUri.trim() || wp.color) ? wp.dim + (isDark && !darkArt ? wp.darkDim : 0) : 0} blur={mode === 'wallpaper' ? wp.blur : 0} />;
+  const peer = conv?.name?.trim().split(/\s+/)[0] || 'the other person';
+  const everyone = isGroup ? 'Everyone in the group will see it.' : `You and ${peer} will both see it.`;
+  /** What the chat looks like now, with a wallpaper of its own if it has one. */
+  const nowLook = () => ({ name: own?.settings.color ? 'Colour' : own?.wallpaperUri ? builtInOf(own.wallpaperUri)?.name ?? (own.wallpaperUri === PLAIN_URI ? 'Default' : 'Your photo') : current.name, look: lookOf(selectedTheme, own?.wallpaperUri, own?.settings) });
+  const askTheme = () => setAsk({
+    title: `Use the ${shown.name} Theme?`, confirm: 'Set Theme', who: everyone, announced: !asPage,
+    from: nowLook(), to: { name: shown.name, look: lookOf(shown.id) },
+    replaces: own?.wallpaperUri || own?.settings.color ? 'It replaces the wallpaper this chat has now.' : undefined,
+    run: () => {
+      applyTheme();
+      const effect = shown.celebrate;
+      if (effect) setTimeout(() => setParty(p => ({ effect, key: (p?.key ?? 0) + 1 })), 300);
+    },
+  });
+  const askWallpaper = () => {
+    const uri = wpUri.trim() || null;
+    const mine = !wp.color && isPrivateWallpaper(uri);
+    const name = wp.color ? 'Colour' : mine ? 'Your photo' : builtInOf(uri)?.name ?? 'Default';
+    setAsk({
+      title: mine ? 'Use This Photo?' : wp.color ? 'Use This Colour?' : `Use the ${name} Wallpaper?`, confirm: 'Set Wallpaper',
+      who: mine ? 'Only you will see it. Your photo stays on this phone.' : everyone, privately: mine, announced: !mine && !asPage,
+      from: nowLook(), to: { name, look: lookOf(selectedTheme, uri, wp) },
+      run: () => void saveWallpaper(),
+    });
+  };
+  const wpLook = lookOf(selectedTheme, wpUri.trim() || null, wp);
+  const stageLook = mode === 'wallpaper' ? wpLook : lookOf(previewId);
+  const wpSame = (wpUri.trim() || null) === (own?.wallpaperUri ?? null) && JSON.stringify(wp) === JSON.stringify(own?.settings);
+  const slide = (by: 1 | -1) => {
+    const next = nextDesign(wpUri, wp, by);
+    if (!next) return;
+    haptic('select');
+    setWpUri(next.uri);
+    setWp(next.settings);
+  };
+  const fling = Gesture.Race(
+    Gesture.Fling().direction(Directions.LEFT).runOnJS(true).onStart(() => slide(1)),
+    Gesture.Fling().direction(Directions.RIGHT).runOnJS(true).onStart(() => slide(-1)),
+  );
+  const shortcut = (Icon: LucideIcon, color: string, label: string, onPress: () => void) => (
+    <Press scale={0.95} feel="light" onPress={onPress} accessibilityRole="button" accessibilityLabel={label} style={{ flex: 1, height: 74, borderRadius: 20, alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: colors.cardBg }}>
+      <IconTile size={32} round={11} color={color}><Icon size={18} color="#FFFFFF" strokeWidth={2.2} /></IconTile>
+      <Text numberOfLines={1} style={{ fontSize: 12.5, fontWeight: '600', color: colors.textPrimary }}>{label}</Text>
+    </Press>
+  );
+  const note = !conversationId ? 'Themes are set for one chat at a time. Open a chat, tap its name, then Theme.' : locked ? 'Only group admins can change the theme and wallpaper.' : null;
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.background }}>
-      <NavHeader title={mode === 'wallpaper' ? 'Wallpaper' : 'Chat Theme'} onBack={() => (mode === 'wallpaper' ? setMode('gallery') : navigation?.goBack?.())} />
-      {mode === 'wallpaper' ? <View style={{ marginTop: 6, marginBottom: 12 }}>{preview}</View> : null}
-      <ScrollView key={mode} contentContainerStyle={{ paddingBottom: 140 }}>
-        {mode === 'gallery' ? <View style={{ marginTop: 6, marginBottom: 10 }}>
-          {preview}
-            <View style={{ paddingHorizontal: 20, paddingTop: 10 }}>
-              <Text style={{ color: colors.textPrimary, fontSize: 16, fontWeight: '700' }}>{shown.name}</Text>
-              <Text style={{ color: colors.textSecondary, fontSize: 13.5 }}>{shown.description}</Text>
-            </View>
-        </View> : null}
+    <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: colors.background }}>
+      <ScreenBars icons={stageLook.dark ? 'light' : 'dark'} />
+      <View style={{ flex: 1 }}>
         {mode === 'wallpaper' ? (
-          <WallpaperPanel uri={wpUri} settings={wp} onChange={n => { setWpUri(n.uri); setWp(n.settings); }} onRemove={own?.wallpaperUri || own?.settings.color ? removeWallpaper : undefined} plainNow={selectedTheme === 1} />
+          <GestureDetector gesture={fling}>
+            <View style={{ flex: 1 }} accessible accessibilityLabel="Preview of the wallpaper">
+              <FadingBackdrop look={wpLook} />
+              <SampleChat look={wpLook} themeId={selectedTheme} />
+            </View>
+          </GestureDetector>
         ) : (
-          <>
-            {canEdit ? <Group style={{ marginBottom: 14 }}>
-              <Row first icon={<ImageIcon size={18} color="#FFFFFF" />} iconBg="#1A8F66" title="Wallpaper" subtitle={`${WALLPAPERS.length} designs, your photo or a colour`} onPress={() => setMode('wallpaper')} />
-            </Group> : null}
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 14, gap: 8, paddingBottom: 12 }}>
-              {THEME_FILTERS.filter(f => f === 'All' || gallery.some(t => t.group === f || (f === 'Animated' && t.animated))).map(f => (
-                <Chip key={f} label={f} active={filter === f} onPress={() => setFilter(f)} />
-              ))}
-            </ScrollView>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, paddingHorizontal: 14 }}>
-              {(filter === 'Animated' ? gallery.filter(t => t.animated) : filterThemes(gallery, filter)).map(t => (
-                <ThemeTile key={t.id} theme={t} width={tileW} active={t.id === previewId} onPress={() => setPreviewId(t.id)} />
-              ))}
-            </View>
-            <View style={{ marginTop: 14 }}>
-              <Group>
-                <Row first icon={<Sparkles size={18} color="#0E0F14" />} iconBg="#FF9F0A" title="Word Effects" subtitle="Birthday, Eid and more" onPress={() => navigation?.navigate?.('WordEffects')} />
-                <Row icon={<Smile size={18} color="#0E0F14" />} iconBg="#FFC83D" title="Quick Reactions" subtitle="Choose your six" onPress={() => navigation?.navigate?.('Reactions', { conversationId })} />
-              </Group>
-              <Text style={{ color: colors.textSecondary, fontSize: 13, paddingHorizontal: 20, paddingTop: 10 }}>{!conversationId ? 'Themes are set for one chat at a time. Open a chat, tap its name, then Theme.' : locked ? 'Only group admins can change the theme and wallpaper.' : isGroup ? 'Everyone in the group sees the theme and wallpaper. Your own photo stays on this phone.' : 'You both see the theme and wallpaper, in this chat only. Your own photo stays on this phone.'}</Text>
-            </View>
-          </>
+          <ThemePager key={filter} items={strip} value={String(previewId)} themeIdOf={Number} onChange={id => setPreviewId(Number(id))} />
         )}
-      </ScrollView>
-      {mode === 'gallery' ? (
-        <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: 16, paddingBottom: Math.max(insets.bottom, 12) + 16, backgroundColor: colors.cardBg, borderTopWidth: 0.5, borderTopColor: colors.hairline }}>
-          {undo ? (
-            <View accessibilityRole="alert" style={{ flexDirection: 'row', alignItems: 'center', minHeight: 44, marginBottom: 8, gap: 8 }}>
-              <Text style={{ flex: 1, color: colors.textPrimary, fontSize: 14.5, fontWeight: '600' }}>{undo.label}</Text>
-              <Pressable onPress={doUndo} accessibilityRole="button" accessibilityLabel="Undo change" style={{ minHeight: 44, minWidth: 44, justifyContent: 'center', alignItems: 'center' }}>
-                <Text style={{ color: colors.primaryStrong, fontWeight: '700', fontSize: 15 }}>Undo</Text>
-              </Pressable>
-            </View>
-          ) : null}
-          <Button title={!conversationId ? 'Open a chat to use a theme' : locked ? 'Only admins can change this' : previewId === selectedTheme ? 'Current theme' : 'Use this theme'} disabled={!canEdit || previewId === selectedTheme} onPress={applyTheme} />
-        </View>
+        <StageTop title={mode === 'wallpaper' ? 'Wallpaper' : 'Chat Theme'} onBack={() => (mode === 'wallpaper' ? closeWallpaper() : navigation?.goBack?.())} />
+      </View>
+      {mode === 'wallpaper' ? (
+        <StagePanel footer={<Button title={wpSame ? 'Current Wallpaper' : 'Use This Wallpaper'} disabled={wpSame || (!wpUri.trim() && !wp.color)} onPress={askWallpaper} />}>
+          <WallpaperPanel
+            uri={wpUri} settings={wp} themes={gallery} themeId={selectedTheme} savedUri={own?.settings.color ? '' : own?.wallpaperUri ?? ''}
+            onChange={n => { setWpUri(n.uri); setWp(n.settings); }}
+            onRemove={own?.wallpaperUri || own?.settings.color ? removeWallpaper : undefined}
+            plainNow={selectedTheme === 1}
+          />
+        </StagePanel>
       ) : (
-        <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: 16, paddingBottom: Math.max(insets.bottom, 12) + 16, backgroundColor: colors.cardBg, borderTopWidth: 0.5, borderTopColor: colors.hairline }}>
-          <Button title="Set wallpaper" disabled={!wpUri.trim() && !wp.color} onPress={() => void saveWallpaper()} />
-        </View>
+        <StagePanel
+          footer={(
+            <>
+              {undo ? (
+                <Animated.View entering={FadeInDown.duration(220)} accessibilityRole="alert" style={{ flexDirection: 'row', alignItems: 'center', height: 50, paddingLeft: 4, gap: 8 }}>
+                  <CheckCircle2 size={19} color={colors.success} strokeWidth={2.3} />
+                  <Text style={{ flex: 1, color: colors.textPrimary, fontSize: 14.5, fontWeight: '600' }}>{undo.label}</Text>
+                  <Press scale={0.92} feel="light" onPress={doUndo} accessibilityRole="button" accessibilityLabel="Undo change" style={{ height: 36, paddingHorizontal: 16, borderRadius: 18, justifyContent: 'center', backgroundColor: colors.cardBg }}>
+                    <Text style={{ color: colors.textPrimary, fontWeight: '700', fontSize: 14.5 }}>Undo</Text>
+                  </Press>
+                </Animated.View>
+              ) : null}
+              {/* Right after setting a theme, Undo takes the button's place, so nothing jumps. */}
+              {undo && previewId === selectedTheme ? null : <Button title={!conversationId ? 'Open a chat to use a theme' : locked ? 'Only admins can change this' : previewId === selectedTheme ? 'Current Theme' : 'Use This Theme'} disabled={!canEdit || previewId === selectedTheme} onPress={askTheme} />}
+            </>
+          )}
+        >
+          <Animated.View key={shown.id} entering={FadeIn.duration(200)} style={{ paddingHorizontal: 18 }} accessibilityLiveRegion="polite">
+            <Text style={{ color: colors.textPrimary, fontSize: 21, fontWeight: '800' }}>{shown.name}</Text>
+            <Text numberOfLines={1} style={{ color: colors.textSecondary, fontSize: 14, marginTop: 1 }}>{shown.description}</Text>
+          </Animated.View>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 14, gap: 8 }}>
+            {THEME_FILTERS.map(f => <Chip key={f} label={f} active={filter === f} onPress={() => chooseFilter(f)} />)}
+          </ScrollView>
+          <DesignStrip key={filter} items={strip} value={String(previewId)} current={String(selectedTheme)} onPick={id => setPreviewId(Number(id))} />
+          <View style={{ flexDirection: 'row', gap: 10, paddingHorizontal: 16 }}>
+            {canEdit ? shortcut(ImageIcon, '#1FB37A', 'Wallpaper', () => { showSaved(); setMode('wallpaper'); }) : null}
+            {shortcut(Sparkles, '#FF9F0A', 'Word Effects', () => navigation?.navigate?.('WordEffects'))}
+            {shortcut(Smile, '#8E5CF7', 'Reactions', () => navigation?.navigate?.('Reactions', { conversationId }))}
+          </View>
+          {note ? <Text style={{ color: colors.textSecondary, fontSize: 13, paddingHorizontal: 20 }}>{note}</Text> : null}
+        </StagePanel>
       )}
-    </View>
+      <EffectPlayer effect={party?.effect ?? null} playKey={party?.key} />
+      <LookConfirmSheet change={ask} onClose={() => setAsk(null)} onConfirm={() => { const run = ask?.run; setAsk(null); haptic('success'); run?.(); }} />
+    </KeyboardAvoidingView>
   );
 };
 
