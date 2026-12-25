@@ -4,6 +4,7 @@ import type { ConversationSummary } from '../../context/ChatsContext';
 export function isDmEligibleForStoryStrips(c: ConversationSummary): boolean {
   if (c.isGroup) return false;
   if (c.needsAcceptance) return false;
+  if (c.bookingId) return false; // they are in the list through their ordinary chat
   return true;
 }
 

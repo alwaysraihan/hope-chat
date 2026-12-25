@@ -20,8 +20,7 @@ import { fmtDay, fmtTime, waitingRoomOpensAt } from '../components/booking/calle
 import { useBooking, usePeerInfo } from '../components/booking/caller/useBooking';
 import { V2_MOCKS_ENABLED } from '../services/v2/mockFlag';
 import { confirmDeadline, getCreatorBookingMeta, getRefundPreview, type CreatorBookingMeta } from '../services/v2/bookingCaller';
-import { getOrCreatePeerChatWithInfo } from '../services/chatService';
-import { getChatForBooking } from '../services/bookingChatMap';
+import { bookingChatParams } from '../services/bookingChat';
 import { statusWord } from '../components/booking/browse/status';
 import { Toast } from '../components/Toast';
 
@@ -31,7 +30,7 @@ export default function BookingConfirmedScreen() {
   const insets = useSafeAreaInsets();
   const { params } = useRoute<RouteProp<RootStackNavigatorParamList, 'BookingConfirmed'>>();
   const { booking, loading, token } = useBooking(params?.bookingId);
-  const peer = usePeerInfo(booking?.calleeId);
+  const peer = usePeerInfo(booking?.calleeId, booking?.callee);
   const profile = useAppSelector(selectHopenityProfile);
   const authToken = useAppSelector(selectAuthToken) ?? token;
   const cur = currencyForCountry(profile?.country);
@@ -63,20 +62,12 @@ export default function BookingConfirmedScreen() {
     if (!booking || !authToken || opening) return;
     setOpening(true);
     try {
-      const info = await getOrCreatePeerChatWithInfo(booking.calleeId, authToken);
-      const chatId = getChatForBooking(booking.id) ?? info?.chatId;
-      if (!chatId) {
+      const params = await bookingChatParams(booking, 'caller', authToken, peer);
+      if (!params) {
         Toast.error('Could not open the chat. Please try again.');
         return;
       }
-      nav.navigate('Inbox', {
-        conversationId: chatId,
-        displayName: info?.peerName ?? peer?.name,
-        avatarUrl: info?.peerAvatarUrl ?? peer?.avatarUrl ?? null,
-        bookingId: booking.id,
-        messagingEnabled: booking.messagingEnabled,
-        isGroupBooking: booking.callType === 'group',
-      });
+      nav.navigate('Inbox', params);
     } finally {
       setOpening(false);
     }

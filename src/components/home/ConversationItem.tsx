@@ -6,6 +6,7 @@ import { CallIcon, callFromText } from '../call/callVisual';
 import { splitPreviewIcon, type PreviewIconKey } from './previewIcon';
 import { useColors, useAppTheme } from '../../context/ThemeContext';
 import { Avatar, CountBadge } from '../../ui';
+import { useT } from '../../hooks/useT';
 
 const ICONS: Record<PreviewIconKey, React.ComponentType<any>> = {
   voice: Mic,
@@ -43,6 +44,8 @@ type Item = {
   isOnline?: boolean;
   /** Verified Hopenity peer (DMs only) — renders the badge after the name. */
   peerIsVerified?: boolean;
+  /** The separate chat of a booking or Hope Wish: labelled, so it is not taken for the ordinary chat. */
+  bookingKind?: 'call' | 'wish';
 };
 
 /** HopeChat 2.0 conversation row (prototype `.cv`). */
@@ -64,6 +67,8 @@ const ConversationItem = ({
   previewIconNode?: React.ReactNode;
 }) => {
   const c = useColors();
+  const t = useT();
+  const bookingLabel = item.bookingKind ? (item.bookingKind === 'wish' ? t.booking_chat_wish : t.booking_chat_call) : null;
   const unread = item.unreadCount > 0;
   const bold = unread || item.isUnread;
   const split = useMemo(() => splitPreviewIcon(item.preview), [item.preview]);
@@ -74,7 +79,7 @@ const ConversationItem = ({
   const { isDark } = useAppTheme();
   const PIcon = split.icon ? ICONS[split.icon] : null;
   const previewColor = item.isTyping ? c.primaryStrong : bold ? c.textPrimary : c.textSecondary;
-  const label = `${item.name}, ${item.isTyping ? 'typing' : split.prefix + split.text}${unread ? `, ${item.unreadCount} unread` : ''}, ${item.time}`;
+  const label = `${item.name}, ${bookingLabel ? `${bookingLabel}, ` : ''}${item.isTyping ? 'typing' : split.prefix + split.text}${unread ? `, ${item.unreadCount} unread` : ''}, ${item.time}`;
   return (
     <Pressable
       onPress={onPress}
@@ -99,6 +104,11 @@ const ConversationItem = ({
               {item.name}
             </Text>
             {item.peerIsVerified ? <VerifiedBadge size={14} /> : null}
+            {bookingLabel ? (
+              <View style={{ marginLeft: 6, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 8, backgroundColor: c.surface2 }}>
+                <Text style={{ fontSize: 11.5, fontWeight: '600', color: c.textSecondary }}>{bookingLabel}</Text>
+              </View>
+            ) : null}
             {nameSuffix}
           </View>
           <Text style={{ fontSize: 12.5, color: bold ? c.primaryStrong : c.textSecondary, fontWeight: bold ? '600' : '400' }}>{item.time}</Text>

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -30,12 +30,8 @@ import {
   isBookingActive,
   type CallBooking,
 } from '../services/premiumCallService';
+import { bookingChatId, bookingChatParams } from '../services/bookingChat';
 import {
-  getChatForBooking,
-  setBookingForChat,
-} from '../services/bookingChatMap';
-import {
-  getOrCreatePeerChatWithInfo,
   uploadChatMedia,
   sendHopenityChatMessage,
 } from '../services/chatService';
@@ -51,6 +47,7 @@ import { statusWord, isWishPastDue } from '../components/booking/browse/status';
 import { fmtCountdown, fmtDay, fmtTime, useNow } from '../components/booking/caller/format';
 
 import { Dialog } from '../components/AppDialog';
+import { Toast } from '../components/Toast';
 
 type Props = NativeStackScreenProps<RootStackNavigatorParamList, 'MyBookings'>;
 type Tab = 'booked' | 'received';
@@ -81,7 +78,6 @@ export default function MyBookingsScreen({ navigation }: Props) {
 
   // Cache of peer name/avatar by userId — fed from cached conversations first,
   // falling back to a lookup for peers we don't have a chat with locally yet.
-  const [peerInfoMap, setPeerInfoMap] = useState<Record<string, PeerInfo>>({});
 
   // Per-card action states
   const [openingBookingId, setOpeningBookingId] = useState<number | null>(null);
@@ -107,9 +103,7 @@ export default function MyBookingsScreen({ navigation }: Props) {
   }, [reload]);
 
   // ── Resolve peer name/avatar for booking cards.
-  // Prefer the cached conversation (no network call); fall back to a one-time
-  // lookup for peers we don't have a chat with locally yet (booking creation
-  // already opens/creates the chat, so this should be rare).
+  // They come with the booking; an older server leaves them out, then a chat with them has them.
   const fromBookings = useMemo(() => {
     const m: Record<string, PeerInfo> = {};
     for (const b of [...bookedList, ...receivedList])
@@ -121,56 +115,9 @@ export default function MyBookingsScreen({ navigation }: Props) {
     (peerId: string): PeerInfo | undefined => {
       if (fromBookings[peerId]) return fromBookings[peerId];
       const fromConvo = conversations.find(cv => cv.peerUserId === peerId);
-      if (fromConvo)
-        return { name: fromConvo.name, avatarUrl: fromConvo.avatarUrl ?? null };
-      return peerInfoMap[peerId];
+      return fromConvo ? { name: fromConvo.name, avatarUrl: fromConvo.avatarUrl ?? null } : undefined;
     },
-    [conversations, peerInfoMap, fromBookings],
-  );
-
-  useEffect(() => {
-    if (!token) return;
-    const allPeerIds = [
-      ...bookedList.map(b => b.calleeId),
-      ...receivedList.map(b => b.callerId),
-    ];
-    const missing = Array.from(
-      new Set(allPeerIds.filter(id => !!id && !getPeerInfo(id))),
-    );
-    if (missing.length === 0) return;
-    let cancelled = false;
-    Promise.all(missing.map(id => getOrCreatePeerChatWithInfo(id, token))).then(
-      results => {
-        if (cancelled) return;
-        setPeerInfoMap(prev => {
-          const next = { ...prev };
-          missing.forEach((id, i) => {
-            const info = results[i];
-            if (info)
-              next[id] = { name: info.peerName, avatarUrl: info.peerAvatarUrl };
-          });
-          return next;
-        });
-      },
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [token, bookedList, receivedList, getPeerInfo]);
-
-  // ── Resolve or create the chat for a booking, returns chatId + peer info
-  const resolveChatInfo = useCallback(
-    async (booking: CallBooking, role: Tab) => {
-      const peerId = role === 'booked' ? booking.calleeId : booking.callerId;
-      const cached = getChatForBooking(booking.id);
-      // Always fetch peer info for fresh name/avatar — POST /api/v1/chats is idempotent.
-      const info = await getOrCreatePeerChatWithInfo(peerId, token!);
-      if (!info) return null;
-      const chatId = cached ?? info.chatId;
-      if (!cached) setBookingForChat(chatId, booking.id);
-      return { ...info, chatId };
-    },
-    [token],
+    [conversations, fromBookings],
   );
 
   // ── Open chat
@@ -179,43 +126,23 @@ export default function MyBookingsScreen({ navigation }: Props) {
       if (!token || openingBookingId != null) return;
       setOpeningBookingId(booking.id);
       try {
-        const peerId = role === 'booked' ? booking.calleeId : booking.callerId;
-        const info = await resolveChatInfo(booking, role);
-        if (!info) return;
-
-        // Build a minimal seed so InboxGate can render immediately even when
-        // this chat is not yet in the cached conversations list (e.g. just created
-        // or user navigating before the list refreshed).
-        const peerName = (info as any).peerName as string | undefined;
-        const peerAvatar = (info as any).peerAvatarUrl as
-          | string
-          | null
-          | undefined;
-        const seedConversation = {
-          id: info.chatId,
-          name: peerName ?? '',
-          preview: '',
-          time: '',
-          unreadCount: 0,
-          avatarUrl: peerAvatar ?? null,
-          peerUserId: peerId,
-          messages: [] as any[],
-        };
-
-        navigation.navigate('Inbox', {
-          conversationId: info.chatId,
-          displayName: peerName,
-          avatarUrl: peerAvatar ?? null,
-          bookingId: booking.id,
-          messagingEnabled: booking.messagingEnabled,
-          isGroupBooking: booking.callType === 'group',
-          seedConversation,
-        });
+        const booked = role === 'booked';
+        const params = await bookingChatParams(
+          booking,
+          booked ? 'caller' : 'callee',
+          token,
+          getPeerInfo(booked ? booking.calleeId : booking.callerId),
+        );
+        if (!params) {
+          Toast.error('Could not open the booking chat. Please try again.');
+          return;
+        }
+        navigation.navigate('Inbox', params);
       } finally {
         setOpeningBookingId(null);
       }
     },
-    [token, openingBookingId, navigation, resolveChatInfo],
+    [token, openingBookingId, navigation, getPeerInfo],
   );
 
   // ── Accept booking (creator confirms a pending call)
@@ -294,9 +221,8 @@ export default function MyBookingsScreen({ navigation }: Props) {
 
           setUploadingBookingId(booking.id);
           try {
-            // Get/create the chat thread
-            const info = await resolveChatInfo(booking, 'received');
-            if (!info) {
+            const chatId = await bookingChatId(booking, token);
+            if (!chatId) {
               Dialog.alert(
                 'Error',
                 'Could not find the chat thread. Please try again.',
@@ -315,7 +241,7 @@ export default function MyBookingsScreen({ navigation }: Props) {
             }
 
             // Send the video URL as a chat message (renders as video on both sides)
-            await sendHopenityChatMessage(info.chatId, remoteUri, token);
+            await sendHopenityChatMessage(chatId, remoteUri, token);
 
             // Mark the booking as completed
             await completeBooking(booking.id, token);
@@ -328,18 +254,17 @@ export default function MyBookingsScreen({ navigation }: Props) {
             );
 
             // Navigate to chat so creator sees the sent video
-            navigation.navigate('Inbox', {
-              conversationId: info.chatId,
-              bookingId: booking.id,
-              messagingEnabled: booking.messagingEnabled,
-            });
+            const params = await bookingChatParams(
+              { ...booking, chatThreadId: Number(chatId), status: 'COMPLETED' }, 'callee', token, getPeerInfo(booking.callerId),
+            );
+            if (params) navigation.navigate('Inbox', params);
           } finally {
             setUploadingBookingId(null);
           }
         },
       );
     },
-    [token, uploadingBookingId, resolveChatInfo, navigation, setReceivedList],
+    [token, uploadingBookingId, getPeerInfo, navigation, setReceivedList],
   );
 
   // Requests that still need an answer come first.

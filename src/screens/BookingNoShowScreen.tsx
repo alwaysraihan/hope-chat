@@ -27,7 +27,7 @@ export default function BookingNoShowScreen() {
   const tone = useBookingTones();
   const { params } = useRoute<RouteProp<RootStackNavigatorParamList, 'BookingNoShow'>>();
   const { booking, loading } = useBooking(params?.bookingId);
-  const peer = usePeerInfo(booking?.calleeId);
+  const peer = usePeerInfo(booking?.calleeId, booking?.callee);
   const profile = useAppSelector(selectHopenityProfile);
   const cur = currencyForCountry(profile?.country);
 

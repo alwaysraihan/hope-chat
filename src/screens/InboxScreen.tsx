@@ -10,6 +10,7 @@ import {
   Image,
   Platform,
   DeviceEventEmitter,
+  Pressable,
 } from 'react-native';
 import {
   Day,
@@ -58,7 +59,8 @@ import {
 import { useT } from '../hooks/useT';
 import { fetchMyBookings } from '../services/premiumCallService';
 import { fetchFriendshipStatus } from '../services/friendsService';
-import { getBookingForChat } from '../services/bookingChatMap';
+import { isBookingOver } from '../services/bookingChat';
+import { openDirectChatWith } from '../utils/memberActions';
 import {
   selectAuthToken,
   selectHopenityProfile,
@@ -144,19 +146,6 @@ const InboxScreenInner: React.FC<
   );
   const t = useT();
   const acceptStyles = useMemo(() => StyleSheet.create({
-    banner: {
-      paddingHorizontal: 14,
-      paddingVertical: 10,
-      backgroundColor: '#fef3c7',
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderBottomColor: '#fcd34d',
-      gap: 8,
-    },
-    bannerText: {
-      fontSize: 13,
-      color: '#92400e',
-      lineHeight: 18,
-    },
     pageBanner: {
       paddingHorizontal: 14,
       paddingVertical: 7,
@@ -225,11 +214,11 @@ const InboxScreenInner: React.FC<
   );
   // Booking-linked chat: track whether messaging is allowed.
   // Re-synced on every focus so admin toggles from ConversationAction are reflected.
-  const [bookingClosed, setBookingClosed] = useState(false);
+  const [bookingClosed, setBookingClosed] = useState(!!conversation.bookingOver);
   const [bookingStatus, setBookingStatus] = useState<string | undefined>();
   const [bookingCancelStatus, setBookingCancelStatus] = useState<string | undefined>();
   const [bookingMessagingEnabled, setBookingMessagingEnabled] = useState(
-    route.params.messagingEnabled ?? true,
+    !conversation.bookingOver && (route.params.messagingEnabled ?? true),
   );
   // True when the current user is the callee (creator) on the linked booking.
   // Only the callee can toggle messaging — caller should not see the action.
@@ -261,11 +250,13 @@ const InboxScreenInner: React.FC<
       const pageId = activePage?.id ? Number(activePage.id) : undefined;
       fetchHopenityChatDirectory(token, { status: 'blocked', limit: 100, ...(pageId != null ? { pageId } : {}) })
         .then(dir => {
-          setIsBlocked(dir.chats.some(c => String(c.id) === String(conversation.id)));
+          // Blocking is about the person: from a booking chat it is their ordinary chat that is listed.
+          const peer = conversation.bookingId ? String(conversation.peerUserId ?? '') : '';
+          setIsBlocked(dir.chats.some(c => String(c.id) === String(conversation.id) || (!!peer && (c.userAId === peer || c.userBId === peer))));
         })
         .catch(() => {});
       return undefined;
-    }, [token, conversation.id, conversation.isGroup, activePage?.id]),
+    }, [token, conversation.id, conversation.isGroup, conversation.bookingId, conversation.peerUserId, activePage?.id]),
   );
 
   // Re-check booking messagingEnabled each time we return to this screen so
@@ -273,11 +264,9 @@ const InboxScreenInner: React.FC<
   // Also determine whether this user is the callee so we can conditionally
   // show the messaging toggle in ConversationAction.
   //
-  // bookingId may be absent when the user navigates here from the home screen
-  // after a session restart. Fall back to the MMKV-persisted mapping that was
-  // written when the booking was first made.
-  const resolvedBookingId = route.params.bookingId
-    ?? getBookingForChat(conversation.id);
+  // Only the separate chat of a booking has one. The ordinary chat with the same
+  // person never does, whatever happens to their bookings.
+  const resolvedBookingId = conversation.bookingId;
 
   useFocusEffect(
     useCallback(() => {
@@ -290,12 +279,8 @@ const InboxScreenInner: React.FC<
         const asCallee = received.find(b => b.id === bookingId);
         const booking = asCallee ?? booked.find(b => b.id === bookingId);
         if (booking != null) {
-          const ended =
-            booking.status === 'CLOSED' || booking.status === 'CANCELLED';
-          // The booking card lives in the people's ordinary DM, so an ended
-          // booking must not lock that DM: the card already shows the outcome.
-          // The creator's messaging toggle only applies while the booking is live.
-          setBookingMessagingEnabled(ended ? true : booking.messagingEnabled);
+          const ended = isBookingOver(booking.status);
+          setBookingMessagingEnabled(!ended && booking.messagingEnabled);
           setBookingStatus(booking.status);
           setBookingCancelStatus(booking.cancelStatus ?? 'NONE');
           setBookingClosed(ended);
@@ -504,6 +489,10 @@ const InboxScreenInner: React.FC<
       if (online > 0) return `${total} members, ${online} online`;
       return `${total} members`;
     }
+    if (conversation.bookingKind) {
+      const kind = conversation.bookingKind === 'wish' ? t.booking_chat_wish : t.booking_chat_call;
+      return conversation.bookingOver || bookingClosed ? `${kind} · ${t.booking_chat_over}` : kind;
+    }
     if (conversation.isOnline === true) {
       return 'Online';
     }
@@ -517,6 +506,10 @@ const InboxScreenInner: React.FC<
   }, [
     peerIsTyping,
     typingPeople,
+    t,
+    bookingClosed,
+    conversation.bookingKind,
+    conversation.bookingOver,
     conversation.isGroup,
     conversation.groupMemberCount,
     conversation.groupOnlineCount,
@@ -681,6 +674,9 @@ const InboxScreenInner: React.FC<
   const convUnread = conversation.unreadCount ?? 0;
   const shopChat = isShopChat(conversation);
   const shopId = (conversation as any).shopId ?? conversation.peerUserId ?? undefined;
+  // A booking that is over, or has messages off: a line in place of the composer. Only ever in the booking's own chat.
+  const bookingLine = resolvedBookingId && !bookingMessagingEnabled ? (bookingClosed ? t.booking_chat_ended : t.booking_chat_muted) : null;
+  const convPeerId = conversation.peerUserId ? String(conversation.peerUserId) : '';
   const renderInputToolbar = useCallback(
     (p: unknown) => needsAcceptance ? (
       <RequestCard
@@ -714,10 +710,23 @@ const InboxScreenInner: React.FC<
             <LockIcon size={16} color={colorss.textSecondary} />
             <Text style={{ color: colorss.textSecondary, fontSize: 14.5, fontWeight: '600' }}>{readOnlyCopy}</Text>
           </View>
+        ) : bookingLine ? (
+          <View style={{ minHeight: 56, paddingHorizontal: 20, paddingVertical: 12, justifyContent: 'center', backgroundColor: colorss.surface }}>
+            <Text style={{ textAlign: 'center', fontSize: 14, lineHeight: 20, color: colorss.textSecondary }}>{bookingLine}</Text>
+            {bookingClosed && convPeerId ? (
+              <Pressable
+                accessibilityRole="button"
+                style={{ minHeight: 44, alignItems: 'center', justifyContent: 'center' }}
+                onPress={() => void openDirectChatWith({ userId: convPeerId, name: convName, navigation, token: token ?? null, conversations: conversationsRef.current })}
+              >
+                <Text style={{ fontSize: 15, fontWeight: '600', color: colorss.primary }}>{t.booking_chat_open_ordinary}</Text>
+              </Pressable>
+            ) : null}
+          </View>
         ) : sentRequestLocked ? null : <CustomInputToolbar {...(p as object)} shopChat={shopChat} shopId={shopId} />}
       </>
     ),
-    [pendingShare, sharingPost, sendPendingShare, convId, convName, convIsV1, convUnread, shopChat, shopId, needsAcceptance, acceptBusy, handleAcceptRequest, handleDeleteRequest, isSentRequest, sentCount, sentRequestLocked, navigation, readOnlyCopy, colorss],
+    [pendingShare, sharingPost, sendPendingShare, convId, convName, convIsV1, convUnread, shopChat, shopId, needsAcceptance, acceptBusy, handleAcceptRequest, handleDeleteRequest, isSentRequest, sentCount, sentRequestLocked, navigation, readOnlyCopy, colorss, bookingLine, bookingClosed, convPeerId, conversationsRef, token, t],
   );
 
   const renderTime = useCallback((props: TimeProps<IMessage>) => {
@@ -833,7 +842,7 @@ const InboxScreenInner: React.FC<
           position={position}
           isGroup={conversation.isGroup}
           onPressReactions={() => navigation.navigate('Reactions')}
-          onCallBack={kind => callActionsRef.current[kind]?.()}
+          onCallBack={bookingClosed ? undefined : kind => callActionsRef.current[kind]?.()}
           liveGroupCall={liveGroupCall}
           onSenderPress={(tappedId, senderName) => {
             // 'unknown' means the sender couldn't be matched; there is no
@@ -857,6 +866,7 @@ const InboxScreenInner: React.FC<
       conversation.isGroup,
       liveGroupCall,
       receiptsOn,
+      bookingClosed,
     ],
   );
 
@@ -1213,7 +1223,7 @@ const InboxScreenInner: React.FC<
         // the chat must be accepted before voice/video calls are allowed.
         // Booking callers (the person who booked) also cannot initiate calls —
         // only the callee (expert) can call when the scheduled time arrives.
-        onAudioCall={(callActionsRef.current.audio = needsAcceptance || isSentRequest ? undefined : async () => {
+        onAudioCall={(callActionsRef.current.audio = needsAcceptance || isSentRequest || bookingClosed ? undefined : async () => {
           if (isBlocked) {
             Toast.info("You can't call this user — you've blocked them.");
             return;
@@ -1271,7 +1281,7 @@ const InboxScreenInner: React.FC<
             isGroupCall: isGroupDispatch,
           });
         })}
-        onVideoCall={(callActionsRef.current.video = needsAcceptance || isSentRequest ? undefined : async () => {
+        onVideoCall={(callActionsRef.current.video = needsAcceptance || isSentRequest || bookingClosed ? undefined : async () => {
           if (isBlocked) {
             Toast.info("You can't call this user — you've blocked them.");
             return;
@@ -1352,7 +1362,7 @@ const InboxScreenInner: React.FC<
         }
       />
 
-      {!conversation.isGroup && conversation.peerUserId ? (
+      {!conversation.isGroup && conversation.peerUserId && !bookingClosed ? (
         <SecurityCodeNotice
           peerUserId={String(conversation.peerUserId)}
           peerName={peerName}
@@ -1406,30 +1416,11 @@ const InboxScreenInner: React.FC<
         </View>
       )}
 
-      {(() => {
-        const messagingRestrictedBanner = !bookingMessagingEnabled ? (
-          <View style={acceptStyles.banner}>
-            <Text style={acceptStyles.bannerText}>
-              {bookingClosed
-                ? '✓ This booking has ended. The conversation is read-only history.'
-                : '🚫 Messaging has been restricted for this booking.'}
-            </Text>
-          </View>
-        ) : null;
-
-        const chatHost = (
-          <View ref={chatHostRef} style={CHAT_HOST_STYLE} collapsable={false} onLayout={measureChatTop}>
-            {messageList}
-          </View>
-        );
-
-        return (
-          <View style={{ flex: 1 }}>
-            {messagingRestrictedBanner}
-            {chatHost}
-          </View>
-        );
-      })()}
+      <View style={{ flex: 1 }}>
+        <View ref={chatHostRef} style={CHAT_HOST_STYLE} collapsable={false} onLayout={measureChatTop}>
+          {messageList}
+        </View>
+      </View>
       {/* Word-effect burst — above the thread, below the modals. */}
       <WordEffectOverlay
         emoji={wordEffect.emoji}

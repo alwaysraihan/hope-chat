@@ -81,7 +81,7 @@ export function AddPeopleModal({
       return groupMembers
         .map(member => {
           const dmConv = conversations.find(
-            c => !c.isGroup && c.peerUserId === member.userId,
+            c => !c.isGroup && !c.bookingId && c.peerUserId === member.userId,
           );
           if (!dmConv) return null;
           return {
@@ -96,7 +96,7 @@ export function AddPeopleModal({
     }
     // Personal call — show all accepted DM contacts.
     return conversations
-      .filter(c => !c.isGroup && !c.needsAcceptance && c.peerUserId)
+      .filter(c => !c.isGroup && !c.bookingId && !c.needsAcceptance && c.peerUserId)
       .map(c => ({
         key: c.id,
         peerUserId: c.peerUserId,

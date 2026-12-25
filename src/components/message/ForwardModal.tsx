@@ -48,7 +48,7 @@ const ForwardModal: React.FC<Props> = ({ message, onClose }) => {
   // Hidden chats stay out of every list, this one too.
   const shown = useMemo(() => {
     const t = q.trim().toLowerCase();
-    return conversations.filter(c => !isChatHidden(lockKeyOf(c)) && (!t || (c.name ?? '').toLowerCase().includes(t)));
+    return conversations.filter(c => !c.bookingOver && !isChatHidden(lockKeyOf(c)) && (!t || (c.name ?? '').toLowerCase().includes(t)));
   }, [conversations, q]);
 
   const forwardText = forwardContent(message);

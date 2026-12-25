@@ -11,6 +11,7 @@ import { API_BASE_URL } from '../config/env';
 import { normalizeChatUserId } from '../utils/chatUserId';
 import { resolveLiveKitRoomName } from '../utils/livekitRoomId';
 import { getOrCreatePeerChat } from '../services/chatService';
+import { ordinaryChatWith } from '../services/bookingChat';
 import { fetchMyFriendsOrThrow, type HopenityFriend } from '../services/friendsService';
 
 type Person = { userId: string; name: string; avatarUrl: string | null; sub?: string; online?: boolean };
@@ -93,9 +94,7 @@ export default function NewChatScreen() {
 
   const open = useCallback(
     async (p: Person) => {
-      const existing = conversations.find(
-        x => !x.isGroup && x.peerUserId != null && normalizeChatUserId(x.peerUserId) === normalizeChatUserId(p.userId),
-      );
+      const existing = ordinaryChatWith(conversations, p.userId);
       let conversationId: string;
       if (existing) conversationId = String(existing.id);
       else {

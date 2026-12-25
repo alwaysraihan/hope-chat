@@ -13,6 +13,8 @@ const CHAT_LIST_ENDPOINT = '/api/v2/chats';
 const V1_CHAT_LIST_ENDPOINT = '/api/v1/chats';
 
 export type HopenityChatItem = {
+  /** Set by the server on the chat of a booking or Hope Wish. */
+  booking?: { id: number; isHopeWish?: boolean; ended?: boolean } | null;
   id?: string | number;
   /** Some API builds expose peer presence on the chat row */
   peerOnline?: boolean;
@@ -336,7 +338,7 @@ export async function fetchHopenityChatDirectory(
       );
       const v2PeerIds = new Set<string>(
         base.chats.flatMap(c => {
-          if (c.participants?.length) return [];
+          if (c.participants?.length || c.booking) return [];
           const ids: string[] = [];
           if (c.userAId) ids.push(c.userAId);
           if (c.userBId) ids.push(c.userBId);
@@ -396,6 +398,8 @@ export async function fetchHopenityChatDirectory(
         const peerA = c.userAId;
         const peerB = c.userBId;
         if (!peerA || !peerB) return false;
+        // The chat of a booking stands next to the ordinary chat with the same person.
+        if (c.booking) return true;
         // For REQUESTED/BLOCKED modes: skip peer-ID dedup — v2PeerIds includes the local
         // user's ID (they appear in every v2 chat), which would incorrectly filter
         // out all v1 chats. ID-based dedup above is sufficient since v1/v2 use

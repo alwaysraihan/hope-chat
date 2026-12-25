@@ -71,6 +71,7 @@ import {
   type PeerLinkPayload,
 } from '../services/peerDeepLink';
 import { getOrCreatePeerChat } from '../services/chatService';
+import { ordinaryChatWith } from '../services/bookingChat';
 
 import { Dialog } from '../components/AppDialog';
 type Props = CompositeScreenProps<
@@ -432,12 +433,7 @@ const HomeScreen: React.FC<Props> = ({ navigation, route }) => {
       // of the page conversation — always resolve via the API.
       const existing = senderPageId || targetPageId
         ? undefined
-        : conversations.find(
-            c =>
-              !c.isGroup &&
-              c.peerUserId != null &&
-              normalizeChatUserId(c.peerUserId) === normalizeChatUserId(peerId),
-          );
+        : ordinaryChatWith(conversations, peerId);
 
       let conversationId: string;
       if (existing) {

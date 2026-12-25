@@ -1,3 +1,4 @@
+import { isBookingOver } from '../services/bookingChat';
 import { startCall } from '../services/startCall';
 import { useT } from '../hooks/useT';
 import { chatSupportsEncryptedMedia } from '../services/e2ee/sealForChat';
@@ -141,12 +142,13 @@ const ConversationActionScreen: React.FC<Props> = ({ navigation, route }) => {
     fetchHopenityChatDirectory(token, { status: 'blocked', limit: 100 })
       .then(dir => {
         if (!cancelled) {
-          setIsBlocked(dir.chats.some(c => String(c.id) === String(conversationId)));
+          const other = bookingId ? String(route.params.peerUserId ?? '') : '';
+          setIsBlocked(dir.chats.some(c => String(c.id) === String(conversationId) || (!!other && (c.userAId === other || c.userBId === other))));
         }
       })
       .catch(() => {});
     return () => { cancelled = true; };
-  }, [token, conversationId, isGroup]);
+  }, [token, conversationId, isGroup, bookingId, route.params.peerUserId]);
 
   const act = useChatActions();
   const chatRef = { id: conversationId, isGroup, isV1Chat };
@@ -238,7 +240,7 @@ const ConversationActionScreen: React.FC<Props> = ({ navigation, route }) => {
     if (!token || !bookingId) return;
     Dialog.alert(
       'End this booking?',
-      'The conversation becomes read-only history and the booking is no longer active. This cannot be undone.',
+      'This booking chat becomes history you can only read. Your ordinary chat with them stays as it is. This cannot be undone.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -250,7 +252,7 @@ const ConversationActionScreen: React.FC<Props> = ({ navigation, route }) => {
             setBusy(null);
             if (res.ok) {
               setBookingClosed(true);
-              Dialog.alert('Booking ended', 'This chat is now read-only history.');
+              Dialog.alert('Booking ended', 'This booking chat is now history. Your ordinary chat is not affected.');
               navigation.goBack();
             } else {
               Dialog.alert('Error', res.message ?? 'Could not end the booking.');
@@ -512,7 +514,7 @@ const ConversationActionScreen: React.FC<Props> = ({ navigation, route }) => {
           <>
             <SectionLabel>Booking</SectionLabel>
             <Group>
-              {isBookingCallee && !bookingClosed ? (
+              {isBookingCallee && !bookingClosed && !isBookingOver(bookingStatus) ? (
                 <Row first icon={messagingEnabled ? tile(MessageSquareOff, '') : tile(MessageSquare, '')} iconBg={colorss.primary}
                   title={messagingEnabled ? 'Disable messaging' : 'Enable messaging'} onPress={run('messaging', handleToggleMessaging)} />
               ) : null}
