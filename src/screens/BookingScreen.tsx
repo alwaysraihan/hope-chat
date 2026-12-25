@@ -1,6 +1,6 @@
 /**
  * Booking tab: your next call, a few people to swipe through with their covers, then
- * everyone else, two cards per row. Chips narrow it to calls, Hope Wish or the admin's categories. A card opens the
+ * everyone else, two cards per row. Chips narrow it to one of the admin's categories. A card opens the
  * person's details (BookingPerson); its round button goes straight to booking.
  *
  * The directory is cached on the device and shown instantly, then refreshed in
@@ -18,17 +18,20 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
+import { useSharedValue } from 'react-native-reanimated';
 import { createMMKV } from 'react-native-mmkv';
-import { CalendarCheck, Gift, Phone, Search, Users, type LucideIcon } from 'lucide-react-native';
+import { CalendarCheck, Search, Users, type LucideIcon } from 'lucide-react-native';
 import { useColors } from '../context/ThemeContext';
 import { Button, Chip, CountBadge, EmptyState, ErrorState, IconButton, LargeTitleHeader, SearchField, type } from '../ui';
 import { BookCard, BookCardSkeleton } from '../components/booking/browse/BookCard';
-import { ALL, CALL, PAGE, WISH, browseCards, nextCall, roleOf } from '../components/booking/browse/browseList';
+import { ALL, PAGE, WISH, browseCards, nextCall, roleOf } from '../components/booking/browse/browseList';
 import { categoryIcon } from '../components/booking/browse/categoryIcon';
 import { NextBookingBar } from '../components/booking/browse/NextBookingBar';
-import { CoverSlides } from '../components/booking/browse/CoverSlides';
+import { CategoryEmpty } from '../components/booking/browse/CategoryEmpty';
+import { CoverGlow, CoverSlides } from '../components/booking/browse/CoverSlides';
 import type { Service } from '../components/booking/browse/serviceColors';
 import { fmtDay, fmtTime } from '../components/booking/caller/format';
+import SwipeRail from '../components/tabs/SwipeRail';
 import { useLanguage } from '../context/LanguageContext';
 import { useAppSelector } from '../hooks/redux';
 import { selectAuthToken, selectHopenityProfile } from '../redux/features/auth/authSlice';
@@ -59,6 +62,8 @@ const GAP = 14;
 const ROW_GAP = 22;
 const SIDE = 16;
 const SLIDES = 6;
+/** How far down the slides' colour reaches before it has faded into the page. */
+const GLOW = 480;
 
 const BookingScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const colors = useColors();
@@ -67,6 +72,7 @@ const BookingScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const { width } = useWindowDimensions();
   const cardW = Math.floor((width - SIDE * 2 - GAP) / 2);
   const listRef = useRef<FlatList<PremiumCard>>(null);
+  const chipsRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const token = useAppSelector(selectAuthToken);
   const profile = useAppSelector(selectHopenityProfile);
   const myId = profile?.userId;
@@ -80,6 +86,8 @@ const BookingScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const [bookings, setBookings] = useState<CallBooking[]>([]);
   const [query, setQuery] = useState('');
   const [shown, setShown] = useState(PAGE);
+  const [focused, setFocused] = useState<string | null>(null);
+  const scrollY = useSharedValue(0);
 
   const load = useCallback(async () => {
     const d = await fetchPremiumDirectory();
@@ -131,6 +139,7 @@ const BookingScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   useEffect(() => {
     setShown(PAGE);
     listRef.current?.scrollToOffset({ offset: 0, animated: false });
+    if (cat === ALL) chipsRef.current?.scrollTo({ x: 0, animated: true });
   }, [cat, query]);
 
   const onOpen = useCallback(
@@ -154,14 +163,17 @@ const BookingScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const chips = useMemo<{ id: number; label: string; icon?: LucideIcon | null }[]>(() => {
     return [
       { id: ALL, label: bn ? 'সব' : 'All' },
-      ...(everyone.some(c => c.fromPrice != null) ? [{ id: CALL, label: bn ? 'কল' : 'Call', icon: Phone }] : []),
-      ...(everyone.some(c => c.hopeWishPrice != null) ? [{ id: WISH, label: 'Hope Wish', icon: Gift }] : []),
-      ...(dir?.categories ?? [])
-        .filter(c => c.members.length > 0)
+      // Off for now (needs Phone and Gift from lucide-react-native, and CALL from browseList):
+      // ...(everyone.some(c => c.fromPrice != null) ? [{ id: CALL, label: bn ? 'কল' : 'Call', icon: Phone }] : []),
+      // ...(everyone.some(c => c.hopeWishPrice != null) ? [{ id: WISH, label: 'Hope Wish', icon: Gift }] : []),
+      // Every category shows; the ones with people come first, each group in the admin's order.
+      ...[...(dir?.categories ?? [])]
+        .sort((a, b) => Number(b.members.length > 0) - Number(a.members.length > 0))
         .map(c => ({ id: c.id, label: bn && c.nameBn ? c.nameBn : c.name, icon: categoryIcon(c.name) })),
     ];
-  }, [dir, bn, everyone]);
+  }, [dir, bn]);
 
+  const chip = chips.find(x => x.id === cat);
   const searching = query.trim().length > 0;
 
   /** What a card or slide says about someone, for the chip in use. */
@@ -199,7 +211,8 @@ const BookingScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   );
 
   const slides = useMemo(
-    () => featured.map(x => {
+    // The admin's first person goes second: the slides open there, with a neighbour on both sides.
+    () => (featured.length > 1 ? [featured[1], featured[0], ...featured.slice(2)] : featured).map(x => {
       const d = describe(x);
       return { ...d, action: d.service === 'wish' ? 'Hope Wish' : bn ? 'বুক করো' : 'Book' };
     }),
@@ -212,7 +225,7 @@ const BookingScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const heading = searching
     ? bn ? 'ফলাফল' : 'Results'
     : cat === ALL ? (featured.length ? (bn ? 'আরও মানুষ' : 'More people') : bn ? 'সবাই' : 'Everyone')
-    : chips.find(x => x.id === cat)?.label ?? '';
+    : chip?.label ?? '';
 
   const top = (
     <View style={s.top}>
@@ -230,7 +243,7 @@ const BookingScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
           />
         );
       })() : null}
-      {slides.length > 0 ? <CoverSlides slides={slides} width={width} side={SIDE} onOpen={onOpen} onBook={onBook} /> : null}
+      {slides.length > 0 ? <CoverSlides slides={slides} width={width} side={SIDE} onFocus={setFocused} onOpen={onOpen} onBook={onBook} /> : null}
       {cards.length > 0 ? (
         <View style={s.heading}>
           <Text style={[type.title, { color: colors.textPrimary }]} accessibilityRole="header">{heading}</Text>
@@ -242,7 +255,9 @@ const BookingScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
 
   return (
     <View style={[s.root, { backgroundColor: colors.white }]}>
+      {slides.length > 0 && focused ? <CoverGlow userId={focused} scrollY={scrollY} height={GLOW} /> : null}
       <LargeTitleHeader
+        style={slides.length > 0 ? s.clear : undefined}
         title={lang === 'bn' ? 'বুকিং' : 'Book'}
         right={
           <View>
@@ -267,11 +282,13 @@ const BookingScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
           clearButtonMode="while-editing"
         />
         {chips.length > 1 ? (
-          <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} contentContainerStyle={s.chips}>
+          <SwipeRail>
+          <ScrollView ref={chipsRef} horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} contentContainerStyle={s.chips}>
             {chips.map(ch => (
               <Chip key={ch.id} label={ch.label} icon={ch.icon} active={ch.id === cat} onPress={() => setCat(ch.id)} />
             ))}
           </ScrollView>
+          </SwipeRail>
         ) : null}
       </LargeTitleHeader>
 
@@ -294,6 +311,8 @@ const BookingScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
           onEndReachedThreshold={0.6}
           initialNumToRender={6}
           windowSize={7}
+          onScroll={e => { scrollY.value = e.nativeEvent.contentOffset.y; }}
+          scrollEventThrottle={16}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
           refreshControl={
@@ -316,6 +335,8 @@ const BookingScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
                 body={bn ? `“${query.trim()}” দিয়ে কেউ নেই। অন্য নাম বা কাজ লিখে দেখো।` : `Nothing matches “${query.trim()}”. Try another name or skill.`}
                 action={<Button variant="secondary" title={bn ? 'সবাইকে দেখাও' : 'Show everyone'} onPress={() => { setQuery(''); setCat(ALL); }} />}
               />
+            ) : cat > 0 ? (
+              <CategoryEmpty icon={chip?.icon} name={chip?.label ?? ''} bn={bn} onAll={() => setCat(ALL)} />
             ) : (
               <EmptyState
                 icon={<Users size={34} color={colors.textSecondary} />}
@@ -332,6 +353,7 @@ const BookingScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
 
 const s = StyleSheet.create({
   root: { flex: 1 },
+  clear: { backgroundColor: 'transparent' },
   chips: { paddingHorizontal: 16, paddingBottom: 10, gap: 8 },
   list: { paddingTop: 6, paddingBottom: 24, flexGrow: 1, gap: ROW_GAP },
   top: { paddingHorizontal: SIDE, gap: 14, marginBottom: 12 - ROW_GAP },
