@@ -1,4 +1,4 @@
-import { BookOpen, Brain, Briefcase, Clock, Code, Dumbbell, GraduationCap, Megaphone, Scale, Star, Stethoscope, type LucideIcon } from 'lucide-react-native';
+import { BookOpen, Brain, Briefcase, Code, Dumbbell, GraduationCap, Megaphone, Scale, Star, Stethoscope, type LucideIcon } from 'lucide-react-native';
 
 /** Admin categories have free names, so the icon goes by a word in the English name. First match wins. */
 const ICONS: [RegExp, LucideIcon][] = [
@@ -16,4 +16,3 @@ const ICONS: [RegExp, LucideIcon][] = [
 
 /** Null when nothing fits: a plain label is better than a wrong picture. */
 export const categoryIcon = (name: string): LucideIcon | null => ICONS.find(([re]) => re.test(name))?.[1] ?? null;
-export const AnytimeIcon = Clock;

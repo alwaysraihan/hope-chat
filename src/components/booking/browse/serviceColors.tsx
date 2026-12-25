@@ -4,7 +4,7 @@ import { Gift, Phone } from 'lucide-react-native';
 /** The two things you can book, each with one colour everywhere on the Book tab. */
 export type Service = 'call' | 'wish';
 
-/** `tint` is solid (not see-through), so it can also ring the small photos on a tile. */
+/** `tint` sits behind a photo that is missing or still loading. */
 export function serviceColors(service: Service, isDark: boolean): { solid: string; tint: string } {
   return service === 'call'
     ? { solid: '#FF4E8C', tint: isDark ? '#2E1620' : '#FFEAF1' }

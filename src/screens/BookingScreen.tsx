@@ -1,6 +1,6 @@
 /**
- * Booking tab: your next call, the two things you can book (a call, a Hope Wish),
- * then everyone, two cards per row, by 24/7 and the admin's categories. A card opens the
+ * Booking tab: your next call, a few people to swipe through with their covers, then
+ * everyone else, two cards per row. Chips narrow it to calls, Hope Wish or the admin's categories. A card opens the
  * person's details (BookingPerson); its round button goes straight to booking.
  *
  * The directory is cached on the device and shown instantly, then refreshed in
@@ -19,14 +19,14 @@ import {
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { createMMKV } from 'react-native-mmkv';
-import { CalendarCheck, Search, Users, type LucideIcon } from 'lucide-react-native';
+import { CalendarCheck, Gift, Phone, Search, Users, type LucideIcon } from 'lucide-react-native';
 import { useColors } from '../context/ThemeContext';
 import { Button, Chip, CountBadge, EmptyState, ErrorState, IconButton, LargeTitleHeader, SearchField, type } from '../ui';
 import { BookCard, BookCardSkeleton } from '../components/booking/browse/BookCard';
-import { ALL, ANYTIME, CALL, PAGE, WISH, browseCards, nextCall, roleOf } from '../components/booking/browse/browseList';
-import { AnytimeIcon, categoryIcon } from '../components/booking/browse/categoryIcon';
+import { ALL, CALL, PAGE, WISH, browseCards, nextCall, roleOf } from '../components/booking/browse/browseList';
+import { categoryIcon } from '../components/booking/browse/categoryIcon';
 import { NextBookingBar } from '../components/booking/browse/NextBookingBar';
-import { ServiceTile } from '../components/booking/browse/ServiceTile';
+import { CoverSlides } from '../components/booking/browse/CoverSlides';
 import type { Service } from '../components/booking/browse/serviceColors';
 import { fmtDay, fmtTime } from '../components/booking/caller/format';
 import { useLanguage } from '../context/LanguageContext';
@@ -58,6 +58,7 @@ const bnDigits = (n: number | string) => String(n).replace(/\d/g, d => '০১�
 const GAP = 14;
 const ROW_GAP = 22;
 const SIDE = 16;
+const SLIDES = 6;
 
 const BookingScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const colors = useColors();
@@ -114,7 +115,16 @@ const BookingScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   }, [dir, cat]);
 
   // Nobody can book themselves, so your own card stays out of your list.
-  const cards = useMemo(() => browseCards(dir, cat, query).filter(c => c.userId !== myId), [dir, cat, query, myId]);
+  const everyone = useMemo(() => browseCards(dir, ALL, '').filter(c => c.userId !== myId), [dir, myId]);
+  // The first few (the admin's own order) are the slides on top; the grid carries on after them.
+  const featured = useMemo(
+    () => (cat === ALL && !query.trim() && everyone.length >= SLIDES + 4 ? everyone.slice(0, SLIDES) : []),
+    [cat, query, everyone],
+  );
+  const cards = useMemo(
+    () => (featured.length ? everyone.slice(SLIDES) : browseCards(dir, cat, query).filter(c => c.userId !== myId)),
+    [featured, everyone, dir, cat, query, myId],
+  );
   const visible = useMemo(() => cards.slice(0, shown), [cards, shown]);
 
   // A new chip or search starts again from the top.
@@ -142,67 +152,67 @@ const BookingScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   );
 
   const chips = useMemo<{ id: number; label: string; icon?: LucideIcon | null }[]>(() => {
-    const all = Object.values(dir?.profiles ?? {});
     return [
       { id: ALL, label: bn ? 'সব' : 'All' },
-      ...(all.some(c => c.anytime && c.fromPrice != null) ? [{ id: ANYTIME, label: bn ? '২৪/৭' : '24/7', icon: AnytimeIcon }] : []),
+      ...(everyone.some(c => c.fromPrice != null) ? [{ id: CALL, label: bn ? 'কল' : 'Call', icon: Phone }] : []),
+      ...(everyone.some(c => c.hopeWishPrice != null) ? [{ id: WISH, label: 'Hope Wish', icon: Gift }] : []),
       ...(dir?.categories ?? [])
         .filter(c => c.members.length > 0)
         .map(c => ({ id: c.id, label: bn && c.nameBn ? c.nameBn : c.name, icon: categoryIcon(c.name) })),
     ];
-  }, [dir, bn]);
+  }, [dir, bn, everyone]);
 
   const searching = query.trim().length > 0;
 
-  const renderCard = useCallback(
-    ({ item }: { item: PremiumCard }) => {
+  /** What a card or slide says about someone, for the chip in use. */
+  const describe = useCallback(
+    (item: PremiumCard) => {
       const service: Service = cat === WISH || item.fromPrice == null ? 'wish' : 'call';
       const usd = service === 'wish' ? item.hopeWishPrice : item.fromPrice;
       const price = usd != null ? shortPriceFromUSD(usd, currency) : '';
-      const from = service === 'wish' ? null : bn ? 'শুরু' : 'from';
+      const fromWord = service === 'wish' ? null : bn ? 'শুরু' : 'from';
       const callWord = bn ? 'কল' : 'Call';
       const line = roleOf(dir, item, bn) ?? [item.fromPrice != null && callWord, item.hopeWishPrice != null && 'Hope Wish'].filter(Boolean).join(' · ');
-      const anytime = item.anytime && item.fromPrice != null && cat !== ANYTIME && cat !== WISH;
+      const anytime = item.anytime && service === 'call';
       // Styled letters (𝐋𝐈𝐎𝐍𝐒) break the look of the list and are unreadable to screen readers.
       const name = item.name.normalize('NFKC');
-      return (
-        <BookCard
-          id={item.userId}
-          name={name}
-          uri={item.image}
-          verified={item.verified}
-          line={line}
-          anytime={anytime ? (bn ? '২৪/৭' : '24/7') : null}
-          price={price}
-          fromWord={from}
-          service={service}
-          actionLabel={`${service === 'wish' ? 'Hope Wish' : callWord}, ${name}`}
-          width={cardW}
-          label={[name, line, anytime ? (bn ? '২৪/৭ বুক করা যায়' : 'Available 24/7') : '', `${from ? `${from} ` : ''}${price}`].filter(Boolean).join('. ')}
-          onOpen={onOpen}
-          onBook={onBook}
-        />
-      );
+      return {
+        id: item.userId,
+        name,
+        uri: item.image,
+        verified: item.verified,
+        line,
+        price,
+        fromWord,
+        service,
+        anytime: anytime ? (bn ? '২৪/৭' : '24/7') : null,
+        actionLabel: `${service === 'wish' ? 'Hope Wish' : callWord}, ${name}`,
+        label: [name, line, anytime ? (bn ? '২৪/৭ বুক করা যায়' : 'Available 24/7') : '', `${fromWord ? `${fromWord} ` : ''}${price}`].filter(Boolean).join('. '),
+      };
     },
-    [cat, currency, bn, dir, cardW, onOpen, onBook],
+    [cat, currency, bn, dir],
+  );
+
+  const renderCard = useCallback(
+    ({ item }: { item: PremiumCard }) => <BookCard {...describe(item)} width={cardW} onOpen={onOpen} onBook={onBook} />,
+    [describe, cardW, onOpen, onBook],
+  );
+
+  const slides = useMemo(
+    () => featured.map(x => {
+      const d = describe(x);
+      return { ...d, action: d.service === 'wish' ? 'Hope Wish' : bn ? 'বুক করো' : 'Book' };
+    }),
+    [featured, describe, bn],
   );
 
   const next = useMemo(() => nextCall(bookings), [bookings]);
   const activeBookings = useMemo(() => bookings.filter(b => isBookingActive(b)).length, [bookings]);
 
-  const services = useMemo(() => {
-    const all = browseCards(dir, ALL, '').filter(c => c.userId !== myId);
-    if (!all.some(c => c.fromPrice != null) || !all.some(c => c.hopeWishPrice != null)) return [];
-    return [
-      { id: CALL, service: 'call' as Service, title: bn ? 'কল' : 'Call', sub: bn ? 'অডিও বা ভিডিও' : 'Audio or video' },
-      { id: WISH, service: 'wish' as Service, title: 'Hope Wish', sub: bn ? 'তোমার জন্য ভিডিও' : 'A video for you' },
-    ];
-  }, [dir, myId, bn]);
-
   const heading = searching
     ? bn ? 'ফলাফল' : 'Results'
-    : cat === ALL ? (bn ? 'সবাই' : 'Everyone')
-    : services.find(x => x.id === cat)?.title ?? (cat === ANYTIME ? (bn ? '২৪/৭ বুক করা যায়' : 'Available 24/7') : chips.find(x => x.id === cat)?.label ?? '');
+    : cat === ALL ? (featured.length ? (bn ? 'আরও মানুষ' : 'More people') : bn ? 'সবাই' : 'Everyone')
+    : chips.find(x => x.id === cat)?.label ?? '';
 
   const top = (
     <View style={s.top}>
@@ -220,13 +230,7 @@ const BookingScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
           />
         );
       })() : null}
-      {!searching && services.length > 0 && (cat === ALL || cat === CALL || cat === WISH) ? (
-        <View style={s.tiles}>
-          {services.map(x => (
-            <ServiceTile key={x.id} {...x} active={cat === x.id} onPress={() => setCat(cat === x.id ? ALL : x.id)} />
-          ))}
-        </View>
-      ) : null}
+      {slides.length > 0 ? <CoverSlides slides={slides} width={width} side={SIDE} onOpen={onOpen} onBook={onBook} /> : null}
       {cards.length > 0 ? (
         <View style={s.heading}>
           <Text style={[type.title, { color: colors.textPrimary }]} accessibilityRole="header">{heading}</Text>
@@ -331,7 +335,6 @@ const s = StyleSheet.create({
   chips: { paddingHorizontal: 16, paddingBottom: 10, gap: 8 },
   list: { paddingTop: 6, paddingBottom: 24, flexGrow: 1, gap: ROW_GAP },
   top: { paddingHorizontal: SIDE, gap: 14, marginBottom: 12 - ROW_GAP },
-  tiles: { flexDirection: 'row', gap: 12 },
   heading: { flexDirection: 'row', alignItems: 'baseline', gap: 8, marginTop: 8 },
   count: { fontSize: 15, fontWeight: '600' },
   pair: { paddingHorizontal: SIDE, gap: GAP },

@@ -1,4 +1,4 @@
-import { ALL, ANYTIME, CALL, WISH, browseCards, nextCall, roleOf } from '../src/components/booking/browse/browseList';
+import { ALL, CALL, WISH, browseCards, nextCall, roleOf } from '../src/components/booking/browse/browseList';
 import { BOOKINGS_PAGE, byMonth, cursorOf, mayHaveMore, mergeBookings, stillInFuture } from '../src/components/booking/browse/bookingPages';
 import { mapPublicPerson } from '../src/services/premiumCallService';
 import { callPrices, creatorFacts, hoursByDay, shortCount } from '../src/components/booking/browse/personDetails';
@@ -22,7 +22,6 @@ describe('browseCards', () => {
     expect(ids(7)).toEqual(['b']);
     expect(ids(WISH)).toEqual(['b', 'c']);
     expect(ids(CALL)).toEqual(['a', 'b']);
-    expect(ids(ANYTIME)).toEqual(['a']); // c offers no call, so 24/7 means nothing there
     expect(browseCards(null, ALL, '')).toEqual([]);
   });
   it('searches names (styled letters too), usernames, skills and categories', () => {

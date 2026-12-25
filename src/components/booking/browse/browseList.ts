@@ -3,8 +3,7 @@ import { isBookingActive, type CallBooking, type PremiumCard, type PremiumDirect
 /** Chip ids that are not admin categories (those are positive numbers). */
 export const ALL = -1;
 export const WISH = -2;
-export const ANYTIME = -3;
-export const CALL = -4;
+export const CALL = -3;
 
 /** Cards added each time the list is scrolled to its end. Even, so rows stay full. */
 export const PAGE = 12;
@@ -21,7 +20,7 @@ export function browseCards(dir: PremiumDirectory | null, chip: number, query: s
   return (category?.members ?? dir.all)
     .map(id => dir.profiles[id])
     .filter((c): c is PremiumCard => !!c)
-    .filter(c => (chip === WISH ? c.hopeWishPrice != null : chip === CALL ? c.fromPrice != null : chip === ANYTIME ? c.anytime && c.fromPrice != null : true))
+    .filter(c => (chip === WISH ? c.hopeWishPrice != null : chip === CALL ? c.fromPrice != null : true))
     .filter(c => {
       if (!words.length) return true;
       const text = `${c.name.normalize('NFKC')} ${c.username ?? ''} ${c.expertise.join(' ')} ${catNames.get(c.userId) ?? ''}`.toLowerCase();
