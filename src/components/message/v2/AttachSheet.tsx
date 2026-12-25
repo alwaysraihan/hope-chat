@@ -84,7 +84,7 @@ const AttachSheet: React.FC<AttachSheetProps> = ({
     { key: 'product', label: 'Product', Icon: ShoppingBag, run: onProduct, tint: colors.primary },
     ...(onProducts ? [{ key: 'products', label: 'Products', Icon: Package, run: onProducts, tint: '#1FB37A' }] : []),
     ...(onCart ? [{ key: 'cart', label: 'Cart', Icon: ShoppingCart, run: onCart, tint: '#FF9F0A' }] : []),
-    ...(onLocation ? [{ key: 'location', label: 'Location', Icon: MapPin, run: onLocation, tint: '#0A84FF' }] : []),
+    ...(onLocation ? [{ key: 'location', label: 'Location', Icon: MapPin, run: onLocation, tint: colors.primary }] : []),
     ...(onPoll ? [{ key: 'poll', label: 'Poll', Icon: BarChart3, run: onPoll, tint: '#7C5CFF' }] : []),
   ];
 

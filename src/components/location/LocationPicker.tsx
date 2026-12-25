@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, Modal, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, Modal, ScrollView, Text, View } from 'react-native';
 import Animated, { FadeIn, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { LocateFixed, MapPin, MapPinCheck, MapPinOff, Navigation, UserRoundSearch, type LucideIcon } from 'lucide-react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -9,15 +9,15 @@ import { useLanguage } from '../../context/LanguageContext';
 import { useT } from '../../hooks/useT';
 import { Button, Group, haptic, Row } from '../../ui';
 import { IconTile } from '../../ui/IconTile';
-import { Segments, SPRING, Waves } from '../../ui/motion';
+import { Press, Segments, SPRING, Waves } from '../../ui/motion';
 import { MapButton, MapPanel, MapTop } from './MapChrome';
 import { skipWhileClosed } from '../../ui/skipWhileClosed';
 import { usePlaceName } from '../../hooks/usePlaceName';
 import { formatClock, locationText, type LatLng } from '../../services/location/geo';
 import { locate, openLocationSettings, type LocateFailure } from '../../services/location/locate';
 import type { StartLiveResult } from '../../services/location/liveStore';
-import { rememberPlace } from '../../services/location/recentPlaces';
-import { loadSuggestions, type Suggestion, type Suggestions } from '../../services/location/suggestions';
+import { lastArea, rememberArea, rememberPlace } from '../../services/location/recentPlaces';
+import { WIDE_AREA, areaOf, loadSuggestions, zoomFor, type Suggestion, type Suggestions } from '../../services/location/suggestions';
 import { LIVE_PLANS, type LivePlan } from '../../services/v2/interactive';
 import LivePlanPicker from './LivePlanPicker';
 import PlaceSuggestions from './PlaceSuggestions';
@@ -25,14 +25,12 @@ import LeafletMap, { type MapHandle } from './MapView';
 import { Pin } from './StaticMap';
 import { useMyFace } from './useMyFace';
 
-const LIVE = '#1FB37A';
-const PLACE = '#0A84FF';
-
 /** The explanation before the first permission request has been read on this phone (2: it now covers suggestions). */
 const EXPLAINED = 'explained2';
 /** Without a position by then, suggestions start from the account's or the connection's area. */
-const SUGGEST_WITHOUT_ME_MS = 3_000;
+const SUGGEST_WITHOUT_ME_MS = 2_000;
 let _kv: ReturnType<typeof createMMKV> | null = null;
+const NO_PLACES: Suggestion[] = [];
 const kv = () => (_kv ??= createMMKV({ id: 'hc-location' }));
 
 type Props = {
@@ -64,7 +62,12 @@ function PickerBody({ onClose, onSendOnce, onRequest, onStartLive }: Props) {
   const map = useRef<MapHandle>(null);
   const [explained, setExplained] = useState(() => kv().getBoolean(EXPLAINED) === true);
   const [me, setMe] = useState<LatLng | null>(null);
-  const [picked, setPicked] = useState<(LatLng & { id?: string; name?: string }) | null>(null);
+  const [picked, setPicked] = useState<(LatLng & { id?: string; name?: string; /** The account's place, put there by the app. */ auto?: boolean }) | null>(null);
+  const pickedRef = useRef(picked);
+  pickedRef.current = picked;
+  /** The map is there from the start: where it last was, else the whole country. */
+  const start = useRef(lastArea() ?? WIDE_AREA);
+  const area = useRef(start.current);
   const [suggestions, setSuggestions] = useState<Suggestions | null>(null);
   const [suggesting, setSuggesting] = useState(false);
   const suggestRun = useRef(0);
@@ -78,6 +81,10 @@ function PickerBody({ onClose, onSendOnce, onRequest, onStartLive }: Props) {
   const [dragging, setDragging] = useState(false);
   const locating = useRef(false);
   const alive = useRef(true);
+  const draggingRef = useRef(dragging);
+  draggingRef.current = dragging;
+  const meRef = useRef(me);
+  meRef.current = me;
   const failureRef = useRef(failure);
   failureRef.current = failure;
 
@@ -88,10 +95,13 @@ function PickerBody({ onClose, onSendOnce, onRequest, onStartLive }: Props) {
     locating.current = false;
     if (!alive.current) return;
     if (r.ok) {
+      const first = !meRef.current;
       setFailure(null);
       setMe(r.coords);
+      rememberArea({ ...areaOf(r.coords), radiusKm: 2 });
       map.current?.set(r.coords);
-      if (move) { setPicked(null); map.current?.recenter(r.coords); }
+      // The real position replaces the stand-in, never a place the person chose.
+      if (move || (first && (!pickedRef.current || pickedRef.current.auto) && !draggingRef.current)) { setPicked(null); map.current?.recenter(r.coords); }
     } else setFailure(r.reason);
   }, []);
 
@@ -107,8 +117,6 @@ function PickerBody({ onClose, onSendOnce, onRequest, onStartLive }: Props) {
 
   // Once with the phone's position; without one, after a short wait or as soon as it is clear there is none.
   const hasMe = !!me;
-  const meRef = useRef(me);
-  meRef.current = me;
   useEffect(() => {
     if (!explained) return;
     const run = ++suggestRun.current;
@@ -117,11 +125,30 @@ function PickerBody({ onClose, onSendOnce, onRequest, onStartLive }: Props) {
       if (!alive.current || run !== suggestRun.current) return;
       setSuggestions(r);
       setSuggesting(false);
+      if (!r.center || meRef.current) return;
+      area.current = r.center;
+      rememberArea(r.center);
+      if (pickedRef.current || draggingRef.current) return;
+      map.current?.recenter(r.center, zoomFor(r.center.radiusKm));
+      // The account's own place can be sent as it is. A connection only gives an area, so there the person chooses.
+      if (r.source === 'account' && r.center.exact) setPicked({ lat: r.center.lat, lng: r.center.lng, id: 'account', auto: true });
     });
     if (hasMe || failure) { load(); return; }
     const timer = setTimeout(load, SUGGEST_WITHOUT_ME_MS);
     return () => clearTimeout(timer);
   }, [explained, hasMe, failure]);
+
+  const shownPlaces = suggestions?.places ?? NO_PLACES;
+  useEffect(() => { map.current?.places(shownPlaces); }, [shownPlaces]);
+  // The page loads later than the answers: bring it up to date once it is there.
+  const syncRef = useRef(() => {});
+  syncRef.current = () => {
+    map.current?.places(shownPlaces);
+    if (me) map.current?.set(me);
+    if (picked && !picked.auto) map.current?.recenter(picked);
+    else if (me) map.current?.recenter(me);
+    else map.current?.recenter(area.current, zoomFor(area.current.radiusKm));
+  };
 
   const placeName = usePlaceName(picked ?? me, picked?.name);
   const pickPlace = (p: Suggestion, name: string) => {
@@ -169,23 +196,25 @@ function PickerBody({ onClose, onSendOnce, onRequest, onStartLive }: Props) {
   };
   const where = dragging ? t.loc_pinned : picked
     ? placeName ?? t.loc_pinned
-    : placeName ?? (me ? t.loc_pinned : failure ? t.loc_unavailable : t.loc_finding);
-  const near = !picked && me?.accuracy ? t.loc_accuracy.replace('{m}', String(Math.max(1, Math.round(me.accuracy)))) : '';
+    : placeName ?? (me ? t.loc_pinned : t.loc_choose);
+  const near = !picked && me?.accuracy ? t.loc_accuracy.replace('{m}', String(Math.max(1, Math.round(me.accuracy)))) : dragging ? '' : picked?.auto ? t.loc_saved_here : target ? '' : t.loc_choose_sub;
 
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
       <View style={{ flex: 1 }}>
-        {target ? (
+        {explained ? (
           <>
             <LeafletMap
               ref={map}
-              initial={(me ?? picked)!}
-              showMe={hasMe}
+              initial={start.current}
+              zoom={zoomFor(start.current.radiusKm)}
+              showMe={false}
               face={face}
               mode="pick"
               onDrag={() => { if (!live) { haptic('select'); setDragging(true); } }}
               onMoved={at => { if (live) return; setDragging(false); haptic('light'); setPicked(at); }}
-              onReady={() => { if (meRef.current) map.current?.set(meRef.current); }}
+              onPlace={i => { const p = shownPlaces[i]; if (p && !live) { haptic('select'); pickPlace(p, lang === 'bn' && p.nameBn ? p.nameBn : p.name); } }}
+              onReady={() => syncRef.current()}
               label={t.loc_map_label}
             />
             <CentrePin shown={!live && (!!picked || dragging)} lifted={dragging} place={picked?.id} />
@@ -193,38 +222,13 @@ function PickerBody({ onClose, onSendOnce, onRequest, onStartLive }: Props) {
               <LocateFixed size={22} color={c.textPrimary} strokeWidth={2.2} />
             </MapButton>
           </>
-        ) : !explained ? (
+        ) : (
           <ScrollView contentContainerStyle={{ flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: 32, paddingTop: insets.top + 64, gap: 12 }}>
-            <Beacon Icon={MapPin} color={PLACE} />
+            <Beacon Icon={MapPin} color={c.primary} />
             <Text style={{ color: c.textPrimary, fontSize: 20, fontWeight: '800', textAlign: 'center', marginTop: 18 }}>{t.loc_why_title}</Text>
             <Text style={{ color: c.textSecondary, textAlign: 'center', lineHeight: 21 }}>{t.loc_why_body}</Text>
             <Button title={t.loc_continue} onPress={acceptExplanation} style={{ alignSelf: 'stretch', marginTop: 8 }} />
           </ScrollView>
-        ) : (
-          <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32, paddingTop: insets.top + 56, gap: 12 }} accessibilityLiveRegion="polite">
-            {failure ? (
-              <>
-                <Beacon Icon={MapPinOff} color="#8E8E93" still />
-                <Text style={{ color: c.textPrimary, fontSize: 18, fontWeight: '700', textAlign: 'center', marginTop: 12 }}>
-                  {failure === 'off' ? t.loc_off_title : failure === 'timeout' ? t.loc_timeout_title : t.loc_denied_title}
-                </Text>
-                <Text style={{ color: c.textSecondary, textAlign: 'center' }}>
-                  {failure === 'off' ? t.loc_off_body : failure === 'timeout' ? t.loc_timeout_body : t.loc_denied_body}
-                </Text>
-                {failure === 'denied' || failure === 'timeout' ? (
-                  <Button title={failure === 'denied' ? t.loc_allow : t.loc_retry} onPress={() => { setFailure(null); void find(); }} style={{ alignSelf: 'stretch' }} />
-                ) : null}
-                {failure !== 'timeout' ? (
-                  <Button title={t.loc_open_settings} variant={failure === 'denied' ? 'secondary' : 'primary'} onPress={() => openLocationSettings(failure)} style={{ alignSelf: 'stretch' }} />
-                ) : null}
-              </>
-            ) : (
-              <>
-                <Beacon Icon={Navigation} color={c.primary} />
-                <Text style={{ color: c.textSecondary, marginTop: 18 }}>{t.loc_finding}</Text>
-              </>
-            )}
-          </View>
         )}
       </View>
       <MapTop title={t.loc_share_title} closeLabel={t.loc_close} onClose={onClose} />
@@ -242,14 +246,20 @@ function PickerBody({ onClose, onSendOnce, onRequest, onStartLive }: Props) {
             // One thing at a time: each tab has its own details and exactly one main button.
             <Animated.View key={tab} entering={FadeIn.duration(180)} style={{ paddingHorizontal: 16, paddingTop: 12, gap: 16 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }} accessible accessibilityLiveRegion="polite">
-                <IconTile size={44} round={14} color={live ? LIVE : PLACE}>
+                <IconTile size={44} round={14} color={c.primary}>
                   <HeadIcon size={22} color="#FFFFFF" strokeWidth={2.2} />
                 </IconTile>
                 <View style={{ flex: 1 }}>
                   <Text numberOfLines={2} style={{ color: c.textPrimary, fontSize: 16.5, fontWeight: '700' }}>{live ? t.loc_share_live : where}</Text>
-                  {live || near ? <Text style={{ color: c.textSecondary, fontSize: 13, marginTop: 1 }}>{live ? t.loc_live_note : near}</Text> : null}
+                  {live || near ? <Text style={{ color: c.textSecondary, fontSize: 13, marginTop: 1 }}>{!live ? near : me ? t.loc_live_note : t.loc_live_needs}</Text> : null}
                 </View>
               </View>
+              {me ? null : (
+                <NoPosition
+                  failure={failure}
+                  onRetry={() => { setFailure(null); void find(); }}
+                />
+              )}
               {live ? (
                 <LivePlanPicker
                   plan={plan}
@@ -262,18 +272,42 @@ function PickerBody({ onClose, onSendOnce, onRequest, onStartLive }: Props) {
               {live ? (
                 <Button title={t.loc_send_live.replace('{time}', formatClock(Date.now() + plan.ms, lang))} loading={busy} disabled={!me} onPress={startLive} />
               ) : (
-                <Button title={picked ? t.loc_send_selected : t.loc_send_current} onPress={sendOnce} disabled={!target || dragging} />
+                <Button title={me && !picked ? t.loc_send_current : t.loc_send_selected} onPress={sendOnce} disabled={!target || dragging} />
               )}
             </Animated.View>
           ) : null}
           {onRequest && !live ? (
             <Group style={{ marginHorizontal: 16, marginTop: 14 }}>
-              <Row first icon={<UserRoundSearch size={18} color="#FFFFFF" strokeWidth={2.2} />} iconBg={PLACE} title={t.loc_request} subtitle={t.loc_request_sub} onPress={() => { haptic('success'); onRequest(); onClose(); }} />
+              <Row first icon={<UserRoundSearch size={18} color={c.primary} strokeWidth={2.2} />} iconBg={`${c.primary}1F`} title={t.loc_request} subtitle={t.loc_request_sub} onPress={() => { haptic('success'); onRequest(); onClose(); }} />
             </Group>
           ) : null}
           {explained && !live ? <PlaceSuggestions data={suggestions} loading={suggesting} selectedId={picked?.id ?? null} onPick={pickPlace} /> : null}
         </ScrollView>
       </MapPanel>
+    </View>
+  );
+}
+
+/** One quiet line about the phone's own position. The map and the places work without it. */
+function NoPosition({ failure, onRetry }: { failure: LocateFailure | null; onRetry: () => void }) {
+  const c = useColors();
+  const t = useT();
+  const retry = failure === 'denied' || failure === 'timeout';
+  return (
+    <View accessibilityLiveRegion="polite" style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, borderRadius: 16, paddingLeft: 14, paddingRight: 6, backgroundColor: c.surface2 }}>
+      {failure ? <MapPinOff size={18} color={c.textSecondary} strokeWidth={2.2} /> : <ActivityIndicator size="small" color={c.textSecondary} />}
+      <Text style={{ flex: 1, fontSize: 13.5, color: c.textSecondary, paddingVertical: 8 }}>
+        {!failure ? t.loc_finding : failure === 'off' ? t.loc_off_title : failure === 'timeout' ? t.loc_timeout_title : t.loc_denied_title}
+      </Text>
+      {failure ? (
+        <Press
+          onPress={retry ? onRetry : () => openLocationSettings(failure)}
+          accessibilityRole="button"
+          style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 10 }}
+        >
+          <Text style={{ fontSize: 14, fontWeight: '700', color: c.primary }}>{failure === 'denied' ? t.loc_allow : retry ? t.loc_retry : t.loc_open_settings}</Text>
+        </Press>
+      ) : null}
     </View>
   );
 }

@@ -41,14 +41,13 @@ const TONES: Partial<Record<PreviewIconKey, string>> = {
   package: '#1FB37A',
   booking: '#FF4E8C',
   file: '#5856D6',
-  location: '#0A84FF',
+  location: '#FF4E8C',
   contact: '#0A84FF',
 };
-const LIVE_TONE = '#1FB37A';
 
 /** Location, live location and a request for one are three different things to do. */
 const locationIcon = (text: string) =>
-  text.startsWith('Live location') ? { Icon: Navigation, tone: LIVE_TONE } : text === 'Location request' ? { Icon: UserRoundSearch, tone: TONES.location! } : null;
+  text.startsWith('Live location') ? { Icon: Navigation, tone: TONES.location! } : text === 'Location request' ? { Icon: UserRoundSearch, tone: TONES.location! } : null;
 
 type Item = {
   id: string;

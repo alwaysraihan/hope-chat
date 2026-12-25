@@ -180,9 +180,9 @@ export const googleMapsUrl = (c: LatLng) => `https://www.google.com/maps/search/
 
 /* ───────── Messages from the map WebView ───────── */
 
-export type MapMessage = { type: 'ready' } | { type: 'error' } | { type: 'drag' } | { type: 'moved'; lat: number; lng: number };
+export type MapMessage = { type: 'ready' } | { type: 'error' } | { type: 'drag' } | { type: 'moved'; lat: number; lng: number } | { type: 'place'; index: number };
 
-/** The page is not trusted: anything but these four exact shapes is dropped. */
+/** The page is not trusted: anything but these five exact shapes is dropped. */
 export function parseMapMessage(data: unknown): MapMessage | null {
   if (typeof data !== 'string' || data.length > 200) return null;
   try {
@@ -191,6 +191,7 @@ export function parseMapMessage(data: unknown): MapMessage | null {
     if (m?.type === 'moved' && typeof m.lat === 'number' && typeof m.lng === 'number' && valid(m.lat, m.lng)) {
       return { type: 'moved', lat: m.lat, lng: m.lng };
     }
+    if (m?.type === 'place' && Number.isInteger(m.index) && m.index >= 0 && m.index < 50) return { type: 'place', index: m.index };
   } catch { /* not JSON */ }
   return null;
 }

@@ -38,6 +38,23 @@ export function sharedNearby(at: LatLng | null, limit = 3): SharedPlace[] {
   return list.filter(p => distanceMeters(p, at) <= NEARBY_METERS).sort((a, b) => b.count - a.count || b.at - a.at).slice(0, limit);
 }
 
+/** Part of the map to open on when the phone has no position. */
+export type Area = LatLng & { radiusKm: number };
+const AREA_KEY = 'area';
+
+/** The last area a map was opened on, so the next one starts there and not on the whole country. */
+export function rememberArea(a: Area): void {
+  try { kv().set(AREA_KEY, JSON.stringify({ lat: a.lat, lng: a.lng, radiusKm: a.radiusKm })); } catch { /* only a convenience */ }
+}
+export function lastArea(): Area | null {
+  try {
+    const a = JSON.parse(kv().getString(AREA_KEY) ?? 'null');
+    return Number.isFinite(a?.lat) && Number.isFinite(a?.lng) && Number.isFinite(a?.radiusKm) ? a : null;
+  } catch {
+    return null;
+  }
+}
+
 export function clearSharedPlaces(): void {
   try { kv().clearAll(); } catch { /* best effort */ }
 }

@@ -11,8 +11,8 @@ import {
   LOCATION_REQUEST_TEXT, isLocationRequest,
 } from '../src/services/location/geo';
 import { visibleText } from '../src/services/visibleText';
-import { clearSharedPlaces, rememberPlace, sharedNearby } from '../src/services/location/recentPlaces';
-import { areaOf, mergeSuggestions, placesBefore, readServerPlaces } from '../src/services/location/suggestions';
+import { clearSharedPlaces, lastArea, rememberArea, rememberPlace, sharedNearby } from '../src/services/location/recentPlaces';
+import { areaOf, mergeSuggestions, placesBefore, readServerPlaces, zoomFor } from '../src/services/location/suggestions';
 import { LIVE_PLANS, customPlan } from '../src/services/v2/interactive';
 import { isMapPage, mapHtml, photoUrl } from '../src/services/location/mapHtml';
 import { mapApiMessageToTimeline } from '../src/services/chatMessagePreview';
@@ -107,7 +107,8 @@ describe('map WebView', () => {
   it('accepts only well-formed messages', () => {
     expect(parseMapMessage('{"type":"ready"}')).toEqual({ type: 'ready' });
     expect(parseMapMessage('{"type":"moved","lat":1,"lng":2,"x":3}')).toEqual({ type: 'moved', lat: 1, lng: 2 });
-    for (const bad of ['x', 'null', '{"type":"open"}', '{"type":"moved","lat":"1","lng":2}', '{"type":"moved","lat":91,"lng":2}', '{"type":"moved","lat":1e999,"lng":2}', 5]) {
+    expect(parseMapMessage('{"type":"place","index":3}')).toEqual({ type: 'place', index: 3 });
+    for (const bad of ['{"type":"place","index":-1}', '{"type":"place","index":"1"}', 'x', 'null', '{"type":"open"}', '{"type":"moved","lat":"1","lng":2}', '{"type":"moved","lat":91,"lng":2}', '{"type":"moved","lat":1e999,"lng":2}', 5]) {
       expect(parseMapMessage(bad)).toBeNull();
     }
   });
@@ -196,6 +197,24 @@ describe('names, requests and suggestions', () => {
     expect(sharedNearby(null).map(p => p.name)).toEqual(['Sylhet', 'Home', 'Office']);
     clearSharedPlaces();
     expect(placesBefore(dhaka)).toEqual([]);
+  });
+  it('without a position the map still has somewhere to open', () => {
+    const at = (lat: number, lng: number) => ({ id: `${lat}`, name: 'Place', lat, lng, type: 'landmark' });
+    expect(readServerPlaces({ source: 'account', places: [], center: { ...dhaka, radiusKm: 5 } }, null).center).toEqual({ ...dhaka, radiusKm: 5, exact: true });
+    // A server that does not send the point yet: the middle of its places, wide enough for all of them.
+    const mid = readServerPlaces({ source: 'ip', places: [at(23.7, 90.4), at(23.9, 90.4)] }, null).center!;
+    expect(mid.lat).toBeCloseTo(23.8);
+    expect(mid.exact).toBe(false);
+    expect(mid.radiusKm).toBeGreaterThan(11);
+    expect(readServerPlaces({ source: 'device', places: [at(23.7, 90.4)] }, dhaka).center).toBeUndefined();
+    expect(zoomFor(300)).toBeLessThan(zoomFor(20));
+    expect(zoomFor(20)).toBeLessThan(zoomFor(5));
+  });
+  it('remembers the last area until logout', () => {
+    rememberArea({ ...dhaka, radiusKm: 2 });
+    expect(lastArea()).toEqual({ ...dhaka, radiusKm: 2 });
+    clearSharedPlaces();
+    expect(lastArea()).toBeNull();
   });
   it('offers the six times and a custom one', () => {
     expect(LIVE_PLANS.map(p => p.id)).toEqual(['15m', '30m', '1h', '3h', '6h', '15h']);

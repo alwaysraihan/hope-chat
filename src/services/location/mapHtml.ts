@@ -48,7 +48,7 @@ export const isMapPage = (url: string): boolean => url === 'about:blank' || url 
 export const MAP_PANEL_OVERLAP = 24;
 
 /** `pick`: my position as a dot, drag to move the centre pin. `view`: a pin that follows the shared position. */
-export function mapHtml(center: LatLng, mode: 'pick' | 'view', dark: boolean, showMe = true, live = false, face: Face | null = null): string {
+export function mapHtml(center: LatLng, mode: 'pick' | 'view', dark: boolean, showMe = true, live = false, face: Face | null = null, zoom = 16): string {
   const lat = Number(center.lat);
   const lng = Number(center.lng);
   const acc = Number(center.accuracy) || 0;
@@ -65,6 +65,7 @@ export function mapHtml(center: LatLng, mode: 'pick' | 'view', dark: boolean, sh
 html,body,#map{height:100%;margin:0;background:${dark ? '#17171a' : '#eef0f3'}}
 ${dark ? '.leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.9) contrast(.9)}' : ''}
 .me{width:16px;height:16px;border-radius:50%;background:#FF4E8C;border:3px solid #fff;box-shadow:0 1px 6px rgba(0,0,0,.4)}
+.spot{width:12px;height:12px;margin:9px;border-radius:50%;background:#FF4E8C;border:3px solid #fff;box-shadow:0 1px 5px rgba(0,0,0,.4)}
 .pin{width:28px;height:28px;border-radius:50% 50% 50% 0;background:#FF4E8C;border:3px solid #fff;box-sizing:border-box;transform:rotate(-45deg);box-shadow:0 2px 8px rgba(0,0,0,.35)}
 .me,.live{position:relative}
 .me:before,.live:before{content:'';position:absolute;border-radius:50%;background:#FF4E8C;opacity:0;animation:wave 2s ease-out 6}
@@ -91,7 +92,7 @@ ${dark ? '.leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.9) 
 function post(m){window.ReactNativeWebView&&window.ReactNativeWebView.postMessage(JSON.stringify(m))}
 if(!window.L){post({type:'error'});return}
 var pick=${mode === 'pick'};
-var map=L.map('map',{zoomControl:false}).setView([${lat},${lng}],16);
+var map=L.map('map',{zoomControl:false}).setView([${lat},${lng}],${Number(zoom) || 16});
 map.attributionControl.setPrefix(false).setPosition('bottomleft');
 L.tileLayer('${MAP_TILE_URL}',{maxZoom:19,attribution:'<a href="${ATTRIBUTION_URL}">${MAP_ATTRIBUTION}</a>'}).addTo(map);
 var ring=L.circle([${lat},${lng}],{radius:${acc},color:'#FF4E8C',weight:1,opacity:.5,fillOpacity:.12,interactive:false}).addTo(map);
@@ -102,9 +103,11 @@ if(face)mark.on('click',function(){face.classList.remove('hop');void face.offset
 ${showMe ? '' : 'mark.setOpacity(0);'}
 map.on('dragstart',function(){if(pick)post({type:'drag'})});
 map.on('dragend',function(){var c=map.getCenter().wrap();post({type:'moved',lat:c.lat,lng:c.lng})});
+var dots=[];
 window.hc={
 set:function(a,o,r,follow){mark.setOpacity(1);mark.setLatLng([a,o]);ring.setLatLng([a,o]);ring.setRadius(r||0);if(follow)map.panTo([a,o],{animate:true,duration:.6})},
-recenter:function(a,o){map.setView([a,o],16)}
+recenter:function(a,o,z){map.setView([a,o],z||16)},
+places:function(list){dots.forEach(function(d){d.remove()});dots=list.map(function(p,i){return L.marker(p,{keyboard:false,zIndexOffset:-500,icon:L.divIcon({className:'',html:'<div class="spot"></div>',iconSize:[36,36],iconAnchor:[18,18]})}).on('click',function(){post({type:'place',index:i})}).addTo(map)})}
 };
 post({type:'ready'});
 })();

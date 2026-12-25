@@ -19,8 +19,6 @@ import { useOpenMessageMenu } from '../message/Reaction';
 
 const W = 256;
 const H = 148;
-const PLACE = '#0A84FF';
-const LIVE = '#1FB37A';
 
 type Common = { /** The other person, when they sent it: the marker on the map. */ face: Face | null; isOwn: boolean; onLongPress?: () => void };
 
@@ -37,7 +35,7 @@ function Card({ coords, title, lines, live, ended, isOwn, face, onPress, onLongP
       <Press scale={0.985} tint={c.surface2} onPress={onPress} onLongPress={onLongPress ?? openMenu ?? undefined} delayLongPress={350} disabled={!coords} accessibilityRole="button" accessibilityLabel={[title, ...lines, t.loc_tap_open].join('. ')}>
         {coords ? <StaticMap coords={coords} width={W} height={H} live={live} ended={ended} face={face} /> : null}
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 11 }}>
-          <IconTile size={36} round={12} color={ended || !coords ? '#8E8E93' : live ? LIVE : PLACE}>
+          <IconTile size={36} round={12} color={ended || !coords ? '#8E8E93' : c.primary}>
             <Icon size={18} color="#FFFFFF" strokeWidth={2.3} />
           </IconTile>
           <View style={{ flex: 1, gap: 1 }}>
@@ -93,7 +91,7 @@ export function LocationRequestBubble({ isOwn, name, onAnswer }: { isOwn: boolea
       >
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
           <Swing active={!!onAnswer}>
-            <IconTile size={44} round={14} color={PLACE}><UserRoundSearch size={21} color="#FFFFFF" strokeWidth={2.2} /></IconTile>
+            <IconTile size={44} round={14} color={c.primary}><UserRoundSearch size={21} color="#FFFFFF" strokeWidth={2.2} /></IconTile>
           </Swing>
           <View style={{ flex: 1, gap: 2 }}>
             <Text style={{ color: c.textPrimary, fontWeight: '700', fontSize: 14.5, lineHeight: 19 }}>{title}</Text>

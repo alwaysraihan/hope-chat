@@ -11,11 +11,6 @@ import type { Suggestion, Suggestions } from '../../services/location/suggestion
 
 const ICONS = { before: History, school: School, hospital: Hospital, restaurant: Utensils, worship: MoonStar, shopping: ShoppingBag, park: Trees, transport: Bus, landmark: Landmark, other: MapPin } as const;
 
-const TILES: Record<Suggestion['type'], string> = {
-  before: '#7C5CFF', school: '#5856D6', hospital: '#E5243B', restaurant: '#F08A00', worship: '#14895C',
-  shopping: '#D9468F', park: '#2E9E4F', transport: '#0A84FF', landmark: '#9A6B3F', other: '#6B7280',
-};
-
 /** Breathes while places are being looked up. Gone, and so stopped, as soon as they are there. */
 function Breathing({ children }: { children: React.ReactNode }) {
   const o = useSharedValue(1);
@@ -76,7 +71,7 @@ export default function PlaceSuggestions({ data, loading, selectedId, onPick }: 
             accessibilityLabel={`${name}. ${sub}`}
             style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 10, paddingHorizontal: 10, borderRadius: 16, overflow: 'hidden', minHeight: 58, paddingVertical: 8, backgroundColor: on ? 'rgba(255,78,140,0.12)' : 'transparent' }}
           >
-            <IconTile size={38} round={12} color={TILES[p.type]}><Icon size={18} color="#FFFFFF" strokeWidth={2.2} /></IconTile>
+            <IconTile size={38} round={12} color={`${c.primary}1F`}><Icon size={18} color={c.primary} strokeWidth={2.2} /></IconTile>
             <View style={{ flex: 1 }}>
               <Text numberOfLines={1} style={{ color: c.textPrimary, fontSize: 15, fontWeight: '600' }}>{name}</Text>
               <Text numberOfLines={1} style={{ color: c.textSecondary, fontSize: 13, marginTop: 1 }}>{sub}</Text>

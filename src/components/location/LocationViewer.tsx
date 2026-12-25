@@ -43,7 +43,7 @@ function ViewerBody({ onClose, coords, title, detail, name, live, onStop, face }
       <MapPanel>
         <View style={{ paddingHorizontal: 16, paddingTop: 18, paddingBottom: Math.max(insets.bottom, 16), gap: 12 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }} accessible>
-            <IconTile size={44} round={14} color={live ? '#1FB37A' : '#0A84FF'} glow>
+            <IconTile size={44} round={14} color={c.primary} glow>
               {live ? <Navigation size={21} color="#FFFFFF" strokeWidth={2.2} /> : <MapPin size={22} color="#FFFFFF" strokeWidth={2.2} />}
             </IconTile>
             <View style={{ flex: 1 }}>
