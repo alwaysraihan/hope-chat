@@ -23,6 +23,7 @@ import LivePlanPicker from './LivePlanPicker';
 import PlaceSuggestions from './PlaceSuggestions';
 import LeafletMap, { type MapHandle } from './MapView';
 import { Pin } from './StaticMap';
+import { useMyFace } from './useMyFace';
 
 const LIVE = '#1FB37A';
 const PLACE = '#0A84FF';
@@ -59,6 +60,7 @@ function PickerBody({ onClose, onSendOnce, onRequest, onStartLive }: Props) {
   const t = useT();
   const { lang } = useLanguage();
   const insets = useSafeAreaInsets();
+  const face = useMyFace();
   const map = useRef<MapHandle>(null);
   const [explained, setExplained] = useState(() => kv().getBoolean(EXPLAINED) === true);
   const [me, setMe] = useState<LatLng | null>(null);
@@ -136,9 +138,10 @@ function PickerBody({ onClose, onSendOnce, onRequest, onStartLive }: Props) {
   const sendOnce = () => {
     const at = picked ?? me;
     if (!at) return;
-    // The name goes along only for a place chosen from the list; otherwise each phone looks it up itself.
+    // A chosen place always carries a name: that is how the other phone knows it is not where I am.
+    // For my own position each phone looks the name up itself.
     haptic('success');
-    onSendOnce(locationText(at, false, null, picked?.name));
+    onSendOnce(locationText(at, false, null, picked ? picked.name ?? placeName ?? 'Pinned place' : null));
     if (placeName) rememberPlace(at, placeName);
     onClose();
   };
@@ -178,6 +181,7 @@ function PickerBody({ onClose, onSendOnce, onRequest, onStartLive }: Props) {
               ref={map}
               initial={(me ?? picked)!}
               showMe={hasMe}
+              face={face}
               mode="pick"
               onDrag={() => { if (!live) { haptic('select'); setDragging(true); } }}
               onMoved={at => { if (live) return; setDragging(false); haptic('light'); setPicked(at); }}

@@ -8,10 +8,11 @@ import { Button } from '../../ui';
 import { IconTile } from '../../ui/IconTile';
 import { MapButton, MapPanel, MapTop } from './MapChrome';
 import { type LatLng } from '../../services/location/geo';
+import type { Face } from '../../services/location/mapHtml';
 import LeafletMap, { type MapHandle } from './MapView';
 import { openInMaps } from './openMaps';
 
-type Props = { visible: boolean; onClose: () => void; coords: LatLng; title: string; detail?: string; name?: string; /** Moving now. */ live?: boolean; onStop?: () => void };
+type Props = { visible: boolean; onClose: () => void; coords: LatLng; title: string; detail?: string; name?: string; /** Moving now. */ live?: boolean; onStop?: () => void; /** Whose position it is. Absent for a place. */ face?: Face | null };
 
 export default function LocationViewer(props: Props) {
   return (
@@ -21,7 +22,7 @@ export default function LocationViewer(props: Props) {
   );
 }
 
-function ViewerBody({ onClose, coords, title, detail, name, live, onStop }: Props) {
+function ViewerBody({ onClose, coords, title, detail, name, live, onStop, face }: Props) {
   const c = useColors();
   const t = useT();
   const insets = useSafeAreaInsets();
@@ -33,7 +34,7 @@ function ViewerBody({ onClose, coords, title, detail, name, live, onStop }: Prop
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
       <View style={{ flex: 1 }}>
-        <LeafletMap ref={map} initial={coords} mode="view" live={live} label={t.loc_map_label} onReady={() => map.current?.set(latest.current, true)} />
+        <LeafletMap ref={map} initial={coords} mode="view" live={live} face={face} label={t.loc_map_label} onReady={() => map.current?.set(latest.current, true)} />
         <MapButton label={t.loc_recenter} onPress={() => map.current?.recenter(coords)}>
           <LocateFixed size={22} color={c.primary} strokeWidth={2.2} />
         </MapButton>

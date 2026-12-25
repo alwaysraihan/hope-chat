@@ -11,8 +11,10 @@ import { usePlaceName } from '../../hooks/usePlaceName';
 import { stopLive, useLiveShare } from '../../services/location/liveStore';
 import { Dialog } from '../AppDialog';
 import { Toast } from '../Toast';
+import type { Face } from '../../services/location/mapHtml';
 import LocationViewer from './LocationViewer';
 import StaticMap from './StaticMap';
+import { useMyFace } from './useMyFace';
 import { useOpenMessageMenu } from '../message/Reaction';
 
 const W = 256;
@@ -20,10 +22,10 @@ const H = 148;
 const PLACE = '#0A84FF';
 const LIVE = '#1FB37A';
 
-type Common = { isOwn: boolean; onLongPress?: () => void };
+type Common = { /** The other person, when they sent it: the marker on the map. */ face: Face | null; isOwn: boolean; onLongPress?: () => void };
 
-function Card({ coords, title, lines, live, ended, isOwn, onPress, onLongPress, onStop }: Common & {
-  coords: LatLng | null; title: string; lines: string[]; live?: boolean; ended?: boolean; onPress: () => void; onStop?: () => void;
+function Card({ coords, title, lines, live, ended, isOwn, face, onPress, onLongPress, onStop }: Omit<Common, 'face'> & {
+  face: Face | null; coords: LatLng | null; title: string; lines: string[]; live?: boolean; ended?: boolean; onPress: () => void; onStop?: () => void;
 }) {
   const c = useColors();
   const t = useT();
@@ -33,7 +35,7 @@ function Card({ coords, title, lines, live, ended, isOwn, onPress, onLongPress, 
   return (
     <View style={{ width: W, borderRadius: 22, overflow: 'hidden', backgroundColor: c.cardBg, alignSelf: isOwn ? 'flex-end' : 'flex-start', borderWidth: 1, borderColor: c.hairline }}>
       <Press scale={0.985} tint={c.surface2} onPress={onPress} onLongPress={onLongPress ?? openMenu ?? undefined} delayLongPress={350} disabled={!coords} accessibilityRole="button" accessibilityLabel={[title, ...lines, t.loc_tap_open].join('. ')}>
-        {coords ? <StaticMap coords={coords} width={W} height={H} live={live} ended={ended} /> : null}
+        {coords ? <StaticMap coords={coords} width={W} height={H} live={live} ended={ended} face={face} /> : null}
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 11 }}>
           <IconTile size={36} round={12} color={ended || !coords ? '#8E8E93' : live ? LIVE : PLACE}>
             <Icon size={18} color="#FFFFFF" strokeWidth={2.3} />
@@ -61,10 +63,13 @@ export function LocationBubble({ coords, label, ...common }: Common & { coords: 
   const [open, setOpen] = useState(false);
   const title = t.loc_location;
   const place = usePlaceName(coords, label);
+  // A named message is a place somebody chose, not where they are.
+  const mine = useMyFace();
+  const face = label ? null : common.face ?? mine;
   return (
     <>
-      <Card {...common} coords={coords} title={title} lines={[place || (coords ? t.loc_pinned : t.loc_unavailable)]} onPress={() => setOpen(true)} />
-      {coords && open ? <LocationViewer visible onClose={() => setOpen(false)} coords={coords} title={title} detail={place ?? undefined} name={place ?? undefined} /> : null}
+      <Card {...common} face={face} coords={coords} title={title} lines={[place || (coords ? t.loc_pinned : t.loc_unavailable)]} onPress={() => setOpen(true)} />
+      {coords && open ? <LocationViewer visible onClose={() => setOpen(false)} coords={coords} title={title} detail={place ?? undefined} name={place ?? undefined} face={face} /> : null}
     </>
   );
 }
@@ -113,6 +118,8 @@ export function LiveLocationBubble({ chatId, messageId, text, meta, ...common }:
   const t = useT();
   const { lang } = useLanguage();
   const [open, setOpen] = useState(false);
+  const mine = useMyFace();
+  const face = common.face ?? mine;
   const parsed = useMemo(() => parseLocationText(text), [text]);
   const live = useLiveShare(chatId, messageId, meta);
   const received = useRef<{ at: number; pos: LatLng } | null>(null);
@@ -152,9 +159,9 @@ export function LiveLocationBubble({ chatId, messageId, text, meta, ...common }:
 
   return (
     <>
-      <Card {...common} coords={coords} title={title} lines={lines} live={!live.ended && !live.unknown} ended={live.ended} onPress={() => setOpen(true)} onStop={stop} />
+      <Card {...common} face={face} coords={coords} title={title} lines={lines} live={!live.ended && !live.unknown} ended={live.ended} onPress={() => setOpen(true)} onStop={stop} />
       {coords && open ? (
-        <LocationViewer visible onClose={() => setOpen(false)} coords={coords} title={title} detail={lines[0]} live={!live.ended && !live.unknown} onStop={stop ? () => { setOpen(false); setTimeout(stop, 400); } : undefined} />
+        <LocationViewer visible onClose={() => setOpen(false)} coords={coords} title={title} detail={lines[0]} live={!live.ended && !live.unknown} face={face} onStop={stop ? () => { setOpen(false); setTimeout(stop, 400); } : undefined} />
       ) : null}
     </>
   );

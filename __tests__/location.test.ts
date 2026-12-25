@@ -14,7 +14,7 @@ import { visibleText } from '../src/services/visibleText';
 import { clearSharedPlaces, rememberPlace, sharedNearby } from '../src/services/location/recentPlaces';
 import { areaOf, mergeSuggestions, placesBefore, readServerPlaces } from '../src/services/location/suggestions';
 import { LIVE_PLANS, customPlan } from '../src/services/v2/interactive';
-import { isMapPage, mapHtml } from '../src/services/location/mapHtml';
+import { isMapPage, mapHtml, photoUrl } from '../src/services/location/mapHtml';
 import { mapApiMessageToTimeline } from '../src/services/chatMessagePreview';
 
 const dhaka = { lat: 23.8103, lng: 90.4125 };
@@ -126,6 +126,22 @@ describe('map WebView', () => {
     expect(html).toContain("default-src 'none'");
     expect(html).toContain("img-src https://tile.openstreetmap.org data:; connect-src 'none'");
     expect(html).toContain('© OpenStreetMap');
+  });
+});
+
+describe('the person as the marker', () => {
+  const photo = 'https://cdn.example.com/u/1.jpg?w=80&h=80';
+  it('allows that one photo and nothing else from its host', () => {
+    const html = mapHtml(dhaka, 'view', false, true, true, { name: 'Raihan', photo });
+    expect(html).toContain("img-src https://tile.openstreetmap.org data: https://cdn.example.com/u/1.jpg; connect-src 'none'");
+    expect(html).toContain('src="https://cdn.example.com/u/1.jpg?w=80&amp;h=80"');
+    expect(html).toContain('<b>&#82;</b>');
+  });
+  it('falls back to the initial for an address that could break out of the page', () => {
+    for (const bad of ['http://a.com/x.jpg', 'https://a.com/x.jpg"onload=', "https://a.com/x';alert(1)//", 'https://a.com/x; script-src *', 'https://a.com/<b>', 'file:///x', null, 5]) {
+      expect(photoUrl(bad)).toBeNull();
+    }
+    expect(mapHtml(dhaka, 'view', false, true, false, { name: '<b>', photo: 'javascript:1' })).not.toContain('<img');
   });
 });
 

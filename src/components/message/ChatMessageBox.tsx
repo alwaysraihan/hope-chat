@@ -333,7 +333,7 @@ const forcedMedia = new Set<string>();
 
 function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
   const { currentMessage, position, onPressReactions, isGroup, onSenderPress } = props;
-  const { handlePressReplyPreview, handleDelete, handleReply, conversationId, isOldChat } = useInboxRowActions();
+  const { handlePressReplyPreview, handleDelete, handleReply, conversationId, isOldChat, peerAvatarUrl, peerName } = useInboxRowActions();
   const msg = currentMessage as ExtendedMessage;
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [previewType, setPreviewType] = useState<'image' | 'video'>('image');
@@ -683,6 +683,10 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
     const lat = typeof km?.lat === 'number' ? km.lat : typeof km?.latitude === 'number' ? km.latitude : undefined;
     const lng = typeof km?.lng === 'number' ? km.lng : typeof km?.longitude === 'number' ? km.longitude : undefined;
     const coords = lat != null && lng != null ? { lat, lng } : undefined;
+    // My own location cards look my photo up themselves.
+    const face = isOwn
+      ? null
+      : { name: (!isGroup && peerName) || who, photo: (isGroup ? null : peerAvatarUrl) ?? (typeof msg.user?.avatar === 'string' ? msg.user.avatar : null) };
     const bare = !!gif || msg.kind === 'sticker' || msg.kind === 'gif';
     return (
       <Reaction {...reactionProps}>
@@ -699,7 +703,7 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
           {msg.kind === 'contact' ? <ContactBubble meta={km} isOwn={isOwn} /> : null}
           {bare ? <StickerBubble meta={gif ?? km} isGif={!!gif || msg.kind === 'gif'} isOwn={isOwn} autoDownload={autoPhoto} /> : null}
           {(place && !oldLive) || msg.kind === 'location' ? (
-            <LocationBubble isOwn={isOwn} coords={place ?? coords ?? null} label={place?.name ?? (typeof km?.label === 'string' ? km.label : undefined)} />
+            <LocationBubble face={face} isOwn={isOwn} coords={place ?? coords ?? null} label={place?.name ?? (typeof km?.label === 'string' ? km.label : undefined)} />
           ) : null}
           {locationRequest ? (
             <LocationRequestBubble
@@ -709,7 +713,7 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
             />
           ) : null}
           {msg.kind === 'location_live' || oldLive ? (
-            <LiveLocationBubble isOwn={isOwn} chatId={liveChatRef(String(conversationId ?? ''), isOldChat)} messageId={String(msg._id)} text={String(msg.text ?? '')} meta={km} />
+            <LiveLocationBubble face={face} isOwn={isOwn} chatId={liveChatRef(String(conversationId ?? ''), isOldChat)} messageId={String(msg._id)} text={String(msg.text ?? '')} meta={km} />
           ) : null}
           {msg.failed ? <FailedMessageRow message={msg as IMessage} /> : null}
         </View>
