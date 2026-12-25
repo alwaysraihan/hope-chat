@@ -135,10 +135,14 @@ function useSharedScroll(onScroll: ScrollViewProps['onScroll'], alone?: boolean)
   const gesture = useMemo(() => {
     if (!sheet) return null;
     const { pan, touchingList, scrollY } = sheet;
-    const native = Gesture.Native().onBegin(() => {
-      touchingList.value = true;
-      if (alone) scrollY.value = 1;
-    });
+    const native = Gesture.Native()
+      .onBegin(() => {
+        touchingList.value = true;
+        if (alone) scrollY.value = 1;
+      })
+      // The list can begin after the sheet's drag has already given up (scrolling up). Without this the
+      // next swipe, anywhere on the sheet, still counted as one on the list and was ignored.
+      .onFinalize(() => { touchingList.value = false; });
     return native.simultaneousWithExternalGesture(pan);
   }, [sheet, alone]);
   const track = useCallback(

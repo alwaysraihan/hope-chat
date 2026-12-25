@@ -1112,7 +1112,9 @@ const HomeScreen: React.FC<Props> = ({ navigation, route }) => {
       {hopeSheet}
       <View style={styles.container}>
         {activeFilter === 'friends' ? (
+          // Keys keep these two lists apart: a list may not gain or lose onViewableItemsChanged.
           <FlatList<HopenityFriend>
+            key="friends"
             ref={friendList}
             data={friends}
             renderItem={renderFriend}
@@ -1153,6 +1155,7 @@ const HomeScreen: React.FC<Props> = ({ navigation, route }) => {
           />
         ) : (
           <FlatList<ListRow>
+            key="chats"
             ref={chatList}
             data={filteredConversations}
             renderItem={renderConversation}

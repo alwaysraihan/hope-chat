@@ -715,8 +715,7 @@ export default function Reaction({
         <SeenByList visible onClose={() => setSeenList(null)} readerIds={seenList} members={groupMembers} />
       ) : null}
 
-      {/* Reactor list modal */}
-      <Modal transparent visible={reactorListVisible} animationType="slide">
+      {reactorListVisible ? (
         <ReactorList
           onClose={() => setReactorListVisible(false)}
           chatId={conversationId}
@@ -728,7 +727,7 @@ export default function Reaction({
             avatar: (r as { avatar?: string | null }).avatar ?? null,
           }))}
         />
-      </Modal>
+      ) : null}
 
       {/* Media preview modal */}
       <MediaPreviewModal

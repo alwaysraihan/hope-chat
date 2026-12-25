@@ -287,7 +287,7 @@ const NicknamesScreen: React.FC<Props> = ({ navigation, route }) => {
         renderItem={renderItem}
       />
 
-      <Modal visible={editing !== null} transparent animationType="fade">
+      <Modal visible={editing !== null} transparent animationType="fade" onRequestClose={handleCancel}>
         <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
           <KeyboardAvoidingView behavior="padding" style={styles.modalOverlay}>
             <View style={styles.modalContainer}>

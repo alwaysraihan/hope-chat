@@ -16,15 +16,11 @@ import React, {
   useCallback,
   useEffect,
   useMemo,
-  useRef,
   useState,
 } from 'react';
 import {
   ActivityIndicator,
-  Animated,
-  Modal,
   Platform,
-  Pressable,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -32,6 +28,7 @@ import {
 } from 'react-native';
 import { ChevronLeft, ChevronRight } from 'lucide-react-native';
 import { themedStyles, colorss } from '../theme';
+import SheetModal, { SheetHandle, SheetScrollView } from '../ui/SheetModal';
 import { fmt12 } from '../screens/BookCallScreen';   // re-use existing helper
 
 // ─── Month grid builder ───────────────────────────────────────────────────────
@@ -105,8 +102,6 @@ export function DatePickerSheet({
   onDayChange,
   initialDate,
 }: Props) {
-  const slideAnim = useRef(new Animated.Value(600)).current;
-
   const today = useMemo(() => new Date(), []);
   const todayMidnight = useMemo(() => new Date(today.getFullYear(), today.getMonth(), today.getDate()), [today]);
 
@@ -124,9 +119,6 @@ export function DatePickerSheet({
       setYear(base.getFullYear());
       setPickedDay(initialDate ? initialDate.getDate() : null);
       setPickedTime(null);
-      Animated.spring(slideAnim, { toValue: 0, tension: 65, friction: 12, useNativeDriver: true }).start();
-    } else {
-      Animated.timing(slideAnim, { toValue: 600, duration: 260, useNativeDriver: true }).start();
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible]);
@@ -167,13 +159,9 @@ export function DatePickerSheet({
   if (!visible) return null;
 
   return (
-    <Modal transparent animationType="none" visible={visible} onRequestClose={onClose}>
-      {/* Dim the whole screen, or the sheet's round corners show the page. */}
-      <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.5)' }]} />
-      <Pressable style={cs.backdrop} onPress={onClose} />
-      <Animated.View style={[cs.sheet, { transform: [{ translateY: slideAnim }] }]}>
-        {/* Handle + header */}
-        <View style={cs.handle} />
+    <SheetModal visible onClose={onClose}>
+      <View style={cs.sheet}>
+        <SheetHandle style={cs.handle} />
         <Text style={cs.title}>{title}</Text>
 
         {/* Month navigation */}
@@ -247,7 +235,8 @@ export function DatePickerSheet({
             ) : availableSlots.length === 0 ? (
               <Text style={cs.noSlots}>No available slots — try another date.</Text>
             ) : (
-              <View style={cs.slotsGrid}>
+              // A whole day of half hours is taller than the phone: the times scroll, the sheet stays put.
+              <SheetScrollView style={cs.slotsScroll} contentContainerStyle={cs.slotsGrid} showsVerticalScrollIndicator>
                 {availableSlots.map(t => (
                   <TouchableOpacity
                     key={t}
@@ -260,7 +249,7 @@ export function DatePickerSheet({
                     </Text>
                   </TouchableOpacity>
                 ))}
-              </View>
+              </SheetScrollView>
             )}
           </View>
         )}
@@ -274,15 +263,14 @@ export function DatePickerSheet({
         >
           <Text style={cs.confirmText}>{confirmLabel}</Text>
         </TouchableOpacity>
-      </Animated.View>
-    </Modal>
+      </View>
+    </SheetModal>
   );
 }
 
 // ─── Styles ───────────────────────────────────────────────────────────────────
 
 const cs = themedStyles(() => StyleSheet.create({
-  backdrop: { flex: 1 },
   sheet: {
     backgroundColor: colorss.white,
     borderTopLeftRadius: 24, borderTopRightRadius: 24,
@@ -292,9 +280,7 @@ const cs = themedStyles(() => StyleSheet.create({
     shadowOpacity: 0.12, shadowRadius: 16, elevation: 16,
   },
   handle: {
-    width: 40, height: 4, borderRadius: 2,
-    backgroundColor: colorss.border,
-    alignSelf: 'center', marginTop: 10, marginBottom: 8,
+    marginTop: 10, marginBottom: 12,
   },
   title: { fontSize: 17, fontWeight: '700', color: colorss.textPrimary, textAlign: 'center', marginBottom: 12 },
 
@@ -323,6 +309,7 @@ const cs = themedStyles(() => StyleSheet.create({
   slotsSection: { marginTop: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colorss.border, paddingTop: 12 },
   slotsLabel: { fontSize: 13, fontWeight: '700', color: colorss.textSecondary, textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 10 },
   noSlots: { fontSize: 13, color: colorss.textSecondary, textAlign: 'center', paddingVertical: 8 },
+  slotsScroll: { maxHeight: 156, flexGrow: 0 },
   slotsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   slotChip: { paddingHorizontal: 14, paddingVertical: 9, borderRadius: 8, borderWidth: 1.5, borderColor: colorss.border, backgroundColor: colorss.white },
   slotChipActive: { backgroundColor: colorss.primary, borderColor: colorss.primary },
