@@ -167,6 +167,22 @@ export function convertFromUSD(usdAmount: number, targetCurrency: string): Conve
 }
 
 /**
+ * A short price for a list card: whole units, rounded up so it never looks cheaper than it is.
+ * Under 10 the exact price stays, because there the decimals matter.
+ */
+export function shortPriceFromUSD(usdAmount: number, targetCurrency: string): string {
+  const { local, display } = convertFromUSD(usdAmount, targetCurrency);
+  if (local < 10 && !Number.isInteger(local)) return display;
+  // Rates leave dust such as 93.0000001, which must not become 94.
+  const whole = Math.ceil(Number(local.toFixed(2)));
+  try {
+    return new Intl.NumberFormat(undefined, { style: 'currency', currency: targetCurrency, minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(whole);
+  } catch {
+    return display;
+  }
+}
+
+/**
  * Convert a local-currency value back to USD for storing in the DB.
  * Uses currency.js for precision-safe division.
  */

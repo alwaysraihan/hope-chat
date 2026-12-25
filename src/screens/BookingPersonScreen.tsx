@@ -161,7 +161,7 @@ export default function BookingPersonScreen({ navigation, route }: Props) {
 
             {callable ? (
               <>
-                {heading(L('Video call', 'ভিডিও কল'))}
+                {heading(L('Audio or video call', 'অডিও বা ভিডিও কল'))}
                 <View style={s.tiles}>
                   {prices.map(x => (
                     <View key={x.minutes} style={[card, s.tile]} accessible accessibilityLabel={`${x.minutes} minutes, ${money(x.usd)}`}>
@@ -269,7 +269,7 @@ export default function BookingPersonScreen({ navigation, route }: Props) {
           ) : null}
           {callable ? (
             <View style={s.main}>
-              <Button title={L('Book video call', 'ভিডিও কল বুক করো')} onPress={() => navigation.navigate('BookCall', target)} />
+              <Button title={L('Book a call', 'কল বুক করো')} onPress={() => navigation.navigate('BookCall', target)} />
             </View>
           ) : null}
         </View>

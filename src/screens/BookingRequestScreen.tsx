@@ -129,7 +129,7 @@ export default function BookingRequestScreen() {
             <Avatar name={req.callerName} size={52} />
             <View style={{ flex: 1 }}>
               <Text style={{ fontSize: 17, fontWeight: '700', color: c.textPrimary }}>{req.callerName}</Text>
-              <Text style={{ fontSize: 14, color: c.textSecondary }}>{`Video call · ${req.durationMinutes} min · ${price}`}</Text>
+              <Text style={{ fontSize: 14, color: c.textSecondary }}>{`Call · ${req.durationMinutes} min · ${price}`}</Text>
             </View>
           </View>
 

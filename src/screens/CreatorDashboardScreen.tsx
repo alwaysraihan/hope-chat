@@ -74,7 +74,7 @@ export default function CreatorDashboardScreen() {
         <BkSlot
           key={`b${b.id}`}
           time={fmtTime(start)}
-          name={b.isHopeWish ? 'Hope Wish video' : b.callType === 'group' ? 'Group call' : 'Video call'}
+          name={b.isHopeWish ? 'Hope Wish video' : b.callType === 'group' ? 'Group call' : 'Call'}
           sub={`${b.durationMinutes} min`}
           status={`${b.status === 'COMPLETED' ? 'Completed' : 'Confirmed'}${b.callerNote ? ` · ${b.callerNote}` : ''}`}
           color={b.status === 'COMPLETED' ? c.textTertiary : c.success}

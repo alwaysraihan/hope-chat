@@ -101,7 +101,7 @@ export default function BookingConfirmedScreen() {
       <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 170 }} showsVerticalScrollIndicator={false}>
         {!booked ? (
           <View style={{ paddingTop: 14 }}>
-            <CreatorHead name={peer?.name ?? ''} uri={peer?.avatarUrl} sub={booking ? `Video call · ${booking.durationMinutes} min` : undefined} />
+            <CreatorHead name={peer?.name ?? ''} uri={peer?.avatarUrl} sub={booking ? `Call · ${booking.durationMinutes} min` : undefined} />
             <View style={{ marginHorizontal: 14, marginBottom: 12, borderRadius: 22, backgroundColor: c.cardBg, padding: 16 }}>
               <StatusChip kind={closed && word && word.kind !== 'busy' ? word.kind : 'wait'} label={cancelling ? 'Cancel requested' : closed && word ? word.label : missed ? 'No answer in time' : 'Waiting for approval'} />
               <Text style={{ fontSize: 20, fontWeight: '800', color: c.textPrimary, marginTop: 12 }}>

@@ -1,4 +1,4 @@
-import { ALL, ANYTIME, WISH, browseCards, roleOf } from '../src/components/booking/browse/browseList';
+import { ALL, ANYTIME, CALL, WISH, browseCards, nextCall, roleOf } from '../src/components/booking/browse/browseList';
 import { BOOKINGS_PAGE, byMonth, cursorOf, mayHaveMore, mergeBookings, stillInFuture } from '../src/components/booking/browse/bookingPages';
 import { mapPublicPerson } from '../src/services/premiumCallService';
 import { callPrices, creatorFacts, hoursByDay, shortCount } from '../src/components/booking/browse/personDetails';
@@ -21,6 +21,7 @@ describe('browseCards', () => {
     expect(ids(ALL)).toEqual(['a', 'b', 'c']);
     expect(ids(7)).toEqual(['b']);
     expect(ids(WISH)).toEqual(['b', 'c']);
+    expect(ids(CALL)).toEqual(['a', 'b']);
     expect(ids(ANYTIME)).toEqual(['a']); // c offers no call, so 24/7 means nothing there
     expect(browseCards(null, ALL, '')).toEqual([]);
   });
@@ -36,10 +37,26 @@ describe('browseCards', () => {
     expect(roleOf(dir, dir.profiles.c, false)).toBe('Law');
     expect(roleOf(dir, dir.profiles.b, true)).toBe('ডাক্তার');
     expect(roleOf(dir, dir.profiles.a, false)).toBeNull();
+    expect(roleOf(dir, card('a', { expertise: ['Other'] }) as any, false)).toBeNull();
   });
 });
 
 const b = (id: number, scheduledAt: string, o: object = {}): any => ({ id, scheduledAt, status: 'CONFIRMED', ...o });
+
+describe('nextCall', () => {
+  const now = Date.parse('2026-06-15T12:00:00Z');
+  it('picks the soonest real call, never a wish, a cancelled one or one long over', () => {
+    const list = [
+      b(1, '2026-06-20T00:00:00Z', { durationMinutes: 5 }),
+      b(2, '2026-06-16T00:00:00Z', { durationMinutes: 5 }),
+      b(3, '2026-06-15T13:00:00Z', { durationMinutes: 5, isHopeWish: true }),
+      b(4, '2026-06-15T13:00:00Z', { durationMinutes: 5, status: 'CANCELLED' }),
+      b(5, '2026-05-01T00:00:00Z', { durationMinutes: 5 }),
+    ];
+    expect(nextCall(list, now)?.id).toBe(2);
+    expect(nextCall([], now)).toBeNull();
+  });
+});
 
 describe('booking pages', () => {
   it('merges without doubles, newest copy wins, latest first', () => {

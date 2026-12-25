@@ -388,7 +388,7 @@ const translations = {
     pcs: {
       title: 'Calls & wishes',
       save: 'Save',
-      paidTitle: 'Paid video calls',
+      paidTitle: 'Paid calls',
       paidSub: 'People book and pay before the call',
       paidOff: 'Turn this on to set prices for each call length.',
       paidKept: 'Your prices are kept while this is off.',
@@ -835,7 +835,7 @@ const translations = {
     pcs: {
       title: 'কল ও উইশ',
       save: 'সেভ করুন',
-      paidTitle: 'পেইড ভিডিও কল',
+      paidTitle: 'পেইড কল',
       paidSub: 'কলের আগে বুক করে টাকা দিতে হয়',
       paidOff: 'প্রতিটি কলের দাম ঠিক করতে এটি চালু করুন।',
       paidKept: 'বন্ধ থাকলেও আপনার দামগুলো রেখে দেওয়া হয়।',

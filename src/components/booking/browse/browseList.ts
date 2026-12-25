@@ -1,9 +1,10 @@
-import type { PremiumCard, PremiumDirectory } from '../../../services/premiumCallService';
+import { isBookingActive, type CallBooking, type PremiumCard, type PremiumDirectory } from '../../../services/premiumCallService';
 
 /** Chip ids that are not admin categories (those are positive numbers). */
 export const ALL = -1;
 export const WISH = -2;
 export const ANYTIME = -3;
+export const CALL = -4;
 
 /** Cards added each time the list is scrolled to its end. Even, so rows stay full. */
 export const PAGE = 12;
@@ -20,7 +21,7 @@ export function browseCards(dir: PremiumDirectory | null, chip: number, query: s
   return (category?.members ?? dir.all)
     .map(id => dir.profiles[id])
     .filter((c): c is PremiumCard => !!c)
-    .filter(c => (chip === WISH ? c.hopeWishPrice != null : chip === ANYTIME ? c.anytime && c.fromPrice != null : true))
+    .filter(c => (chip === WISH ? c.hopeWishPrice != null : chip === CALL ? c.fromPrice != null : chip === ANYTIME ? c.anytime && c.fromPrice != null : true))
     .filter(c => {
       if (!words.length) return true;
       const text = `${c.name.normalize('NFKC')} ${c.username ?? ''} ${c.expertise.join(' ')} ${catNames.get(c.userId) ?? ''}`.toLowerCase();
@@ -28,9 +29,16 @@ export function browseCards(dir: PremiumDirectory | null, chip: number, query: s
     });
 }
 
-/** What the cover pill says: their expertise, else the admin's category, else nothing. */
+/** Their expertise, else the admin's category, else nothing. "Other" says nothing, so it is left out. */
 export function roleOf(dir: PremiumDirectory | null, card: PremiumCard, bn: boolean): string | null {
-  if (card.expertise[0]) return card.expertise[0];
+  const skill = card.expertise.find(e => !/^others?$/i.test(e.trim()));
+  if (skill) return skill;
   const c = dir?.categories.find(x => x.members.includes(card.userId));
   return c ? (bn && c.nameBn ? c.nameBn : c.name) : null;
+}
+
+/** The soonest call still ahead (or running). A Hope Wish has no hour to turn up for, so it does not count. */
+export function nextCall(bookings: CallBooking[], now = Date.now()): CallBooking | null {
+  const calls = bookings.filter(b => !b.isHopeWish && Number.isFinite(Date.parse(b.scheduledAt)) && isBookingActive(b, now));
+  return calls.sort((a, b) => Date.parse(a.scheduledAt) - Date.parse(b.scheduledAt))[0] ?? null;
 }

@@ -394,7 +394,7 @@ export default function MyBookingsScreen({ navigation }: Props) {
       <BookingRow
         name={info?.name ?? (b.isHopeWish ? 'Creator' : 'Hopenity user')}
         uri={info?.avatarUrl}
-        what={b.isHopeWish ? 'Hope Wish video' : `Video call · ${b.durationMinutes} min${b.callType === 'group' ? ' · Group' : ''}`}
+        what={b.isHopeWish ? 'Hope Wish video' : `Call · ${b.durationMinutes} min${b.callType === 'group' ? ' · Group' : ''}`}
         when={line}
         chip={{ kind: st.kind, label: st.label }}
         price={b.totalAmount > 0 ? convertFromUSD(b.totalAmount, viewerCurrency).display : null}
@@ -418,7 +418,7 @@ export default function MyBookingsScreen({ navigation }: Props) {
       <NextCallCard
         name={peer?.name || 'Hopenity user'}
         uri={peer?.avatarUrl}
-        meta={`Video call · ${hero.durationMinutes} min${price}`}
+        meta={`Call · ${hero.durationMinutes} min${price}`}
         chip={{ kind: st.kind, label: st.label }}
         when={`${fmtDay(new Date(start))}, ${fmtTime(new Date(start))}`}
         hint={`${left > 0 ? `Starts in ${fmtCountdown(left)}` : 'Starting now'}. You can join from ${fmtTime(new Date(start - ROOM_OPENS_MS))}.`}

@@ -21,7 +21,7 @@ import {
   ViewStyle,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ChevronLeft, ChevronRight, Search } from 'lucide-react-native';
+import { ChevronLeft, ChevronRight, Search, type LucideIcon } from 'lucide-react-native';
 import { useAppTheme, useColors } from '../context/ThemeContext';
 import { ONLINE, radius, type } from './tokens';
 import { useT } from '../hooks/useT';
@@ -196,7 +196,7 @@ export function SearchField({
   );
 }
 
-export function Chip({ label, active, onPress }: { label: string; active?: boolean; onPress?: () => void }) {
+export function Chip({ label, active, onPress, icon: Icon }: { label: string; active?: boolean; onPress?: () => void; icon?: LucideIcon | null }) {
   const c = useColors();
   return (
     <Pressable
@@ -209,11 +209,15 @@ export function Chip({ label, active, onPress }: { label: string; active?: boole
         height: 34,
         paddingHorizontal: 14,
         borderRadius: 17,
+        flexDirection: 'row',
+        alignItems: 'center',
         justifyContent: 'center',
+        gap: 6,
         backgroundColor: active ? c.textPrimary : c.surface2, // surface matches grey screen backgrounds
         transform: [{ scale: pressed ? 0.95 : 1 }],
       })}
     >
+      {Icon ? <Icon size={16} strokeWidth={2.2} color={active ? c.white : c.textPrimary} /> : null}
       <Text style={{ fontSize: 14, fontWeight: '600', color: active ? c.white : c.textPrimary }}>{label}</Text>
     </Pressable>
   );
