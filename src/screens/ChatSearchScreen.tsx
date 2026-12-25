@@ -1,4 +1,4 @@
-import { visibleText } from '../services/location/geo';
+import { visibleText } from '../services/visibleText';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, Text, View } from 'react-native';
 import { ChevronDown, ChevronUp } from 'lucide-react-native';

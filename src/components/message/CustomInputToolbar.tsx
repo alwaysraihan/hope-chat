@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  BackHandler,
   Keyboard,
   View,
   TouchableOpacity,
@@ -29,12 +30,15 @@ import FastImage from '@d11/react-native-fast-image';
 import VoiceRecorder, { useHoldToRecord } from './VoiceRecorder';
 import ExpressionTray from '../expression/ExpressionTray';
 import QuickRepliesBar from '../interactive/QuickRepliesBar';
-import BanglishToggle from '../interactive/BanglishToggle';
+import EmojiGlyph from '../emoji/EmojiGlyph';
+import ReactionPicker from '../expression/ReactionPicker';
+import { setConvAppearance } from '../../services/chatPrefs';
 import AttachSheet from './v2/AttachSheet';
 import PollComposer from '../interactive/PollComposer';
 import LocationPicker from '../location/LocationPicker';
 import { startLive } from '../../services/location/liveStore';
-import { LOCATION_REQUEST_TEXT, visibleText } from '../../services/location/geo';
+import { LOCATION_REQUEST_TEXT } from '../../services/location/geo';
+import { visibleText } from '../../services/visibleText';
 import { onAnswerRequest } from '../../services/location/answerRequest';
 import SchedulePicker from '../interactive/SchedulePicker';
 import { addScheduled, liveChatRef } from '../../services/v2/interactive';
@@ -183,6 +187,7 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
     cancelEdit,
     openSellerSheet,
     quickReaction,
+    reactionEmojiRow,
     mentionCandidates,
     user,
     conversationId: threadId,
@@ -209,11 +214,23 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
   const scheduleTextRef = useRef('');
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [showQuick, setShowQuick] = useState(false);
-  /** "Keep" hides the বাংলা offer until the field is cleared. */
-  const [keepTyped, setKeepTyped] = useState(false);
+  const [showQuickReaction, setShowQuickReaction] = useState(false);
   const [composerHeight, setComposerHeight] = useState(MIN_COMPOSER_HEIGHT);
   const { bottom } = useSafeAreaInsets();
   const isKeyboardVisible = useKeyboardVisible();
+
+  // Android Back closes the open tray first; only the next press leaves the chat.
+  const trayOpen = showEmojiPicker || showQuick;
+  useEffect(() => {
+    if (!trayOpen) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (!navigation.isFocused()) return false;
+      setShowEmojiPicker(false);
+      setShowQuick(false);
+      return true;
+    });
+    return () => sub.remove();
+  }, [trayOpen, navigation]);
 
   const replyHeight = useRef(new Animated.Value(0)).current;
 
@@ -272,12 +289,16 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
     if (!claimSend()) return;
     onSendRef.current?.({ text: quickReaction || '👍' }, true);
   }, [claimSend, quickReaction]);
+  /** Long press: the chosen emoji is sent now and stays this chat's one-tap reaction. */
+  const pickQuickReaction = (emoji: string) => {
+    if (threadId) setConvAppearance(String(threadId), { quickReaction: emoji });
+    if (claimSend()) onSendRef.current?.({ text: emoji }, true);
+  };
 
   // Collapse the composer back down once the text is cleared (e.g. after send)
   useEffect(() => {
     if (props.text) return;
     setComposerHeight(MIN_COMPOSER_HEIGHT);
-    setKeepTyped(false);
   }, [props.text]);
 
   const previewTarget = editingMessage ?? replyTo;
@@ -351,14 +372,6 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
             setShowQuick(false);
             navigation.navigate('QuickReplies');
           }}
-        />
-      ) : null}
-
-      {!keepTyped && !editingMessage && mentionMatches.length === 0 ? (
-        <BanglishToggle
-          text={props.text ?? ''}
-          onKeep={() => setKeepTyped(true)}
-          onPick={bangla => props.textInputProps?.onChangeText?.(bangla)}
         />
       ) : null}
 
@@ -503,6 +516,9 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
             <TouchableOpacity
               style={styles.iconBtn}
               onPress={handleQuickReactionPress}
+              onLongPress={() => setShowQuickReaction(true)}
+              delayLongPress={350}
+              accessibilityHint="Long press to choose another reaction for this chat"
               accessibilityRole="button"
               accessibilityLabel={`Send ${quickReaction || '👍'}`}
             >
@@ -511,7 +527,7 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
               {!quickReaction || quickReaction === '👍' ? (
                 <ThumbsUp size={22} color={colors.primary} />
               ) : (
-                <Text style={styles.quickReactionEmoji}>{quickReaction}</Text>
+                <EmojiGlyph emoji={quickReaction} size={24} />
               )}
             </TouchableOpacity>
             <View
@@ -545,12 +561,14 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
         // Shorter while its own search field has the keyboard up, so the chat stays visible.
         <View style={styles.tray}>
           <ExpressionTray
-            height={isKeyboardVisible ? 190 : 290}
+            height={isKeyboardVisible ? 190 : 330}
             onEmoji={appendEmoji}
             onSticker={st => {
               if (claimSend()) onSendRef.current?.({ text: st.glyph }, false);
             }}
-            onGif={() => Toast.info('GIFs cannot be sent yet.')}
+            onGif={g => {
+              if (g.text && claimSend()) onSendRef.current?.({ text: g.text }, false);
+            }}
             onOpenStore={() => {
               setShowEmojiPicker(false);
               navigation.navigate('StickerStore');
@@ -559,6 +577,15 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
         </View>
       ) : null}
 
+      <ReactionPicker
+        visible={showQuickReaction}
+        onClose={() => setShowQuickReaction(false)}
+        onPick={pickQuickReaction}
+        quick={reactionEmojiRow.slice(0, 6)}
+        mine={[quickReaction || '👍']}
+        title="Quick reaction"
+        hint="Sends now and becomes the one-tap reaction for this chat."
+      />
       <AttachSheet
         visible={showAttach}
         onClose={() => setShowAttach(false)}
@@ -734,5 +761,4 @@ const styles = themedStyles(() => StyleSheet.create({
   mentionName: { flex: 1, fontSize: 15, fontWeight: '500' },
   actionBtn: { padding: 6, justifyContent: 'center' },
   tray: { marginHorizontal: -10, marginTop: 6 },
-  quickReactionEmoji: { fontSize: 22, lineHeight: 26 },
 }));

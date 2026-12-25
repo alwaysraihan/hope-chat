@@ -3,7 +3,7 @@
  * and the photos / files / links tabs. Mirrors how the thread decrypts (InboxContext); text
  * that cannot be opened yet is left out rather than shown.
  */
-import { visibleText } from '../location/geo';
+import { visibleText } from '../visibleText';
 import { fetchHopenityChatMessages } from '../chatService';
 import { mapApiMessageToTimeline } from '../chatMessagePreview';
 import { chatFileFromMessage } from '../v2/chatFiles';

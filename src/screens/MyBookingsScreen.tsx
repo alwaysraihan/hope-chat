@@ -1,3 +1,4 @@
+import { reportPickerError } from '../utils/permissions';
 import React, { useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -215,7 +216,7 @@ export default function MyBookingsScreen({ navigation }: Props) {
       launchImageLibrary(
         { mediaType: 'video', videoQuality: 'low', selectionLimit: 1 },
         async response => {
-          if (response.didCancel || response.errorCode) return;
+          if (response.didCancel || reportPickerError('photos', response)) return;
           const asset = response.assets?.[0];
           if (!asset?.uri) return;
 

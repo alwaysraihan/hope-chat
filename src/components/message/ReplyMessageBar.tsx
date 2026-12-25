@@ -1,4 +1,4 @@
-import { visibleText } from '../../services/location/geo';
+import { visibleText } from '../../services/visibleText';
 import React from 'react';
 import { View, TouchableOpacity, Text, StyleSheet } from 'react-native';
 import Animated, { FadeInDown, FadeOutDown } from 'react-native-reanimated';

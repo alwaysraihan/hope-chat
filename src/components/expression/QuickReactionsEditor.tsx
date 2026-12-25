@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import Animated, { ZoomIn } from 'react-native-reanimated';
 import { useAppTheme } from '../../context/ThemeContext';
+import EmojiGlyph from '../emoji/EmojiGlyph';
 import EmojiPanel from './EmojiPanel';
 
 /** -1 is the composer's one-tap button; 0-5 are the long-press reactions. */
@@ -34,7 +35,7 @@ export default function QuickReactionsEditor({ palette, quickReaction, onPalette
         style={({ pressed }) => ({ width: size, height: size, borderRadius: size / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? c.primaryTint : 'transparent', borderWidth: 2, borderColor: on ? accent : 'transparent', transform: [{ scale: pressed ? 0.9 : 1 }] })}
       >
         {/* Remounts when the emoji changes, so a swap lands with a small pop. */}
-        <Animated.Text key={emoji} entering={ZoomIn.duration(180)} style={{ fontSize: 27, lineHeight: 36, minWidth: 38, textAlign: 'center' }}>{emoji}</Animated.Text>
+        <Animated.View key={emoji} entering={ZoomIn.duration(180)}><EmojiGlyph emoji={emoji} size={27} /></Animated.View>
       </Pressable>
     );
   };

@@ -26,6 +26,7 @@ import {
   Plus,
   Download,
 } from 'lucide-react-native';
+import EmojiGlyph from '../emoji/EmojiGlyph';
 import ReactionPicker from '../expression/ReactionPicker';
 import { getMessageActionHandlers } from '../../services/v2/messageActionBus';
 
@@ -567,7 +568,7 @@ export default function Reaction({
               accessibilityRole="button"
               accessibilityLabel={`React ${emoji}`}
             >
-              <Text style={styles.emoji}>{emoji}</Text>
+              <EmojiGlyph emoji={emoji} size={27} />
             </TouchableOpacity>
           ))}
           <TouchableOpacity
@@ -682,11 +683,11 @@ export default function Reaction({
                 isRight ? styles.badgeRight : styles.badgeLeft,
               ]}
               onPress={() => setReactorListVisible(true)}
+              accessibilityRole="button"
+              accessibilityLabel={`Reactions: ${reactionSummary.map(r => `${r.emoji} ${r.count}`).join(', ')}`}
             >
-              <Text style={styles.badgeText}>
-                {reactionSummary.map(r => r.emoji).join('')}{' '}
-                {currentMessage.reactions!.length}
-              </Text>
+              {reactionSummary.map(r => <EmojiGlyph key={r.emoji} emoji={r.emoji} size={14} />)}
+              <Text style={styles.badgeText}>{currentMessage.reactions!.length}</Text>
             </Pressable>
           )}
           <MessageTimeMeta
@@ -767,7 +768,6 @@ const styles = themedStyles(() => StyleSheet.create({
     gap: 2,
   },
   emojiBtn: { paddingHorizontal: 5, paddingVertical: 3 },
-  emoji: { fontSize: 26 },
 
   modalRoot: { flex: 1 },
   lifted: { position: 'absolute' },
@@ -831,6 +831,9 @@ const styles = themedStyles(() => StyleSheet.create({
 
   // Reaction badge
   badge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
     marginTop: -8,
     marginBottom: 2,
     backgroundColor: colorss.white,

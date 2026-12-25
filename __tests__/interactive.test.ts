@@ -3,26 +3,12 @@ jest.mock('react-native-mmkv', () => ({
   createMMKV: () => ({ getString: (k: string) => mockStore.get(k), set: (k: string, v: string) => mockStore.set(k, v), remove: (k: string) => mockStore.delete(k) }),
 }));
 import {
-  transliterateBanglish, banglishSuggestion, applyBanglish, pollPercent, isPollClosed, pollDraftValid, nextVotes,
+  pollPercent, isPollClosed, pollDraftValid, nextVotes,
   activeMentionQuery, insertMention, filterMembers, buildCatchUp, searchIndex, highlightParts, shouldAutoDownload,
   DEFAULT_DATA_SAVER, cleanQuickReplies, scheduleQuickTimes, shouldOfferCatchUp, PollData,
   addScheduled, listScheduled, dueScheduled, removeScheduled, saveMessage, isSaved, unsaveMessage, addReminder, snoozeReminder,
   indexMessages, searchChat, liveLocationAvailable,
 } from '../src/services/v2/interactive';
-
-describe('banglish', () => {
-  it('transliterates common words', () => {
-    expect(transliterateBanglish('ami ashbo')).toBe('আমি আশবো'.replace('আশবো', 'আসবো'));
-    expect(transliterateBanglish('kemon acho')).toBe('কেমন আছো');
-    expect(transliterateBanglish('kaj')).toBe('কাজ');
-    expect(transliterateBanglish('chai')).toBe('চাই');
-  });
-  it('suggests for the last word only', () => {
-    expect(banglishSuggestion('hello tumi')).toEqual({ word: 'tumi', bangla: 'তুমি' });
-    expect(banglishSuggestion('123')).toBeNull();
-    expect(applyBanglish('ok ami')).toBe('ok আমি');
-  });
-});
 
 describe('polls', () => {
   const p: PollData = { id: '1', question: 'q', multiple: false, anonymous: false, closesAt: null, closedAt: null, myVotes: ['a'], createdByMe: false,

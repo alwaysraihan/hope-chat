@@ -1,4 +1,5 @@
 import { emojiOnlyCount } from '../../utils/emoji';
+import { buildGifText } from './gifWire';
 import { createMMKV, type MMKV } from 'react-native-mmkv';
 import { V2_MOCKS_ENABLED } from './mockFlag';
 import { v2Request } from './v2Http';
@@ -68,11 +69,14 @@ const TONES = ['', '\u{1F3FB}', '\u{1F3FC}', '\u{1F3FD}', '\u{1F3FE}', '\u{1F3FF
 export const SKIN_TONE_NAMES = ['Default yellow', 'Light', 'Medium light', 'Medium', 'Medium dark', 'Dark'];
 export const SKIN_TONE_SWATCHES = ['#FFC83D', '#F7D7B5', '#E7B98F', '#C68E5E', '#8D5A38', '#4A2F1E'];
 
-/** Applies a skin tone (0 = default) to a hand emoji. Emoji that cannot take a tone are returned unchanged. */
+const TONEABLE = new Set(EMOJI_CATEGORIES.flatMap(c => c.items.filter(i => i.tone).map(i => i.e.replace(/\uFE0F/g, ''))));
+/** Can this emoji, with or without a tone already on it, be shown in another one? */
+export const canTone = (e: string): boolean => TONEABLE.has(e.replace(/[\uFE0F\u{1F3FB}-\u{1F3FF}]/gu, ''));
+
+/** Applies a skin tone (0 = default) to an emoji that can take one. */
 export function applySkinTone(e: string, tone: number): string {
   if (!tone || tone < 0 || tone >= TONES.length) return e;
-  const base = e.replace(/️/g, '');
-  return base + TONES[tone];
+  return e.replace(/[\uFE0F\u{1F3FB}-\u{1F3FF}]/gu, '') + TONES[tone];
 }
 
 const norm = (s: string) => s.normalize('NFC').toLowerCase().trim();
@@ -375,23 +379,26 @@ export function setPackInstalled(id: string, on: boolean): string[] {
   return next;
 }
 
-export type GifInfo = { id: string; title: string; keywords: string; color: string; emoji: string; url?: string };
+/** `url` is the small picture for the list; `text` is what a message with this GIF carries. */
+export type GifInfo = { id: string; title: string; color: string; url: string; text: string | null; ratio: number };
 
 const GIF_COLORS = ['#FFD6A5', '#BDE3D6', '#FFC8DD', '#CDB4FF', '#FFAFCC', '#A2D2FF'];
 /** Server GIF row -> tile. Rows without an image url are dropped. Pure. */
 export function mapGif(x: any, i = 0): GifInfo | null {
   const url = x?.previewUrl ?? x?.preview ?? x?.url;
   if (!x || x.id == null || typeof url !== 'string' || !url) return null;
-  return { id: String(x.id), title: String(x.title ?? 'GIF'), keywords: '', color: GIF_COLORS[i % GIF_COLORS.length], emoji: '🎞️', url };
+  const w = Number(x.width) || 0;
+  const h = Number(x.height) || 0;
+  return { id: String(x.id), title: String(x.title ?? 'GIF'), color: GIF_COLORS[i % GIF_COLORS.length], url, text: buildGifText(String(x.url ?? url), w, h), ratio: w && h ? Math.min(2, Math.max(0.6, w / h)) : 1 };
 }
 
 let gifsLive = false;
-/** True once the server's GIF proxy answered, or sample data is on. */
-export const gifsAvailable = (): boolean => gifsLive || V2_MOCKS_ENABLED;
+/** True once the server's GIF proxy answered. Without it there is no GIF tab. */
+export const gifsAvailable = (): boolean => gifsLive;
 
 /**
  * GET /api/v2/gifs/search?q= (or /trending when the query is empty). The server proxies the provider and never
- * receives the chat or user. Falls back to the sample list only when mocks are on and the endpoint is missing.
+ * receives the chat or user.
  */
 export async function fetchGifs(query: string): Promise<{ available: boolean; items: GifInfo[] }> {
   const q = query.trim();
@@ -401,23 +408,6 @@ export async function fetchGifs(query: string): Promise<{ available: boolean; it
     const rows = Array.isArray(r.data) ? r.data : Array.isArray(r.data?.items) ? r.data.items : Array.isArray(r.data?.results) ? r.data.results : [];
     return { available: true, items: rows.map((g: any, i: number) => mapGif(g, i)).filter(Boolean) as GifInfo[] };
   }
-  if (r.unavailable) {
-    if (V2_MOCKS_ENABLED) return { available: true, items: searchGifs(q) };
-  }
   return { available: false, items: [] };
 }
 
-// Sample GIF tiles (dev builds only). The real list comes from fetchGifs.
-export function searchGifs(query: string): GifInfo[] {
-  if (!V2_MOCKS_ENABLED) return [];
-  const all: GifInfo[] = [
-    { id: 'g1', title: 'Haha', keywords: 'haha laugh হাসি hashi funny', color: '#FFD6A5', emoji: '😂' },
-    { id: 'g2', title: 'Eid Mubarak', keywords: 'eid ঈদ mubarak moon', color: '#BDE3D6', emoji: '🌙' },
-    { id: 'g3', title: 'Thank you', keywords: 'thanks ধন্যবাদ dhonnobad', color: '#FFC8DD', emoji: '🙏' },
-    { id: 'g4', title: 'Party', keywords: 'party celebrate উৎসব', color: '#CDB4FF', emoji: '🥳' },
-    { id: 'g5', title: 'Love', keywords: 'love ভালোবাসা bhalobasa heart', color: '#FFAFCC', emoji: '🥰' },
-    { id: 'g6', title: 'Rain', keywords: 'rain brishti বৃষ্টি', color: '#A2D2FF', emoji: '☔' },
-  ];
-  const words = norm(query).split(/\s+/).filter(Boolean);
-  return words.length ? all.filter(g => words.every(w => norm(`${g.title} ${g.keywords}`).includes(w))) : all;
-}

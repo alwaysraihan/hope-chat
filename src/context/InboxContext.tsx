@@ -125,6 +125,7 @@ import {
 } from '../services/offlineCache';
 import {
   checkCameraPermission,
+  reportPickerError,
   checkMicrophonePermission,
 } from '../utils/permissions';
 import {
@@ -171,7 +172,7 @@ import { Dialog } from '../components/AppDialog';
 import MediaPreviewSheet, { type PickedMedia } from '../components/message/v2/MediaPreviewSheet';
 import DocumentPreviewSheet from '../components/message/v2/DocumentPreviewSheet';
 import { pickDocument, type PickedDocument } from '../services/v2/documents';
-import { locationLabel } from '../services/location/geo';
+import { wireLabel } from '../services/visibleText';
 import { buildDocumentWire, extensionOfName, parseDocumentWire } from '../services/v2/documentWire';
 import { translations } from '../i18n/translations';
 import { finishUpload, getUploadSignal, setUploadProgress, startUpload } from '../services/v2/uploadProgress';
@@ -3061,7 +3062,7 @@ export function InboxProvider({
         !msg.media &&
         msg.kind !== 'file' &&
         !parseDocumentWire(msg.text) &&
-        !locationLabel(msg.text) &&
+        !wireLabel(msg.text) &&
         !msg.threadIntro &&
         !msg.donationRequest &&
         (msg.messageKind == null || msg.messageKind === 'text') &&
@@ -3166,7 +3167,7 @@ function isVideoAsset(asset: {
         maxHeight: 1600,
       },
       async response => {
-        if (response.didCancel || response.errorCode) return;
+        if (response.didCancel || reportPickerError('camera', response)) return;
         const asset = response.assets?.[0];
         if (!asset?.uri) return;
         const isVideo = isVideoAsset(asset);
@@ -3189,7 +3190,7 @@ function isVideoAsset(asset: {
         maxHeight: 1600,
       },
       async response => {
-        if (response.didCancel || response.errorCode) return;
+        if (response.didCancel || reportPickerError('photos', response)) return;
         const assets = response.assets ?? [];
         if (assets.length === 0) return;
         const picked: PickedMedia[] = [];

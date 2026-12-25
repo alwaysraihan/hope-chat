@@ -14,6 +14,7 @@ import { themedStyles, colorss } from '../../theme';
 import SheetModal, { SheetFlatList, SheetHandle } from '../../ui/SheetModal';
 import { useAppSelector } from '../../hooks/redux';
 import { selectAuthToken } from '../../redux/features/auth/authSlice';
+import EmojiGlyph from '../emoji/EmojiGlyph';
 import { fetchMessageReactions } from '../../services/chatService';
 
 //  Types
@@ -131,7 +132,7 @@ export default function ReactorList({
           {item.name}
         </Text>
       </View>
-      <Text style={styles.emoji}>{item.reaction}</Text>
+      <EmojiGlyph emoji={item.reaction} size={22} />
     </View>
   );
 
@@ -291,8 +292,5 @@ const styles = themedStyles(() => StyleSheet.create({
     fontSize: 14,
     color: colorss.textPrimary,
     fontWeight: '500',
-  },
-  emoji: {
-    fontSize: 22,
   },
 }));

@@ -8,8 +8,9 @@ jest.mock('react-native-mmkv', () => ({
 import {
   HEARTBEAT_MS, MIN_SEND_GAP_MS, distanceMeters, liveEnded, locationText, newShareKey, openPosition,
   locateFailure, parseLocationText, parseMapMessage, parseTime, sealPosition, shouldSendUpdate, tileLayout,
-  LOCATION_REQUEST_TEXT, isLocationRequest, visibleText,
+  LOCATION_REQUEST_TEXT, isLocationRequest,
 } from '../src/services/location/geo';
+import { visibleText } from '../src/services/visibleText';
 import { clearSharedPlaces, rememberPlace, sharedNearby } from '../src/services/location/recentPlaces';
 import { areaOf, mergeSuggestions, placesBefore, readServerPlaces } from '../src/services/location/suggestions';
 import { LIVE_PLANS, customPlan } from '../src/services/v2/interactive';

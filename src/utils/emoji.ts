@@ -64,5 +64,8 @@ export function emojiOnlyCount(text: string | null | undefined): number {
   return t.replace(re, '') === '' ? (t.match(re) ?? []).length : 0;
 }
 
+/** The single emoji in a text, in order. */
+export const emojiUnits = (text: string): string[] => { const re = emojiRe(); return re ? text.match(re) ?? [] : []; };
+
 /** Jumbo size for a 1–3 emoji message. */
 export const jumboEmojiSize = (count: number): number => (count <= 1 ? 48 : count === 2 ? 40 : 32);

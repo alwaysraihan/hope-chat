@@ -58,6 +58,7 @@ import { Dialog } from '../AppDialog';
 import PollMessage from '../interactive/PollMessage';
 import { LiveLocationBubble, LocationBubble, LocationRequestBubble } from '../location/LocationBubble';
 import { isLocationRequest, parseLocationText } from '../../services/location/geo';
+import { parseGifText } from '../../services/v2/gifWire';
 import { liveChatRef } from '../../services/v2/interactive';
 import { answerLocationRequest } from '../../services/location/answerRequest';
 import UploadRing from './v2/UploadRing';
@@ -695,13 +696,14 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
   // Text that was decrypted late is still the raw wire: show it as the document it is.
   const lateDocument = msg.kind ? null : parseDocumentWire(msg.text);
   const typedKind = lateDocument ? 'file' : msg.kind;
-  if (place || locationRequest || (typedKind && ['file', 'location', 'location_live', 'contact', 'sticker', 'gif'].includes(typedKind))) {
+  const gif = !msg.kind && !media ? parseGifText(msg.text) : null;
+  if (place || locationRequest || gif || (typedKind && ['file', 'location', 'location_live', 'contact', 'sticker', 'gif'].includes(typedKind))) {
     const km: Record<string, any> | undefined = lateDocument ?? msg.kindMeta;
     const who = senderName || String(msg.user?.name ?? '') || 'Someone';
     const lat = typeof km?.lat === 'number' ? km.lat : typeof km?.latitude === 'number' ? km.latitude : undefined;
     const lng = typeof km?.lng === 'number' ? km.lng : typeof km?.longitude === 'number' ? km.longitude : undefined;
     const coords = lat != null && lng != null ? { lat, lng } : undefined;
-    const bare = msg.kind === 'sticker' || msg.kind === 'gif';
+    const bare = !!gif || msg.kind === 'sticker' || msg.kind === 'gif';
     return (
       <Reaction {...reactionProps}>
         <View style={[styles.column, bubbleWidthStyle, isOwn ? styles.alignRight : leftAlign, runGap]}>
@@ -715,7 +717,7 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
             <DocumentBubble meta={km} isOwn={isOwn} autoDownload={autoFile} messageId={String(msg._id)} />
           ) : null}
           {msg.kind === 'contact' ? <ContactBubble meta={km} isOwn={isOwn} /> : null}
-          {bare ? <StickerBubble meta={km} isGif={msg.kind === 'gif'} isOwn={isOwn} autoDownload={autoPhoto} /> : null}
+          {bare ? <StickerBubble meta={gif ?? km} isGif={!!gif || msg.kind === 'gif'} isOwn={isOwn} autoDownload={autoPhoto} /> : null}
           {(place && !oldLive) || msg.kind === 'location' ? (
             <LocationBubble isOwn={isOwn} coords={place ?? coords ?? null} label={place?.name ?? (typeof km?.label === 'string' ? km.label : undefined)} />
           ) : null}

@@ -1,4 +1,4 @@
-import { visibleText } from '../services/location/geo';
+import { visibleText } from '../services/visibleText';
 import React, { useCallback, useState } from 'react';
 import { openChatAtMessage } from '../services/search/openChatAtMessage';
 import { Pressable, ScrollView, Text, View } from 'react-native';

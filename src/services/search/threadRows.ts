@@ -1,5 +1,5 @@
 /** Turns the messages shown in an open thread into search index rows. Pure. */
-import { visibleText } from '../location/geo';
+import { visibleText } from '../visibleText';
 import type { ExtendedMessage } from '../../components/types/chat';
 import { isDecryptPlaceholder } from '../e2ee/decryptState';
 import { detectKind, type IndexedMessage } from '../v2/interactiveCore';

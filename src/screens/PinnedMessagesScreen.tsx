@@ -1,4 +1,4 @@
-import { visibleText } from '../services/location/geo';
+import { visibleText } from '../services/visibleText';
 import React, { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';

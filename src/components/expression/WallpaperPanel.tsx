@@ -1,3 +1,4 @@
+import { reportPickerError } from '../../utils/permissions';
 import React, { useState } from 'react';
 import { Image, Pressable, Text, useWindowDimensions, TextInput, View } from 'react-native';
 import { launchImageLibrary } from 'react-native-image-picker';
@@ -31,6 +32,7 @@ export default function WallpaperPanel({ uri, settings, onChange, onRemove, plai
   const tile = (useWindowDimensions().width - 28 - 20) / 3;
   const pickPhoto = async () => {
     const res = await launchImageLibrary({ mediaType: 'photo', selectionLimit: 1 });
+    if (reportPickerError('photos', res)) return;
     const u = res.assets?.[0]?.uri;
     if (u) onChange({ uri: u, settings: { color: null, blur: 0, dim: 10, darkDim: 30 } });
   };

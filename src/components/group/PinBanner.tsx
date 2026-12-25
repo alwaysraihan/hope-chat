@@ -1,4 +1,4 @@
-import { visibleText } from '../../services/location/geo';
+import { visibleText } from '../../services/visibleText';
 import React, { useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { List, Lock, Pin } from 'lucide-react-native';

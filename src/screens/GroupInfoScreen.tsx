@@ -1,3 +1,4 @@
+import { reportPickerError } from '../utils/permissions';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import {
@@ -131,7 +132,7 @@ const GroupInfoScreen: React.FC<Props> = ({ navigation, route }) => {
   const handlePickPhoto = async () => {
     if (!isAdmin || !token) return;
     const res = await launchImageLibrary({ mediaType: 'photo', selectionLimit: 1 });
-    if (res.didCancel || !res.assets?.[0]?.uri) return;
+    if (res.didCancel || reportPickerError('photos', res) || !res.assets?.[0]?.uri) return;
     const uri = res.assets[0].uri!;
     setSaving(true);
     const uploaded = await uploadGroupPhoto(uri, token);

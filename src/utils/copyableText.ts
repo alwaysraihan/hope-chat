@@ -1,4 +1,4 @@
-import { locationLabel } from '../services/location/geo';
+import { wireLabel } from '../services/visibleText';
 import { parseDocumentWire } from '../services/v2/documentWire';
 
 /** Kinds whose text is a fallback or a wire format, never words someone typed. */
@@ -16,6 +16,6 @@ export function copyableText(msg: {
   const text = (msg.text ?? '').trim();
   if (!text || msg.media) return null;
   if (msg.kind && NON_TEXT_KINDS.has(msg.kind)) return null;
-  if (locationLabel(text) || parseDocumentWire(text)) return null;
+  if (wireLabel(text) || parseDocumentWire(text)) return null;
   return msg.text ?? null;
 }

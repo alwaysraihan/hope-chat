@@ -1,3 +1,4 @@
+import { reportPickerError } from '../utils/permissions';
 import React, { useState } from 'react';
 import { View, Text, TextInput, Pressable, ScrollView, Image } from 'react-native';
 import { Toast } from '../components/Toast';
@@ -39,7 +40,7 @@ const GroupSetupScreen: React.FC<Props> = ({ navigation, route }) => {
       mediaType: 'photo',
       selectionLimit: 1,
     });
-    if (res.didCancel || !res.assets?.[0]?.uri) return;
+    if (res.didCancel || reportPickerError('photos', res) || !res.assets?.[0]?.uri) return;
     setPhotoUri(res.assets[0].uri ?? null);
   };
 

@@ -1,4 +1,4 @@
-import { visibleText } from '../../services/location/geo';
+import { visibleText } from '../../services/visibleText';
 import React, { useState, useCallback, useMemo } from 'react';
 import SheetModal, { SheetFlatList, SheetHandle } from '../../ui/SheetModal';
 import {

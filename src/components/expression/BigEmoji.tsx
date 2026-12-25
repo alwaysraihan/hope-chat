@@ -1,7 +1,8 @@
 import React from 'react';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
 import { isBigEmoji, bigEmojiCount } from '../../services/v2/expression';
-import { jumboEmojiSize } from '../../utils/emoji';
+import EmojiGlyph from '../emoji/EmojiGlyph';
+import { emojiUnits, jumboEmojiSize } from '../../utils/emoji';
 
 type Props = { text: string; mine?: boolean };
 
@@ -9,8 +10,8 @@ type Props = { text: string; mine?: boolean };
 export default function BigEmoji({ text, mine }: Props) {
   const size = jumboEmojiSize(bigEmojiCount(text));
   return (
-    <View style={{ alignSelf: mine ? 'flex-end' : 'flex-start', paddingHorizontal: 6, paddingVertical: 2 }} accessible accessibilityLabel={`Emoji: ${text.trim()}`}>
-      <Text style={{ fontSize: size, lineHeight: size * 1.2 }} allowFontScaling={false}>{text.trim()}</Text>
+    <View style={{ flexDirection: 'row', gap: 4, alignSelf: mine ? 'flex-end' : 'flex-start', paddingHorizontal: 6, paddingVertical: 2 }} accessible accessibilityLabel={`Emoji: ${text.trim()}`}>
+      {emojiUnits(text).map((e, i) => <EmojiGlyph key={i} emoji={e} size={size} />)}
     </View>
   );
 }

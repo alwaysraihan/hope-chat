@@ -10,7 +10,7 @@ import { ChatPhoto } from './ChatMedia';
 
 import { ExtendedMessage } from '../types/chat';
 import { themedStyles, colorss } from '../../theme';
-import { locationLabel } from '../../services/location/geo';
+import { wireLabel } from '../../services/visibleText';
 
 //  Types
 
@@ -54,7 +54,7 @@ const ReplyPreview: React.FC<ReplyPreviewProps> = ({
       // URL is what made a reply to a product look like a raw link, and a reply
       // to a video read as an ordinary message. Name the thing instead.
       const t = replyTo.text.trim();
-      const place = locationLabel(t);
+      const place = wireLabel(t);
       if (place) return place;
       if (/^https?:\/\/(www\.)?hoppi\.live\/product\//i.test(t)) {
         return '🛍️  Product';

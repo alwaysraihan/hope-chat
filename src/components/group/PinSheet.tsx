@@ -1,4 +1,4 @@
-import { visibleText } from '../../services/location/geo';
+import { visibleText } from '../../services/visibleText';
 import React, { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 import { Pin as PinIcon, Users } from 'lucide-react-native';

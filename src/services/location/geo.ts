@@ -57,7 +57,6 @@ export function locationLabel(text: unknown): string | null {
   if (!place) return null;
   return place.live ? '\u{1F4CD} Live location' : `\u{1F4CD} ${place.name ?? 'Location'}`;
 }
-export const visibleText = (text: string): string => locationLabel(text) ?? text;
 
 /* ───────── Position updates (end-to-end encrypted with the share's own key) ───────── */
 

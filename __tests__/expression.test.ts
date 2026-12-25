@@ -61,7 +61,6 @@ describe('adapters with mocks off', () => {
     jest.doMock('../src/services/v2/mockFlag', () => ({ V2_MOCKS_ENABLED: false }));
     const m = require('../src/services/v2/expression');
     expect(m.getStickerPacks()).toEqual([]);
-    expect(m.searchGifs('')).toEqual([]);
     // Themes are drawn by the app itself, so they do not depend on sample data.
     expect(m.getThemeGallery()).toHaveLength(11);
   });

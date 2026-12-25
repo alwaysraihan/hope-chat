@@ -4,7 +4,6 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
-  Linking,
   PermissionsAndroid,
   Platform,
   Pressable,
@@ -13,6 +12,7 @@ import {
   View,
 } from 'react-native';
 import { Camera, useCameraDevice, useCameraPermission } from 'react-native-vision-camera';
+import { offerSettings } from '../../../utils/permissions';
 import { StoryIcon } from '../shared/StoryIcon';
 import { GlassButton, STORY_PINK } from './StoryChrome';
 
@@ -147,7 +147,7 @@ export const StoryCamera = ({
             <Pressable
               onPress={() => {
                 void requestPermission().then((granted) => {
-                  if (!granted) void Linking.openSettings();
+                  if (!granted) offerSettings('camera');
                 });
               }}
               accessibilityRole="button"
