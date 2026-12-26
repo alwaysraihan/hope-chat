@@ -10,13 +10,13 @@ import {
   View,
   Vibration,
 } from 'react-native';
-import FastImage from '@d11/react-native-fast-image';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { CommonActions } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Phone, PhoneOff, Video as VideoIcon } from 'lucide-react-native';
 
 import { useReducedMotion } from 'react-native-reanimated';
+import { Avatar } from '../ui';
 import { ScreenBars } from '../ui/ScreenBars';
 import CallBackdrop from '../components/call/CallBackdrop';
 import CallButton from '../components/call/CallButton';
@@ -349,17 +349,7 @@ const IncomingCallScreen: React.FC<Props> = ({ navigation, route }) => {
           <Animated.View
             style={[styles.avatarRing, { transform: [{ scale: pulse }] }]}
           >
-            <View style={styles.avatarWrap}>
-              {ringAvatarUrl ? (
-                <FastImage
-                  source={{ uri: ringAvatarUrl }}
-                  style={styles.avatarImage}
-                  resizeMode={FastImage.resizeMode.cover}
-                />
-              ) : (
-                <Icon size={64} color={'#FFFFFF'} />
-              )}
-            </View>
+            <Avatar uri={ringAvatarUrl} name={titleName} size={160} />
           </Animated.View>
           <Text style={styles.name}>{titleName}</Text>
           {isGroupRing ? (
@@ -434,19 +424,6 @@ const styles = StyleSheet.create({
     borderRadius: 100,
     padding: 10,
     backgroundColor: 'rgba(255,255,255,0.1)',
-  },
-  avatarWrap: {
-    width: 160,
-    height: 160,
-    borderRadius: 80,
-    backgroundColor: 'rgba(255,255,255,0.25)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
-  },
-  avatarImage: {
-    width: '100%',
-    height: '100%',
   },
   actions: {
     flexDirection: 'row',

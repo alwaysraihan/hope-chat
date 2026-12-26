@@ -398,7 +398,6 @@ export function Avatar({
   online,
   ring,
   color,
-  square,
 }: {
   uri?: string | null;
   source?: ImageSourcePropType;
@@ -408,8 +407,6 @@ export function Avatar({
   /** Pink story ring around the avatar. */
   ring?: boolean;
   color?: string;
-  /** Rounded square, as in the chat list. */
-  square?: boolean;
 }) {
   const c = useColors();
   // 0: as given. 1: the same photo on the other CDN. 2: neither has it, so the initial.
@@ -420,15 +417,14 @@ export function Avatar({
   const initial = (name ?? '?').trim().charAt(0).toUpperCase() || '?';
   const bg = color ?? INITIAL_COLORS[(name ?? '').length % INITIAL_COLORS.length];
   const img = source ?? (shown ? { uri: shown } : undefined);
-  const round = square ? Math.round(size * 0.28) : size / 2;
-  const imgStyle = { width: size, height: size, borderRadius: round, backgroundColor: c.surface };
+  const imgStyle = { width: size, height: size, borderRadius: size / 2, backgroundColor: c.surface };
   const inner = !source && shown && /^https?:/i.test(shown) ? (
     // Remote photos come from the disk cache at once, without a fade or flicker.
     <FastImage source={{ uri: shown }} style={imgStyle} onError={() => setMissed({ uri, times: times === 0 && other ? 1 : 2 })} />
   ) : img ? (
     <Image source={img} style={imgStyle} />
   ) : (
-    <View style={{ width: size, height: size, borderRadius: round, backgroundColor: bg, alignItems: 'center', justifyContent: 'center' }}>
+    <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: bg, alignItems: 'center', justifyContent: 'center' }}>
       <Text style={{ color: '#fff', fontWeight: '700', fontSize: size * 0.4 }}>{initial}</Text>
     </View>
   );
@@ -441,8 +437,8 @@ export function Avatar({
         <View
           style={{
             position: 'absolute',
-            right: square ? -3 : ring ? 4 : 1,
-            bottom: square ? -3 : ring ? 4 : 1,
+            right: ring ? 4 : 1,
+            bottom: ring ? 4 : 1,
             width: dot,
             height: dot,
             borderRadius: dot / 2,

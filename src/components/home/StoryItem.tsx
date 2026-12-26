@@ -6,15 +6,15 @@ import { themedStyles, colors, fonts, colorss } from '../../theme';
 import { useColors } from '../../context/ThemeContext';
 import FastImage from '@d11/react-native-fast-image';
 
-// A rounded square, like the photos in the chat list: photo, a thin gap in the page colour, then the ring.
-const IMG_W = 56;
+// Messenger-style circle: photo, a thin gap in the page colour, then the ring.
+const IMG_W = 52;
 const IMG_H = IMG_W;
-const IMG_R = 16;
+const IMG_R = IMG_W / 2;
 const RING_GAP = 2;
-const RING_BORDER = 2.5;
+const RING_BORDER = 2;
 const RING_W = IMG_W + (RING_GAP + RING_BORDER) * 2;
 const RING_H = RING_W;
-const RING_R = IMG_R + RING_GAP + RING_BORDER;
+const RING_R = RING_W / 2;
 /** Column width: a little wider than the ring so names have room. */
 const COL_W = RING_W + 8;
 
@@ -180,7 +180,7 @@ const styles = themedStyles(() => StyleSheet.create({
   ringGap: {
     width: RING_W - RING_BORDER * 2,
     height: RING_H - RING_BORDER * 2,
-    borderRadius: RING_R - RING_BORDER,
+    borderRadius: (RING_W - RING_BORDER * 2) / 2,
   },
   miniAvatar: {
     width: IMG_W,
@@ -210,8 +210,8 @@ const styles = themedStyles(() => StyleSheet.create({
   },
   onlineDot: {
     position: 'absolute',
-    bottom: 1,
-    right: 1,
+    bottom: 4,
+    right: 4,
     width: 15,
     height: 15,
     borderRadius: 8,

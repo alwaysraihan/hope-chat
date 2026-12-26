@@ -73,7 +73,7 @@ const Header = ({ scrollY, onSearch, onNewChat, onSwitchInbox, switchAvatar, chi
         <IconButton onPress={onNewChat} label="New message" icon={<SquarePen size={21} color={c.textPrimary} strokeWidth={2} />} />
         {onSwitchInbox ? (
           <Press scale={0.92} onPress={onSwitchInbox} hitSlop={{ top: 7, bottom: 7 }} accessibilityRole="button" accessibilityLabel="Switch inbox" style={styles.me}>
-            <Avatar uri={switchAvatar?.uri} name={switchAvatar?.name} size={32} square />
+            <Avatar uri={switchAvatar?.uri} name={switchAvatar?.name} size={32} />
             <ChevronDown size={16} color={c.textSecondary} />
           </Press>
         ) : null}

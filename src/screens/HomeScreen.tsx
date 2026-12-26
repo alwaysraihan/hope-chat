@@ -644,7 +644,7 @@ const HomeScreen: React.FC<Props> = ({ navigation, route }) => {
             time: official.lastPreview ? official.lastTime : '',
             unreadCount: official.unread,
           }}
-          avatarNode={<OfficialAvatar size={56} />}
+          avatarNode={<OfficialAvatar size={54} />}
           nameSuffix={<OfficialBadge />}
           onPress={() => navigation.navigate('OfficialChat')}
         />
@@ -1041,7 +1041,7 @@ const HomeScreen: React.FC<Props> = ({ navigation, route }) => {
         style={({ pressed }) => [styles.friendRow, pressed && { backgroundColor: colorss.surface }]}
         onPress={() => openFriendChat(item)}
       >
-        <Avatar uri={item.avatarUrl} name={item.name} size={48} square />
+        <Avatar uri={item.avatarUrl} name={item.name} size={48} />
         <Text style={styles.friendName} numberOfLines={1}>
           {item.name}
         </Text>

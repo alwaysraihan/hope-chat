@@ -195,7 +195,6 @@ const MenuScreen: React.FC<Props> = ({ navigation }) => {
             source={currentImage ? { uri: currentImage } : IC_PROFILE}
             name={currentName}
             size={58}
-            square
           />
           <View style={{ flex: 1 }}>
             <View style={styles.nameRow}>

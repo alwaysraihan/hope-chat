@@ -14,6 +14,7 @@ import {
   LogOut,
   Phone,
   Flag,
+  QrCode,
 } from 'lucide-react-native';
 import { historyState, onHistoryState, type HistoryState } from '../services/e2ee/archive';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -34,6 +35,8 @@ import {
   patchPrivacyToggles,
 } from '../services/userSettingsService';
 import { useT } from '../hooks/useT';
+import { useLanguage } from '../context/LanguageContext';
+import { qrCopy } from '../i18n/qrCopy';
 import { performLogout } from '../services/logout';
 import LogoutSheet from '../components/LogoutSheet';
 import { useColors } from '../context/ThemeContext';
@@ -52,6 +55,7 @@ type Props = NativeStackScreenProps<RootStackNavigatorParamList, 'Settings'>;
 const SettingsScreen: React.FC<Props> = ({ navigation }) => {
   const history = useSyncExternalStore(onHistoryState, historyState);
   const t = useT();
+  const qr = qrCopy(useLanguage().lang);
   const dispatch = useAppDispatch();
   const profile = useAppSelector(selectHopenityProfile);
   const activePage = useAppSelector(selectActivePage);
@@ -187,6 +191,12 @@ const SettingsScreen: React.FC<Props> = ({ navigation }) => {
             />
           </View>
         </Group>
+
+        {!activePage ? (
+          <Group style={{ marginTop: 12 }}>
+            <Row first {...tile('#3A3A44', <QrCode {...ic} />)} title={qr.myCode} subtitle={qr.myCodeSub} onPress={() => navigation.navigate('QrCode')} />
+          </Group>
+        ) : null}
 
         {/* Privacy first: it is what people come to Settings for. */}
         <SectionLabel>Privacy</SectionLabel>

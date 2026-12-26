@@ -72,6 +72,7 @@ import {
 } from 'livekit-client';
 
 import FastImage from '@d11/react-native-fast-image';
+import { Avatar } from '../ui';
 
 import CallButton, { CALL_RED } from '../components/call/CallButton';
 import CallHeader from '../components/call/CallHeader';
@@ -767,15 +768,7 @@ function AndroidConnectedCallStage({
           >
             <ChevronLeft size={24} color={'white'} />
           </TouchableOpacity>
-        {peerAvatarUrl ? (
-          <FastImage
-            source={{ uri: peerAvatarUrl }}
-            style={styles.peerAvatarTop}
-            resizeMode={FastImage.resizeMode.cover}
-          />
-        ) : (
-          <View style={styles.peerAvatarTopEmpty} />
-        )}
+        <Avatar uri={peerAvatarUrl} name={displayName} size={38} />
         <View style={styles.titleCol}>
           <Text style={styles.topName}>{displayName}</Text>
           {hint !== 'ok' && hint !== 'disconnected' ? (
@@ -791,13 +784,7 @@ function AndroidConnectedCallStage({
       </View>
 
       <View style={styles.empty}>
-        {peerAvatarUrl ? (
-          <FastImage
-            source={{ uri: peerAvatarUrl }}
-            style={styles.peerAvatarRinging}
-            resizeMode={FastImage.resizeMode.cover}
-          />
-        ) : null}
+        <View style={styles.bigPhoto}><Avatar uri={peerAvatarUrl} name={displayName} size={120} /></View>
         <Text style={styles.emptyText}>
           {isRinging
             ? (waitingLabel ?? 'Ringing… waiting for them to answer')
@@ -1188,15 +1175,7 @@ function VideoStage({
   };
   const renderPeerPausedMain = () => (
     <View style={styles.waitingMain}>
-      {peerAvatarUrl ? (
-        <FastImage
-          source={{ uri: peerAvatarUrl }}
-          style={styles.peerAvatarVideoPaused}
-          resizeMode={FastImage.resizeMode.cover}
-        />
-      ) : (
-        <View style={styles.peerAvatarVideoPausedEmpty} />
-      )}
+      <View style={styles.bigPhoto}><Avatar uri={peerAvatarUrl} name={displayName} size={168} /></View>
       <Text style={styles.emptyText}>Video paused</Text>
     </View>
   );
@@ -1246,13 +1225,7 @@ function VideoStage({
 
     return (
       <View style={styles.waitingMain}>
-        {peerAvatarUrl && isRinging ? (
-          <FastImage
-            source={{ uri: peerAvatarUrl }}
-            style={styles.peerAvatarRinging}
-            resizeMode={FastImage.resizeMode.cover}
-          />
-        ) : null}
+        {isRinging ? <View style={styles.bigPhoto}><Avatar uri={peerAvatarUrl} name={displayName} size={120} /></View> : null}
         <Text style={styles.emptyText}>
           {isRinging
             ? (waitingLabel ?? 'Ringing… waiting for them to answer')
@@ -1397,15 +1370,7 @@ function VideoStage({
             >
               <ChevronLeft size={24} color={'white'} />
             </TouchableOpacity>
-          {peerAvatarUrl ? (
-            <FastImage
-              source={{ uri: peerAvatarUrl }}
-              style={styles.peerAvatarTop}
-              resizeMode={FastImage.resizeMode.cover}
-            />
-          ) : (
-            <View style={styles.peerAvatarTopEmpty} />
-          )}
+          <Avatar uri={peerAvatarUrl} name={displayName} size={38} />
           <View style={styles.titleCol}>
             <Text style={styles.topName}>{displayName}</Text>
             {reconnecting ? (
@@ -1844,43 +1809,7 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     gap: 10,
   },
-  peerAvatarTop: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: 'rgba(255,255,255,0.12)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.25)',
-  },
-  peerAvatarTopEmpty: {
-    width: 38,
-    height: 38,
-  },
-  peerAvatarRinging: {
-    width: 120,
-    height: 120,
-    borderRadius: 60,
-    marginBottom: 16,
-    backgroundColor: 'rgba(255,255,255,0.08)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.2)',
-  },
-  peerAvatarVideoPaused: {
-    width: 168,
-    height: 168,
-    borderRadius: 84,
-    marginBottom: 14,
-    backgroundColor: 'rgba(255,255,255,0.08)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.22)',
-  },
-  peerAvatarVideoPausedEmpty: {
-    width: 168,
-    height: 168,
-    borderRadius: 84,
-    marginBottom: 14,
-    backgroundColor: 'rgba(255,255,255,0.06)',
-  },
+  bigPhoto: { marginBottom: 16 },
   pipAvatarPlaceholder: {
     backgroundColor: 'rgba(255,255,255,0.08)',
   },

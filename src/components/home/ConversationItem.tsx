@@ -115,7 +115,7 @@ const ConversationItem = ({
       accessibilityLabel={label}
       style={[styles.row, bold && !item.muted ? { backgroundColor: c.primaryTint } : null]}
     >
-      {avatarNode ?? <Avatar uri={item.avatarUrl} name={item.name} size={56} square online={item.isOnline === true} />}
+      {avatarNode ?? <Avatar uri={item.avatarUrl} name={item.name} size={54} online={item.isOnline === true} />}
 
       <View style={{ flex: 1, minWidth: 0 }}>
         <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
