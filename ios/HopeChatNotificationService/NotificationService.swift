@@ -198,6 +198,8 @@ final class NotificationService: UNNotificationServiceExtension {
     // An encrypted file names its type after the `#` instead (src/services/e2ee/mediaLink.ts).
     if text.range(of: "#hce=[A-Za-z0-9_-]{43}\\.[0-9]{1,12}\\.[a-z0-9]{1,5}$", options: .regularExpression) != nil { path = text }
     if host.isEmpty { return nil }
+    // Our own stickers (src/services/v2/stickerWire.ts).
+    if text.range(of: "^https://cdn\\.hopenity\\.com/stickers/[^\\s?#]+\\?sticker=[a-z]+$", options: .regularExpression) != nil { return "Sticker" }
     for kind in mediaByExtension where kind.extensions.contains(where: { path.hasSuffix(".\($0)") }) {
       return kind.label
     }

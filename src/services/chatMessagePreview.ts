@@ -2,6 +2,7 @@ import { decodePollText } from './v2/pollWire';
 import { chatInfoLine } from './chatInfoLineText';
 import { wireLabel } from './visibleText';
 import { parseGifText } from './v2/gifWire';
+import { isPictureSticker } from './v2/stickerWire';
 import type {
   BookingCardPayload,
   BookingCardStatus,
@@ -802,7 +803,7 @@ export function mapApiMessageToTimeline(
   }
 
   // Kept as text: the bubble, quotes and lists read it themselves, and forwarding sends it on unchanged.
-  if (parseGifText(messageText)) return { text: messageText.trim(), messageKind: 'text', delivery, ...(forwarded ? { forwarded } : {}) };
+  if (parseGifText(messageText) || isPictureSticker(messageText)) return { text: messageText.trim(), messageKind: 'text', delivery, ...(forwarded ? { forwarded } : {}) };
 
   const looksLikeImageOnly =
     /^https?:\/\/.+\.(jpg|jpeg|png|gif|webp)(\?|$)/i.test(messageText.trim());

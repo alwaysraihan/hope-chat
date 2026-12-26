@@ -183,7 +183,7 @@ const MenuScreen: React.FC<Props> = ({ navigation }) => {
 
   return (
     <View style={styles.container}>
-      <LargeTitleHeader title={t.menu} style={{ backgroundColor: colors.surface }} />
+      <LargeTitleHeader title={t.menu} sheet={colors.surface} />
 
       <ScrollView
         showsVerticalScrollIndicator={false}
@@ -195,6 +195,7 @@ const MenuScreen: React.FC<Props> = ({ navigation }) => {
             source={currentImage ? { uri: currentImage } : IC_PROFILE}
             name={currentName}
             size={58}
+            square
           />
           <View style={{ flex: 1 }}>
             <View style={styles.nameRow}>

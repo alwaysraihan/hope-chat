@@ -245,7 +245,7 @@ const BookingScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
       {onCover && !isDark ? <ScreenBars icons="light" /> : null}
       <ChatPaletteProvider colors={head} isDark={isDark || onCover} overPicture={false}>
       <LargeTitleHeader
-        style={slides.length > 0 ? s.clear : undefined}
+        plain={slides.length > 0}
         title={lang === 'bn' ? 'বুকিং' : 'Book'}
         right={
           <View>
@@ -340,7 +340,6 @@ const BookingScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
 
 const s = StyleSheet.create({
   root: { flex: 1 },
-  clear: { backgroundColor: 'transparent' },
   chips: { paddingHorizontal: 16, paddingBottom: 10, gap: 8 },
   list: { paddingTop: 6, paddingBottom: 24, flexGrow: 1, gap: ROW_GAP },
   top: { paddingHorizontal: SIDE, gap: 14, marginBottom: 12 - ROW_GAP },

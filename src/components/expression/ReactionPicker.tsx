@@ -39,7 +39,7 @@ export default function ReactionPicker({ visible, onClose, onPick, quick, mine =
               );
             })}
           </View>
-          <EmojiPanel onPick={choose} height={320} hideTone />
+          <EmojiPanel onPick={choose} height={320} />
           {onCustomise ? (
             <Pressable onPress={() => { onClose(); onCustomise(); }} accessibilityRole="button" style={{ minHeight: 52, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, borderTopWidth: 0.5, borderTopColor: c.hairline }}>
               <Text style={{ flex: 1, color: c.primaryStrong, fontSize: 15.5, fontWeight: '600' }}>Customise quick reactions</Text>

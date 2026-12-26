@@ -60,8 +60,8 @@ describe('adapters with mocks off', () => {
     jest.resetModules();
     jest.doMock('../src/services/v2/mockFlag', () => ({ V2_MOCKS_ENABLED: false }));
     const m = require('../src/services/v2/expression');
-    expect(m.getStickerPacks().map((p: any) => p.id)).toEqual(['hope', 'kotha']);
+    expect(m.getStickerPacks().map((p: any) => p.id)).toEqual(['hope', 'biral', 'bhalu', 'chhana', 'bagha']);
     // Themes are drawn by the app itself, so they do not depend on sample data.
-    expect(m.getThemeGallery()).toHaveLength(23);
+    expect(m.getThemeGallery()).toHaveLength(25);
   });
 });

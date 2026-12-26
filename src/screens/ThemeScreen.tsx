@@ -267,7 +267,7 @@ const ThemeScreen = ({ navigation, route }: { navigation: any; route?: any }) =>
 
   return (
     <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: colors.background }}>
-      <ScreenBars icons={stageLook.dark ? 'light' : 'dark'} />
+      <ScreenBars icons={mode === 'gallery' && stageLook.skin ? (stageLook.skin.onBar === '#FFFFFF' ? 'light' : 'dark') : stageLook.dark ? 'light' : 'dark'} />
       <View style={{ flex: 1 }}>
         {mode === 'wallpaper' ? (
           <GestureDetector gesture={fling}>

@@ -27,7 +27,7 @@ const HistoryNotice: React.FC<{ inChat?: boolean }> = ({ inChat }) => {
   if (!setUp && (!restore || closed === state)) return null;
   const Icon = setUp ? ShieldAlert : Lock;
   return (
-    <View style={[s.card, { backgroundColor: c.surface2 }]}>
+    <View style={[s.card, { backgroundColor: inChat ? c.surface2 : c.cardBg, borderColor: c.hairline }]}>
       <Pressable style={s.main} accessibilityRole="button" onPress={() => navigation.navigate('EncryptionSetup')}>
         <Icon size={20} color={c.primary} />
         <View style={s.grow}>
@@ -49,7 +49,7 @@ const HistoryNotice: React.FC<{ inChat?: boolean }> = ({ inChat }) => {
 export default HistoryNotice;
 
 const s = StyleSheet.create({
-  card: { flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 14, marginVertical: 8, padding: 14, borderRadius: 18 },
+  card: { flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 14, marginVertical: 8, padding: 14, borderRadius: 20, borderWidth: 1 },
   main: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 },
   grow: { flex: 1 },
   title: { fontSize: 15, fontWeight: '700' },

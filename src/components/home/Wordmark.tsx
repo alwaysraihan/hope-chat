@@ -26,7 +26,7 @@ const WIDTH = HEIGHT * (1453 / 409);
 export const SWEEP_MS = 650;
 const BURST_MS = 650;
 
-function Particle({ spec }: { spec: Burst['particles'][number] }) {
+function Particle({ spec, color = BRAND_PINK }: { spec: Burst['particles'][number]; color?: string }) {
   const p = useSharedValue(0);
   useEffect(() => {
     p.value = withTiming(1, { duration: BURST_MS, easing: Easing.out(Easing.cubic) });
@@ -38,12 +38,13 @@ function Particle({ spec }: { spec: Burst['particles'][number] }) {
   const Icon = spec.shape === 'heart' ? Heart : Sparkle;
   return (
     <Animated.View pointerEvents="none" style={[styles.particle, style]}>
-      <Icon size={spec.size} color={BRAND_PINK} fill={BRAND_PINK} />
+      <Icon size={spec.size} color={color} fill={color} />
     </Animated.View>
   );
 }
 
-export default function Wordmark({ refreshing = false, onPress }: { refreshing?: boolean; onPress?: () => void }) {
+export default function Wordmark({ refreshing = false, onPress, tint }: { refreshing?: boolean; onPress?: () => void; /** One colour for the artwork, on a coloured bar. */ tint?: string }) {
+  const image = [styles.image, tint ? { tintColor: tint } : null];
   const t = useT();
   const reduceMotion = useReducedMotion();
 
@@ -121,17 +122,17 @@ export default function Wordmark({ refreshing = false, onPress }: { refreshing?:
     >
       <Animated.View style={playStyle}>
         <Animated.View style={faintStyle}>
-          <Image source={WORDMARK} style={styles.image} resizeMode="contain" />
+          <Image source={WORDMARK} style={image} resizeMode="contain" />
         </Animated.View>
         {sweeping ? (
           <Animated.View style={[styles.reveal, fillStyle]}>
-            <Image source={WORDMARK} style={styles.image} resizeMode="contain" />
+            <Image source={WORDMARK} style={image} resizeMode="contain" />
           </Animated.View>
         ) : null}
       </Animated.View>
       {burst ? (
         <View key={burst.id} pointerEvents="none" style={styles.origin}>
-          {burst.spec.particles.map((spec, i) => <Particle key={i} spec={spec} />)}
+          {burst.spec.particles.map((spec, i) => <Particle key={i} spec={spec} color={tint} />)}
         </View>
       ) : null}
     </Pressable>

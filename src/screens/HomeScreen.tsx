@@ -10,9 +10,13 @@ import {
   StyleSheet,
   RefreshControl,
   ActivityIndicator,
+  Platform,
   Pressable,
 } from 'react-native';
-import Header, { type HeaderChip } from '../components/home/Header';
+import Animated, { useAnimatedScrollHandler, useSharedValue, withTiming } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { BrandGlow } from '../ui/BrandBar';
+import Header, { HEADER_OPEN, type HeaderChip } from '../components/home/Header';
 import StoryItem, { sameTile, type StoryOrigin } from '../components/home/StoryItem';
 import HopeSheet from '../components/hope/HopeSheet';
 import ConversationItem from '../components/home/ConversationItem';
@@ -641,7 +645,7 @@ const HomeScreen: React.FC<Props> = ({ navigation, route }) => {
             time: official.lastPreview ? official.lastTime : '',
             unreadCount: official.unread,
           }}
-          avatarNode={<OfficialAvatar size={54} />}
+          avatarNode={<OfficialAvatar size={56} />}
           nameSuffix={<OfficialBadge />}
           onPress={() => navigation.navigate('OfficialChat')}
         />
@@ -852,10 +856,7 @@ const HomeScreen: React.FC<Props> = ({ navigation, route }) => {
       // as the bottom nav, so use the actual background token.
       backgroundColor: colorss.white,
     },
-    container: {
-      flex: 1,
-      backgroundColor: colorss.white,
-    },
+    container: { flex: 1 },
     // Styled to match ConversationItem so it reads as the first chat row,
     // not a banner bolted above the list.
     bookingBanner: {
@@ -1041,7 +1042,7 @@ const HomeScreen: React.FC<Props> = ({ navigation, route }) => {
         style={({ pressed }) => [styles.friendRow, pressed && { backgroundColor: colorss.surface }]}
         onPress={() => openFriendChat(item)}
       >
-        <Avatar uri={item.avatarUrl} name={item.name} size={48} />
+        <Avatar uri={item.avatarUrl} name={item.name} size={48} square />
         <Text style={styles.friendName} numberOfLines={1}>
           {item.name}
         </Text>
@@ -1072,6 +1073,13 @@ const HomeScreen: React.FC<Props> = ({ navigation, route }) => {
 
   const chatList = useRef<FlatList<ListRow>>(null);
   const friendList = useRef<FlatList<HopenityFriend>>(null);
+  const insets = useSafeAreaInsets();
+  const scrollY = useSharedValue(0);
+  const onScroll = useAnimatedScrollHandler(e => { scrollY.value = e.contentOffset.y; });
+  const listPad = [styles.listContent, { paddingTop: insets.top + HEADER_OPEN, paddingBottom: Platform.OS === 'ios' ? insets.bottom + 24 : 8 }];
+  // The other list starts at its top.
+  const onFriends = activeFilter === 'friends';
+  useEffect(() => { scrollY.value = withTiming(0, { duration: 180 }); }, [onFriends, scrollY]);
   const scrollToTop = useCallback(() => {
     chatList.current?.scrollToOffset({ offset: 0, animated: true });
     friendList.current?.scrollToOffset({ offset: 0, animated: true });
@@ -1082,6 +1090,7 @@ const HomeScreen: React.FC<Props> = ({ navigation, route }) => {
   const topBar = useMemo(
     () => (
       <Header
+        scrollY={scrollY}
         onSearch={() => navigation.navigate('Search')}
         onNewChat={() => navigation.navigate('NewChat')}
         onSwitchInbox={() => setSwitcherOpen(true)}
@@ -1095,7 +1104,7 @@ const HomeScreen: React.FC<Props> = ({ navigation, route }) => {
         onWordmarkPress={scrollToTop}
       />
     ),
-    [navigation, activePage, profile?.avatarUrl, profile?.displayName, chips, refreshing, scrollToTop],
+    [navigation, activePage, profile?.avatarUrl, profile?.displayName, chips, refreshing, scrollToTop, scrollY],
   );
   const hopeSheet = useMemo(
     () => <HopeSheet visible={hopeOpen} userId={String(userId)} onClose={() => setHopeOpen(false)} />,
@@ -1108,21 +1117,24 @@ const HomeScreen: React.FC<Props> = ({ navigation, route }) => {
 
   return (
     <View style={styles.safeArea}>
-      {topBar}
+      <BrandGlow />
       {hopeSheet}
       <View style={styles.container}>
         {activeFilter === 'friends' ? (
           // Keys keep these two lists apart: a list may not gain or lose onViewableItemsChanged.
-          <FlatList<HopenityFriend>
+          <Animated.FlatList<HopenityFriend>
+            onScroll={onScroll}
+            scrollEventThrottle={16}
+            progressViewOffset={insets.top + HEADER_OPEN}
             key="friends"
             ref={friendList}
             data={friends}
             renderItem={renderFriend}
             keyExtractor={item => `friend_${item.userId}`}
-            contentInsetAdjustmentBehavior="automatic"
+            contentInsetAdjustmentBehavior="never"
             ListHeaderComponent={listHeader}
             showsVerticalScrollIndicator={false}
-            contentContainerStyle={styles.listContent}
+            contentContainerStyle={listPad}
             onEndReached={() => void loadFriends(false)}
             onEndReachedThreshold={0.4}
             refreshControl={
@@ -1154,18 +1166,21 @@ const HomeScreen: React.FC<Props> = ({ navigation, route }) => {
             }
           />
         ) : (
-          <FlatList<ListRow>
+          <Animated.FlatList<ListRow>
+            onScroll={onScroll}
+            scrollEventThrottle={16}
+            progressViewOffset={insets.top + HEADER_OPEN}
             key="chats"
             ref={chatList}
             data={filteredConversations}
             renderItem={renderConversation}
             keyExtractor={item => ('chithi' in item ? `chithi_${item.chithi.id}` : 'ad' in item ? `ad_${item.ad.adId}` : 'official' in item ? 'official' : String(item.id))}
-            contentInsetAdjustmentBehavior="automatic"
+            contentInsetAdjustmentBehavior="never"
             initialNumToRender={12}
             windowSize={9}
             ListHeaderComponent={listHeader}
             showsVerticalScrollIndicator={false}
-            contentContainerStyle={styles.listContent}
+            contentContainerStyle={listPad}
             onViewableItemsChanged={onListViewable}
             viewabilityConfig={AD_VIEWABILITY}
             onEndReached={() => void loadMoreConversations()}
@@ -1202,6 +1217,7 @@ const HomeScreen: React.FC<Props> = ({ navigation, route }) => {
           />
         )}
       </View>
+      {topBar}
       {switcher}
       {sp.sheets}
       <ChatMenuSheet chat={menuFor} onClose={closeMenu} navigation={navigation as any} />

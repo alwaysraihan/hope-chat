@@ -1,6 +1,7 @@
 import { emojiOnlyCount } from '../../utils/emoji';
 import { buildGifText } from './gifWire';
-import { HOPE_STICKERS, WORD_STICKERS, wordSticker } from './stickerWire';
+import { STARTER } from '../../components/stickers/starterPacks';
+import { pictureSticker, starterWire } from './stickerWire';
 import { createMMKV, type MMKV } from 'react-native-mmkv';
 import { v2Request } from './v2Http';
 import { getThemePreviews, type ThemePreview } from './chatInfo';
@@ -28,6 +29,7 @@ export const EMOJI_CATEGORIES: EmojiCategory[] = [
     E('😅', 'nervous relief হাসি'), E('🙃', 'silly upside down উল্টো'), E('😇', 'angel innocent'), E('🥳', 'party celebrate উৎসব utshob'),
     E('🤩', 'star struck amazing অস্থির osthir'), E('😁', 'beam grin হাসি'), E('😆', 'laugh haha হাসি'), E('🫠', 'melt'), E('😳', 'flushed লজ্জা'),
     E('🤗', 'hug আলিঙ্গন alingon'), E('🫡', 'salute সালাম salam'), E('😷', 'sick mask অসুস্থ osustho'), E('🤒', 'fever জ্বর jor sick'), E('🥱', 'yawn tired ক্লান্ত'),
+    E('😃', 'happy smile hasi হাসি'), E('😄', 'laugh happy hasi হাসি'), E('🙂', 'smile ok হালকা হাসি'), E('☺️', 'blush lojja লজ্জা'), E('😉', 'wink চোখ টিপি'), E('😌', 'calm relief শান্তি shanti'), E('😏', 'smirk'), E('😒', 'annoyed biroktto বিরক্ত'), E('🙄', 'eye roll uff উফ'), E('😐', 'neutral'), E('😑', 'blank'), E('😬', 'awkward'), E('😔', 'sad mon kharap মন খারাপ'), E('😞', 'disappointed hotash হতাশ'), E('🥺', 'please pleading প্লিজ'), E('🥲', 'happy tears'), E('😓', 'tired klanto ক্লান্ত'), E('😩', 'tired uff উফ'), E('😤', 'angry huff রাগ'), E('😠', 'angry rag রাগ'), E('😱', 'scream fear bhoy ভয়'), E('😨', 'scared bhoy ভয়'), E('😜', 'joke moja মজা'), E('🤪', 'crazy pagol পাগল'), E('😝', 'tongue moja মজা'), E('🤫', 'quiet chup চুপ'), E('🤐', 'zip chup চুপ'), E('🥵', 'hot gorom গরম'), E('🥶', 'cold thanda ঠান্ডা'), E('🤢', 'sick bomi বমি'), E('🤓', 'nerd pora পড়া'), E('😈', 'naughty dushtu দুষ্টু'), E('👻', 'ghost bhoot ভূত'), E('💀', 'dead skull'), E('🤖', 'robot'),
   ] },
   { name: 'Hands', icon: '👍', items: [
     E('👍', 'ok thumbs up ঠিক আছে thik accha like', true), E('👎', 'dislike thumbs down', true), E('👏', 'clap তালি tali', true),
@@ -35,6 +37,7 @@ export const EMOJI_CATEGORIES: EmojiCategory[] = [
     E('✌️', 'peace victory', true), E('👋', 'hello hi হাই salam wave', true), E('🫶', 'love hands ভালোবাসা', true),
     E('💪', 'strong muscle শক্তি', true), E('🤞', 'luck fingers crossed', true), E('👌', 'perfect ok', true), E('🤌', 'chef kiss pinched', true),
     E('✍️', 'write লেখা lekha', true), E('🫂', 'hug comfort', false), E('🤙', 'call me', true), E('👀', 'eyes look দেখা dekha'),
+    E('✊', 'fist'), E('👊', 'punch ghushi ঘুষি'), E('✋', 'stop hand haat হাত'), E('☝️', 'one point'), E('👆', 'up upore উপরে'), E('👇', 'down niche নিচে'), E('👉', 'right'), E('👈', 'left'),
   ] },
   { name: 'Hearts', icon: '❤️', items: [
     E('❤️', 'love ভালোবাসা bhalobasa heart হৃদয় red'), E('🧡', 'orange heart'), E('💛', 'yellow heart'), E('💚', 'green heart সবুজ'),
@@ -57,11 +60,15 @@ export const EMOJI_CATEGORIES: EmojiCategory[] = [
     E('☔', 'brishti বৃষ্টি rain monsoon বর্ষা borsha'), E('🌧️', 'brishti বৃষ্টি rain'), E('🪷', 'shapla শাপলা lotus'), E('🌸', 'phul ফুল flower shiuli শিউলি'),
     E('🌺', 'hibiscus জবা joba flower'), E('🌾', 'dhan ধান paddy'), E('🐅', 'bagh বাঘ tiger sundarban'), E('🌳', 'gach গাছ tree'), E('☀️', 'roddur রোদ sun'),
     E('🌈', 'rainbow রংধনু rongdhonu'), E('🐶', 'dog কুকুর kukur'), E('🐱', 'cat বিড়াল biral'), E('🐐', 'goat ছাগল chagol eid'), E('🦋', 'butterfly প্রজাপতি'),
+    E('🌹', 'rose golap গোলাপ flower ফুল'),
   ] },
   { name: 'Places', icon: '🛺', items: [
     E('🛺', 'rickshaw রিকশা auto cng'), E('🚌', 'bus বাস'), E('🚆', 'train ট্রেন rail'), E('🚤', 'boat নৌকা nouka launch'), E('🏏', 'cricket ক্রিকেট'),
     E('⚽', 'football ফুটবল'), E('🇧🇩', 'bangladesh বাংলাদেশ flag পতাকা'), E('🏠', 'bari বাড়ি home'), E('📚', 'boi বই books'), E('📱', 'phone ফোন fon'),
     E('✈️', 'plane বিমান biman'), E('🏫', 'school স্কুল'), E('💼', 'office অফিস work'),
+  ] },
+  { name: 'Signs', icon: '✅', items: [
+    E('✅', 'done yes ok hoyeche হয়েছে'), E('❌', 'no cross na না'), E('❗', 'important'), E('❓', 'question proshno প্রশ্ন'), E('💤', 'sleep ghum ঘুম'), E('💥', 'boom'), E('💦', 'water pani পানি'), E('🎵', 'music gaan গান'), E('📸', 'photo chobi ছবি'), E('📞', 'call phone ফোন'), E('💰', 'money taka টাকা'), E('⏰', 'alarm time shomoy সময়'), E('💋', 'kiss chumu চুমু'),
   ] },
 ];
 
@@ -267,7 +274,7 @@ const local = (id: number, group: ThemeGroup, name: string, wallpaper: string, b
  * in chats: move them here, never renumber them.
  */
 export const THEME_ORDER = [
-  1, 21, 2, 26, 22, 25, 14, 5, 3, 11, 4, 23, // Default, Love, Night, Cat Love, Space, Biral, Jonaki, Sunset, Ocean, Shiuli, Mint, City Night
+  1, 27, 28, 21, 2, 26, 22, 25, 14, 5, 3, 11, 4, 23, // Default, Pop, Neon, Love, Night, Cat Love, Space, Biral, Jonaki, Sunset, Ocean, Shiuli, Mint, City Night
   6, 7, 9, 15, // Boishakh, Eid, Falgun, Bijoy
   8, 19, 13, 12, 10, 24, 20, // Shapla, Cha Bagan, Kash Phul, Krishnachura, Monsoon, Mountains, Chithi
 ];
@@ -291,6 +298,8 @@ export function getThemeGallery(): ThemeEntry[] {
     local(7, 'Festival', 'Eid', 'eid', '#0F4A42', '#12805F', 'Golden lanterns over a quiet mosque.', { dark: true, celebrate: 'eid' }),
     local(9, 'Festival', 'Falgun', 'falgun', '#CDE3EA', '#B8330E', 'Palash in flower and a kokil singing.', { celebrate: 'petals' }),
     local(15, 'Festival', 'Bijoy', 'bijoy', '#0B6B47', '#C62839', 'The Martyrs’ Memorial and a red sun, still in the water.', { dark: true, celebrate: 'confetti' }),
+    local(27, 'Classic', 'Pop', 'pop', '#FFEAF3', '#6B4EE6', 'Sticker outlines, a striped awning and candy colours.', { celebrate: 'confetti' }),
+    local(28, 'Classic', 'Neon', 'neon', '#140A26', '#7A3FF2', 'Violet light in the dark, for late talks.', { dark: true }),
     local(21, 'Classic', 'Love', 'hearts', '#FFDCE8', '#FF4E8C', 'Hearts for the one you love.', { celebrate: 'hearts' }),
     local(26, 'Classic', 'Cat Love', 'cuddle', '#FFE9DC', '#FF4E8C', 'Two cats close together under bagan bilash.', { celebrate: 'hearts' }),
     local(20, 'Bangla', 'Chithi', 'chithi', '#FBF3E4', '#8A4B2A', 'An old letter, its envelope and a fountain pen.'),
@@ -343,72 +352,75 @@ export const clampPct = (v: number, max = 100) => Math.max(0, Math.min(max, Math
 
 /* ───────── Stickers and GIFs (real when the server answers; sample data only with mocks on) ───────── */
 
-export type StickerPackInfo = { id: string; name: string; emoji: string; stickers: string[]; sizeMb: number; animated: boolean; category: 'Featured' | 'Bangla' | 'Festive' };
+/** `stickers` are the texts a message carries (see stickerWire). `on`: everyone has it unless they take it away. */
+export type StickerPackInfo = { id: string; name: string; nameBn?: string; emoji: string; stickers: string[]; on: boolean };
+export const packName = (p: StickerPackInfo, bn: boolean): string => (bn && p.nameBn) || p.name;
 
-const CATEGORIES = ['Featured', 'Bangla', 'Festive'];
-/** Server pack -> pack. Stickers without a text glyph cannot be shown here and are skipped; packs left empty are dropped. Pure. */
+/** Server pack -> pack. The team decides in the admin panel: on for everyone, in the shop, or for stories only (dropped here). Pure. */
 export function mapStickerPack(x: any): StickerPackInfo | null {
-  if (!x || x.id == null) return null;
-  const glyphs = (Array.isArray(x.stickers) ? x.stickers : [])
-    .map((s: any) => (typeof s === 'string' ? s : s?.text ?? s?.glyph ?? s?.emoji))
-    .filter((g: unknown): g is string => typeof g === 'string' && g.trim().length > 0)
-    // Words are drawn as stickers here and in the chat; a lone emoji is already drawn large.
-    .map((g: string) => (emojiOnlyCount(g) === 1 ? g : wordSticker(g)));
-  if (!glyphs.length) return null;
-  const size = Number(x.manifest?.size);
-  return {
-    id: String(x.id),
-    name: String(x.name_bn && !x.name ? x.name_bn : x.name ?? 'Stickers'),
-    emoji: glyphs[0],
-    stickers: glyphs,
-    sizeMb: Number.isFinite(size) && size > 0 ? Math.round((size / 1e6) * 10) / 10 : 0,
-    animated: x.manifest?.format === 'lottie',
-    category: CATEGORIES.includes(x.category) ? x.category : 'Featured',
-  };
+  if (!x || x.id == null || x.chat === 'OFF') return null;
+  // Pictures only: a pack of words is for stories.
+  const stickers = (Array.isArray(x.stickers) ? x.stickers : []).map((t: any) => pictureSticker(t?.url, t?.motion)).filter((t: string | null): t is string => !!t);
+  if (!stickers.length) return null;
+  return { id: String(x.id), name: String(x.name || x.nameBn || 'Stickers'), ...(x.nameBn ? { nameBn: String(x.nameBn) } : {}), emoji: stickers[0], stickers: [...new Set<string>(stickers)], on: x.chat === 'DEFAULT' };
 }
 
+const readList = <T,>(key: string): T[] => {
+  try { const v = JSON.parse(store().getString(key) ?? '[]'); return Array.isArray(v) ? v : []; } catch { return []; }
+};
+const writeList = (key: string, v: unknown[]) => { try { store().set(key, JSON.stringify(v)); } catch { /* a nicety */ } };
+
 let packCache: StickerPackInfo[] | null = null;
-/** GET /api/v1/stickers (+ GET /api/v2/me/sticker-packs for installed ids). Resolves true when the server answered. */
+let fetchedAt = 0;
+/** GET /api/v1/stickers (+ GET /api/v2/me/sticker-packs for the added ones). Resolves true when the server answered now or a moment ago. */
 export async function refreshStickers(): Promise<boolean> {
+  if (packCache && Date.now() - fetchedAt < 60_000) return true;
   const r = await v2Request('GET', '/api/v1/stickers');
   if (!r.ok) return false;
   const rows = Array.isArray(r.data) ? r.data : Array.isArray(r.data?.packs) ? r.data.packs : [];
   packCache = rows.map(mapStickerPack).filter(Boolean) as StickerPackInfo[];
+  fetchedAt = Date.now();
+  writeList('library', packCache);
   const mine = await v2Request('GET', '/api/v2/me/sticker-packs');
   const ids = Array.isArray(mine.data) ? mine.data : Array.isArray(mine.data?.packIds) ? mine.data.packIds : null;
-  if (mine.ok && ids) { try { store().set('packs', JSON.stringify(ids.map(String))); } catch { /* ignore */ } }
+  if (mine.ok && ids) writeList('packs', ids.map(String));
   return true;
 }
 
-/** Drawn by the app itself, so there are always stickers: offline, on a new phone and before any server pack. */
-const STARTER_PACKS: StickerPackInfo[] = [
-  { id: 'hope', name: 'Hope', emoji: HOPE_STICKERS[0], stickers: HOPE_STICKERS, sizeMb: 0, animated: true, category: 'Featured' },
-  { id: 'kotha', name: 'বাংলা কথা', emoji: WORD_STICKERS[0], stickers: WORD_STICKERS, sizeMb: 0, animated: true, category: 'Bangla' },
-];
-const STARTER_IDS = STARTER_PACKS.map(p => p.id);
+/** Inside the app, so there are always stickers: offline, on a new phone and until the team publishes its own. */
+const STARTER_PACKS: StickerPackInfo[] = STARTER.map(p => {
+  const stickers = p.stickers.map(starterWire);
+  return { id: p.id, name: p.name, nameBn: p.nameBn, emoji: stickers[0], stickers, on: true };
+});
 
+/** The team's packs. Until one of them is on for everyone, the app's own five come first. */
 export function getStickerPacks(): StickerPackInfo[] {
-  if (packCache) return [...STARTER_PACKS, ...packCache];
-  return STARTER_PACKS;
+  const server = packCache ?? readList<StickerPackInfo>('library');
+  return server.some(p => p.on) ? server : [...STARTER_PACKS, ...server];
 }
 
-// Installed pack ids: kept on the device and mirrored to GET/PUT /api/v2/me/sticker-packs.
-function addedPackIds(): string[] {
-  try {
-    const raw = store().getString('packs');
-    if (raw) return (JSON.parse(raw) as string[]).filter(x => !STARTER_IDS.includes(x));
-  } catch { /* fall through */ }
-  return [];
+// Kept on the device; added ones are mirrored to GET/PUT /api/v2/me/sticker-packs.
+export function getInstalledPackIds(): string[] {
+  const added = readList<string>('packs');
+  const away = readList<string>('packsAway');
+  return getStickerPacks().filter(p => (p.on ? !away.includes(p.id) : added.includes(p.id))).map(p => p.id);
 }
-/** The app's own packs are always there; the rest are the ones added from the store. */
-export const getInstalledPackIds = (): string[] => [...STARTER_IDS, ...addedPackIds()];
 export function setPackInstalled(id: string, on: boolean): string[] {
-  const cur = addedPackIds().filter(x => x !== id);
-  const next = on && !STARTER_IDS.includes(id) ? [...cur, id] : cur;
-  try { store().set('packs', JSON.stringify(next)); } catch { /* ignore */ }
-  if (packCache) void v2Request('PUT', '/api/v2/me/sticker-packs', { packIds: next });
-  return [...STARTER_IDS, ...next];
+  const pack = getStickerPacks().find(p => p.id === id);
+  if (pack?.on) {
+    const away = readList<string>('packsAway').filter(x => x !== id);
+    writeList('packsAway', on ? away : [...away, id]);
+  } else {
+    const cur = readList<string>('packs').filter(x => x !== id);
+    const next = on ? [...cur, id] : cur;
+    writeList('packs', next);
+    if (packCache) void v2Request('PUT', '/api/v2/me/sticker-packs', { packIds: next });
+  }
+  return getInstalledPackIds();
 }
+
+export const getRecentStickers = (): string[] => readList<string>('stickerRecents');
+export const addRecentSticker = (g: string): void => writeList('stickerRecents', pushRecent(getRecentStickers(), g, 12));
 
 /** `url` is the small picture for the list; `text` is what a message with this GIF carries. */
 export type GifInfo = { id: string; title: string; color: string; url: string; text: string | null; ratio: number };

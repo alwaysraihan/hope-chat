@@ -41,6 +41,7 @@ import CustomInputToolbar from '../components/message/CustomInputToolbar';
 import { useColors } from '../hooks/useColors';
 import { ChatPaletteProvider, chatPalette, useAppTheme } from '../context/ThemeContext';
 import { getChatBackdrop } from '../services/v2/wallpapers';
+import type { ChatSkin } from '../services/v2/chatSkin';
 import { RootStackNavigatorParamList } from '../types/navigators';
 import type { ConversationSummary } from '../context/ChatsContext';
 import { mapChatItemToSummary, useChats, useChatsActions } from '../context/ChatsContext';
@@ -147,6 +148,9 @@ const InboxScreenInner: React.FC<
   const hasBackdrop = !!backdrop;
   const chatDark = backdrop?.dark ?? appDark;
   const bubbleOut = backdrop?.bubbleOut ?? null;
+  // Rebuilt on every render; keep one object while it says the same, so messages are not redrawn.
+  const skinKey = JSON.stringify(backdrop?.skin ?? null);
+  const skin = useMemo<ChatSkin | null>(() => JSON.parse(skinKey), [skinKey]);
   const colorss = useMemo(
     () => chatPalette(appColors, hasBackdrop ? { dark: chatDark, bubbleOut } : null),
     [appColors, hasBackdrop, chatDark, bubbleOut],
@@ -1174,8 +1178,8 @@ const InboxScreenInner: React.FC<
   );
 
   return (
-    <ChatPaletteProvider colors={colorss} isDark={chatDark} overPicture={hasBackdrop}>
-    {chatDark !== appDark ? <ScreenBars icons={chatDark ? 'light' : 'dark'} /> : null}
+    <ChatPaletteProvider colors={colorss} isDark={chatDark} overPicture={hasBackdrop} skin={skin}>
+    {skin ? <ScreenBars icons={skin.onBar === '#FFFFFF' ? 'light' : 'dark'} /> : chatDark !== appDark ? <ScreenBars icons={chatDark ? 'light' : 'dark'} /> : null}
     <View
       style={{
         flex: 1,

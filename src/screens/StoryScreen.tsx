@@ -155,9 +155,10 @@ const PersonRow = React.memo(
 );
 
 /** The header's way straight into the live camera. */
-function CameraButton({ isDark, label, onPress }: { isDark: boolean; label: string; onPress: () => void }) {
+function CameraButton({ label, onPress }: { label: string; onPress: () => void }) {
   // Opaque, so the glyph's outline and lens can be cut out in the button's own colour.
-  const soft = isDark ? '#3A1F2C' : '#FFE4EF';
+  // It sits on the pink bar in both modes.
+  const soft = '#FFFFFF';
   return (
     <Pressable
       onPress={onPress}
@@ -182,7 +183,7 @@ function CameraButton({ isDark, label, onPress }: { isDark: boolean; label: stri
 
 const StoriesScreen = () => {
   const t = useT();
-  const { colors, isDark } = useAppTheme();
+  const { colors } = useAppTheme();
   const styles = useMemo(() => stylesFunc(colors), [colors]);
   const navigation = useNavigation();
   const { conversations } = useChats();
@@ -540,7 +541,7 @@ const StoriesScreen = () => {
     <View style={styles.safe}>
       <LargeTitleHeader
         title={t.stories_title}
-        right={<CameraButton isDark={isDark} label={t.story_camera} onPress={() => stackNav?.navigate('CreateStory')} />}
+        right={<CameraButton label={t.story_camera} onPress={() => stackNav?.navigate('CreateStory')} />}
       />
       <FlatList
         data={people}
@@ -595,7 +596,7 @@ const stylesFunc = (colorss: AppColors) =>
       paddingBottom: 6,
     },
     person: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: PAD, paddingVertical: 8 },
-    personImg: { width: 50, height: 50, borderRadius: 25 },
+    personImg: { width: 50, height: 50, borderRadius: 18 },
     personDot: {
       position: 'absolute',
       right: 0,

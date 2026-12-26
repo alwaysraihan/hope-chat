@@ -126,7 +126,7 @@ function SkeletonBox({
 function SkeletonRow() {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 10, gap: 12 }}>
-      <SkeletonBox width={52} height={52} borderRadius={26} />
+      <SkeletonBox width={52} height={52} borderRadius={19} />
       <View style={{ flex: 1, gap: 8 }}>
         <SkeletonBox width="70%" height={14} />
         <SkeletonBox width="40%" height={11} />
@@ -633,7 +633,7 @@ const stylesFunc = (colorss: AppColors) =>
     avatar: {
       width: 52,
       height: 52,
-      borderRadius: 26,
+      borderRadius: 19,
     },
     unreadDot: {
       position: 'absolute',

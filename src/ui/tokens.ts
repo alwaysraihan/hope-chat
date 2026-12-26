@@ -27,9 +27,9 @@ export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 20, xxl: 24 };
 export const type = {
   largeTitle: {
     fontFamily: fonts.display,
-    fontSize: 28,
-    fontWeight: '800',
-    letterSpacing: -1,
+    fontSize: 32,
+    fontWeight: '900',
+    letterSpacing: -1.2,
   } as TextStyle,
   title: { fontFamily: fonts.display, fontSize: 20, fontWeight: '800', letterSpacing: -0.5 } as TextStyle,
   headline: { fontSize: 17, fontWeight: '700', letterSpacing: -0.2 } as TextStyle,

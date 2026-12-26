@@ -71,7 +71,6 @@ export default function QuickReactionsEditor({ palette, quickReaction, onPalette
           <View style={{ flex: 1, marginHorizontal: 14, marginBottom: 12, borderRadius: 18, overflow: 'hidden' }}>
             <EmojiPanel
               height="fill"
-              hideTone
               noRecents
               onPick={e => {
                 if (slot === QUICK_SLOT) onQuickChange(e);

@@ -37,7 +37,8 @@ import { Toast } from '../Toast';
 import StickerView from '../stickers/StickerView';
 import { parseSticker } from '../../services/v2/stickerWire';
 import BigEmoji from '../expression/BigEmoji';
-import { hasEmoji, splitEmoji, INLINE_EMOJI_SCALE } from '../../utils/emoji';
+import { hasEmoji } from '../../utils/emoji';
+import { emojiText } from '../emoji/EmojiText';
 import { isBigEmoji, getExpressionPrefs } from '../../services/v2/expression';
 import {
   claimAutoSave,
@@ -242,19 +243,6 @@ function parseTextWithLinks(text: string): Array<{ text: string; isLink: boolean
   return parts.length > 0 ? parts : [{ text, isLink: false }];
 }
 
-/** Emoji inside a sentence, a touch larger than the words so they don't look tiny. */
-function withBigInlineEmoji(text: string, key: string): React.ReactNode {
-  return splitEmoji(text).map((run, i) =>
-    run.emoji ? (
-      <Text key={`${key}-e${i}`} style={styles.inlineEmoji}>
-        {run.text}
-      </Text>
-    ) : (
-      run.text
-    ),
-  );
-}
-
 // ─── Download helper ──────────────────────────────────────────────────────────
 
 async function writeMediaToGallery(
@@ -339,7 +327,7 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
   const [previewType, setPreviewType] = useState<'image' | 'video'>('image');
   // A sender photo that fails to load shows their initial, never an empty circle.
   const [avatarFailedUri, setAvatarFailedUri] = useState<string | null>(null);
-  const { isDark, colors, overPicture } = useAppTheme();
+  const { isDark, colors, overPicture, skin } = useAppTheme();
   // Loose text over a wallpaper sits on a soft pill, so it reads on any picture.
   const pill = overPicture ? { backgroundColor: colors.glass, borderRadius: 10, overflow: 'hidden' as const } : null;
   const { lang } = useLanguage();
@@ -979,7 +967,7 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
             <View style={[styles.replyWrap, isOwn ? styles.replyOwn : styles.replyOther]}>{ReplySnippet}</View>
           ) : null}
           {sticker ? (
-            <View accessible accessibilityLabel={`Sticker: ${rawText.trim()}`}><StickerView text={rawText.trim()} size={150} /></View>
+            <View accessible accessibilityLabel={rawText.startsWith('http') ? 'Sticker' : `Sticker: ${rawText.trim()}`}><StickerView text={rawText.trim()} size={156} animate={getExpressionPrefs().animateStickers} touch /></View>
           ) : (
             <BigEmoji text={rawText} mine={isOwn} />
           )}
@@ -1002,6 +990,7 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
             isOwn ? styles.textBubbleRight : styles.textBubbleLeft,
             cornerStyle,
             { backgroundColor: textBg },
+            skin?.ink ? { borderWidth: 2, borderColor: skin.ink, boxShadow: `${isOwn ? -3 : 3}px 3px 0px ${skin.ink}`, marginBottom: 3 } : null,
             msg.failed && styles.dimmed,
           ]}
         >
@@ -1054,11 +1043,11 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
                         {part.text}
                       </Text>
                     ) : (
-                      withBigInlineEmoji(part.text, `${i}-${j}`)
+                      emojiText(part.text, 15.5, `${i}-${j}`)
                     ),
                   )
                 ) : (
-                  withBigInlineEmoji(seg.text, String(i))
+                  emojiText(seg.text, 15.5, String(i))
                 ),
               )}
             </Text>
@@ -1236,7 +1225,6 @@ const styles = themedStyles(() => StyleSheet.create({
    * padding is restored.
    */
   messageTextEmoji: { lineHeight: 23 },
-  inlineEmoji: { fontSize: 15.5 * INLINE_EMOJI_SCALE },
   messageTextComplex: {
     letterSpacing: 0,
     includeFontPadding: true,

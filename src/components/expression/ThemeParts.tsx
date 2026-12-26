@@ -9,6 +9,8 @@ import { chatPalette, type AppColors } from '../../context/ThemeContext';
 import { useColors } from '../../hooks/useColors';
 import { DEFAULT_WALLPAPER, type ThemeEntry, type WallpaperSettings } from '../../services/v2/expression';
 import { WALLPAPERS, resolveBackdrop } from '../../services/v2/wallpapers';
+import type { ChatSkin } from '../../services/v2/chatSkin';
+import ChatAwning from '../message/ChatAwning';
 import { haptic } from '../../ui';
 import { Bump, Press, SPRING } from '../../ui/motion';
 
@@ -21,6 +23,7 @@ export type LookView = {
   thumb: number | { uri: string } | null;
   bg: string; blur: number; dim: number; dark: boolean;
   incoming: string; incomingText: string; outgoing: string;
+  skin: ChatSkin | null;
 };
 
 export function viewLook(app: AppColors, isDark: boolean, themes: ThemeEntry[], themeId: number, uri: string | null = null, settings: WallpaperSettings = DEFAULT_WALLPAPER): LookView {
@@ -37,7 +40,8 @@ export function viewLook(app: AppColors, isDark: boolean, themes: ThemeEntry[], 
     thumb: WALLPAPERS.find(w => w.source === source)?.thumb ?? source,
     bg: b?.color ?? app.cardBg,
     blur: b?.blur ?? 0, dim: b?.dim ?? 0, dark: b?.dark ?? isDark,
-    incoming: c.bubbleIn, incomingText: c.textPrimary, outgoing: c.bubbleOut,
+    incoming: b ? c.surface : c.bubbleIn, incomingText: c.textPrimary, outgoing: c.bubbleOut,
+    skin: b?.skin ?? null,
   };
 }
 
@@ -57,10 +61,23 @@ export function Backdrop({ look, small }: { look: LookView; small?: boolean }) {
 }
 
 const SAYS: Record<number, string> = {
+  27: 'আজকের দিনটা কেমন গেল? 🍩', 28: 'ঘুম আসছে না, কথা বলবি? 🌙',
   2: 'চাঁদটা দেখেছিস? 🌕', 3: 'কক্সবাজার যাবি? 🌊', 5: 'সূর্যাস্তটা দেখ 🌅', 8: 'শাপলা তুলতে যাবি? 🌸', 24: 'পাহাড়ে যাবি? 🏔️', 22: 'আকাশ ভরা তারা ✨', 25: 'বিড়ালটা ঘুমাচ্ছে 🐱', 26: 'আয়, পাশে বস 🐾',
   6: 'শুভ নববর্ষ! 🎉', 7: 'ঈদ মোবারক 🌙', 9: 'বসন্ত এসে গেছে 🌼', 10: 'বৃষ্টি নামছে ☔', 11: 'শিউলি কুড়াতে যাবি?', 12: 'রাস্তাটা লাল হয়ে আছে 🌺',
   13: 'শরৎ এসে গেছে ☁️', 14: 'জোনাকি দেখতে আয় ✨', 15: 'বিজয়ের শুভেচ্ছা 🇧🇩', 19: 'এক কাপ চা হবে? ☕', 20: 'তোমার চিঠি পেয়েছি 💌', 21: 'তোকে মিস করছি ❤️',
 };
+
+/** The header colour the chat gets, behind the back button and title. */
+function LookBar({ look }: { look: LookView }) {
+  const insets = useSafeAreaInsets();
+  if (!look.skin) return null;
+  const { bar, line, ink, awning } = look.skin;
+  return (
+    <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: insets.top + 60, backgroundColor: bar, borderBottomWidth: ink ? 2 : StyleSheet.hairlineWidth, borderBottomColor: line }}>
+      {awning && ink ? <ChatAwning colors={awning} ink={ink} /> : null}
+    </View>
+  );
+}
 
 /** Three messages in the look's colours. They settle again each time `active` turns on or the colours change. */
 export function SampleChat({ look, themeId, active = true }: { look: LookView; themeId: number; active?: boolean }) {
@@ -72,12 +89,14 @@ export function SampleChat({ look, themeId, active = true }: { look: LookView; t
   }, [active, look.outgoing, look.incoming, s]);
   const left = useAnimatedStyle(() => ({ transform: [{ scale: s.value }, { translateX: (s.value - 1) * 160 }] }));
   const right = useAnimatedStyle(() => ({ transform: [{ scale: s.value }, { translateX: (1 - s.value) * 160 }] }));
+  const ink = look.skin?.ink;
+  const pop = (own: boolean) => (ink ? { borderWidth: 2, borderColor: ink, boxShadow: `${own ? -3 : 3}px 3px 0px ${ink}` } : null);
   const text = (color: string) => ({ fontSize: 15.5, lineHeight: 22, color });
   return (
     <View pointerEvents="none" style={styles.chat}>
-      <Animated.View style={[styles.bubble, styles.theirs, { backgroundColor: look.incoming }, left]}><Text style={text(look.incomingText)}>{SAYS[themeId] ?? 'বাবা খেয়েছিস?'}</Text></Animated.View>
-      <Animated.View style={[styles.bubble, styles.mine, { backgroundColor: look.outgoing }, right]}><Text style={text('#FFFFFF')}>{SAYS[themeId] ? 'কী সুন্দর! 🥰' : 'হ্যাঁ আম্মু 🥰'}</Text></Animated.View>
-      <Animated.View style={[styles.bubble, styles.mine, { backgroundColor: look.outgoing }, right]}><Text style={text('#FFFFFF')}>নতুন থিমটা কেমন?</Text></Animated.View>
+      <Animated.View style={[styles.bubble, styles.theirs, { backgroundColor: look.incoming }, pop(false), left]}><Text style={text(look.incomingText)}>{SAYS[themeId] ?? 'বাবা খেয়েছিস?'}</Text></Animated.View>
+      <Animated.View style={[styles.bubble, styles.mine, { backgroundColor: look.outgoing }, pop(true), right]}><Text style={text('#FFFFFF')}>{SAYS[themeId] ? 'কী সুন্দর! 🥰' : 'হ্যাঁ আম্মু 🥰'}</Text></Animated.View>
+      <Animated.View style={[styles.bubble, styles.mine, { backgroundColor: look.outgoing }, pop(true), right]}><Text style={text('#FFFFFF')}>নতুন থিমটা কেমন?</Text></Animated.View>
     </View>
   );
 }
@@ -135,6 +154,8 @@ const Tile = memo(function Tile({ item, on, current, bubbles, onPick }: { item: 
           <Backdrop look={item.look} small />
           {bubbles ? (
             <>
+              {item.look.skin ? <View style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 15, backgroundColor: item.look.skin.bar }} /> : null}
+              {item.look.skin ? <View style={{ position: 'absolute', bottom: 0, left: 0, right: 0, height: 12, backgroundColor: item.look.skin.foot }} /> : null}
               <View style={[styles.mini, { alignSelf: 'flex-start', width: '58%', backgroundColor: item.look.incoming }]} />
               <View style={[styles.mini, { alignSelf: 'flex-end', width: '52%', backgroundColor: item.look.outgoing }]} />
               <View style={[styles.mini, { alignSelf: 'flex-end', width: '38%', backgroundColor: item.look.outgoing }]} />
@@ -206,6 +227,7 @@ export function ThemePager({ items, value, themeIdOf, onChange }: { items: Strip
       renderItem={({ item }) => (
         <View style={{ width, height: '100%' }} accessible accessibilityLabel={`Preview of the ${item.name} theme`}>
           <Backdrop look={item.look} />
+          <LookBar look={item.look} />
           <SampleChat look={item.look} themeId={themeIdOf(item.id)} active={item.id === value} />
         </View>
       )}

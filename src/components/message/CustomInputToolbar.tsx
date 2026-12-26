@@ -197,7 +197,7 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
     isOldChat,
     refreshMessages,
   } = useInbox();
-  const { colors, isDark } = useAppTheme();
+  const { colors, isDark, skin } = useAppTheme();
   const [showAttach, setShowAttach] = useState(false);
   const [showPoll, setShowPoll] = useState(false);
   const [showLocation, setShowLocation] = useState(false);
@@ -355,7 +355,7 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
           paddingBottom: Math.max(8, bottomPadding),
           // Solid also over a wallpaper: a picture behind the icons makes them hard to see.
           backgroundColor: colors.cardBg,
-          borderTopWidth: StyleSheet.hairlineWidth,
+          borderTopWidth: skin?.ink ? 2 : StyleSheet.hairlineWidth,
           borderTopColor: colors.hairline,
         },
       ]}
@@ -426,7 +426,8 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
           style={[
             styles.inputWrapper,
             {
-              backgroundColor: isDark ? colors.surface2 : colors.surface,
+              backgroundColor: skin?.field ?? (isDark ? colors.surface2 : colors.surface),
+              ...(skin?.ink ? { borderWidth: 2, borderColor: skin.ink } : null),
               minHeight: Math.max(40, composerHeight + 4),
             },
           ]}
@@ -496,7 +497,7 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
           <Pop style={styles.sendPop}>
           <Press
             scale={0.82}
-            style={styles.sendCircle}
+            style={[styles.sendCircle, skin && { backgroundColor: skin.send }, skin?.ink ? { borderWidth: 2, borderColor: skin.ink } : null]}
             onPress={handleSendPress}
             onLongPress={() => {
               const t = textRef.current.trim();
@@ -667,14 +668,16 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
 
 /** A wallpaper turns grey surfaces white to stand out on the picture. This bar is solid, so it needs the greys back. */
 const ToolbarOnSolid: React.FC<CustomInputToolbarProps> = props => {
-  const { colors, isDark, overPicture } = useAppTheme();
+  const { colors, isDark, overPicture, skin } = useAppTheme();
   const solid = useMemo(() => {
     if (!overPicture) return colors;
     const { surface, surface2 } = isDark ? darkColors : lightColors;
-    return { ...colors, surface, surface2 };
-  }, [colors, isDark, overPicture]);
+    if (!skin) return { ...colors, surface, surface2 };
+    // The theme's own bar: its tint, its icons.
+    return { ...colors, surface: skin.field, surface2: isDark ? surface2 : skin.field, cardBg: skin.foot, hairline: skin.line, primary: skin.accent };
+  }, [colors, isDark, overPicture, skin]);
   return (
-    <ChatPaletteProvider colors={solid} isDark={isDark} overPicture={false}>
+    <ChatPaletteProvider colors={solid} isDark={isDark} overPicture={false} skin={skin}>
       <CustomInputToolbar {...props} />
     </ChatPaletteProvider>
   );

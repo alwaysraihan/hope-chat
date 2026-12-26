@@ -131,7 +131,7 @@ const WordEffectsScreen: React.FC<Props> = ({ navigation }) => {
         <View style={{ backgroundColor: c.cardBg, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingTop: 14, paddingBottom: 24 }}>
             <SheetHandle style={{ marginBottom: 12 }} />
             <Text style={{ fontSize: 17, fontWeight: '700', color: c.textPrimary, textAlign: 'center', marginBottom: 10 }} accessibilityRole="header">Pick an emoji</Text>
-            <EmojiPanel hideTone height={380} onPick={e => { pickEmoji(e); setShowPicker(false); setTimeout(() => wordRef.current?.focus(), 150); }} />
+            <EmojiPanel height={380} onPick={e => { pickEmoji(e); setShowPicker(false); setTimeout(() => wordRef.current?.focus(), 150); }} />
         </View>
       </SheetModal>
       <WordEffectPreview preset={playing} visible={!!playing} onClose={() => setPlaying(null)} onTurnOff={id => togglePreset(id, false)} />
