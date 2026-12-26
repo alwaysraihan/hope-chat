@@ -35,6 +35,7 @@ import { clearSearchIndex } from './search/searchIndexStore';
 import { syncNotificationSharedStore } from './notifications/notificationShared';
 import { forgetConversation } from './notifications/conversationStyle';
 import { clearAllE2eeData } from './e2ee/sessionStore';
+import { clearMediaCache } from './media/mediaCache';
 import { clearGeocodeCache } from './geocode';
 import { clearSharedPlaces } from './location/recentPlaces';
 import { clearPeerIdentities } from './e2ee/safetyNumber';
@@ -144,6 +145,7 @@ export function performLogout(
   //     a shared device would undo the point of encrypting them.
   clearAllE2eeData();
   void clearEncryptedMedia();
+  void clearMediaCache(); // friends' story videos
   clearGeocodeCache();
   clearSharedPlaces();
   clearPeerIdentities();

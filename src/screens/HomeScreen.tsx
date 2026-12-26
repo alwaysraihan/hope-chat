@@ -46,9 +46,12 @@ import { CompositeScreenProps } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useChats, RELOAD_CHAT_LIST_EVENT } from '../context/ChatsContext';
 import type { ConversationSummary } from '../context/ChatsContext';
-import { useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect, useIsFocused } from '@react-navigation/native';
 import FastImage from '@d11/react-native-fast-image';
 import { setStoryFeedRings, type StoryRing } from '../data/storyFeedCache';
+import { preloadRings } from '../services/story/storyPreload';
+import { onWifi } from '../services/v2/interactive';
+import { warmExpression } from '../services/v2/expressionWarm';
 import { fetchMyFriendsOrThrow, type HopenityFriend } from '../services/friendsService';
 import { storyRingsFromConversations } from '../services/story/buildStoryRings';
 import { fetchStoryFeed } from '../services/story/storyApi';
@@ -401,6 +404,18 @@ const HomeScreen: React.FC<Props> = ({ navigation, route }) => {
     () => storyRings.filter(r => !isMyRing(r)),
     [storyRings, isMyRing],
   );
+
+  const isScreenFocused = useIsFocused();
+  // Once the chat list has settled: the first stories, and the stickers and GIFs this person uses.
+  useEffect(() => {
+    if (!isScreenFocused || listLoading) return undefined;
+    onWifi(); // starts asking, so the answer is there in time
+    const timer = setTimeout(() => {
+      preloadRings(friendsRings);
+      void warmExpression().catch(() => undefined);
+    }, 2000);
+    return () => clearTimeout(timer);
+  }, [friendsRings, isScreenFocused, listLoading]);
 
   /** Your own active story, if you have one — drives whether the "Your story"
    * tile opens the viewer (Hopenity's pattern: tap avatar = view, tap the +

@@ -26,7 +26,7 @@ type HeaderProps = {
   chips: HeaderChip[];
   /** Opens Hope, the AI agent that sits at the end of the search bar. */
   onHope?: () => void;
-  /** The chat list is refreshing: the wordmark plays its sweep. */
+  /** The chat list is refreshing: the wordmark may play its sweep (the first time, then rarely). */
   refreshing?: boolean;
   onWordmarkPress?: () => void;
 };

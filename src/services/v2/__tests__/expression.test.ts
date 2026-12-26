@@ -16,7 +16,7 @@ const lastUrl = () => fetchMock.mock.calls[fetchMock.mock.calls.length - 1][0] a
 const lastInit = () => fetchMock.mock.calls[fetchMock.mock.calls.length - 1][1] as any;
 beforeEach(() => { fetchMock.mockReset(); mocks = false; });
 
-import { fetchGifs, getInstalledPackIds, getStickerPacks, mapGif, mapStickerPack, prefsFromServer, prefsToServer, refreshStickers, DEFAULT_EXPRESSION_PREFS, setPackInstalled } from '../expression';
+import { fetchGifs, loadGifs, savedGifs, getInstalledPackIds, getStickerPacks, mapGif, mapStickerPack, prefsFromServer, prefsToServer, refreshStickers, DEFAULT_EXPRESSION_PREFS, setPackInstalled } from '../expression';
 
 const pic = { url: 'https://cdn.hopenity.com/stickers/1/a.png' };
 it('maps a sticker pack: our own pictures, no words, nothing from another host, and no pack meant for stories', () => {
@@ -72,4 +72,20 @@ it('prefs round trip with the server shape', () => {
   expect(body.wordEffects.love).toBe(false);
   expect(body.wordEffects.eid).toBe(true);
   expect(prefsFromServer({ bigEmoji: false, gifWifiOnly: 'x', wordEffects: { love: true, eid: false } })).toEqual({ bigEmoji: false, wordEffectsOff: ['eid'] });
+});
+
+it('shows the last trending GIFs at once and asks the server only once', async () => {
+  reply(200, { items: [{ id: 'g', url: 'https://media.giphy.com/media/a/giphy.gif', width: 2, height: 1 }], nextCursor: '24' });
+  const calls = fetchMock.mock.calls.length;
+  const [a, b] = await Promise.all([loadGifs(''), loadGifs('')]);
+  expect(a).toBe(b);
+  expect(savedGifs('')?.items).toHaveLength(1);
+  expect((await loadGifs('')).next).toBe('24');
+  expect(fetchMock.mock.calls.length).toBe(calls + 1);
+  // The next run of the app: the GIF tab and its GIFs are there before the server has answered.
+  jest.isolateModules(() => {
+    const again = require('../expression') as typeof import('../expression');
+    expect(again.gifsAvailable()).toBe(true);
+    expect(again.savedGifs('')?.items).toHaveLength(1);
+  });
 });

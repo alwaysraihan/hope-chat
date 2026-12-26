@@ -67,6 +67,7 @@ import { StoryMusic, type StoryMusicHandle } from './StoryMusic';
 import { StoryReplyBar } from './StoryReplyBar';
 import { StoryScrim } from './StoryScrim';
 import { StoryVideo } from './StoryVideo';
+import { AHEAD, preloadStories } from '../../../services/story/storyPreload';
 import { StoryPostEmbed } from './StoryPostEmbed';
 import { useT } from '../../../hooks/useT';
 import { openHopenityPost } from '../../../services/hopenityLinking';
@@ -474,6 +475,13 @@ const StoryComponent: React.FC<StoryProp> = ({
       ].filter((uri): uri is string => !!uri)
     ),
   ];
+  // The next five stories, on into the next people, are fetched while this one plays.
+  useEffect(() => {
+    if (!opened || !contentReady) return;
+    const ahead = stableStories.slice(currentStoryIndex + 1);
+    for (let g = currentGroupIndex + 1; ahead.length < AHEAD && g < orderedGroups.length; g++) ahead.push(...mapApiStoriesToComponent(orderedGroups[g]));
+    preloadStories(ahead.slice(0, AHEAD).map(s => ({ still: stillOf(s), video: s.type === 'video' ? s.video?.uri : null, music: s.musicUrl })));
+  }, [opened, contentReady, stableStories, currentStoryIndex, currentGroupIndex, orderedGroups]);
   const onStillLoaded = useCallback((uri: string) => {
     setLoadedStills((prev) => (prev.has(uri) ? prev : new Set(prev).add(uri)));
   }, []);

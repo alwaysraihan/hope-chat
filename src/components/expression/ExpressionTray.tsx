@@ -4,7 +4,7 @@ import { useColors } from '../../hooks/useColors';
 import EmojiPanel from './EmojiPanel';
 import GifPanel from './GifPanel';
 import StickerPanel, { type StickerChoice } from './StickerPanel';
-import { fetchGifs, getStickerPacks, gifsAvailable, refreshStickers, type GifInfo } from '../../services/v2/expression';
+import { getStickerPacks, gifsAvailable, loadGifs, markGifsUsed, refreshStickers, type GifInfo } from '../../services/v2/expression';
 
 type Props = {
   onEmoji: (e: string) => void;
@@ -25,7 +25,7 @@ export default function ExpressionTray({ onEmoji, onSticker, onGif, onOpenStore,
   // Ask the server what exists, then show only the tabs that work.
   useEffect(() => {
     let live = true;
-    Promise.all([refreshStickers(), fetchGifs('')]).then(() => { if (live) setTabs(liveTabs()); });
+    Promise.all([refreshStickers(), loadGifs('')]).then(() => { if (live) setTabs(liveTabs()); });
     return () => { live = false; };
   }, []);
   const [tab, setTab] = useState<(typeof TABS)[number]>(initial);
@@ -39,7 +39,7 @@ export default function ExpressionTray({ onEmoji, onSticker, onGif, onOpenStore,
         ))}
       </View> : null}
       {tab === 'Stickers' ? <StickerPanel onPick={onSticker} onOpenStore={onOpenStore} height={height} /> : null}
-      {tab === 'GIFs' ? <GifPanel onPick={onGif} height={height} /> : null}
+      {tab === 'GIFs' ? <GifPanel onPick={g => { markGifsUsed(); onGif(g); }} height={height} /> : null}
       {tab === 'Emoji' ? <EmojiPanel onPick={onEmoji} height={height} /> : null}
     </View>
   );

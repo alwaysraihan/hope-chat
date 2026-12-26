@@ -6,9 +6,10 @@
  * Android draws it on a texture, not the default surface: a surface cannot turn, shrink or fade with the story
  * (it stayed flat and lagged behind while the cube turned and while the viewer closed).
  */
-import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import Video, { type VideoRef, ViewType } from 'react-native-video';
+import { cachedMedia, dropMedia } from '../../../services/media/mediaCache';
 
 interface Props {
   uri: string;
@@ -40,6 +41,9 @@ export const StoryVideo = memo(
       const timer = setTimeout(() => setStage(2), 200);
       return () => clearTimeout(timer);
     }, [stage]);
+    // The copy on this phone when there is one. Chosen once, so a download that ends now does not restart the video.
+    const [streamed, setStreamed] = useState(false);
+    const source = useMemo(() => ({ uri: streamed ? uri : cachedMedia(uri), bufferConfig: BUFFER }), [uri, streamed]);
     const durationRef = useRef<number | null>(null);
     const doneRef = useRef(false);
     const ready = useCallback(
@@ -58,7 +62,7 @@ export const StoryVideo = memo(
         {canLoad && uri ? (
           <Video
             ref={videoRef}
-            source={{ uri, bufferConfig: BUFFER }}
+            source={source}
             viewType={ViewType.TEXTURE}
             resizeMode="contain"
             style={stage ? StyleSheet.absoluteFill : styles.hidden}
@@ -80,7 +84,11 @@ export const StoryVideo = memo(
               if (t > 0.15) ready(durationRef.current);
               onTime?.(t);
             }}
-            onError={() => ready(null)}
+            onError={() => {
+              if (source.uri === uri) return ready(null);
+              dropMedia(uri);
+              setStreamed(true);
+            }}
           />
         ) : null}
       </View>

@@ -437,8 +437,49 @@ export function mapGif(x: any, i = 0): GifInfo | null {
 }
 
 let gifsLive = false;
-/** True once the server's GIF proxy answered. Without it there is no GIF tab. */
-export const gifsAvailable = (): boolean => gifsLive;
+/** True once the server's GIF proxy answered, on this run or an earlier one. Without it there is no GIF tab. */
+export const gifsAvailable = (): boolean => gifsLive || store().getString('gifsLive') === '1' || !!savedGifs('');
+
+type GifPage = { items: GifInfo[]; next?: string };
+const GIF_FRESH_MS = 10 * 60_000;
+const GIF_KEEP_MS = 24 * 3600_000;
+const gifPages = new Map<string, GifPage & { at: number }>();
+const gifAsks = new Map<string, Promise<GifPage & { available: boolean }>>();
+
+/** The first page from earlier, to show at once. The trending page is kept on the phone for a day. */
+export function savedGifs(query: string): (GifPage & { at: number }) | null {
+  const q = query.trim();
+  let page = gifPages.get(q);
+  if (!page && !q) {
+    try { page = JSON.parse(store().getString('gifTrending') ?? 'null') ?? undefined; } catch { page = undefined; }
+    if (page) gifPages.set('', page);
+  }
+  return page?.items?.length && Date.now() - page.at < GIF_KEEP_MS ? page : null;
+}
+
+/** First page: from a moment ago when there is one, else from the server. Two askers share one request. */
+export function loadGifs(query: string): Promise<GifPage & { available: boolean }> {
+  const q = query.trim();
+  const saved = savedGifs(q);
+  if (saved && Date.now() - saved.at < GIF_FRESH_MS) return Promise.resolve({ available: true, items: saved.items, next: saved.next });
+  const asked = gifAsks.get(q);
+  if (asked) return asked;
+  const ask = fetchGifs(q).then(r => {
+    if (r.available && r.items.length) {
+      const page = { items: r.items, next: r.next, at: Date.now() };
+      if (gifPages.size > 30) gifPages.clear();
+      gifPages.set(q, page);
+      if (!q) try { store().set('gifTrending', JSON.stringify(page)); store().set('gifsLive', '1'); } catch { /* a nicety */ }
+    }
+    return r;
+  }).finally(() => gifAsks.delete(q));
+  gifAsks.set(q, ask);
+  return ask;
+}
+
+/** Has this person sent a GIF? Then GIFs are loaded early. */
+export const gifsUsed = (): boolean => store().getString('gifsUsed') === '1';
+export const markGifsUsed = (): void => { try { store().set('gifsUsed', '1'); } catch { /* a nicety */ } };
 
 /**
  * GET /api/v2/gifs/search?q= (or /trending when the query is empty). The server proxies the provider and never
