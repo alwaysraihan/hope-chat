@@ -1,7 +1,6 @@
 import type { AppLanguage } from '../services/chatPrefs';
 
 const en = {
-  title: 'QR Code', mine: 'My Code', scan: 'Scan',
   myCode: 'My QR Code', myCodeSub: 'Let people scan it to chat with you', scanCode: 'Scan QR',
   onCard: 'Scan to chat with me on HopeChat',
   note: 'Anyone with this code can message you.',
@@ -17,7 +16,6 @@ const en = {
 export type QrCopy = { [K in keyof typeof en]: string };
 
 const bn: QrCopy = {
-  title: 'কিউআর কোড', mine: 'আমার কোড', scan: 'স্ক্যান',
   myCode: 'আমার কিউআর কোড', myCodeSub: 'স্ক্যান করে যে কেউ আপনার সঙ্গে চ্যাট করতে পারবে', scanCode: 'কিউআর স্ক্যান',
   onCard: 'HopeChat-এ আমার সঙ্গে চ্যাট করতে স্ক্যান করুন',
   note: 'এই কোড যার কাছে থাকবে, সে আপনাকে মেসেজ দিতে পারবে।',
