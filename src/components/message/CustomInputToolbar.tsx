@@ -8,7 +8,6 @@ import {
   Pressable,
   Text,
   Animated,
-  TextInput,
   TextInputProps,
 } from 'react-native';
 import {
@@ -26,12 +25,14 @@ import {
 } from 'react-native-gifted-chat';
 import FastImage from '@d11/react-native-fast-image';
 
+import MessageField, { type MessageFieldHandle } from './MessageField';
 import VoiceRecorder, { useHoldToRecord } from './VoiceRecorder';
 import ExpressionTray from '../expression/ExpressionTray';
 import QuickRepliesBar from '../interactive/QuickRepliesBar';
 import EmojiGlyph from '../emoji/EmojiGlyph';
 import ReactionPicker from '../expression/ReactionPicker';
 import { setConvAppearance } from '../../services/chatPrefs';
+import { haptic } from '../../ui/haptics';
 import { Pop, Press, Turned } from '../../ui/motion';
 import AttachSheet from './v2/AttachSheet';
 import PollComposer from '../interactive/PollComposer';
@@ -62,7 +63,6 @@ type CustomInputToolbarProps = InputToolbarProps<IMessage> & {
   /** Shop chats only: adds Products and Cart to the attach sheet. */
   shopChat?: boolean;
   shopId?: string;
-  text?: string;
   textInputProps?: TextInputProps;
   onSend?: (
     messages: Partial<IMessage> | Partial<IMessage>[],
@@ -196,6 +196,7 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
     sealOutgoing,
     isOldChat,
     refreshMessages,
+    setText: notifyTyping,
   } = useInbox();
   const { colors, isDark, overPicture: glass } = useAppTheme();
   const [showAttach, setShowAttach] = useState(false);
@@ -239,24 +240,37 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
 
   const replyHeight = useRef(new Animated.Value(0)).current;
 
-  const appendEmoji = (emoji: string) => {
-    // Same two sources as `hasText` below, and for the same reason: props.text
-    // can be undefined depending on how the toolbar is rendered. Trusting it
-    // alone meant an emoji tap REPLACED everything already typed with just the
-    // emoji, because `current` fell back to ''.
-    const current = props.text ?? '';
-    props.textInputProps?.onChangeText?.(current + emoji);
-  };
+  // The field owns the text. What is kept here changes only when the bar itself has to look different.
+  const field = useRef<MessageFieldHandle>(null);
+  const textRef = useRef('');
+  const [hasText, setHasText] = useState(false);
+  /** Groups: the "@ra" being typed. */
+  const [mentionQuery, setMentionQuery] = useState<string | null>(null);
+  const canMention = mentionCandidates.length > 0;
+  const onText = useCallback((t: string) => {
+    textRef.current = t;
+    setHasText(t.trim() !== '');
+    setMentionQuery(canMention ? activeMentionQuery(t) : null);
+    if (!t) setComposerHeight(MIN_COMPOSER_HEIGHT);
+    notifyTyping(t);
+  }, [canMention, notifyTyping]);
+  const putText = useCallback((t: string) => field.current?.set(t), []);
+  const onHeight = useCallback((h: number) => {
+    setComposerHeight(Math.max(MIN_COMPOSER_HEIGHT, Math.min(MAX_COMPOSER_HEIGHT, h)));
+  }, []);
+  // The keyboard takes the tray's place.
+  const onFieldFocus = useCallback(() => setShowEmojiPicker(false), []);
+  // `flex: 0`: the field's own box is what stretches.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const fieldStyle = useMemo(() => [styles.input, styles.composerInput, { flex: 0 }], [colors]);
 
   // Entering edit mode: put the message's current text in the composer.
   // (Nothing else did — the edit bar appeared over an empty input.)
   const editingId = editingMessage?._id;
   const editingText = editingMessage?.text;
-  const onChangeTextRef = useRef(props.textInputProps?.onChangeText);
-  onChangeTextRef.current = props.textInputProps?.onChangeText;
   useEffect(() => {
     if (editingId == null) return;
-    onChangeTextRef.current?.(editingText ?? '');
+    putText(editingText ?? '');
     // Only when the edit target changes, not on every keystroke.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editingId]);
@@ -265,18 +279,18 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
   // animated opacity + `pointerEvents` that follow its `text` prop, so a tap that
   // landed while that was a frame behind did nothing — "have to press send
   // several times".
-  const textRef = useRef('');
-  textRef.current = props.text ?? '';
   const onSendRef = useRef(props.onSend);
   onSendRef.current = props.onSend;
   /**
    * Send and the quick-reaction button share one spot: the moment a send clears
    * the text, Send turns into 👍. A quick double tap therefore sent the message
    * AND a 👍, and two taps landing before the clear re-rendered sent the message
-   * twice. One send per short window, and the text ref is cleared synchronously
-   * so a second tap in the same frame finds nothing to send.
+   * twice. So the reaction waits a moment after any send, and the text is cleared
+   * at once, so a second tap finds nothing to send. New words never wait: someone
+   * quick may well send two short messages within that moment.
    */
   const lastSendAtRef = useRef(0);
+  const lastSentRef = useRef('');
   const SEND_GUARD_MS = 700;
   const claimSend = useCallback(() => {
     const now = Date.now();
@@ -286,10 +300,13 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
   }, []);
   const handleSendPress = useCallback(() => {
     const t = textRef.current.trim();
-    if (!t || !claimSend()) return;
-    textRef.current = '';
+    // The same words again at once: the keyboard put back what was just sent.
+    if (!t || (t === lastSentRef.current && Date.now() - lastSendAtRef.current < SEND_GUARD_MS)) return;
+    lastSendAtRef.current = Date.now();
+    lastSentRef.current = t;
+    putText('');
     onSendRef.current?.({ text: t }, true);
-  }, [claimSend]);
+  }, [putText]);
   const handleQuickReactionPress = useCallback(() => {
     if (!claimSend()) return;
     onSendRef.current?.({ text: quickReaction || '👍' }, true);
@@ -300,17 +317,19 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
     if (claimSend()) onSendRef.current?.({ text: emoji }, true);
   };
 
-  // Collapse the composer back down once the text is cleared (e.g. after send)
-  useEffect(() => {
-    if (props.text) return;
-    setComposerHeight(MIN_COMPOSER_HEIGHT);
-  }, [props.text]);
+  /** Two taps on the empty message box: the same choice as holding the reaction button. */
+  const editing = !!editingMessage;
+  const openQuickReaction = useCallback(() => {
+    if (editing) return;
+    haptic('light');
+    Keyboard.dismiss();
+    setShowEmojiPicker(false);
+    setShowQuickReaction(true);
+  }, [editing]);
 
   const previewTarget = editingMessage ?? replyTo;
 
   // @mention picker (groups): typing "@ra" lists matching members.
-  const mentionQuery =
-    mentionCandidates.length > 0 ? activeMentionQuery(props.text ?? '') : null;
   const mentionMatches = React.useMemo(() => {
     if (mentionQuery == null) return [];
     const q = mentionQuery.toLowerCase();
@@ -319,7 +338,7 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
       .slice(0, 6);
   }, [mentionQuery, mentionCandidates]);
   const pickMention = (name: string) => {
-    props.textInputProps?.onChangeText?.(insertMention(props.text ?? '', name));
+    putText(insertMention(textRef.current, name));
   };
 
   // Animate reply / edit bar height
@@ -336,15 +355,9 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
 
   const handleCancelEdit = () => {
     cancelEdit();
-    props.textInputProps?.onChangeText?.('');
+    putText('');
   };
 
-  // props.text comes from GiftedChat's internal composer state. It can be
-  // undefined depending on how the toolbar is rendered, and when it was the ONLY
-  // source the Send button silently turned back into the thumbs-up while the
-  // user had text on screen. The context value is updated by
-  // onInputTextChanged, so it is a reliable second source.
-  const hasText = Boolean((props.text ?? '').trim());
   const bottomPadding = isKeyboardVisible ? 8 : bottom - 8;
 
   return (
@@ -372,7 +385,7 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
         <QuickRepliesBar
           onPick={text => {
             setShowQuick(false);
-            props.textInputProps?.onChangeText?.(text);
+            putText(text);
           }}
           onEdit={() => {
             setShowQuick(false);
@@ -431,32 +444,17 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
             },
           ]}
         >
-          <TextInput
-            {...props.textInputProps}
-            value={props.text}
-            onChangeText={props.textInputProps?.onChangeText}
-            onFocus={e => {
-              setShowEmojiPicker(false); // the keyboard takes the tray's place
-              props.textInputProps?.onFocus?.(e);
-            }}
-            style={[
-              styles.input,
-              styles.composerInput,
-              { color: colors.textPrimary },
-            ]}
-            placeholderTextColor={colors.textTertiary}
-            multiline
+          <MessageField
+            ref={field}
+            onText={onText}
+            onHeight={onHeight}
+            onFocus={onFieldFocus}
+            onDoubleTapEmpty={openQuickReaction}
+            editable={props.textInputProps?.editable}
             placeholder={props.textInputProps?.placeholder ?? 'Message'}
-            onContentSizeChange={e => {
-              const contentHeight =
-                e?.nativeEvent?.contentSize?.height ?? MIN_COMPOSER_HEIGHT;
-              setComposerHeight(
-                Math.max(
-                  MIN_COMPOSER_HEIGHT,
-                  Math.min(MAX_COMPOSER_HEIGHT, contentHeight),
-                ),
-              );
-            }}
+            placeholderColor={colors.textTertiary}
+            color={colors.textPrimary}
+            style={fieldStyle}
           />
           {!hasText && !editingMessage ? (
             <Press
@@ -564,7 +562,7 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
         <View style={[styles.tray, { marginBottom: -bottomPadding, paddingBottom: bottomPadding, backgroundColor: colors.cardBg }]}>
           <ExpressionTray
             height={isKeyboardVisible ? 190 : 330}
-            onEmoji={appendEmoji}
+            onEmoji={e => field.current?.insert(e)}
             onSticker={st => {
               if (claimSend()) onSendRef.current?.({ text: st.glyph }, false);
             }}
@@ -657,7 +655,7 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
             Toast.info('Could not schedule. You have too many scheduled messages.');
             return;
           }
-          props.textInputProps?.onChangeText?.('');
+          putText('');
           Toast.success('Scheduled. It sends from this phone at that time.');
         }}
       />

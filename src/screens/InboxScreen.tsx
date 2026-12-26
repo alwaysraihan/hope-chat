@@ -1090,6 +1090,7 @@ const InboxScreenInner: React.FC<
         // while characters were still on screen, and swapped the Send button
         // for the thumbs-up. Controlled throughout, driven by
         // onInputTextChanged below.
+        // The composer keeps its own text now (MessageField): typing never comes through GiftedChat.
         // GiftedChat stays UNCONTROLLED.
         //
         // Passing `text` made it controlled, but nothing in this app ever
