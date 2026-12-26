@@ -70,7 +70,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate, PKPushRegistryDelegate {
         "appName": "HopeChat",
         "supportsVideo": true,
         "includesCallsInRecents": true,
-        "ringtoneSound": "hc_ringtone.caf",
+        // No ringtoneSound: CallKit then plays the person's own ringtone.
       ])
       let registry = PKPushRegistry(queue: DispatchQueue.main)
       registry.delegate = self

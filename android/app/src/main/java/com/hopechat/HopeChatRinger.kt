@@ -5,13 +5,14 @@ import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaPlayer
+import android.media.RingtoneManager
 import android.os.Build
 import android.os.PowerManager
 import android.os.VibrationEffect
 import android.os.Vibrator
 
 /**
- * The one incoming ringtone of the process. A push can start it before React Native is running, and
+ * The one incoming ringtone of the process: the phone's own. A push can start it before React Native is running, and
  * the ring screen then finds it already playing. Main thread only.
  */
 object HopeChatRinger {
@@ -43,7 +44,8 @@ object HopeChatRinger {
     player =
       try {
         val session = audio(app)?.generateAudioSessionId() ?: 0
-        MediaPlayer.create(app, R.raw.hc_ringtone, attributes, session)?.apply {
+        (phoneRingtone(app, attributes, session)
+          ?: MediaPlayer.create(app, R.raw.hc_ringtone, attributes, session))?.apply {
           setWakeMode(app, PowerManager.PARTIAL_WAKE_LOCK)
           isLooping = true
           start()
@@ -99,6 +101,16 @@ object HopeChatRinger {
       /* a phone without a vibrator still rings */
     }
   }
+
+  /** The ringtone chosen in the phone's settings. Null when there is none or it cannot be read: a plain bell rings then. */
+  private fun phoneRingtone(app: Context, attributes: AudioAttributes, session: Int): MediaPlayer? =
+    try {
+      RingtoneManager.getActualDefaultRingtoneUri(app, RingtoneManager.TYPE_RINGTONE)?.let {
+        MediaPlayer.create(app, it, null, attributes, session)
+      }
+    } catch (_: Exception) {
+      null
+    }
 
   private fun ringAttributes(): AudioAttributes =
     AudioAttributes.Builder()

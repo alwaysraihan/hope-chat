@@ -32,7 +32,7 @@ static AVAudioPlayer *HopeChatLoopPlayer(NSString *name, float volume)
   return player;
 }
 
-/* CallKit plays its own copy of the ringtone for VoIP calls; never ring twice. */
+/* CallKit plays the person's own ringtone for VoIP calls; never ring twice. */
 static BOOL HopeChatCallKitIsRinging(void)
 {
   for (CXCall *call in hopeChatCallObserver.calls) {
@@ -62,6 +62,20 @@ static void HopeChatStopRingbackPlayer(void)
   hopeChatRingbackPlayer = nil;
 }
 
+/* Apps cannot play the person's own ringtone, so without CallKit this is a plain telephone bell. */
+static void HopeChatStartRingtonePlayer(void)
+{
+  if (hopeChatRingtonePlayer != nil || HopeChatCallKitIsRinging()) return;
+  AVAudioSession *session = [AVAudioSession sharedInstance];
+  // SoloAmbient follows the silent switch, like a ringtone.
+  if (![session.category isEqualToString:AVAudioSessionCategoryPlayAndRecord]) {
+    [session setCategory:AVAudioSessionCategorySoloAmbient error:nil];
+    [session setActive:YES error:nil];
+  }
+  hopeChatRingtonePlayer = HopeChatLoopPlayer(@"hc_ringtone", 1.0f);
+  [hopeChatRingtonePlayer play];
+}
+
 RCT_EXPORT_METHOD(startIncomingRingtone)
 {
   dispatch_async(dispatch_get_main_queue(), ^{
@@ -72,20 +86,12 @@ RCT_EXPORT_METHOD(startIncomingRingtone)
     hopeChatRingTimer = nil;
     HopeChatStopRingtonePlayer();
     // CallKit is not used in China (see AppDelegate).
-    if (hopeChatCallObserver == nil &&
-        [[NSUserDefaults standardUserDefaults] boolForKey:@"hc_callkit_allowed"]) {
+    BOOL callKit = [[NSUserDefaults standardUserDefaults] boolForKey:@"hc_callkit_allowed"];
+    if (hopeChatCallObserver == nil && callKit) {
       hopeChatCallObserver = [[CXCallObserver alloc] init];
     }
-    if (!HopeChatCallKitIsRinging()) {
-      AVAudioSession *session = [AVAudioSession sharedInstance];
-      // SoloAmbient follows the silent switch, like a ringtone.
-      if (![session.category isEqualToString:AVAudioSessionCategoryPlayAndRecord]) {
-        [session setCategory:AVAudioSessionCategorySoloAmbient error:nil];
-        [session setActive:YES error:nil];
-      }
-      hopeChatRingtonePlayer = HopeChatLoopPlayer(@"hc_ringtone", 1.0f);
-      [hopeChatRingtonePlayer play];
-    }
+    // With CallKit, its ring is usually a moment away: wait one round, so the bell does not cut into it.
+    if (!callKit) HopeChatStartRingtonePlayer();
     AudioServicesPlaySystemSound(kSystemSoundID_Vibrate);
     hopeChatRingTimer = [NSTimer scheduledTimerWithTimeInterval:2.2
                                                           repeats:YES
@@ -93,6 +99,8 @@ RCT_EXPORT_METHOD(startIncomingRingtone)
                                                               // The VoIP push can land after the socket invite.
                                                               if (HopeChatCallKitIsRinging()) {
                                                                 HopeChatStopRingtonePlayer();
+                                                              } else {
+                                                                HopeChatStartRingtonePlayer();
                                                               }
                                                               AudioServicesPlaySystemSound(kSystemSoundID_Vibrate);
                                                             }];
