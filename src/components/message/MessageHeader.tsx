@@ -9,10 +9,8 @@ import {
   ChevronLeft,
   MoreVertical,
   Lock,
-  BadgeCheck,
 } from 'lucide-react-native';
-import { useAppTheme, type AppColors } from '../../context/ThemeContext';
-import ChatAwning from './ChatAwning';
+import { useColors } from '../../hooks/useColors';
 import FastImage from '@d11/react-native-fast-image';
 
 interface MessageHeaderProps {
@@ -59,12 +57,7 @@ const MessageHeader: React.FC<MessageHeaderProps> = ({
   topInset = 0,
   glass = false,
 }) => {
-  const { colors: base, skin } = useAppTheme();
-  // A theme colours the whole bar, so everything on it takes one readable colour.
-  const colors = useMemo<AppColors>(
-    () => (skin ? { ...base, primary: skin.onBar, textPrimary: skin.onBar, textSecondary: skin.onBarSoft, success: skin.onBar, hairline: skin.line } : base),
-    [base, skin],
-  );
+  const colors = useColors();
   const styles = useMemo(() => stylesFor(colors), [colors]);
   const shortName = name.length <= 15;
 
@@ -79,8 +72,7 @@ const MessageHeader: React.FC<MessageHeaderProps> = ({
   ];
 
   return (
-    <View style={[styles.container, { paddingTop: topInset + 6, backgroundColor: skin?.bar ?? (glass ? colors.glass : colors.cardBg) }, skin?.ink ? styles.inked : null]}>
-      {skin?.awning && skin.ink ? <ChatAwning colors={skin.awning} ink={skin.ink} /> : null}
+    <View style={[styles.container, { paddingTop: topInset + 6, backgroundColor: glass ? colors.glass : colors.cardBg }]}>
       <Press
         scale={0.84}
         onPress={onBackPress}
@@ -110,7 +102,7 @@ const MessageHeader: React.FC<MessageHeaderProps> = ({
             >
               {name || 'Chat'}
             </Text>
-            {isVerified ? skin ? <BadgeCheck size={16} color={skin.bar} fill={skin.onBar} strokeWidth={2.2} style={styles.lockIcon} accessibilityLabel="Verified account" /> : <VerifiedBadge size={14} /> : null}
+            {isVerified ? <VerifiedBadge size={14} /> : null}
             {isEncrypted && !isVerified ? (
               <Lock size={11} color={colors.textSecondary} style={styles.lockIcon} />
             ) : null}
@@ -135,10 +127,10 @@ const MessageHeader: React.FC<MessageHeaderProps> = ({
             accessibilityRole="button"
             accessibilityLabel={joinCallKind === 'video' ? 'Join the video call' : 'Join the voice call'}
             onPress={onJoinCall}
-            style={[styles.joinBtn, skin && { backgroundColor: skin.onBar }]}
+            style={styles.joinBtn}
           >
-            {joinCallKind === 'video' ? <LucideVideo size={16} color={skin?.bar ?? '#FFFFFF'} /> : <Phone size={16} color={skin?.bar ?? '#FFFFFF'} />}
-            <Text style={[styles.joinText, skin && { color: skin.bar }]}>Join</Text>
+            {joinCallKind === 'video' ? <LucideVideo size={16} color="#FFFFFF" /> : <Phone size={16} color="#FFFFFF" />}
+            <Text style={styles.joinText}>Join</Text>
           </Press>
         ) : null}
         {(onJoinCall ? [] : callActions).map(({ Icon, label, onPress }, index) => (
@@ -166,7 +158,7 @@ const MessageHeader: React.FC<MessageHeaderProps> = ({
 
 export default React.memo(MessageHeader);
 
-const stylesFor = (colors: AppColors) =>
+const stylesFor = (colors: ReturnType<typeof useColors>) =>
   StyleSheet.create({
     container: {
       borderBottomWidth: StyleSheet.hairlineWidth,
@@ -177,7 +169,6 @@ const stylesFor = (colors: AppColors) =>
       alignItems: 'center',
       gap: 2,
     },
-    inked: { borderBottomWidth: 2, zIndex: 2 },
     profile: {
       flex: 1,
       flexDirection: 'row',

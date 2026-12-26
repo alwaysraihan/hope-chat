@@ -1,4 +1,3 @@
-import type { ChatSkin } from '../services/v2/chatSkin';
 import React, {
   createContext,
   useCallback,
@@ -139,8 +138,6 @@ type ThemeContextValue = {
   toggleDarkMode: () => void;
   /** Inside a chat with a wallpaper or theme: bars are see-through there. */
   overPicture?: boolean;
-  /** Inside a chat with a theme: the colours of its header and message bar. */
-  skin?: ChatSkin | null;
   /** Increments on every theme switch — use as key/dep to force re-computation of module-level StyleSheets. */
   themeVersion: number;
 };
@@ -219,9 +216,9 @@ export function chatPalette(app: AppColors, backdrop: { dark: boolean; bubbleOut
   const base = backdrop.dark ? darkColors : lightColors;
   return { ...base, ...extra, bubbleOut: backdrop.bubbleOut ?? base.bubbleOut };
 }
-export function ChatPaletteProvider({ colors, isDark, overPicture, skin = null, children }: { colors: AppColors; isDark: boolean; overPicture: boolean; skin?: ChatSkin | null; children: React.ReactNode }) {
+export function ChatPaletteProvider({ colors, isDark, overPicture, children }: { colors: AppColors; isDark: boolean; overPicture: boolean; children: React.ReactNode }) {
   const parent = useContext(ThemeContext);
-  const value = useMemo(() => ({ ...parent, colors, isDark, overPicture, skin }), [parent, colors, isDark, overPicture, skin]);
+  const value = useMemo(() => ({ ...parent, colors, isDark, overPicture }), [parent, colors, isDark, overPicture]);
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
 

@@ -327,7 +327,7 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
   const [previewType, setPreviewType] = useState<'image' | 'video'>('image');
   // A sender photo that fails to load shows their initial, never an empty circle.
   const [avatarFailedUri, setAvatarFailedUri] = useState<string | null>(null);
-  const { isDark, colors, overPicture, skin } = useAppTheme();
+  const { isDark, colors, overPicture } = useAppTheme();
   // Loose text over a wallpaper sits on a soft pill, so it reads on any picture.
   const pill = overPicture ? { backgroundColor: colors.glass, borderRadius: 10, overflow: 'hidden' as const } : null;
   const { lang } = useLanguage();
@@ -990,7 +990,6 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
             isOwn ? styles.textBubbleRight : styles.textBubbleLeft,
             cornerStyle,
             { backgroundColor: textBg },
-            skin?.ink ? { borderWidth: 2, borderColor: skin.ink, boxShadow: `${isOwn ? -3 : 3}px 3px 0px ${skin.ink}`, marginBottom: 3 } : null,
             msg.failed && styles.dimmed,
           ]}
         >

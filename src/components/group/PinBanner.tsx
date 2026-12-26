@@ -12,14 +12,14 @@ import { nextPinIndex, type Pin as PinT } from '../../services/v2/pinnedMessages
  * jumps to the message; the list button opens PinnedMessages.
  */
 export function PinBanner({ pins, onJump, onOpenList }: { pins: PinT[]; onJump: (messageId: string) => void; onOpenList: () => void }) {
-  const { colors: c, overPicture, skin } = useAppTheme();
+  const { colors: c, overPicture } = useAppTheme();
   const [i, setI] = useState(0);
   useEffect(() => { if (i >= pins.length) setI(0); }, [pins.length, i]);
   if (!pins.length) return null;
   const p = pins[Math.min(i, pins.length - 1)];
   const label = pins.length > 1 ? `Pinned message ${i + 1} of ${pins.length}` : 'Pinned message';
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: overPicture ? c.glass : c.cardBg, borderBottomWidth: 0.5, borderBottomColor: c.hairline, minHeight: 52, paddingTop: skin?.awning ? 18 : 0 }}>
+    <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: overPicture ? c.glass : c.cardBg, borderBottomWidth: 0.5, borderBottomColor: c.hairline, minHeight: 52 }}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`${label}. ${p.senderName}: ${visibleText(p.text)}. Double tap to go to the message`}

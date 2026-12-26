@@ -5,7 +5,7 @@ import { ChevronRight } from 'lucide-react-native';
 import { useColors } from '../../hooks/useColors';
 import { Button } from '../../ui';
 import { EFFECTS, type EffectDef, type EffectKey } from '../../services/v2/expression';
-import EffectPlayer, { EffectBubble } from './EffectPlayer';
+import EffectPlayer, { EffectBubble, EffectIcon } from './EffectPlayer';
 
 type Props = {
   visible: boolean;
@@ -39,7 +39,7 @@ export default function SendWithEffectSheet({ visible, text, audience = 'them', 
               <View style={{ marginHorizontal: 14, borderRadius: 18, backgroundColor: c.cardBg, overflow: 'hidden' }}>
                 {EFFECTS.map((e, i) => (
                   <Pressable key={e.key} onPress={() => choose(e)} accessibilityRole="button" accessibilityLabel={`${e.name}. ${e.blurb}`} style={{ minHeight: 62, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, gap: 12, borderTopWidth: i ? 0.5 : 0, borderTopColor: c.hairline }}>
-                    <Text style={{ fontSize: 26, width: 36, textAlign: 'center' }}>{e.emoji}</Text>
+                    <EffectIcon effect={e.key} size={40} />
                     <View style={{ flex: 1 }}>
                       <Text style={{ color: c.textPrimary, fontSize: 15.5, fontWeight: '600' }}>{e.name}</Text>
                       <Text style={{ color: c.textSecondary, fontSize: 13 }}>{e.blurb}</Text>

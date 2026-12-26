@@ -242,11 +242,11 @@ export type WordPreset = { id: string; emoji: string; title: string; blurb: stri
 
 /** Warm words that trigger a screen effect, matched on the device. */
 export const WORD_PRESETS: WordPreset[] = [
-  { id: 'birthday', emoji: '🎈', title: 'Happy birthday · শুভ জন্মদিন', blurb: 'Balloons rise', effect: 'balloons', words: ['happy birthday', 'শুভ জন্মদিন'] },
-  { id: 'eid', emoji: '🌙', title: 'Eid Mubarak · ঈদ মোবারক', blurb: 'Crescent and stars', effect: 'eid', words: ['eid mubarak', 'ঈদ মোবারক'] },
-  { id: 'congrats', emoji: '🎉', title: 'Congratulations · অভিনন্দন', blurb: 'Confetti', effect: 'confetti', words: ['congratulations', 'অভিনন্দন'] },
-  { id: 'boishakh', emoji: '🌸', title: 'Shubho Noboborsho · শুভ নববর্ষ', blurb: 'Petals fall', effect: 'petals', words: ['shubho noboborsho', 'শুভ নববর্ষ'] },
-  { id: 'love', emoji: '❤️', title: 'I love you · ভালোবাসি', blurb: 'Hearts. Off by default', effect: 'hearts', words: ['i love you', 'ভালোবাসি'] },
+  { id: 'birthday', emoji: '🎈', title: 'Happy birthday · শুভ জন্মদিন', blurb: 'Balloons float up', effect: 'balloons', words: ['happy birthday', 'শুভ জন্মদিন'] },
+  { id: 'eid', emoji: '🌙', title: 'Eid Mubarak · ঈদ মোবারক', blurb: 'Moon and lanterns', effect: 'eid', words: ['eid mubarak', 'ঈদ মোবারক'] },
+  { id: 'congrats', emoji: '🎉', title: 'Congratulations · অভিনন্দন', blurb: 'Party poppers', effect: 'confetti', words: ['congratulations', 'অভিনন্দন'] },
+  { id: 'boishakh', emoji: '🌸', title: 'Shubho Noboborsho · শুভ নববর্ষ', blurb: 'Petals and marigolds', effect: 'petals', words: ['shubho noboborsho', 'শুভ নববর্ষ'] },
+  { id: 'love', emoji: '❤️', title: 'I love you · ভালোবাসি', blurb: 'Hearts float up', effect: 'hearts', words: ['i love you', 'ভালোবাসি'] },
 ];
 
 /** The preset effect for a message, or null. Honours the master switch and per-phrase switches. */
@@ -274,9 +274,10 @@ const local = (id: number, group: ThemeGroup, name: string, wallpaper: string, b
  * in chats: move them here, never renumber them.
  */
 export const THEME_ORDER = [
-  1, 27, 28, 21, 2, 26, 22, 25, 14, 5, 3, 11, 4, 23, // Default, Pop, Neon, Love, Night, Cat Love, Space, Biral, Jonaki, Sunset, Ocean, Shiuli, Mint, City Night
+  1, 21, 2, 26, 22, 25, 14, 5, 3, 11, 4, 23, // Default, Love, Night, Cat Love, Space, Biral, Jonaki, Sunset, Ocean, Shiuli, Mint, City Night
   6, 7, 9, 15, // Boishakh, Eid, Falgun, Bijoy
   8, 19, 13, 12, 10, 24, 20, // Shapla, Cha Bagan, Kash Phul, Krishnachura, Monsoon, Mountains, Chithi
+  27, 28, // Pop, Neon
 ];
 
 /**
@@ -298,7 +299,7 @@ export function getThemeGallery(): ThemeEntry[] {
     local(7, 'Festival', 'Eid', 'eid', '#0F4A42', '#12805F', 'Golden lanterns over a quiet mosque.', { dark: true, celebrate: 'eid' }),
     local(9, 'Festival', 'Falgun', 'falgun', '#CDE3EA', '#B8330E', 'Palash in flower and a kokil singing.', { celebrate: 'petals' }),
     local(15, 'Festival', 'Bijoy', 'bijoy', '#0B6B47', '#C62839', 'The Martyrs’ Memorial and a red sun, still in the water.', { dark: true, celebrate: 'confetti' }),
-    local(27, 'Classic', 'Pop', 'pop', '#FFEAF3', '#6B4EE6', 'Sticker outlines, a striped awning and candy colours.', { celebrate: 'confetti' }),
+    local(27, 'Classic', 'Pop', 'pop', '#FFEAF3', '#6B4EE6', 'Hearts, stars and candy colours on pink.', { celebrate: 'confetti' }),
     local(28, 'Classic', 'Neon', 'neon', '#140A26', '#7A3FF2', 'Violet light in the dark, for late talks.', { dark: true }),
     local(21, 'Classic', 'Love', 'hearts', '#FFDCE8', '#FF4E8C', 'Hearts for the one you love.', { celebrate: 'hearts' }),
     local(26, 'Classic', 'Cat Love', 'cuddle', '#FFE9DC', '#FF4E8C', 'Two cats close together under bagan bilash.', { celebrate: 'hearts' }),

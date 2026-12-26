@@ -1,6 +1,5 @@
 import RNFS from 'react-native-fs';
 import { getChatAppearance, getConvAppearance, type ChatAppearance, type ConvAppearance } from '../chatPrefs';
-import { skinFor, type ChatSkin } from './chatSkin';
 import { getThemeGallery, getWallpaperSettings, type ThemeEntry, type WallpaperSettings } from './expression';
 
 /**
@@ -14,8 +13,6 @@ export type Wallpaper = { id: string; name: string; group: WallpaperGroup; dark:
 export const WALLPAPERS: Wallpaper[] = [
   { id: 'classic', name: 'Classic', group: 'Popular', dark: false, night: 'classic-dark', source: require('../../assets/wallpapers/classic.jpg'), thumb: require('../../assets/wallpapers/thumbs/classic.jpg') },
   { id: 'classic-dark', name: 'Classic Dark', group: 'Popular', dark: true, source: require('../../assets/wallpapers/classic-dark.jpg'), thumb: require('../../assets/wallpapers/thumbs/classic-dark.jpg') },
-  { id: 'pop', name: 'Pop', group: 'Popular', dark: false, source: require('../../assets/wallpapers/pop.jpg'), thumb: require('../../assets/wallpapers/thumbs/pop.jpg') },
-  { id: 'neon', name: 'Neon', group: 'Popular', dark: true, source: require('../../assets/wallpapers/neon.jpg'), thumb: require('../../assets/wallpapers/thumbs/neon.jpg') },
   { id: 'moon-cat', name: 'Moon Cat', group: 'Popular', dark: true, source: require('../../assets/wallpapers/moon-cat.jpg'), thumb: require('../../assets/wallpapers/thumbs/moon-cat.jpg') },
   { id: 'cuddle', name: 'Cat Love', group: 'Popular', dark: false, source: require('../../assets/wallpapers/cuddle.jpg'), thumb: require('../../assets/wallpapers/thumbs/cuddle.jpg') },
   { id: 'star-cats', name: 'Star Cats', group: 'Popular', dark: true, source: require('../../assets/wallpapers/star-cats.jpg'), thumb: require('../../assets/wallpapers/thumbs/star-cats.jpg') },
@@ -33,6 +30,8 @@ export const WALLPAPERS: Wallpaper[] = [
   { id: 'geo', name: 'Geometric', group: 'Popular', dark: false, source: require('../../assets/wallpapers/geo.jpg'), thumb: require('../../assets/wallpapers/thumbs/geo.jpg') },
   { id: 'graphite', name: 'Graphite', group: 'Popular', dark: true, source: require('../../assets/wallpapers/graphite.jpg'), thumb: require('../../assets/wallpapers/thumbs/graphite.jpg') },
   { id: 'black', name: 'Pure Black', group: 'Popular', dark: true, source: require('../../assets/wallpapers/black.jpg'), thumb: require('../../assets/wallpapers/thumbs/black.jpg') },
+  { id: 'pop', name: 'Pop', group: 'Popular', dark: false, source: require('../../assets/wallpapers/pop.jpg'), thumb: require('../../assets/wallpapers/thumbs/pop.jpg') },
+  { id: 'neon', name: 'Neon', group: 'Popular', dark: true, source: require('../../assets/wallpapers/neon.jpg'), thumb: require('../../assets/wallpapers/thumbs/neon.jpg') },
   { id: 'hoppi', name: 'Hoppi', group: 'HopeChat', dark: false, night: 'hoppi-night', source: require('../../assets/wallpapers/hoppi.jpg'), thumb: require('../../assets/wallpapers/thumbs/hoppi.jpg') },
   { id: 'hoppi-night', name: 'Hoppi Night', group: 'HopeChat', dark: true, source: require('../../assets/wallpapers/hoppi-night.jpg'), thumb: require('../../assets/wallpapers/thumbs/hoppi-night.jpg') },
   { id: 'chithi', name: 'Chithi', group: 'HopeChat', dark: false, source: require('../../assets/wallpapers/chithi.jpg'), thumb: require('../../assets/wallpapers/thumbs/chithi.jpg') },
@@ -108,8 +107,6 @@ export type ChatBackdrop = {
   dark: boolean;
   /** Colour of your own bubbles when the chat has a theme, else null. */
   bubbleOut: string | null;
-  /** Header and footer colours of the chat's theme, else null. */
-  skin: ChatSkin | null;
 };
 
 type Input = {
@@ -132,19 +129,18 @@ export function resolveBackdrop(i: Input): ChatBackdrop | null {
   const presetId = i.conv.themePresetId ?? (i.remotePreset || undefined) ?? i.global.themePresetId;
   const theme = i.themes.find(t => t.id === presetId && t.id !== 1) ?? null;
   const bubbleOut = theme?.outgoing ?? null;
-  const skin = (dark: boolean) => (theme ? skinFor(theme.id, theme.outgoing, dark) : null);
   const picture = (uri: string | null | undefined, wp: WallpaperSettings): ChatBackdrop | null => {
     const source = wallpaperSource(uri);
     if (source == null) return null;
     const own = builtInOf(uri);
     const dark = own?.dark ?? false;
-    if (own?.night && i.isDark) return { source: wallpaperById(own.night)!.source, color: null, blur: wp.blur, dim: pct(wp.dim), dark: true, bubbleOut, skin: skin(true) };
-    return { source, color: null, blur: wp.blur, dim: pct(wp.dim + (i.isDark && !dark ? wp.darkDim : 0)), dark: dark || i.isDark, bubbleOut, skin: skin(dark || i.isDark) };
+    if (own?.night && i.isDark) return { source: wallpaperById(own.night)!.source, color: null, blur: wp.blur, dim: pct(wp.dim), dark: true, bubbleOut };
+    return { source, color: null, blur: wp.blur, dim: pct(wp.dim + (i.isDark && !dark ? wp.darkDim : 0)), dark: dark || i.isDark, bubbleOut };
   };
   const colour = (wp: WallpaperSettings): ChatBackdrop | null => {
     if (!wp.color) return null;
     const dark = isDarkHex(wp.color);
-    return { source: null, color: wp.color, blur: 0, dim: pct(wp.dim + (i.isDark && !dark ? wp.darkDim : 0)), dark: dark || i.isDark, bubbleOut, skin: skin(dark || i.isDark) };
+    return { source: null, color: wp.color, blur: 0, dim: pct(wp.dim + (i.isDark && !dark ? wp.darkDim : 0)), dark: dark || i.isDark, bubbleOut };
   };
   const themed = (): ChatBackdrop | null =>
     theme?.wallpaper ? picture(builtInUri(theme.wallpaper), { color: null, blur: 0, dim: 0, darkDim: NIGHT_DIM }) : null;
