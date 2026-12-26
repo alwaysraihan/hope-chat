@@ -56,10 +56,12 @@ export function MyCode({ t, onScan }: { t: QrCopy; onScan: () => void }) {
         </View>
         <Image source={WORDMARK} style={s.mark} resizeMode="contain" accessibilityLabel="HopeChat" />
       </View>
-      <View style={s.actions}>
-        <Action label={t.scanCode} icon={ScanLine} onPress={onScan} />
+      <View style={[s.actions, { backgroundColor: c.cardBg }]}>
         <Action label={t.share} icon={Share2} onPress={share} busy={busy} />
+        <View style={[s.rule, { backgroundColor: c.hairline }]} />
         <Action label={t.copy} icon={Link2} onPress={copy} />
+        <View style={[s.rule, { backgroundColor: c.hairline }]} />
+        <Action label={t.scanCode} icon={ScanLine} onPress={onScan} />
       </View>
       <Text style={[s.note, { color: c.textSecondary }]}>{t.note}</Text>
     </ScrollView>
@@ -70,9 +72,7 @@ function Action({ label, icon: Icon, onPress, busy }: { label: string; icon: Luc
   const c = useColors();
   return (
     <Press scale={0.94} onPress={onPress} disabled={busy} accessibilityRole="button" accessibilityLabel={label} style={s.action}>
-      <View style={[s.circle, { backgroundColor: c.cardBg }]}>
-        {busy ? <ActivityIndicator color={c.textPrimary} /> : <Icon size={23} color={c.textPrimary} strokeWidth={2} />}
-      </View>
+      {busy ? <ActivityIndicator style={s.icon} color={c.primary} /> : <Icon size={24} color={c.primary} strokeWidth={2} />}
       <Text style={[s.label, { color: c.textPrimary }]} numberOfLines={1}>{label}</Text>
     </Press>
   );
@@ -90,10 +90,11 @@ const s = StyleSheet.create({
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 8 },
   name: { flexShrink: 1, fontSize: 23, fontWeight: '800', letterSpacing: -0.5, color: '#0E0F14' },
   caption: { marginTop: 3, marginBottom: 20, fontSize: 14, textAlign: 'center', color: '#5D6170' },
-  mark: { alignSelf: 'center', height: 30, width: 110, marginVertical: 15, tintColor: '#FFFFFF' },
-  actions: { flexDirection: 'row', justifyContent: 'center', gap: 14, marginTop: 26 },
-  action: { width: 92, alignItems: 'center' },
-  circle: { width: 58, height: 58, borderRadius: 29, alignItems: 'center', justifyContent: 'center' },
-  label: { marginTop: 8, fontSize: 13.5, fontWeight: '600' },
-  note: { marginTop: 22, fontSize: 13, lineHeight: 18, textAlign: 'center' },
+  mark: { alignSelf: 'center', height: 24, width: 88, marginTop: 13, marginBottom: 12, tintColor: '#FFFFFF' },
+  actions: { flexDirection: 'row', alignItems: 'center', marginTop: 14, borderRadius: 24 },
+  action: { flex: 1, height: 80, alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 4 },
+  rule: { width: StyleSheet.hairlineWidth, height: 36 },
+  icon: { width: 24, height: 24 },
+  label: { fontSize: 14, fontWeight: '600' },
+  note: { marginTop: 16, fontSize: 13, lineHeight: 18, textAlign: 'center' },
 });
