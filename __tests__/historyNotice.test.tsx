@@ -7,6 +7,8 @@ const mockGo = jest.fn();
 jest.mock('react-native-mmkv', () => ({ createMMKV: () => ({ getString: (k: string) => mockSaved.get(k), set: (k: string, v: string) => mockSaved.set(k, v) }) }));
 jest.mock('@react-navigation/native', () => ({ useNavigation: () => ({ navigate: mockGo }) }));
 jest.mock('lucide-react-native', () => new Proxy({}, { get: () => 'Icon' }));
+jest.mock('react-native-linear-gradient', () => 'LinearGradient');
+jest.mock('../src/ui/motion', () => ({ Press: 'Press' }));
 jest.mock('../src/context/ThemeContext', () => ({ useColors: () => ({}) }));
 jest.mock('../src/context/LanguageContext', () => ({ useLanguage: () => ({ lang: 'en' }) }));
 jest.mock('../src/services/e2ee/archive', () => ({ historyState: () => mockState, onHistoryState: () => () => {} }));
@@ -27,7 +29,7 @@ beforeEach(() => mockSaved.clear());
 it('asks for a backup code until there is one, without a way to close it', () => {
   expect(text(show('unset'))).toContain('Set up your backup code');
   expect(close(show('unset'))).toBeUndefined();
-  expect(text(show('device'))).toContain('only on your iPhones');
+  expect(text(show('device'))).toContain('Needed to open chats on other phones');
   expect(show('on').toJSON()).toBeNull();
   expect(show(null).toJSON()).toBeNull();
 });

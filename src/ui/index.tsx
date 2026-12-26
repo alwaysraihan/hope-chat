@@ -30,17 +30,15 @@ import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { IconTile } from './IconTile';
 import { Bump, Pop, Press, usePressValue } from './motion';
 import { haptic } from './haptics';
-import { BrandBar } from './BrandBar';
 
 export * from './tokens';
 export { IconTile } from './IconTile';
-export { BrandBar, BrandGlow } from './BrandBar';
 export { Press, Pop, Waves } from './motion';
 export { haptic } from './haptics';
 
 /* ─── Headers ─────────────────────────────────────────────────────────────── */
 
-/** Tab-root header: large white title on the pink bar, with an optional right slot. */
+/** Tab-root header: large title with an optional right slot. */
 export function LargeTitleHeader({
   title,
   right,
@@ -54,7 +52,7 @@ export function LargeTitleHeader({
   children?: React.ReactNode;
   /** See-through, for a tab that draws its own picture behind the title. */
   plain?: boolean;
-  /** Colour of the page under the pink bar, when it is not the usual one. */
+  /** Colour of the page, when it is not the usual one. */
   sheet?: string;
 }) {
   const c = useColors();
@@ -70,7 +68,7 @@ export function LargeTitleHeader({
       {children ? <View style={{ paddingTop: 8 }}>{children}</View> : null}
     </>
   );
-  return plain ? <View style={{ paddingTop: insets.top + 6 }}>{body}</View> : <BrandBar sheet={sheet}>{body}</BrandBar>;
+  return <View style={{ paddingTop: insets.top + 6, paddingBottom: plain ? 0 : 6, backgroundColor: plain ? 'transparent' : sheet ?? c.white }}>{body}</View>;
 }
 
 /**
@@ -422,7 +420,7 @@ export function Avatar({
   const initial = (name ?? '?').trim().charAt(0).toUpperCase() || '?';
   const bg = color ?? INITIAL_COLORS[(name ?? '').length % INITIAL_COLORS.length];
   const img = source ?? (shown ? { uri: shown } : undefined);
-  const round = square ? Math.round(size * 0.36) : size / 2;
+  const round = square ? Math.round(size * 0.28) : size / 2;
   const imgStyle = { width: size, height: size, borderRadius: round, backgroundColor: c.surface };
   const inner = !source && shown && /^https?:/i.test(shown) ? (
     // Remote photos come from the disk cache at once, without a fade or flicker.

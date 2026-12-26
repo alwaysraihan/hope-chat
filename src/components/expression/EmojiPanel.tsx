@@ -15,7 +15,7 @@ type Props = {
   onPick: (emoji: string) => void;
   height?: number | 'fill';
   /** Keep recents out of the list (e.g. while editing a slot). */
-  noRecents?: boolean;
+  noRecents?: boolean; /** Margins left and right of the panel, together. */ inset?: number;
 };
 
 const COLS = 7;
@@ -51,10 +51,10 @@ const Row = React.memo(({ items, cell, onPick }: { items: Cell[]; cell: number; 
 const recentEmoji = () => [...new Set(getExpressionPrefs().recents.map(e => e.replace(/[\u{1F3FB}-\u{1F3FF}]/gu, '')))];
 
 /** HopeChat's emoji: search in Bangla, English or romanised Bangla, what you used last, and one tab per group. */
-export default function EmojiPanel({ onPick, height = 300, noRecents }: Props) {
+export default function EmojiPanel({ onPick, height = 300, noRecents, inset = 0 }: Props) {
   const c = useColors();
   const bn = useLanguage().lang === 'bn';
-  const cell = Math.floor((useWindowDimensions().width - 16) / COLS);
+  const cell = Math.floor((useWindowDimensions().width - 16 - inset) / COLS);
   const [q, setQ] = useState('');
   const [recents, setRecents] = useState(recentEmoji);
   const hasRecents = !noRecents && recents.length > 0;

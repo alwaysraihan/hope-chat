@@ -9,7 +9,7 @@ import FastImage from '@d11/react-native-fast-image';
 // A rounded square, like the photos in the chat list: photo, a thin gap in the page colour, then the ring.
 const IMG_W = 56;
 const IMG_H = IMG_W;
-const IMG_R = 20;
+const IMG_R = 16;
 const RING_GAP = 2;
 const RING_BORDER = 2.5;
 const RING_W = IMG_W + (RING_GAP + RING_BORDER) * 2;

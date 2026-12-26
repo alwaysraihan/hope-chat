@@ -31,15 +31,16 @@ type HeaderProps = {
   onWordmarkPress?: () => void;
 };
 
-/** Height of the header under the status bar, open and folded. The list starts below the open one. */
-export const HEADER_OPEN = 158;
-const SEARCH = 52;
-/** The header has folded after this much scrolling. */
-const FOLD = 72;
+/** Height of the open header under the status bar. The list starts below it. */
+export const HEADER_HEIGHT = 154;
+/** The search field with its space above and below. */
+const SEARCH = 60;
+/** What stays of it when folded: air between the wordmark and the filters. */
+const FOLDED = 8;
 
 /**
- * Chats header. It floats over the list: clear at the top, and as the list moves up it turns to glass, the search
- * field folds into an icon and the wordmark steps back. The filters always stay in reach.
+ * Chats header. As the list moves up, the search field slides away and becomes an icon in the top row, and a frosted
+ * background fades in. The wordmark and the filters keep their size.
  */
 const Header = ({ scrollY, onSearch, onNewChat, onSwitchInbox, switchAvatar, chips, onHope, refreshing, onWordmarkPress }: HeaderProps) => {
   const c = useColors();
@@ -47,32 +48,26 @@ const Header = ({ scrollY, onSearch, onNewChat, onSwitchInbox, switchAvatar, chi
   const focused = useIsFocused();
   const nav = useNavigation<any>();
   const [folded, setFolded] = useState(false);
-  const p = useDerivedValue(() => interpolate(scrollY.value, [8, FOLD], [0, 1], Extrapolation.CLAMP));
+  const p = useDerivedValue(() => interpolate(scrollY.value, [6, 6 + SEARCH - FOLDED], [0, 1], Extrapolation.CLAMP));
   useAnimatedReaction(() => p.value > 0.6, (now, was) => { if (now !== was) runOnJS(setFolded)(now); });
-
-  const glass = useAnimatedStyle(() => ({ opacity: interpolate(p.value, [0, 0.5], [0, 1], Extrapolation.CLAMP) }));
-  const search = useAnimatedStyle(() => ({
-    height: SEARCH * (1 - p.value),
-    opacity: interpolate(p.value, [0, 0.6], [1, 0], Extrapolation.CLAMP),
-    transform: [{ scale: 1 - 0.06 * p.value }],
-  }));
-  const mark = useAnimatedStyle(() => ({ transform: [{ scale: 1 - 0.14 * p.value }] }));
+  const search = useAnimatedStyle(() => ({ height: SEARCH - (SEARCH - FOLDED) * p.value, opacity: interpolate(p.value, [0, 0.7], [1, 0], Extrapolation.CLAMP) }));
   const lens = useAnimatedStyle(() => ({
     width: 44 * interpolate(p.value, [0.4, 1], [0, 1], Extrapolation.CLAMP),
     opacity: interpolate(p.value, [0.5, 1], [0, 1], Extrapolation.CLAMP),
   }));
+  const glass = useAnimatedStyle(() => ({ opacity: interpolate(scrollY.value, [0, 20], [0, 1], Extrapolation.CLAMP) }));
   return (
-    <View style={[styles.bar, { paddingTop: insets.top + 4 }]} pointerEvents="box-none">
+    <View style={[styles.bar, { paddingTop: insets.top + 6 }]} pointerEvents="box-none">
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, glass]}>
         <Glass />
         <View style={[styles.rule, { backgroundColor: c.hairline }]} />
       </Animated.View>
       <View style={styles.top}>
-        <Animated.View style={[styles.mark, mark]}>
+        <View style={styles.mark}>
           <Wordmark refreshing={refreshing} onPress={onWordmarkPress} />
-        </Animated.View>
+        </View>
         <Animated.View style={[styles.lens, lens]} pointerEvents={folded ? 'auto' : 'none'} accessibilityElementsHidden={!folded} importantForAccessibility={folded ? 'auto' : 'no-hide-descendants'}>
-          <IconButton onPress={onSearch} label="Search" icon={<Search size={22} color={c.textPrimary} strokeWidth={2.1} />} />
+          <IconButton onPress={onSearch} label="Search" icon={<Search size={22} color={c.textPrimary} strokeWidth={2} />} />
         </Animated.View>
         <IconButton onPress={() => nav.navigate('Chirkut')} label="Chithi inbox" icon={<Mail size={22} color={c.textPrimary} strokeWidth={2} />} />
         <IconButton onPress={onNewChat} label="New message" icon={<SquarePen size={21} color={c.textPrimary} strokeWidth={2} />} />
@@ -84,7 +79,7 @@ const Header = ({ scrollY, onSearch, onNewChat, onSwitchInbox, switchAvatar, chi
         ) : null}
       </View>
       <Animated.View style={[styles.search, search]} pointerEvents={folded ? 'none' : 'auto'} accessibilityElementsHidden={folded} importantForAccessibility={folded ? 'no-hide-descendants' : 'auto'}>
-        <SearchField placeholder="Search messages and people" onPress={onSearch} style={[styles.field, { backgroundColor: c.cardBg, borderColor: c.hairline }]} />
+        <SearchField placeholder="Search messages and people" onPress={onSearch} />
         {onHope ? (
           <Press scale={0.84} feel="light" onPress={onHope} accessibilityRole="button" accessibilityLabel="Hope AI, your personal AI agent" style={styles.hope}>
             <HopeCharacter size={28} tiny still={!focused || folded} />
@@ -105,14 +100,13 @@ const Header = ({ scrollY, onSearch, onNewChat, onSwitchInbox, switchAvatar, chi
 const styles = StyleSheet.create({
   bar: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 5 },
   rule: { position: 'absolute', left: 0, right: 0, bottom: 0, height: StyleSheet.hairlineWidth },
-  top: { flexDirection: 'row', alignItems: 'center', paddingLeft: 18, paddingRight: 12, height: 48 },
-  mark: { flex: 1, alignItems: 'flex-start', zIndex: 2, transformOrigin: 'left center' },
-  lens: { height: 44, overflow: 'hidden', alignItems: 'center' },
+  top: { flexDirection: 'row', alignItems: 'center', paddingLeft: 18, paddingRight: 12, height: 44 },
+  mark: { flex: 1, alignItems: 'flex-start', zIndex: 2 },
   me: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 44, paddingLeft: 4, paddingRight: 6, marginLeft: 2 },
-  search: { overflow: 'hidden', paddingTop: 4 },
-  field: { height: 42, borderRadius: 21, marginBottom: 0, borderWidth: StyleSheet.hairlineWidth },
-  hope: { position: 'absolute', right: 18, top: 3, width: 48, height: 44, alignItems: 'center', justifyContent: 'center' },
-  chips: { gap: 8, paddingHorizontal: 16, paddingTop: 6, paddingBottom: 10 },
+  lens: { height: 44, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+  search: { overflow: 'hidden', justifyContent: 'flex-end' },
+  hope: { position: 'absolute', right: 16, bottom: 8, width: 48, height: 44, alignItems: 'center', justifyContent: 'center' },
+  chips: { gap: 8, paddingHorizontal: 16, paddingBottom: 10 },
 });
 
 export default Header;

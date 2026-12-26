@@ -39,39 +39,56 @@ export default function QuickReactionsEditor({ palette, quickReaction, onPalette
       </Pressable>
     );
   };
-  const label = slot === QUICK_SLOT ? 'the one-tap button' : slot !== null ? `slot ${slot + 1}` : '';
+  const oneTap = slot === QUICK_SLOT;
+  const heading = { color: c.textSecondary, fontSize: 13, fontWeight: '600', paddingHorizontal: 28, marginBottom: 6 } as const;
 
   return (
-    <View style={{ flex: 1 }}>
-      <Text style={{ paddingHorizontal: 24, paddingBottom: 12, fontSize: 14.5, lineHeight: 21, color: c.textSecondary, textAlign: 'center' }}>
-        Tap one, then pick an emoji to swap it.
-      </Text>
-      {/* Shown as it looks in a chat: the tray over a held message. */}
-      <View style={[card, { paddingHorizontal: 12, paddingTop: 14, paddingBottom: 14 }]}>
+    <View style={{ flex: 1, paddingTop: 8 }}>
+      <Text style={heading} accessibilityRole="header">When You Hold a Message</Text>
+      <View style={[card, { padding: 12 }]}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', borderRadius: 30, paddingHorizontal: 6, paddingVertical: 5, backgroundColor: c.surface2 }}>
           {palette.map((e, i) => slotButton(e, i, `Slot ${i + 1}`))}
         </View>
-        <View style={{ alignSelf: 'flex-start', marginTop: 8, borderRadius: 20, borderBottomLeftRadius: 6, backgroundColor: c.background, paddingHorizontal: 14, paddingVertical: 9 }}>
-          <Text style={{ color: c.textPrimary, fontSize: 15.5 }}>Press and hold a message</Text>
-        </View>
       </View>
-      <View style={[card, { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 10, paddingVertical: 10, paddingHorizontal: 12 }]}>
-        {slotButton(quickReaction, QUICK_SLOT, 'One-tap button', 48)}
-        <View style={{ flex: 1 }}>
-          <Text style={{ color: c.textPrimary, fontSize: 15.5, fontWeight: '600' }}>One-tap button</Text>
-          <Text style={{ color: c.textSecondary, fontSize: 13, lineHeight: 18 }}>Next to the message box. Sends right away.</Text>
+
+      <Text style={[heading, { marginTop: 18 }]} accessibilityRole="header">One-Tap Button</Text>
+      {/* The end of the message bar, as it looks in a chat. The whole card selects it. */}
+      <Pressable
+        onPress={() => setSlot(QUICK_SLOT)}
+        accessibilityRole="button"
+        accessibilityLabel={`One-tap button: ${quickReaction}. Sends right away from the message bar${oneTap ? ', selected for change' : '. Tap to change'}`}
+        accessibilityState={{ selected: oneTap }}
+        style={[card, { padding: 12, gap: 10 }]}
+      >
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <View style={{ flex: 1, height: 40, borderRadius: 20, paddingHorizontal: 14, justifyContent: 'center', backgroundColor: c.surface2 }}>
+            <Text style={{ color: c.textSecondary, fontSize: 15 }}>Message</Text>
+          </View>
+          <View style={{ width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: oneTap ? accent : 'transparent', backgroundColor: oneTap ? c.primaryTint : 'transparent' }}>
+            <Animated.View key={quickReaction} entering={ZoomIn.duration(180)}><EmojiGlyph emoji={quickReaction} size={27} /></Animated.View>
+          </View>
         </View>
-      </View>
-      <Pressable onPress={onReset} accessibilityRole="button" style={{ alignSelf: 'center', minHeight: 44, paddingHorizontal: 16, justifyContent: 'center' }}>
-        <Text style={{ color: accent, fontSize: 14.5, fontWeight: '600' }}>Reset to default</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          <Text style={{ flex: 1, color: c.textSecondary, fontSize: 13, lineHeight: 18 }}>One tap in the chat sends this emoji.</Text>
+          <View style={{ minHeight: 32, borderRadius: 16, paddingHorizontal: 14, justifyContent: 'center', backgroundColor: oneTap ? c.primaryTint : c.surface2 }}>
+            <Text style={{ color: oneTap ? accent : c.textPrimary, fontSize: 13.5, fontWeight: '600' }}>{oneTap ? 'Pick below' : 'Change'}</Text>
+          </View>
+        </View>
       </Pressable>
+
       {slot !== null ? (
         <>
-          <Text style={{ color: c.textSecondary, fontSize: 13, fontWeight: '600', paddingHorizontal: 20, marginBottom: 6 }}>{`Choose an emoji for ${label}`}</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', paddingLeft: 28, paddingRight: 14, marginTop: 6 }}>
+            <Text style={{ flex: 1, color: c.textSecondary, fontSize: 13, fontWeight: '600' }} accessibilityLiveRegion="polite">{oneTap ? 'Pick the one-tap emoji' : `Pick emoji ${slot + 1} of ${palette.length}`}</Text>
+            <Pressable onPress={onReset} accessibilityRole="button" accessibilityLabel="Reset all to default" style={{ minHeight: 44, paddingHorizontal: 14, justifyContent: 'center' }}>
+              <Text style={{ color: accent, fontSize: 14, fontWeight: '600' }}>Reset</Text>
+            </Pressable>
+          </View>
           <View style={{ flex: 1, marginHorizontal: 14, marginBottom: 12, borderRadius: 18, overflow: 'hidden' }}>
             <EmojiPanel
               height="fill"
               noRecents
+              inset={28}
               onPick={e => {
                 if (slot === QUICK_SLOT) onQuickChange(e);
                 else { const next = [...palette]; next[slot] = e; onPaletteChange(next); }

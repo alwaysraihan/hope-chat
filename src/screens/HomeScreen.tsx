@@ -15,8 +15,7 @@ import {
 } from 'react-native';
 import Animated, { useAnimatedScrollHandler, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { BrandGlow } from '../ui/BrandBar';
-import Header, { HEADER_OPEN, type HeaderChip } from '../components/home/Header';
+import Header, { HEADER_HEIGHT, type HeaderChip } from '../components/home/Header';
 import StoryItem, { sameTile, type StoryOrigin } from '../components/home/StoryItem';
 import HopeSheet from '../components/hope/HopeSheet';
 import ConversationItem from '../components/home/ConversationItem';
@@ -1076,7 +1075,7 @@ const HomeScreen: React.FC<Props> = ({ navigation, route }) => {
   const insets = useSafeAreaInsets();
   const scrollY = useSharedValue(0);
   const onScroll = useAnimatedScrollHandler(e => { scrollY.value = e.contentOffset.y; });
-  const listPad = [styles.listContent, { paddingTop: insets.top + HEADER_OPEN, paddingBottom: Platform.OS === 'ios' ? insets.bottom + 24 : 8 }];
+  const listPad = [styles.listContent, { paddingTop: insets.top + HEADER_HEIGHT, paddingBottom: Platform.OS === 'ios' ? insets.bottom + 24 : 8 }];
   // The other list starts at its top.
   const onFriends = activeFilter === 'friends';
   useEffect(() => { scrollY.value = withTiming(0, { duration: 180 }); }, [onFriends, scrollY]);
@@ -1117,7 +1116,6 @@ const HomeScreen: React.FC<Props> = ({ navigation, route }) => {
 
   return (
     <View style={styles.safeArea}>
-      <BrandGlow />
       {hopeSheet}
       <View style={styles.container}>
         {activeFilter === 'friends' ? (
@@ -1125,7 +1123,7 @@ const HomeScreen: React.FC<Props> = ({ navigation, route }) => {
           <Animated.FlatList<HopenityFriend>
             onScroll={onScroll}
             scrollEventThrottle={16}
-            progressViewOffset={insets.top + HEADER_OPEN}
+            progressViewOffset={insets.top + HEADER_HEIGHT}
             key="friends"
             ref={friendList}
             data={friends}
@@ -1169,7 +1167,7 @@ const HomeScreen: React.FC<Props> = ({ navigation, route }) => {
           <Animated.FlatList<ListRow>
             onScroll={onScroll}
             scrollEventThrottle={16}
-            progressViewOffset={insets.top + HEADER_OPEN}
+            progressViewOffset={insets.top + HEADER_HEIGHT}
             key="chats"
             ref={chatList}
             data={filteredConversations}
