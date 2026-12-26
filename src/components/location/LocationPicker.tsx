@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, Modal, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, Platform, Modal, ScrollView, Text, View } from 'react-native';
 import Animated, { FadeIn, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { LocateFixed, MapPin, MapPinCheck, MapPinOff, Navigation, UserRoundSearch, type LucideIcon } from 'lucide-react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -14,7 +14,7 @@ import { MapButton, MapPanel, MapTop } from './MapChrome';
 import { skipWhileClosed } from '../../ui/skipWhileClosed';
 import { usePlaceName } from '../../hooks/usePlaceName';
 import { formatClock, locationText, type LatLng } from '../../services/location/geo';
-import { locate, openLocationSettings, type LocateFailure } from '../../services/location/locate';
+import { followPosition, locate, openLocationSettings, type LocateFailure } from '../../services/location/locate';
 import type { StartLiveResult } from '../../services/location/liveStore';
 import { lastArea, rememberArea, rememberPlace } from '../../services/location/recentPlaces';
 import { WIDE_AREA, areaOf, loadSuggestions, zoomFor, type Suggestion, type Suggestions } from '../../services/location/suggestions';
@@ -88,12 +88,13 @@ function PickerBody({ onClose, onSendOnce, onRequest, onStartLive }: Props) {
   const failureRef = useRef(failure);
   failureRef.current = failure;
 
-  const find = useCallback(async (move = false) => {
-    if (locating.current) return;
+  /** `ask` false: look again without Android's permission dialog. */
+  const find = useCallback(async (move = false, ask = true) => {
+    if (locating.current) return null;
     locating.current = true;
-    const r = await locate();
+    const r = await locate(ask);
     locating.current = false;
-    if (!alive.current) return;
+    if (!alive.current) return null;
     if (r.ok) {
       const first = !meRef.current;
       setFailure(null);
@@ -102,15 +103,30 @@ function PickerBody({ onClose, onSendOnce, onRequest, onStartLive }: Props) {
       map.current?.set(r.coords);
       // The real position replaces the stand-in, never a place the person chose.
       if (move || (first && (!pickedRef.current || pickedRef.current.auto) && !draggingRef.current)) { setPicked(null); map.current?.recenter(r.coords); }
-    } else setFailure(r.reason);
+    } else if (ask || r.reason !== 'denied') setFailure(r.reason);
+    return r.ok ? null : r.reason;
   }, []);
+  /** Always asks first. Settings opens by itself only when Android no longer shows its question. */
+  const retry = useCallback(async () => {
+    const before = failureRef.current;
+    setFailure(null);
+    if ((await find()) === 'blocked' && before === 'denied' && Platform.OS === 'android') openLocationSettings('blocked');
+  }, [find]);
 
   useEffect(() => {
     alive.current = true;
-    // Back from Settings: try again.
-    const sub = AppState.addEventListener('change', s => { if (s === 'active' && failureRef.current) void find(); });
-    return () => { alive.current = false; sub.remove(); };
+    // Back from Settings: try again. Never with the dialog: closing it also brings the app back, and a second "no"
+    // would make Android stop asking for good.
+    const again = () => { if (failureRef.current) void find(false, false); };
+    const sub = AppState.addEventListener('change', s => { if (s === 'active') again(); });
+    // Location can be switched on from the quick settings, which does not count as leaving the app.
+    const timer = setInterval(() => { if (failureRef.current === 'off' && AppState.currentState === 'active') again(); }, 2_500);
+    return () => { alive.current = false; sub.remove(); clearInterval(timer); };
   }, [find]);
+
+  // The first position is quick but can be rough, or a minute old: better ones follow while this is open.
+  const found = !!me;
+  useEffect(() => (found ? followPosition(at => { setMe(at); map.current?.set(at); }) : undefined), [found]);
 
   // Nothing asks for the location until the reason for it has been shown once.
   useEffect(() => { if (explained) void find(); }, [explained, find]);
@@ -257,7 +273,7 @@ function PickerBody({ onClose, onSendOnce, onRequest, onStartLive }: Props) {
               {me ? null : (
                 <NoPosition
                   failure={failure}
-                  onRetry={() => { setFailure(null); void find(); }}
+                  onRetry={retry}
                 />
               )}
               {live ? (

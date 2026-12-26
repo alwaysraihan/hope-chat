@@ -54,6 +54,7 @@ import { useColors } from '../hooks/useColors';
 import { RootStackNavigatorParamList } from '../types/navigators';
 import { useAppSelector } from '../hooks/redux';
 import { selectAuthToken } from '../redux/features/auth/authSlice';
+import VerifiedBadge from '../components/VerifiedBadge';
 import { useChatActions } from '../components/home/useChatActions';
 import { blockHopeChatUser, fetchHopenityChatDirectory } from '../services/chatService';
 import PromptModal from '../components/PromptModal';
@@ -89,7 +90,8 @@ const ConversationActionScreen: React.FC<Props> = ({ navigation, route }) => {
   const t = useT();
   const styles = useMemo(() => StyleSheet.create({
     sheet: { flex: 1, backgroundColor: colorss.background },
-    name: { fontSize: 22, fontWeight: '800', letterSpacing: -0.4, color: colorss.textPrimary, marginTop: 10 },
+    name: { fontSize: 22, fontWeight: '800', letterSpacing: -0.4, color: colorss.textPrimary, flexShrink: 1 },
+    nameRow: { flexDirection: 'row', alignItems: 'center', marginTop: 10 },
     sub: { fontSize: 14, color: colorss.textSecondary, marginTop: 2 },
     online: { color: colorss.success, fontWeight: '600' },
     header: { alignItems: 'center', paddingHorizontal: 20, paddingTop: 4 },
@@ -368,6 +370,7 @@ const ConversationActionScreen: React.FC<Props> = ({ navigation, route }) => {
   const peer = conversations.find(c => String(c.id) === String(conversationId));
   const peerUserId = route.params.peerUserId ?? peer?.peerUserId ?? undefined;
   const avatarUrl = (peer as any)?.avatarUrl ?? null;
+  const verified = !isGroup && !!peer?.peerIsVerified;
 
   // "Profile" and the avatar/name go straight to Hopenity.
   const openPeerProfile = () => {
@@ -482,10 +485,13 @@ const ConversationActionScreen: React.FC<Props> = ({ navigation, route }) => {
           style={styles.header}
           onPress={openProfile}
           accessibilityRole="button"
-          accessibilityLabel={[conversationName, status, isGroup ? 'Open group info' : 'Open profile'].filter(Boolean).join(', ')}
+          accessibilityLabel={[conversationName, verified && 'verified', status, isGroup ? 'Open group info' : 'Open profile'].filter(Boolean).join(', ')}
         >
           <Avatar uri={avatarUrl} name={conversationName} size={108} online={online} />
-          <Text style={styles.name} numberOfLines={1}>{conversationName}</Text>
+          <View style={styles.nameRow}>
+            <Text style={styles.name} numberOfLines={1}>{conversationName}</Text>
+            {verified ? <VerifiedBadge size={20} /> : null}
+          </View>
           {status ? <Text style={[styles.sub, online && styles.online]}>{status}</Text> : null}
           {/* Says end-to-end only when messages and files here really are. */}
           {encryption ? <Text style={styles.note}>{encryption}</Text> : null}

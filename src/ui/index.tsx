@@ -6,7 +6,8 @@
  * All components read colors from useColors() so they follow dark mode.
  */
 import FastImage from '@d11/react-native-fast-image';
-import React from 'react';
+import { otherCdnUrl } from '../utils/cdn';
+import React, { useState } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -412,13 +413,18 @@ export function Avatar({
   color?: string;
 }) {
   const c = useColors();
+  // 0: as given. 1: the same photo on the other CDN. 2: neither has it, so the initial.
+  const [missed, setMissed] = useState({ uri, times: 0 });
+  const times = missed.uri === uri ? missed.times : 0;
+  const other = otherCdnUrl(uri);
+  const shown = times === 0 ? uri : times === 1 ? other : null;
   const initial = (name ?? '?').trim().charAt(0).toUpperCase() || '?';
   const bg = color ?? INITIAL_COLORS[(name ?? '').length % INITIAL_COLORS.length];
-  const img = source ?? (uri ? { uri } : undefined);
+  const img = source ?? (shown ? { uri: shown } : undefined);
   const imgStyle = { width: size, height: size, borderRadius: size / 2, backgroundColor: c.surface };
-  const inner = !source && uri && /^https?:/i.test(uri) ? (
+  const inner = !source && shown && /^https?:/i.test(shown) ? (
     // Remote photos come from the disk cache at once, without a fade or flicker.
-    <FastImage source={{ uri }} style={imgStyle} />
+    <FastImage source={{ uri: shown }} style={imgStyle} onError={() => setMissed({ uri, times: times === 0 && other ? 1 : 2 })} />
   ) : img ? (
     <Image source={img} style={imgStyle} />
   ) : (

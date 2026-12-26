@@ -1,7 +1,7 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import FastImage from '@d11/react-native-fast-image';
 
+import VerifiedBadge from '../VerifiedBadge';
 import { Avatar } from '../../ui';
 import { themedStyles, colorss } from '../../theme';
 import { useAppTheme } from '../../context/ThemeContext';
@@ -11,6 +11,7 @@ type Props = {
   subtitle?: string;
   prompt: string;
   avatarUrl?: string | null;
+  verified?: boolean;
   messagesExist?: Boolean;
 };
 
@@ -22,29 +23,20 @@ export default function ChatThreadIntroCard({
   subtitle = "You're friends on Hopenity",
   prompt,
   avatarUrl,
+  verified,
   messagesExist,
 }: Props) {
   const { colors, isDark } = useAppTheme();
   return (
     <View style={styles.wrap}>
       <View style={styles.avatarRing}>
-        {avatarUrl ? (
-          <FastImage source={{ uri: avatarUrl }} style={styles.avatar} />
-        ) : (
-          <Avatar name={peerName} size={88} />
-        )}
+        <Avatar uri={avatarUrl} name={peerName} size={88} />
       </View>
 
-      <Text
-        style={[
-          styles.peerName,
-          {
-            color: colors.textPrimary,
-          },
-        ]}
-      >
-        {peerName}
-      </Text>
+      <View style={styles.nameRow}>
+        <Text style={[styles.peerName, { color: colors.textPrimary }]}>{peerName}</Text>
+        {verified ? <VerifiedBadge size={16} /> : null}
+      </View>
       <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
         {subtitle}
       </Text>
@@ -77,15 +69,11 @@ const styles = themedStyles(() => StyleSheet.create({
     padding: 4,
     marginBottom: 8,
   },
-  avatar: {
-    width: 88,
-    height: 88,
-    borderRadius: 44,
-  },
+  nameRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 4 },
   peerName: {
     fontSize: 17,
     fontWeight: '700',
-    marginBottom: 4,
+    flexShrink: 1,
   },
   subtitle: {
     fontSize: 13,

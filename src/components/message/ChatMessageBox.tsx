@@ -376,6 +376,7 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
           peerName={msg.threadIntro.peerName}
           subtitle={msg.threadIntro.subtitle}
           avatarUrl={msg.threadIntro.avatarUrl}
+          verified={msg.threadIntro.verified}
           prompt={
             msg.text || `Say hi to your new Hopenity friend, ${introFirst}.`
           }

@@ -1,6 +1,8 @@
 import { createSlice, PayloadAction } from '@reduxjs/toolkit';
 import type { HopenityPersistedUserBlob } from '../../../services/hopenitySharedAuth';
 import { normalizeHopenityPersistedBlob } from '../../../services/hopenitySessionNormalize';
+import type { FreshProfile } from '../../../services/accountProfile';
+import { isVerifiedUser, photoOf } from '../../../services/accountPhoto';
 import type { OwnedPage } from '../../../services/pageService';
 
 export type HopenityProfile = {
@@ -19,6 +21,7 @@ type AuthState = {
   giftedChatUser: { _id: string | number; name: string };
   /** Non-null when the user is chatting as one of their pages. */
   activePage: OwnedPage | null;
+  fresh: FreshProfile | null;
 };
 
 const fallbackUser = { _id: 'me', name: 'You' } as const;
@@ -34,7 +37,18 @@ const initialState: AuthState = {
   profile: null,
   giftedChatUser: fallbackUser,
   activePage: null,
+  fresh: null,
 };
+
+function applyFresh(state: AuthState, fresh: FreshProfile) {
+  if (!state.profile || state.profile.userId !== fresh.userId) return;
+  state.profile.avatarUrl = fresh.avatarUrl;
+  state.profile.isVerified = fresh.isVerified;
+  if (fresh.displayName) {
+    state.profile.displayName = fresh.displayName;
+    state.giftedChatUser.name = fresh.displayName;
+  }
+}
 
 const authSlice = createSlice({
   name: 'auth',
@@ -78,9 +92,6 @@ const authSlice = createSlice({
           _id?: string | number;
           name?: string;
           username?: string;
-          profile_image?: string;
-          profile_photo?: string;
-          avatar?: string;
         };
         displayName =
           (typeof nu.name === 'string' && nu.name.length > 0
@@ -90,13 +101,7 @@ const authSlice = createSlice({
             ? nu.username
             : null) ??
           'Hopenity friend';
-        avatarUrl =
-          (nu.profile_image ??
-            nu.profile_photo ??
-            nu.avatar ??
-            (nu as { photo?: string }).photo ??
-            (nu as { image?: string }).image ??
-            null) as string | null;
+        avatarUrl = photoOf(nu);
         const idRaw = nu.user_id ?? nu.userId ?? nu.id ?? nu._id;
         userId =
           idRaw != null && String(idRaw).length > 0 ? String(idRaw) : 'me';
@@ -107,12 +112,7 @@ const authSlice = createSlice({
       // is derived from verification_status. We check both fields so the app
       // works whether the session was stored before or after the Hopenity fix
       // that writes is_verified into the shared blob.
-      const isVerified = !!(
-        rawUser?.is_verified ||
-        rawUser?.verified ||
-        rawUser?.isVerified ||
-        String(rawUser?.verification_status ?? '').toUpperCase() === 'VERIFIED'
-      );
+      const isVerified = isVerifiedUser(rawUser);
 
       const country =
         typeof (rawUser?.country) === 'string' && rawUser.country.length > 0
@@ -130,6 +130,13 @@ const authSlice = createSlice({
         _id: userId,
         name: displayName,
       };
+      // Hopenity saves its copy again now and then; what the server said since is newer.
+      if (state.fresh) applyFresh(state, state.fresh);
+    },
+    /** What the server says about this account now. Ignored when another account took over meanwhile. */
+    setFreshProfile(state, action: PayloadAction<FreshProfile>) {
+      state.fresh = action.payload;
+      applyFresh(state, action.payload);
     },
     setActivePage(state, action: PayloadAction<OwnedPage | null>) {
       state.activePage = action.payload;
@@ -159,6 +166,6 @@ export const selectHopeChatLoggedIn = (state: { auth: AuthState }) =>
 export const selectHopenityProfile = (state: { auth: AuthState }) =>
   state.auth.profile;
 
-export const { setHopenitySession, clearAuth, logOut, setActivePage } = authSlice.actions;
+export const { setHopenitySession, setFreshProfile, clearAuth, logOut, setActivePage } = authSlice.actions;
 
 export default authSlice.reducer;

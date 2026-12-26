@@ -91,6 +91,8 @@ import SharePreviewBar, { type PendingShare } from '../components/message/ShareP
 import TypingBubble from '../components/message/TypingBubble';
 
 import { Dialog } from '../components/AppDialog';
+import HistoryNotice from '../components/HistoryNotice';
+import { DECRYPTING_TEXT, isDecryptPlaceholder } from '../services/e2ee/decryptState';
 import { PinBanner } from '../components/group/PinBanner';
 import { PinSheet, type PinTarget } from '../components/group/PinSheet';
 import MessageMoreSheet from '../components/interactive/MessageMoreSheet';
@@ -628,6 +630,11 @@ const InboxScreenInner: React.FC<
     return (messages as ExtendedMessage[]).filter(m => !m.failed && !m.system && normalizeChatUserId((m as any).user?._id) === me).length;
   }, [isSentRequest, messages, user?._id]);
   const sentRequestLocked = isSentRequest && sentCount >= REQUEST_MESSAGE_LIMIT;
+
+  const unreadable = useMemo(
+    () => (messages as ExtendedMessage[]).some(m => m.text !== DECRYPTING_TEXT && isDecryptPlaceholder(m.text)),
+    [messages],
+  );
 
   // A warning on a request that has not been accepted: the server's flag, or the same rules on the decrypted text.
   const maybeSpam = useMemo(() => {
@@ -1367,6 +1374,8 @@ const InboxScreenInner: React.FC<
         }
       />
 
+      {unreadable ? <HistoryNotice inChat /> : null}
+
       {!conversation.isGroup && conversation.peerUserId && !bookingClosed ? (
         <SecurityCodeNotice
           peerUserId={String(conversation.peerUserId)}
@@ -1682,7 +1691,7 @@ const InboxGate: React.FC<Props> = props => {
     }
     const prompt =
       friendStatus === 'ACCEPTED' ? undefined : `Say hi to ${name.split(/\s+/)[0] || name}.`;
-    return { name, avatarUrl, subtitle, prompt };
+    return { name, avatarUrl, subtitle, prompt, verified: !!conv?.peerIsVerified };
   }, [
     friendStatus,
     conv?.isSentRequest,
@@ -1691,6 +1700,7 @@ const InboxGate: React.FC<Props> = props => {
     conv?.isGroup,
     conv?.name,
     conv?.needsAcceptance,
+    conv?.peerIsVerified,
     props.route.params.avatarUrl,
     props.route.params.displayName,
   ]);
