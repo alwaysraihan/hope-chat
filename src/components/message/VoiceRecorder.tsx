@@ -334,14 +334,15 @@ const VoiceRecorder = forwardRef<VoiceRecorderHandle, Props>(({ locked, dx, dy, 
 export default React.memo(VoiceRecorder);
 
 const styles = StyleSheet.create({
-  holdRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 8, paddingRight: 64 },
+  holdRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 8, paddingRight: 104 },
   dot: { width: 10, height: 10, borderRadius: 5 },
   timer: { fontSize: 17, fontWeight: '700', fontVariant: ['tabular-nums'], minWidth: 42 },
   wave: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', height: BAR_MAX, overflow: 'hidden' },
   bar: { width: 3, borderRadius: 2 },
   slide: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   slideText: { fontSize: 13.5 },
-  micSpot: { position: 'absolute', right: -2, top: 0, bottom: 0, width: 56, alignItems: 'center', justifyContent: 'center' },
+  // Over the mic button, which has the quick reaction to its right.
+  micSpot: { position: 'absolute', right: 34, top: 0, bottom: 0, width: 56, alignItems: 'center', justifyContent: 'center' },
   micCircle: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center' },
   halo: { position: 'absolute', width: 56, height: 56, borderRadius: 28, opacity: 0.18 },
   lockPill: {

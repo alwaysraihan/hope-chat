@@ -5,7 +5,7 @@ import { IconTile } from '../../../ui/IconTile';
 import { Pop, Press } from '../../../ui/motion';
 import { useAfterClose } from '../../../ui/useAfterClose';
 import { skipWhileClosed } from '../../../ui/skipWhileClosed';
-import { BarChart3, ShoppingCart, Package, Camera, Image as ImageIcon, Mic, ShoppingBag, MapPin, FileText } from 'lucide-react-native';
+import { BarChart3, ShoppingCart, Package, Camera, Image as ImageIcon, Mic, ShoppingBag, MapPin, FileText, Zap } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColors } from '../../../context/ThemeContext';
 import { useT } from '../../../hooks/useT';
@@ -26,6 +26,8 @@ export interface AttachSheetProps {
   onCart?: () => void;
   /** Share your location (asks permission first; never sends on its own). */
   onLocation?: () => void;
+  /** Your saved replies. Omit while something is already typed. */
+  onQuickReplies?: () => void;
 }
 
 /** Prototype `attach`: pink plus opens a grid of attachment sources. */
@@ -41,6 +43,7 @@ const AttachSheet: React.FC<AttachSheetProps> = ({
   onProducts,
   onCart,
   onLocation,
+  onQuickReplies,
 }) => {
   const colors = useColors();
   const t = useT();
@@ -86,6 +89,7 @@ const AttachSheet: React.FC<AttachSheetProps> = ({
     ...(onCart ? [{ key: 'cart', label: 'Cart', Icon: ShoppingCart, run: onCart, tint: '#FF9F0A' }] : []),
     ...(onLocation ? [{ key: 'location', label: 'Location', Icon: MapPin, run: onLocation, tint: colors.primary }] : []),
     ...(onPoll ? [{ key: 'poll', label: 'Poll', Icon: BarChart3, run: onPoll, tint: '#7C5CFF' }] : []),
+    ...(onQuickReplies ? [{ key: 'quick', label: t.qr.title, Icon: Zap, run: onQuickReplies, tint: '#30B0C7' }] : []),
   ];
 
   return (

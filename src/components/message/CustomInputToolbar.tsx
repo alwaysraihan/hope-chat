@@ -1,5 +1,5 @@
 import PlaceText from '../location/PlaceText';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BackHandler,
   Keyboard,
@@ -19,7 +19,6 @@ import {
   Send,
   X,
   ThumbsUp,
-  Zap,
 } from 'lucide-react-native';
 import {
   InputToolbarProps,
@@ -53,7 +52,7 @@ import { ExtendedMessage } from '../types/chat';
 import { themedStyles, colorss } from '../../theme';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import useKeyboardVisible from '../../hooks/useKeyboardVisible';
-import { useAppTheme, useColors } from '../../context/ThemeContext';
+import { ChatPaletteProvider, darkColors, lightColors, useAppTheme, useColors } from '../../context/ThemeContext';
 import { activeMentionQuery, insertMention } from '../../utils/mentions';
 
 // gifted-chat's bundled InputToolbar wires up more props than its own
@@ -198,7 +197,7 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
     isOldChat,
     refreshMessages,
   } = useInbox();
-  const { isDark, colors, overPicture: glass } = useAppTheme();
+  const { colors, isDark } = useAppTheme();
   const [showAttach, setShowAttach] = useState(false);
   const [showPoll, setShowPoll] = useState(false);
   const [showLocation, setShowLocation] = useState(false);
@@ -346,15 +345,16 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
   // user had text on screen. The context value is updated by
   // onInputTextChanged, so it is a reliable second source.
   const hasText = Boolean((props.text ?? '').trim());
-  const bottomPadding = isKeyboardVisible ? 10 : bottom;
+  const bottomPadding = isKeyboardVisible ? 8 : bottom - 8;
 
   return (
     <View
       style={[
         styles.container,
         {
-          paddingBottom: Math.max(10, bottomPadding),
-          backgroundColor: glass ? colors.glass : colors.cardBg,
+          paddingBottom: Math.max(8, bottomPadding),
+          // Solid also over a wallpaper: a picture behind the icons makes them hard to see.
+          backgroundColor: colors.cardBg,
           borderTopWidth: StyleSheet.hairlineWidth,
           borderTopColor: colors.hairline,
         },
@@ -414,31 +414,20 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
           scale={0.82}
           feel="light"
           onPress={() => setShowAttach(true)}
-          style={styles.plusBtn}
+          hitSlop={{ top: 6, bottom: 6, left: 6 }}
+          style={styles.iconBtn}
           accessibilityRole="button"
           accessibilityLabel="Attach"
         >
-          <Turned on={showAttach}><Plus size={25} color={colors.primary} /></Turned>
+          <Turned on={showAttach}><Plus size={27} color={colors.primary} strokeWidth={2.2} /></Turned>
         </Press>
-        {!hasText && !editingMessage ? (
-          <Press scale={0.82}
-            style={styles.iconBtn}
-            onPress={handleCameraPress}
-            accessibilityRole="button"
-            accessibilityLabel="Camera"
-          >
-            <Camera size={23} color={colors.textPrimary} />
-          </Press>
-        ) : null}
-
         {/* Text Composer */}
         <View
           style={[
             styles.inputWrapper,
             {
-              backgroundColor: glass ? (isDark ? 'rgba(255,255,255,0.1)' : 'rgba(14,15,20,0.06)') : colors.surface,
-              minHeight: Math.max(42, composerHeight + 6),
-              alignItems: 'center',
+              backgroundColor: isDark ? colors.surface2 : colors.surface,
+              minHeight: Math.max(40, composerHeight + 4),
             },
           ]}
         >
@@ -470,20 +459,20 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
             }}
           />
           {!hasText && !editingMessage ? (
-            <Press scale={0.82}
-              style={styles.emojiBtn}
-              hitSlop={8}
-              onPress={() => { setShowEmojiPicker(false); setShowQuick(v => !v); }}
+            <Press
+              scale={0.82}
+              style={styles.fieldBtn}
+              hitSlop={{ top: 6, bottom: 6 }}
+              onPress={handleCameraPress}
               accessibilityRole="button"
-              accessibilityLabel="Quick replies"
-              accessibilityState={{ expanded: showQuick }}
+              accessibilityLabel="Camera"
             >
-              <Zap size={20} color={showQuick ? colors.primary : colors.textSecondary} />
+              <Camera size={22} color={colors.textSecondary} strokeWidth={1.9} />
             </Press>
           ) : null}
           <Press scale={0.82}
-            style={styles.emojiBtn}
-            hitSlop={8}
+            style={styles.fieldBtn}
+            hitSlop={{ top: 6, bottom: 6 }}
             accessibilityRole="button"
             accessibilityLabel="Emoji and stickers"
             accessibilityState={{ expanded: showEmojiPicker }}
@@ -494,7 +483,8 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
             }}
           >
             <Smile
-              size={21}
+              size={22}
+              strokeWidth={1.9}
               color={showEmojiPicker ? colors.primary : colors.textSecondary}
             />
           </Press>
@@ -525,6 +515,18 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
           </Pop>
         ) : (
           <>
+            <View
+              {...voice.handlers}
+              style={styles.iconBtn}
+              hitSlop={{ top: 8, bottom: 8, left: 4, right: 8 }}
+              accessible
+              accessibilityRole="button"
+              accessibilityLabel="Record voice message"
+              accessibilityHint="Double tap to start. Touch and hold to record, then let go to send."
+              onAccessibilityTap={voice.startHandsFree}
+            >
+              <Mic size={24} color={colors.primary} strokeWidth={2} />
+            </View>
             <Press scale={0.82}
               style={styles.iconBtn}
               onPress={handleQuickReactionPress}
@@ -537,23 +539,11 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
               {/* The chat's own quick reaction (set in its Quick reactions
                   screen); the stock icon only for the default 👍. */}
               {!quickReaction || quickReaction === '👍' ? (
-                <ThumbsUp size={22} color={colors.primary} />
+                <ThumbsUp size={24} color={colors.primary} strokeWidth={2} />
               ) : (
-                <EmojiGlyph emoji={quickReaction} size={24} />
+                <EmojiGlyph emoji={quickReaction} size={26} />
               )}
             </Press>
-            <View
-              {...voice.handlers}
-              style={styles.iconBtn}
-              hitSlop={{ top: 8, bottom: 8, left: 4, right: 8 }}
-              accessible
-              accessibilityRole="button"
-              accessibilityLabel="Record voice message"
-              accessibilityHint="Double tap to start. Touch and hold to record, then let go to send."
-              onAccessibilityTap={voice.startHandsFree}
-            >
-              <Mic size={23} color={colors.textPrimary} />
-            </View>
           </>
         )}
       </View>
@@ -610,6 +600,7 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
         onCart={isShop ? () => navigation.navigate('ShopCart', { shopId: props.shopId }) : undefined}
         onPoll={mentionCandidates.length > 0 && threadId ? () => setShowPoll(true) : undefined}
         onLocation={() => setShowLocation(true)}
+        onQuickReplies={hasText || editingMessage ? undefined : () => { setShowEmojiPicker(false); setShowQuick(true); }}
       />
       {isShop ? (
         <ShopProducts
@@ -674,15 +665,30 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
   );
 };
 
-export default React.memo(CustomInputToolbar);
+/** A wallpaper turns grey surfaces white to stand out on the picture. This bar is solid, so it needs the greys back. */
+const ToolbarOnSolid: React.FC<CustomInputToolbarProps> = props => {
+  const { colors, isDark, overPicture } = useAppTheme();
+  const solid = useMemo(() => {
+    if (!overPicture) return colors;
+    const { surface, surface2 } = isDark ? darkColors : lightColors;
+    return { ...colors, surface, surface2 };
+  }, [colors, isDark, overPicture]);
+  return (
+    <ChatPaletteProvider colors={solid} isDark={isDark} overPicture={false}>
+      <CustomInputToolbar {...props} />
+    </ChatPaletteProvider>
+  );
+};
+
+export default React.memo(ToolbarOnSolid);
 
 // ─── Styles
 
 const styles = themedStyles(() => StyleSheet.create({
   container: {
     backgroundColor: colorss.white,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    paddingHorizontal: 8,
+    paddingTop: 8,
   },
   replyBar: { marginBottom: 4, overflow: 'hidden' },
   replyInner: {
@@ -708,11 +714,10 @@ const styles = themedStyles(() => StyleSheet.create({
   replyVoiceEmoji: { fontSize: 22 },
   replyClose: { width: 44, height: 44, marginRight: -10, alignItems: 'center', justifyContent: 'center' },
   recordingLocked: { minHeight: 112, justifyContent: 'flex-end' },
-  inputRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  leftIcons: { flexDirection: 'row', alignItems: 'center' },
-  iconBtn: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center' },
-  plusBtn: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center' },
-  sendPop: { width: 40, height: 40 },
+  // The buttons stay beside the last line while the field grows.
+  inputRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 2 },
+  iconBtn: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+  sendPop: { width: 40, height: 40, marginLeft: 6 },
   sendCircle: {
     width: 40,
     height: 40,
@@ -725,22 +730,21 @@ const styles = themedStyles(() => StyleSheet.create({
     flex: 1,
     flexDirection: 'row',
     alignItems: 'flex-end',
-    borderRadius: 21,
-    paddingLeft: 16,
-    paddingRight: 8,
-    paddingVertical: 0,
-    minHeight: 42,
+    borderRadius: 20,
+    paddingLeft: 14,
+    paddingRight: 4,
+    minHeight: 40,
   },
   composerInput: {
-    minHeight: 38,
+    minHeight: 40,
     maxHeight: 140,
-    paddingTop: 9,
-    paddingBottom: 9,
+    paddingTop: 10,
+    paddingBottom: 10,
   },
   input: {
     flex: 1,
     color: colorss.textPrimary,
-    fontSize: 15.5,
+    fontSize: 16,
     lineHeight: 20,
     paddingVertical: 8,
     minHeight: 36,
@@ -750,7 +754,7 @@ const styles = themedStyles(() => StyleSheet.create({
     maxHeight: 132,
     textAlignVertical: 'top',
   },
-  emojiBtn: { marginLeft: 8, padding: 2 },
+  fieldBtn: { width: 36, height: 40, alignItems: 'center', justifyContent: 'center' },
   mentionList: {
     borderRadius: 14,
     marginBottom: 6,
@@ -773,5 +777,5 @@ const styles = themedStyles(() => StyleSheet.create({
   mentionInitial: { color: '#FFFFFF', fontWeight: '700', fontSize: 13 },
   mentionName: { flex: 1, fontSize: 15, fontWeight: '500' },
   actionBtn: { padding: 6, justifyContent: 'center' },
-  tray: { marginHorizontal: -10, marginTop: 6 },
+  tray: { marginHorizontal: -8, marginTop: 8 },
 }));
