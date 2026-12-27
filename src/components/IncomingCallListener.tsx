@@ -101,6 +101,7 @@ import {
   notifyCallRinging,
   readRingStatus,
 } from '../services/invitePeerToHopeChatCall';
+import { confirmPushDelivered } from '../services/deliveryAck';
 import { callSocket } from '../services/callSocket';
 import {
   displayMessagingNotification,
@@ -1026,6 +1027,7 @@ const IncomingCallListener = () => {
             }
           }
         } else {
+          void confirmPushDelivered(data);
           // Non-call notification (new chat message, request, etc.) — refresh inbox.
           if (Object.keys(data).length > 0) {
             DeviceEventEmitter.emit(RELOAD_CHAT_LIST_EVENT);

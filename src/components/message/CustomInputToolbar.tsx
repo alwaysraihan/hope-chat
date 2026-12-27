@@ -37,7 +37,7 @@ import { Pop, Press, Turned } from '../../ui/motion';
 import AttachSheet from './v2/AttachSheet';
 import PollComposer from '../interactive/PollComposer';
 import LocationPicker from '../location/LocationPicker';
-import { onTapOutsideTray } from './trayDismiss';
+import { onDoubleTapBackground, onTapOutsideTray } from './trayDismiss';
 import { startLive } from '../../services/location/liveStore';
 import { LOCATION_REQUEST_TEXT } from '../../services/location/geo';
 import { visibleText } from '../../services/visibleText';
@@ -317,15 +317,16 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
     if (claimSend()) onSendRef.current?.({ text: emoji }, true);
   };
 
-  /** Two taps on the empty message box: the same choice as holding the reaction button. */
+  /** Two taps on the empty message box or on the chat's background: the quick replies. Written words stay as they are. */
   const editing = !!editingMessage;
-  const openQuickReaction = useCallback(() => {
-    if (editing) return;
+  const openQuickReplies = useCallback(() => {
+    if (editing || textRef.current.trim()) return;
     haptic('light');
-    Keyboard.dismiss();
     setShowEmojiPicker(false);
-    setShowQuickReaction(true);
+    setShowQuick(true);
   }, [editing]);
+  const canWrite = props.textInputProps?.editable !== false;
+  useEffect(() => (canWrite ? onDoubleTapBackground(openQuickReplies) : undefined), [canWrite, openQuickReplies]);
 
   const previewTarget = editingMessage ?? replyTo;
 
@@ -449,7 +450,7 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
             onText={onText}
             onHeight={onHeight}
             onFocus={onFieldFocus}
-            onDoubleTapEmpty={openQuickReaction}
+            onDoubleTapEmpty={openQuickReplies}
             editable={props.textInputProps?.editable}
             placeholder={props.textInputProps?.placeholder ?? 'Message'}
             placeholderColor={colors.textTertiary}
@@ -598,7 +599,7 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
         onCart={isShop ? () => navigation.navigate('ShopCart', { shopId: props.shopId }) : undefined}
         onPoll={mentionCandidates.length > 0 && threadId ? () => setShowPoll(true) : undefined}
         onLocation={() => setShowLocation(true)}
-        onQuickReplies={hasText || editingMessage ? undefined : () => { setShowEmojiPicker(false); setShowQuick(true); }}
+        onQuickReplies={hasText || editingMessage ? undefined : openQuickReplies}
       />
       {isShop ? (
         <ShopProducts

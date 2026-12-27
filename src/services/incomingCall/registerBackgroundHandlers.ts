@@ -2,6 +2,7 @@ import { getApp } from '@react-native-firebase/app';
 import { getMessaging, setBackgroundMessageHandler } from '@react-native-firebase/messaging';
 import notifee, { EventType } from '@notifee/react-native';
 import { AppRegistry, DeviceEventEmitter } from 'react-native';
+import { confirmPushDelivered } from '../deliveryAck';
 import { currentSession, handleMessageNotificationAction } from '../notifications/notificationReply';
 import { startIosReplyQueue } from '../notifications/iosReplyQueue';
 import { registerMessageNotificationCategory } from '../notifications/messageNotification';
@@ -341,11 +342,14 @@ setBackgroundMessageHandler(messaging, async remoteMessage => {
   // for every message from a device carrying one bad cached value, while calls
   // (which are fully try/catch-guarded) kept working — exactly the asymmetry
   // reported. Logging here, even outside __DEV__, is the only way to ever see it.
+  const confirmed = confirmPushDelivered(data);
   try {
     await displayMessagingNotification(data);
   } catch (e) {
     console.error('[HopeChat BG] displayMessagingNotification failed — message notification dropped:', e);
   }
+  // Android may stop this process once the handler returns.
+  await confirmed;
 });
 
 // Reply / Mark as read while the app is open (notifee delivers actions on the

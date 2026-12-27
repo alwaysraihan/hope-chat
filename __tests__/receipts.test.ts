@@ -24,6 +24,12 @@ describe('receipts', () => {
     expect(applyRead(out, 'me1', '2026-01-01T10:30:00Z')).toBe(out);
   });
 
+  it('a delivered message covers my earlier ones, not later or unsent ones', () => {
+    const list = [msg({ _id: '4' }), msg({ _id: '7' }), msg({ _id: '9' }), msg({ _id: 'tmp-1', pending: true })];
+    expect(applyDelivered(list, 'me1', new Set(['7'])).map(m => m.delivery?.state)).toEqual(['delivered', 'delivered', undefined, undefined]);
+    expect(applyDelivered(list, 'me1', new Set())).toBe(list);
+  });
+
   it('never downgrades seen to delivered', () => {
     const list = [msg({ _id: '1', delivery: { state: 'read' } }), msg({ _id: '2' })];
     const out = applyDelivered(list, 'me1', new Set(['1', '2']));

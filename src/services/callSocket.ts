@@ -127,6 +127,8 @@ class CallSocketService {
    * is watching live" and suppresses the push).
    */
   private joinedChatIds: Set<string> = new Set();
+  /** Newest message per chat still to be confirmed as received. */
+  private receivedIds = new Map<number, number>();
 
   connect(authToken: string, userId?: string): void {
     if (this.socket && this.token === authToken) {
@@ -189,6 +191,8 @@ class CallSocketService {
         this.joinedChatIds.forEach(id => {
           try { this.socket?.emit('join_chat', id); } catch { /* */ }
         });
+        // Back online: what was sent meanwhile is on this phone now, so its senders see Delivered.
+        try { this.socket?.emit('messages_caught_up'); } catch { /* */ }
       });
       this.socket.on('disconnect', (reason: string) => {
         if (__DEV__) console.log('[CallSocket] disconnected', reason);
@@ -295,6 +299,7 @@ class CallSocketService {
             }
           }
         }
+        if (d.id != null) this.confirmReceived(chatId, d);
         const payload = { chatId, message: d };
         this.newMessageListeners.forEach(l => { try { l(payload); } catch { /* */ } });
       });
@@ -451,7 +456,25 @@ class CallSocketService {
     try { this.socket.connect(); } catch { /* */ }
   }
 
+  /** Tells the server this phone has the message. Many at once in one chat: only the last one is sent, it covers the rest. */
+  private confirmReceived(chatId: number, message: Record<string, unknown>): void {
+    const sender = String(message.senderId ?? message.sender_id ?? message.senderUserId ?? '');
+    const messageId = Number(message.id);
+    if (!Number.isInteger(messageId) || (sender && sender === this.userId)) return;
+    const waiting = this.receivedIds.has(chatId);
+    this.receivedIds.set(chatId, Math.max(messageId, this.receivedIds.get(chatId) ?? 0));
+    if (waiting) return;
+    setTimeout(() => {
+      const newest = this.receivedIds.get(chatId);
+      this.receivedIds.delete(chatId);
+      // Not connected any more: `messages_caught_up` says it on the next connection.
+      if (newest == null || !this.socket?.connected) return;
+      try { this.socket.emit('message_received', { chatId, messageId: newest }); } catch { /* */ }
+    }, 250);
+  }
+
   disconnect(): void {
+    this.receivedIds.clear();
     if (this.socket) {
       try { this.socket.removeAllListeners(); } catch { /* */ }
       try { this.socket.disconnect(); } catch { /* */ }

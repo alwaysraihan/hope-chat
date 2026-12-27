@@ -11,6 +11,7 @@ import UserNotifications
 final class NotificationService: UNNotificationServiceExtension {
   private var contentHandler: ((UNNotificationContent) -> Void)?
   private var bestAttempt: UNMutableNotificationContent?
+  private let once = NSLock()
 
   private static let appGroup = "group.com.hopenity.shared"
   private static let sharedFile = "hopechat-nse-v1.json"
@@ -20,6 +21,9 @@ final class NotificationService: UNNotificationServiceExtension {
     withContentHandler contentHandler: @escaping (UNNotificationContent) -> Void
   ) {
     self.contentHandler = contentHandler
+    // Tell the sender it arrived while the banner is being prepared.
+    let confirmed = DispatchGroup()
+    NotificationService.confirmDelivered(userInfo: request.content.userInfo, group: confirmed)
     let mutable = request.content.mutableCopy() as? UNMutableNotificationContent
     bestAttempt = mutable
     let info = request.content.userInfo
@@ -48,7 +52,35 @@ final class NotificationService: UNNotificationServiceExtension {
       mutable.sound = nil
       if #available(iOS 15.0, *) { mutable.interruptionLevel = .passive }
     }
-    contentHandler(mutable ?? request.content)
+    // iOS may stop this extension once the banner is handed over, so the confirmation gets a moment first.
+    bestAttempt = mutable ?? (request.content.mutableCopy() as? UNMutableNotificationContent)
+    DispatchQueue.global(qos: .userInitiated).async {
+      _ = confirmed.wait(timeout: .now() + 1)
+      self.finish()
+    }
+  }
+
+  /// Shows the banner, once.
+  private func finish() {
+    once.lock()
+    let handler = contentHandler
+    contentHandler = nil
+    once.unlock()
+    if let handler = handler, let content = bestAttempt { handler(content) }
+  }
+
+  /// "Delivered" for the sender, also with the app closed. The push carries a signed ticket, so no login is needed.
+  /// Android does the same in src/services/deliveryAck.ts.
+  static func confirmDelivered(userInfo: [AnyHashable: Any], group: DispatchGroup) {
+    let ticket = str(userInfo, "delivery_ticket")
+    guard !ticket.isEmpty, let url = URL(string: "https://api.hopenity.com/api/v2/chats/delivered"),
+      let body = try? JSONSerialization.data(withJSONObject: ["ticket": ticket]) else { return }
+    var request = URLRequest(url: url, timeoutInterval: 8)
+    request.httpMethod = "POST"
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    request.httpBody = body
+    group.enter()
+    URLSession.shared.dataTask(with: request) { _, _, _ in group.leave() }.resume()
   }
 
   /// Sound file for a message push; nil for other types (server's sound stays).
@@ -218,7 +250,7 @@ final class NotificationService: UNNotificationServiceExtension {
   }
 
   override func serviceExtensionTimeWillExpire() {
-    if let handler = contentHandler, let content = bestAttempt { handler(content) }
+    finish()
   }
 
   private static func str(_ info: [AnyHashable: Any], _ keys: String...) -> String {
