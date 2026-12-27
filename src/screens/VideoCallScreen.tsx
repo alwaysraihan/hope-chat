@@ -1616,7 +1616,7 @@ const VideoCallScreen: React.FC<Props> = ({ navigation, route }) => {
       {loading ? (
         <View style={styles.centerWrap}>
           <ActivityIndicator color={'white'} size="large" />
-          <Text style={styles.statusText}>Connecting to Hopechat…</Text>
+          <Text style={styles.statusText}>Connecting to HopeChat…</Text>
           {/* Cancellable from the first frame — see AudioCallScreen. */}
           <TouchableOpacity
             style={[styles.endBtn, { marginTop: 32 }]}

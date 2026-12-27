@@ -109,7 +109,7 @@ private extension SampleHandler {
                     let error = NSError(
                         domain: RPRecordingErrorDomain,
                         code: 0,
-                        userInfo: [NSLocalizedFailureReasonErrorKey: "Start screen sharing from a Hopechat video call."]
+                        userInfo: [NSLocalizedFailureReasonErrorKey: "Start screen sharing from a HopeChat video call."]
                     )
                     DispatchQueue.main.async { self?.finish(error: error) }
                 }

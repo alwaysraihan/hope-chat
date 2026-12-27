@@ -35,7 +35,7 @@ Team: `M5KASSDH5L`.
    App Groups, make sure `group.com.hopenity.shared` exists. It should, because
    the app already uses it.
 2. **New App ID for the extension**: Identifiers → **+** → App IDs → App.
-   - Description: `Hopechat Screen Share`
+   - Description: `HopeChat Screen Share`
    - Bundle ID (explicit): `com.hopechat.ScreenShare`
    - Capabilities: tick **App Groups**. Save.
    - Open the new id → App Groups → **Configure** → select
