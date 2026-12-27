@@ -667,6 +667,13 @@ function openFromNotificationData(
     else setTimeout(() => navigationRef.isReady() && (navigationRef as any).navigate('Chirkut', params), 800);
     return;
   }
+  // An invitation to a group: answered in Requests.
+  if (String(raw?.type ?? '').toUpperCase() === 'HOPECHAT_GROUP_INVITE') {
+    const go = () => { if (navigationRef.isReady()) (navigationRef as any).navigate('MessageRequests'); };
+    if (navigationRef.isReady()) go();
+    else setTimeout(go, 800);
+    return;
+  }
   // The official HopeChat account has its own read-only screen, not a chat.
   if (String(raw?.type ?? '').toUpperCase() === 'OFFICIAL_UPDATE') {
     const go = () => { if (navigationRef.isReady()) (navigationRef as any).navigate('OfficialChat'); };

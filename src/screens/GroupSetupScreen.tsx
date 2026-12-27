@@ -78,6 +78,11 @@ const GroupSetupScreen: React.FC<Props> = ({ navigation, route }) => {
         Toast.error(!photoSaved ? 'Group created, but the photo was not saved. Add it in Group info.' : 'Group created, but “Everyone can add people” was not saved. Set it in Group permissions.');
       }
 
+      const asked = result.invitedUserIds.length;
+      if (asked && photoSaved && addSaved) {
+        Toast.info(asked === 1 ? 'Group created. 1 person will join when they accept your invite.' : `Group created. ${asked} people will join when they accept your invite.`);
+      }
+
       // Build a seed so InboxGate can render immediately without waiting
       // for the conversation to appear in the API reload.
       const seed: ConversationSummary = {

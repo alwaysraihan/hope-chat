@@ -12,6 +12,7 @@ import type { RequestChange } from './messageRequests';
 import { API_BASE_URL } from '../config/env';
 import { handleGroupRekeyEvent } from './e2ee/groupRekey';
 import { onGroupMembershipChanged, syncSenderKeys } from './e2ee/groupSenderKeys';
+import { clearGroupInvites, refreshGroupInvites } from './v2/groupInvites';
 
 const SOCKET_URL = API_BASE_URL.replace(/\/+$/, '');
 
@@ -191,6 +192,7 @@ class CallSocketService {
         this.joinedChatIds.forEach(id => {
           try { this.socket?.emit('join_chat', id); } catch { /* */ }
         });
+        void refreshGroupInvites();
         // Back online: what was sent meanwhile is on this phone now, so its senders see Delivered.
         try { this.socket?.emit('messages_caught_up'); } catch { /* */ }
       });
@@ -329,6 +331,7 @@ class CallSocketService {
         };
         this.groupCallStateListeners.forEach(l => { try { l(payload); } catch { /* */ } });
       });
+      this.socket.on('group_invite', () => { void refreshGroupInvites(); });
       this.socket.on('group:rekey', (data: unknown) => {
         const d = (data ?? {}) as { groupId?: unknown; epoch?: unknown };
         const epoch = typeof d.epoch === 'number' ? d.epoch : Number(d.epoch);
@@ -475,6 +478,7 @@ class CallSocketService {
 
   disconnect(): void {
     this.receivedIds.clear();
+    clearGroupInvites();
     if (this.socket) {
       try { this.socket.removeAllListeners(); } catch { /* */ }
       try { this.socket.disconnect(); } catch { /* */ }

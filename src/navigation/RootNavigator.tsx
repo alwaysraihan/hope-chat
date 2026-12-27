@@ -28,6 +28,7 @@ import ChirkutScreen from '../screens/ChirkutScreen';
 import ChirkutNoteScreen from '../screens/ChirkutNoteScreen';
 import ChithiReplyScreen from '../screens/ChithiReplyScreen';
 import ReadReceiptsScreen from '../screens/ReadReceiptsScreen';
+import GroupAddsScreen from '../screens/GroupAddsScreen';
 import ForgotPasswordScreen from '../screens/ForgotPasswordScren';
 import LoginScreen from '../screens/LoginScreen';
 import BlockUserScreen from '../screens/BlockUserScreen';
@@ -161,6 +162,7 @@ const StackNavigator = () => {
       <RootStack.Screen name="ChirkutNote" component={ChirkutNoteScreen} options={{ headerShown: false }} />
       <RootStack.Screen name="ChithiReply" component={ChithiReplyScreen} options={{ headerShown: false }} />
       <RootStack.Screen name="ReadReceipts" component={ReadReceiptsScreen} />
+      <RootStack.Screen name="GroupAdds" component={GroupAddsScreen} />
       <RootStack.Screen
         name="TypingIndicator"
         component={TypingIndicatorScreen}

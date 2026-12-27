@@ -26,11 +26,13 @@ import type { ConversationSummary } from '../context/ChatsContext';
 import { normalizeChatUserId } from '../utils/chatUserId';
 import { resolveLiveKitRoomName } from '../utils/livekitRoomId';
 import { useAppTheme, useColors } from '../context/ThemeContext';
-import { Avatar, Button, EmptyState, NavHeader, Pill } from '../ui';
+import { Avatar, Button, EmptyState, NavHeader, Pill, SectionLabel } from '../ui';
 import { RequestActions, confirmDeleteRequest } from '../components/message/RequestCard';
 import { isRequestDeleted } from '../services/v2/deletedRequests';
 import { Toast } from '../components/Toast';
 import { callSocket } from '../services/callSocket';
+import { GroupInviteCard } from '../components/group/GroupInviteCard';
+import { refreshGroupInvites, useGroupInvites } from '../services/v2/groupInvites';
 import {
   REQUEST_CHANGED_EVENT,
   requestKey,
@@ -217,6 +219,7 @@ const MessageRequestsScreen: React.FC<Props> = ({ navigation }) => {
   useFocusEffect(
     useCallback(() => {
       void loadRequested(hasRowsRef.current);
+      void refreshGroupInvites();
       return undefined;
     }, [loadRequested]),
   );
@@ -359,6 +362,11 @@ const MessageRequestsScreen: React.FC<Props> = ({ navigation }) => {
     [onAccept, onDelete, onBlock, onOpen],
   );
 
+  // Groups invite the person, not one of their pages.
+  const allInvites = useGroupInvites();
+  const invites = activePage ? [] : allInvites;
+  const onJoined = useCallback(() => { void reloadConversations(); }, [reloadConversations]);
+
   const keyExtractor = useCallback((item: RequestRowData) => item.summary.id, []);
 
   return (
@@ -374,8 +382,17 @@ const MessageRequestsScreen: React.FC<Props> = ({ navigation }) => {
         removeClippedSubviews
         contentContainerStyle={{ paddingBottom: insets.bottom + 24, flexGrow: 1 }}
         ListHeaderComponent={
-          rows.length ? (
-            <Text style={{ paddingHorizontal: 20, paddingTop: 4, paddingBottom: 12, fontSize: 13.5, lineHeight: 19, color: colors.textSecondary }}>{t.requests_info}</Text>
+          rows.length || invites.length ? (
+            <View>
+              {invites.length ? <SectionLabel>Group Invites</SectionLabel> : null}
+              {invites.map(i => <GroupInviteCard key={i.groupId} invite={i} onJoined={onJoined} />)}
+              {rows.length ? (
+                <>
+                  {invites.length ? <SectionLabel>{t.message_requests}</SectionLabel> : null}
+                  <Text style={{ paddingHorizontal: 20, paddingTop: 4, paddingBottom: 12, fontSize: 13.5, lineHeight: 19, color: colors.textSecondary }}>{t.requests_info}</Text>
+                </>
+              ) : null}
+            </View>
           ) : undefined
         }
         ListEmptyComponent={
@@ -383,7 +400,7 @@ const MessageRequestsScreen: React.FC<Props> = ({ navigation }) => {
             <View style={{ paddingVertical: 48 }}><ActivityIndicator color={colors.primary} /></View>
           ) : loadFailed ? (
             <EmptyState title="Couldn’t load requests" body="Check your connection and try again." action={<Button variant="secondary" title="Try again" onPress={() => loadRequested()} />} />
-          ) : (
+          ) : invites.length ? undefined : (
             <EmptyState icon={<Mail size={34} color={colors.textSecondary} />} title={t.no_pending_requests} body="When someone new writes to you, it lands here instead of your chats." />
           )
         }

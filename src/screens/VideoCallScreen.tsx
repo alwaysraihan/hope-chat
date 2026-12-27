@@ -400,8 +400,9 @@ function VideoCallGate({
         displayName,
       }).then(res => {
         // Answered a ring for a call that already has 10 people: leave.
-        if (res?.full) {
-          Toast.show(res.message, 'error');
+        // Or the call ended first, and this person may not start one.
+        if (res?.refused) {
+          Toast.show(res.full ? res.message : 'This call has ended', 'error');
           if (navigationRef.isReady() && navigationRef.canGoBack()) navigationRef.goBack();
         }
       });

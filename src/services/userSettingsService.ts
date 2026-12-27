@@ -483,7 +483,10 @@ export async function patchAllowCalls(
   }
 }
 
-export type PrivacyToggles = { readReceipts: boolean; showActiveStatus: boolean };
+/** Who can add me to groups: friends directly, or only after I say yes. */
+export type GroupAdds = 'FRIENDS' | 'ASK';
+/** groupAdds is null while the server does not have that setting yet. */
+export type PrivacyToggles = { readReceipts: boolean; showActiveStatus: boolean; groupAdds: GroupAdds | null };
 
 /** Read receipts and Active status as the server has them; null when it could not be read. */
 export async function fetchPrivacyToggles(token: string): Promise<PrivacyToggles | null> {
@@ -498,6 +501,7 @@ export async function fetchPrivacyToggles(token: string): Promise<PrivacyToggles
     return {
       readReceipts: data.readReceipts !== false,
       showActiveStatus: data.showActiveStatus !== false,
+      groupAdds: data.groupAdds === 'ASK' || data.groupAdds === 'FRIENDS' ? data.groupAdds : null,
     };
   } catch {
     return null;
@@ -507,7 +511,7 @@ export async function fetchPrivacyToggles(token: string): Promise<PrivacyToggles
 /** No v1 fallback: the old privacy endpoint ignores these fields but still answers OK. */
 export async function patchPrivacyToggles(
   token: string,
-  patch: Partial<PrivacyToggles>,
+  patch: { readReceipts?: boolean; showActiveStatus?: boolean; groupAdds?: GroupAdds },
 ): Promise<boolean> {
   if (!token) return false;
   try {

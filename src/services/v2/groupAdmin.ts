@@ -74,6 +74,8 @@ export type Who = 'ALL' | 'ADMINS';
 export type Permissions = {
   whoCanSend: Who; whoCanEditInfo: Who; whoCanAdd: Who; whoCanPin: Who;
   slowModeSeconds: number; approveNewMembers: boolean;
+  /** Missing while the server does not have it yet: the choice is hidden then. */
+  whoCanCall?: Who;
 };
 export const SLOW_OPTIONS = [0, 10, 30, 60, 300, 900, 3600];
 export function slowLabel(s: number): string {
@@ -329,12 +331,17 @@ export function sendStateFromRefusal(status: number, body: any): SendState | nul
   return null;
 }
 
+/** Groups where only admins may start a call and I am not one, as last read from the server. */
+const callsOff = new Map<string, boolean>();
+export const groupCallsOff = (g: string): boolean => callsOff.get(String(g)) === true;
+
 // GET /api/v2/groups/:groupId -> { myRole, permissions.whoCanSend }; GET .../members (mutedUntil) only when it can matter.
 export async function getMySendState(g: string, myUserId: string): Promise<SendState> {
   const r = await v2Request('GET', base(g));
   if (!r.ok || !r.data) return { canSend: true };
   const role: Role = r.data.myRole === 'OWNER' || r.data.myRole === 'ADMIN' ? r.data.myRole : 'MEMBER';
   if (r.data.permissions) store.perms = { ...store.perms, ...r.data.permissions };
+  callsOff.set(String(g), role === 'MEMBER' && r.data.permissions?.whoCanCall === 'ADMINS');
   const who: Who = r.data.permissions?.whoCanSend === 'ADMINS' ? 'ADMINS' : 'ALL';
   let until: number | null = null;
   if (role === 'MEMBER') {

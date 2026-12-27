@@ -27,6 +27,7 @@ import { useSealedChithi } from '../components/home/useSealedChithi';
 import type { Chirkut } from '../services/chirkutService';
 import { OfficialAvatar, OfficialBadge } from '../components/official/OfficialAvatar';
 import { callSocket } from '../services/callSocket';
+import { useGroupInvites } from '../services/v2/groupInvites';
 import { getOfficialAccount, officialAvailable, onOfficialChanged, refreshOfficial } from '../services/v2/officialAccount';
 import { Avatar, ErrorState } from '../ui';
 import { Lock } from 'lucide-react-native';
@@ -1065,12 +1066,13 @@ const HomeScreen: React.FC<Props> = ({ navigation, route }) => {
     [openFriendChat, styles.friendName, styles.friendRow, colorss.surface],
   );
 
+  const invites = useGroupInvites();
   const chips = useMemo<HeaderChip[]>(() => TABS.filter(
     tab =>
       // A page has no friends of its own, and no message-request queue.
       !(activePage && (tab.key === 'friends' || tab.key === 'requests')),
   ).map(tab => {
-    const n = tab.key === 'requests' ? pendingRequestCount : tab.key === 'unread' ? unreadChatCount : 0;
+    const n = tab.key === 'requests' ? pendingRequestCount + invites.length : tab.key === 'unread' ? unreadChatCount : 0;
     return {
       key: tab.key,
       label: n > 0 ? `${tab.label} · ${n}` : tab.label,
@@ -1083,7 +1085,7 @@ const HomeScreen: React.FC<Props> = ({ navigation, route }) => {
         setActiveFilter(tab.key);
       },
     };
-  }), [activePage, pendingRequestCount, unreadChatCount, activeFilter, navigation]);
+  }), [activePage, pendingRequestCount, invites.length, unreadChatCount, activeFilter, navigation]);
 
   const chatList = useRef<FlatList<ListRow>>(null);
   const friendList = useRef<FlatList<HopenityFriend>>(null);

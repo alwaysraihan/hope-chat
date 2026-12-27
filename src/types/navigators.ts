@@ -166,6 +166,7 @@ type RootStackNavigatorParamList = AuthNavigatorParamList & {
     useV2?: boolean;
   };
   ReadReceipts: undefined;
+  GroupAdds: undefined;
   Theme: { conversationId?: string } | undefined;
   RestrictUser: { conversationId: string; peerName: string; peerUserId?: string };
   ReportProblem: undefined;

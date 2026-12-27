@@ -15,8 +15,10 @@ import {
   Phone,
   Flag,
   QrCode,
+  UsersRound,
 } from 'lucide-react-native';
 import { historyState, onHistoryState, type HistoryState } from '../services/e2ee/archive';
+import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 
 import { IC_PROFILE } from '../assets';
@@ -33,6 +35,7 @@ import {
   fetchPrivacyToggles,
   patchAllowCalls,
   patchPrivacyToggles,
+  type GroupAdds,
 } from '../services/userSettingsService';
 import { useT } from '../hooks/useT';
 import { useLanguage } from '../context/LanguageContext';
@@ -95,19 +98,24 @@ const SettingsScreen: React.FC<Props> = ({ navigation }) => {
   }, [activePage?.id, authToken]);
   // Personal only. Hidden until the server answers, so the switch never shows a guess.
   const [activeStatus, setActiveStatus] = React.useState<boolean | null>(null);
-  React.useEffect(() => {
+  const [groupAdds, setGroupAdds] = React.useState<GroupAdds | null>(null);
+  // Read again on return: "Who can add me to groups" is changed on its own screen.
+  useFocusEffect(React.useCallback(() => {
     if (!authToken || activePage) {
       setActiveStatus(null);
-      return;
+      setGroupAdds(null);
+      return undefined;
     }
     let cancelled = false;
     void fetchPrivacyToggles(authToken).then(v => {
-      if (!cancelled) setActiveStatus(v ? v.showActiveStatus : null);
+      if (cancelled || !v) return;
+      setActiveStatus(v.showActiveStatus);
+      setGroupAdds(v.groupAdds);
     });
     return () => {
       cancelled = true;
     };
-  }, [authToken, activePage]);
+  }, [authToken, activePage]));
   const colors = useColors();
 
   const [logoutSheetVisible, setLogoutSheetVisible] = React.useState(false);
@@ -264,6 +272,14 @@ const SettingsScreen: React.FC<Props> = ({ navigation }) => {
                   : 'Your online and last seen are hidden'
               }
               toggle={{ value: activeStatus, onChange: onActiveStatus }}
+            />
+          ) : null}
+          {!activePage && groupAdds ? (
+            <Row
+              {...tile('#7C5CFF', <UsersRound {...ic} />)}
+              title="Who Can Add Me to Groups"
+              subtitle={groupAdds === 'ASK' ? 'Ask me first' : 'Friends'}
+              onPress={() => navigation.navigate('GroupAdds')}
             />
           ) : null}
           {/* Typing indicator, Who can message me, Chat lock,

@@ -25,6 +25,8 @@ export type GroupInfo = {
 export type CreateGroupResult = {
   groupId: string;
   conversationId: string;
+  /** People who are asked first: invited, not in the group yet. */
+  invitedUserIds: string[];
 } | null;
 
 /** Exported for tests. The server sends groupName, groupPhotoUrl and createdByUserId. */
@@ -67,7 +69,11 @@ export async function createGroup(
     const groupId = raw?.id ?? raw?.groupId;
     const conversationId = raw?.conversationId ?? raw?.chatId ?? raw?.id;
     if (!groupId) return null;
-    return { groupId: String(groupId), conversationId: String(conversationId) };
+    return {
+      groupId: String(groupId),
+      conversationId: String(conversationId),
+      invitedUserIds: Array.isArray(raw?.invitedUserIds) ? raw.invitedUserIds.map(String) : [],
+    };
   } catch {
     return null;
   }
@@ -114,11 +120,14 @@ export async function updateGroupInfo(
   }
 }
 
+/** `invited`: they must say yes first. `waiting`: an admin must approve. Neither is in the group yet. */
+export type AddMemberResult = 'added' | 'invited' | 'waiting' | 'declined' | 'failed';
+
 export async function addGroupMember(
   groupId: string,
   userId: string,
   token: string,
-): Promise<boolean> {
+): Promise<AddMemberResult> {
   try {
     const res = await fetch(
       `${API_BASE_URL}/api/v2/groups/${encodeURIComponent(groupId)}/members`,
@@ -131,9 +140,11 @@ export async function addGroupMember(
         body: JSON.stringify({ userId }),
       },
     );
-    return res.ok;
+    const answer = (await res.json().catch(() => null))?.responseObject;
+    if (!res.ok) return answer?.code === 'INVITE_DECLINED' ? 'declined' : 'failed';
+    return answer?.status === 'INVITED' ? 'invited' : answer?.status === 'PENDING' ? 'waiting' : 'added';
   } catch {
-    return false;
+    return 'failed';
   }
 }
 
@@ -376,7 +387,7 @@ export async function notifyGroupCall(params: {
   token: string;
   /** Group name shown to callees on their incoming-call screen. */
   displayName?: string;
-}): Promise<{ liveKitRoom: string; joinedExisting: boolean; full?: false } | { full: true; message: string } | null> {
+}): Promise<{ liveKitRoom: string; joinedExisting: boolean; refused?: false } | { refused: true; full: boolean; message: string } | null> {
   try {
     const base = API_BASE_URL.replace(/\/+$/, '');
     const res = await fetch(
@@ -397,7 +408,11 @@ export async function notifyGroupCall(params: {
     const json = await res.json().catch(() => null);
     // The server caps a group call at 10 people.
     if (res.status === 409 && json?.responseObject?.full) {
-      return { full: true, message: String(json?.message || 'This call is full.') };
+      return { refused: true, full: true, message: String(json?.message || 'This call is full.') };
+    }
+    // Only admins may start calls here, or I am muted. Nobody was rung, so the call screen must not open.
+    if (res.status === 403 && ['CALLS_ADMINS_ONLY', 'MUTED'].includes(json?.responseObject?.code)) {
+      return { refused: true, full: false, message: String(json?.message || 'You can’t start a call in this group.') };
     }
     if (!res.ok) return null;
     const data = json?.responseObject ?? json?.data ?? json;

@@ -14,6 +14,11 @@ const SEND: { id: Who; title: string; sub?: string }[] = [
   { id: 'ADMINS', title: 'Only admins', sub: 'Announcement mode: members can read and react' },
 ];
 
+const CALL: { id: Who; title: string; sub?: string }[] = [
+  { id: 'ALL', title: 'Everyone' },
+  { id: 'ADMINS', title: 'Only admins', sub: 'Members can still join a call an admin starts' },
+];
+
 /** grpperms + grpslow. Route: GroupPermissions { groupId, conversationId? } */
 const GroupPermissionsScreen = ({ navigation, route }: any) => {
   const { groupId } = route.params;
@@ -39,6 +44,12 @@ const GroupPermissionsScreen = ({ navigation, route }: any) => {
         <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
           <SectionLabel>Who Can Send Messages</SectionLabel>
           <Choice options={SEND} value={p.whoCanSend} onChange={v => change({ whoCanSend: v })} />
+          {p.whoCanCall ? (
+            <>
+              <SectionLabel>Who Can Start Calls</SectionLabel>
+              <Choice options={CALL} value={p.whoCanCall} onChange={v => change({ whoCanCall: v })} />
+            </>
+          ) : null}
           <SectionLabel>Who Can Edit Group Info</SectionLabel>
           <Choice options={WHO} value={p.whoCanEditInfo} onChange={v => change({ whoCanEditInfo: v })} />
           <SectionLabel>Who Can Add Members</SectionLabel>

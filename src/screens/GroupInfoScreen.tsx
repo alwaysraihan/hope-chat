@@ -43,6 +43,7 @@ import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { RootStackNavigatorParamList } from '../types/navigators';
 import { useAppSelector } from '../hooks/redux';
 import { startCall } from '../services/startCall';
+import { groupCallsOff } from '../services/v2/groupAdmin';
 import { useFocusEffect } from '@react-navigation/native';
 import {
   selectAuthToken,
@@ -210,8 +211,10 @@ const GroupInfoScreen: React.FC<Props> = ({ navigation, route }) => {
     });
   const ic = colorss.primary;
   const quick: QuickAction[] = [
-    { id: 'audio', label: 'Audio', icon: <Phone size={22} color={ic} />, onPress: call('audio') },
-    { id: 'video', label: 'Video', icon: <Video size={22} color={ic} />, onPress: call('video') },
+    ...(!isAdmin && groupCallsOff(groupId) ? [] : [
+      { id: 'audio', label: 'Audio', icon: <Phone size={22} color={ic} />, onPress: call('audio') },
+      { id: 'video', label: 'Video', icon: <Video size={22} color={ic} />, onPress: call('video') },
+    ]),
     { id: 'mute', label: muted ? 'Unmute' : 'Mute', icon: muted ? <Bell size={22} color={ic} /> : <BellOff size={22} color={ic} />, onPress: handleMute },
     { id: 'search', label: 'Search', icon: <SearchIcon size={22} color={ic} />, onPress: () => nav.navigate('ChatSearch', { chatId: String(conversationId), chatName: groupInfo.name }) },
   ];

@@ -21,7 +21,8 @@ import { IC_PROFILE } from '../assets';
 import { RootStackNavigatorParamList } from '../types/navigators';
 import { useAppSelector } from '../hooks/redux';
 import { selectAuthToken, selectHopenityProfile } from '../redux/features/auth/authSlice';
-import { addGroupMember } from '../services/groupService';
+import { addGroupMember, type AddMemberResult } from '../services/groupService';
+import { Toast } from '../components/Toast';
 import { useFriendContacts } from '../hooks/useFriendContacts';
 import { appendGroupSystemMessage } from '../services/offlineCache';
 import { normalizeChatUserId } from '../utils/chatUserId';
@@ -67,10 +68,14 @@ const AddGroupMembersScreen: React.FC<Props> = ({ navigation, route }) => {
       selectedIds.map(userId => addGroupMember(groupId, userId, token)),
     );
     setBusy(false);
-    const failed = results.filter(ok => !ok).length;
-    const succeeded = selectedIds.length - failed;
-
-    const addedIds = selectedIds.filter((_, i) => results[i]);
+    const count = (r: AddMemberResult) => results.filter(x => x === r).length;
+    const failed = count('failed');
+    const declined = count('declined');
+    const invited = count('invited');
+    const waiting = count('waiting');
+    // Only people who are really in the group now.
+    const addedIds = selectedIds.filter((_, i) => results[i] === 'added');
+    const succeeded = addedIds.length;
     if (succeeded > 0) {
       const addedNames = addedIds.map(uid => friends.find(f => f.userId === uid)?.name ?? uid);
       const label = addedNames.length <= 2
@@ -87,6 +92,16 @@ const AddGroupMembersScreen: React.FC<Props> = ({ navigation, route }) => {
         'Partial failure',
         `${failed} member(s) could not be added. Try again.`,
       );
+    } else if (declined > 0) {
+      Dialog.alert(
+        declined === 1 ? 'Can’t invite this person again' : `Can’t invite ${declined} people again`,
+        'They declined an invite to this group before. They can still join with the group link.',
+      );
+    }
+    if (invited > 0) {
+      Toast.info(invited === 1 ? 'Invite sent. They join when they accept.' : `${invited} invites sent. They join when they accept.`);
+    } else if (waiting > 0) {
+      Toast.info('Waiting for an admin to approve');
     }
     if (succeeded > 0) {
       // Pass the newly added members back so GroupInfoScreen can show them immediately

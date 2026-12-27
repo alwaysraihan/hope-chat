@@ -34,7 +34,7 @@ export async function startCall(p: {
     const res = await notifyGroupCall({
       groupId: p.conversationId, liveKitRoom: room, callKind: p.kind, token: p.token, displayName: p.displayName,
     });
-    if (res?.full) return void Toast.show(res.message, 'error');
+    if (res?.refused) return void Toast.show(res.message, 'error');
     if (res?.liveKitRoom) room = res.liveKitRoom;
   } else {
     const ring = await notifyPeerIncomingHopeChatCall({

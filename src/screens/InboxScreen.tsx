@@ -115,7 +115,7 @@ import { listTouchEnd, listTouchStart, tapOutsideTray } from '../components/mess
 import ThreadCatchUp from '../components/interactive/ThreadCatchUp';
 import { isShopChat } from '../services/v2/shopChat';
 import { isChatLocked, isChatUnlocked, lockKeyOf } from '../services/v2/chatLock';
-import { getMySendState, onSendBlocked, sendStateCopy, type SendState } from '../services/v2/groupAdmin';
+import { getMySendState, groupCallsOff, onSendBlocked, sendStateCopy, type SendState } from '../services/v2/groupAdmin';
 const BACKDROP_IMAGE = { position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' } as const;
 const CHAT_HOST_STYLE = { flex: 1 } as const;
 
@@ -435,7 +435,7 @@ const InboxScreenInner: React.FC<
         token,
         displayName: peerName,
       });
-      if (res?.full) {
+      if (res?.refused) {
         Toast.show(res.message, 'error');
         return;
       }
@@ -662,12 +662,14 @@ const InboxScreenInner: React.FC<
   // Announcement mode or a mute: the composer becomes a read-only line instead of letting people type.
   const [sendState, setSendState] = useState<SendState>({ canSend: true });
   const sendGroupId = String(conversation.id);
+  // Only admins start calls here: no call buttons. A running call still shows its Join banner.
+  const [callsOff, setCallsOff] = useState(() => !!conversation.isGroup && groupCallsOff(sendGroupId));
   const myUserId = String(user._id);
   useFocusEffect(
     useCallback(() => {
       if (!conversation.isGroup || !token) return undefined;
       let live = true;
-      getMySendState(sendGroupId, myUserId).then(st => { if (live) setSendState(st); }).catch(() => undefined);
+      getMySendState(sendGroupId, myUserId).then(st => { if (live) { setSendState(st); setCallsOff(groupCallsOff(sendGroupId)); } }).catch(() => undefined);
       const off = onSendBlocked(sendGroupId, st => setSendState(st));
       return () => { live = false; off(); };
     }, [conversation.isGroup, token, sendGroupId, myUserId]),
@@ -1238,7 +1240,7 @@ const InboxScreenInner: React.FC<
         // the chat must be accepted before voice/video calls are allowed.
         // Booking callers (the person who booked) also cannot initiate calls —
         // only the callee (expert) can call when the scheduled time arrives.
-        onAudioCall={(callActionsRef.current.audio = needsAcceptance || isSentRequest || bookingClosed ? undefined : async () => {
+        onAudioCall={(callActionsRef.current.audio = needsAcceptance || isSentRequest || bookingClosed || callsOff ? undefined : async () => {
           if (isBlocked) {
             Toast.info("You can't call this user — you've blocked them.");
             return;
@@ -1267,7 +1269,7 @@ const InboxScreenInner: React.FC<
                 token,
                 displayName: peerName,
               });
-              if (res?.full) {
+              if (res?.refused) {
                 Toast.show(res.message, 'error');
                 return;
               }
@@ -1296,7 +1298,7 @@ const InboxScreenInner: React.FC<
             isGroupCall: isGroupDispatch,
           });
         })}
-        onVideoCall={(callActionsRef.current.video = needsAcceptance || isSentRequest || bookingClosed ? undefined : async () => {
+        onVideoCall={(callActionsRef.current.video = needsAcceptance || isSentRequest || bookingClosed || callsOff ? undefined : async () => {
           if (isBlocked) {
             Toast.info("You can't call this user — you've blocked them.");
             return;
@@ -1323,7 +1325,7 @@ const InboxScreenInner: React.FC<
                 token,
                 displayName: peerName,
               });
-              if (res?.full) {
+              if (res?.refused) {
                 Toast.show(res.message, 'error');
                 return;
               }
