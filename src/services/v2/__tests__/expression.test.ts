@@ -16,25 +16,40 @@ const lastUrl = () => fetchMock.mock.calls[fetchMock.mock.calls.length - 1][0] a
 const lastInit = () => fetchMock.mock.calls[fetchMock.mock.calls.length - 1][1] as any;
 beforeEach(() => { fetchMock.mockReset(); mocks = false; });
 
-import { fetchGifs, getInstalledPackIds, getStickerPacks, mapGif, mapStickerPack, prefsFromServer, prefsToServer, refreshStickers, DEFAULT_EXPRESSION_PREFS, setPackInstalled } from '../expression';
+import { fetchGifs, loadGifs, savedGifs, getInstalledPackIds, getStickerPacks, mapGif, mapStickerPack, prefsFromServer, prefsToServer, refreshStickers, DEFAULT_EXPRESSION_PREFS, setPackInstalled } from '../expression';
 
-it('maps a sticker pack, skipping stickers with no text glyph', () => {
-  expect(mapStickerPack({ id: 3, name: 'Eid', stickers: [{ text: '🌙' }, { url: 'x' }, '🕌'], manifest: { size: 1_800_000, format: 'lottie' }, category: 'Festive' }))
-    .toMatchObject({ id: '3', name: 'Eid', emoji: '🌙', stickers: ['🌙', '🕌'], sizeMb: 1.8, animated: true, category: 'Festive' });
+const pic = { url: 'https://cdn.hopenity.com/stickers/1/a.png' };
+it('maps a sticker pack: our own pictures, no words, nothing from another host, and no pack meant for stories', () => {
+  expect(mapStickerPack({ id: 3, name: 'Eid', nameBn: 'ঈদ', chat: 'DEFAULT', stickers: [{ text: '🌙' }, { url: 'x' }, { url: 'https://evil.test/stickers/a.png' }, { url: 'https://cdn.hopenity.com/stickers/3/a.png', motion: 'beat' }, '🕌'] }))
+    .toMatchObject({ id: '3', name: 'Eid', nameBn: 'ঈদ', on: true, emoji: 'https://cdn.hopenity.com/stickers/3/a.png?sticker=beat', stickers: ['https://cdn.hopenity.com/stickers/3/a.png?sticker=beat'] });
+  expect(mapStickerPack({ id: 5, chat: 'OFF', stickers: [pic] })).toBeNull();
   expect(mapStickerPack({ id: 4, stickers: [{ url: 'x' }] })).toBeNull();
 });
 it('store and installed ids come from the server', async () => {
   // The app's own packs are there from the first moment, added, and never sent to the server.
-  expect(getStickerPacks().map(p => p.id)).toEqual(['hope', 'kotha']);
-  expect(getInstalledPackIds()).toEqual(['hope', 'kotha']);
-  reply(200, [{ id: 1, name: 'A', stickers: ['😀'] }]);
+  const own = ['hope', 'biral', 'bhalu', 'chhana', 'bagha'];
+  const now = jest.spyOn(Date, 'now').mockReturnValue(1e12);
+  expect(getStickerPacks().map(p => p.id)).toEqual(own);
+  expect(getInstalledPackIds()).toEqual(own);
+  reply(200, { packs: [{ id: 1, name: 'A', chat: 'STORE', stickers: [pic] }, { id: 2, name: 'B', chat: 'STORE', stickers: [pic] }] });
   reply(200, { packIds: [1] });
   expect(await refreshStickers()).toBe(true);
-  expect(getStickerPacks()).toHaveLength(3);
-  expect(getInstalledPackIds()).toEqual(['hope', 'kotha', '1']);
+  expect(getInstalledPackIds()).toEqual([...own, '1']);
   reply(200, {});
-  expect(setPackInstalled('2', true)).toEqual(['hope', 'kotha', '1', '2']);
+  expect(setPackInstalled('2', true)).toEqual([...own, '1', '2']);
   expect(lastUrl()).toBe('https://api.test/api/v2/me/sticker-packs');
+  // One of ours can be taken away and brought back, on this phone only.
+  const calls = fetchMock.mock.calls.length;
+  expect(setPackInstalled('bhalu', false)).not.toContain('bhalu');
+  expect(setPackInstalled('bhalu', true)).toContain('bhalu');
+  expect(fetchMock.mock.calls).toHaveLength(calls);
+  // Once the team turns its own packs on for everyone, they take the place of the built-in ones.
+  now.mockReturnValue(1e12 + 61_000);
+  reply(200, { packs: [{ id: 9, name: 'Team', chat: 'DEFAULT', stickers: [pic] }, { id: 1, name: 'A', chat: 'STORE', stickers: [pic] }] });
+  reply(200, { packIds: [1] });
+  await refreshStickers();
+  expect(getInstalledPackIds()).toEqual(['9', '1']);
+  now.mockRestore();
 });
 it('GIF search goes through the proxy; a missing proxy is reported, not faked', async () => {
   expect(mapGif({ id: 1, previewUrl: 'http://g/1.gif', title: 'Hi' })).toMatchObject({ id: '1', url: 'http://g/1.gif' });
@@ -57,4 +72,20 @@ it('prefs round trip with the server shape', () => {
   expect(body.wordEffects.love).toBe(false);
   expect(body.wordEffects.eid).toBe(true);
   expect(prefsFromServer({ bigEmoji: false, gifWifiOnly: 'x', wordEffects: { love: true, eid: false } })).toEqual({ bigEmoji: false, wordEffectsOff: ['eid'] });
+});
+
+it('shows the last trending GIFs at once and asks the server only once', async () => {
+  reply(200, { items: [{ id: 'g', url: 'https://media.giphy.com/media/a/giphy.gif', width: 2, height: 1 }], nextCursor: '24' });
+  const calls = fetchMock.mock.calls.length;
+  const [a, b] = await Promise.all([loadGifs(''), loadGifs('')]);
+  expect(a).toBe(b);
+  expect(savedGifs('')?.items).toHaveLength(1);
+  expect((await loadGifs('')).next).toBe('24');
+  expect(fetchMock.mock.calls.length).toBe(calls + 1);
+  // The next run of the app: the GIF tab and its GIFs are there before the server has answered.
+  jest.isolateModules(() => {
+    const again = require('../expression') as typeof import('../expression');
+    expect(again.gifsAvailable()).toBe(true);
+    expect(again.savedGifs('')?.items).toHaveLength(1);
+  });
 });

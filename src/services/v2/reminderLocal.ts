@@ -58,7 +58,7 @@ async function doSchedule(r: { id: string; chatId: string; chatName: string; pre
         id: nid(r.id),
         ...content(r.chatId, r.chatName, r.preview),
         data: { type: 'REMINDER', chatId: r.chatId, conversationId: r.chatId },
-        android: { channelId: CHANNEL_ID, smallIcon: 'ic_launcher', pressAction: { id: 'default' } },
+        android: { channelId: CHANNEL_ID, smallIcon: 'ic_stat_notification', color: '#FF4E8C', pressAction: { id: 'default' } },
       },
       { type: m.TriggerType.TIMESTAMP, timestamp: r.remindAt },
     );

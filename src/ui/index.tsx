@@ -6,7 +6,8 @@
  * All components read colors from useColors() so they follow dark mode.
  */
 import FastImage from '@d11/react-native-fast-image';
-import React from 'react';
+import { otherCdnUrl } from '../utils/cdn';
+import React, { useState } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -37,41 +38,37 @@ export { haptic } from './haptics';
 
 /* ─── Headers ─────────────────────────────────────────────────────────────── */
 
-/** Tab-root header: large 28/800 title with an optional right slot. */
+/** Tab-root header: large title with an optional right slot. */
 export function LargeTitleHeader({
   title,
   right,
   children,
-  style,
+  plain,
+  sheet,
 }: {
   title: string;
   right?: React.ReactNode;
   /** Rendered under the title row (e.g. SearchField, ChipRow). */
   children?: React.ReactNode;
-  style?: StyleProp<ViewStyle>;
+  /** See-through, for a tab that draws its own picture behind the title. */
+  plain?: boolean;
+  /** Colour of the page, when it is not the usual one. */
+  sheet?: string;
 }) {
   const c = useColors();
   const insets = useSafeAreaInsets();
-  return (
-    <View
-      style={[
-        {
-          paddingTop: insets.top + 6,
-          // Prototype .hd on a b0 page: same surface as the page, no rule.
-          backgroundColor: c.white,
-        },
-        style,
-      ]}
-    >
-      <View style={{ flexDirection: 'row', alignItems: 'center', paddingLeft: 16, paddingRight: 12, minHeight: 44 }}>
-        <Text style={[type.largeTitle, { color: c.textPrimary, flex: 1 }]} numberOfLines={1}>
+  const body = (
+    <>
+      <View style={{ flexDirection: 'row', alignItems: 'center', paddingLeft: 18, paddingRight: 12, minHeight: 46 }}>
+        <Text style={[type.largeTitle, { color: c.textPrimary, flex: 1 }]} numberOfLines={1} accessibilityRole="header">
           {title}
         </Text>
         {right ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>{right}</View> : null}
       </View>
       {children ? <View style={{ paddingTop: 8 }}>{children}</View> : null}
-    </View>
+    </>
   );
+  return <View style={{ paddingTop: insets.top + 6, paddingBottom: plain ? 0 : 6, backgroundColor: plain ? 'transparent' : sheet ?? c.white }}>{body}</View>;
 }
 
 /**
@@ -412,13 +409,18 @@ export function Avatar({
   color?: string;
 }) {
   const c = useColors();
+  // 0: as given. 1: the same photo on the other CDN. 2: neither has it, so the initial.
+  const [missed, setMissed] = useState({ uri, times: 0 });
+  const times = missed.uri === uri ? missed.times : 0;
+  const other = otherCdnUrl(uri);
+  const shown = times === 0 ? uri : times === 1 ? other : null;
   const initial = (name ?? '?').trim().charAt(0).toUpperCase() || '?';
   const bg = color ?? INITIAL_COLORS[(name ?? '').length % INITIAL_COLORS.length];
-  const img = source ?? (uri ? { uri } : undefined);
+  const img = source ?? (shown ? { uri: shown } : undefined);
   const imgStyle = { width: size, height: size, borderRadius: size / 2, backgroundColor: c.surface };
-  const inner = !source && uri && /^https?:/i.test(uri) ? (
+  const inner = !source && shown && /^https?:/i.test(shown) ? (
     // Remote photos come from the disk cache at once, without a fade or flicker.
-    <FastImage source={{ uri }} style={imgStyle} />
+    <FastImage source={{ uri: shown }} style={imgStyle} onError={() => setMissed({ uri, times: times === 0 && other ? 1 : 2 })} />
   ) : img ? (
     <Image source={img} style={imgStyle} />
   ) : (

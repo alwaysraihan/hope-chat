@@ -76,6 +76,7 @@ export type BookingCardStatus =
 export interface ExtendedMessage extends Omit<IMessage, 'reactions'> {
   /** Synthetic full-width welcome card at top of thread (Hopenity UX). */
   threadIntro?: {
+    verified?: boolean;
     peerName: string;
     subtitle?: string;
     avatarUrl?: string | null;

@@ -10,6 +10,7 @@ import {
   Platform,
   Clipboard,
   Keyboard,
+  type GestureResponderEvent,
 } from 'react-native';
 import Swipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
 import Reanimated, { SharedValue, useAnimatedStyle, interpolate } from 'react-native-reanimated';
@@ -37,6 +38,7 @@ import SeenByList from './SeenByList';
 import { receiptIndicator } from '../../utils/receipts';
 import MediaPreviewModal from './ImagePreviewModal';
 import { copyableText } from '../../utils/copyableText';
+import { createDoubleTap } from '../../utils/composerText';
 import { useInboxRowActions } from '../../context/InboxContext';
 import { ExtendedMessage, Anchor } from '../types/chat';
 import { themedStyles, colorss } from '../../theme';
@@ -342,6 +344,13 @@ export default function Reaction({
       setPreviewType(media.type);
     }
   }, [media]);
+
+  /** Two quick taps on a message open its reactions, like holding it. A photo or video opens on the first tap. */
+  const [doubleTap] = useState(() => createDoubleTap());
+  const handlePress = useCallback((e: GestureResponderEvent) => {
+    if (media?.type === 'image' || media?.type === 'video') handleMediaPress();
+    else if (doubleTap(e.nativeEvent.pageX, e.nativeEvent.pageY)) handleLongPress();
+  }, [media, doubleTap, handleMediaPress, handleLongPress]);
 
   /**
    * Booking cards and call logs are records, not conversation. Replying to,
@@ -676,7 +685,7 @@ export default function Reaction({
             isRight ? styles.rowRight : styles.rowLeft,
                       ]}
         >
-          <Pressable onLongPress={handleLongPress} onPress={handleMediaPress}>
+          <Pressable onLongPress={handleLongPress} onPress={handlePress}>
             <MessageMenuContext.Provider value={handleLongPress}>{children}</MessageMenuContext.Provider>
           </Pressable>
 

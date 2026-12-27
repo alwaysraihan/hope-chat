@@ -40,6 +40,7 @@ import MessagePermissionsScreen from '../screens/MessagePermissionsScreen';
 import RestrictUserScreen from '../screens/RestrictUserScreen';
 import MessageRequestsScreen from '../screens/MessegeRequestScreen';
 import EncryptionSetupScreen from '../screens/EncryptionSetupScreen';
+import QrCodeScreen from '../screens/QrCodeScreen';
 import SafetyNumberScreen from '../screens/SafetyNumberScreen';
 import ReactionsScreen from '../screens/ReactionsScreen';
 import VideoCallScreen from '../screens/VideoCallScreen';
@@ -126,6 +127,7 @@ const StackNavigator = () => {
       <RootStack.Screen name="Inbox" component={InboxScreen} />
       <RootStack.Screen name="Profile" component={ProfileScreen} />
       <RootStack.Screen name="Search" component={SearchScreen} />
+      <RootStack.Screen name="QrCode" component={QrCodeScreen} />
       <RootStack.Screen name="Archive" component={ArchiveScreen} />
       <RootStack.Screen
         name="EditSearchHistory"

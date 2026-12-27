@@ -9,6 +9,7 @@ import { chatPalette, type AppColors } from '../../context/ThemeContext';
 import { useColors } from '../../hooks/useColors';
 import { DEFAULT_WALLPAPER, type ThemeEntry, type WallpaperSettings } from '../../services/v2/expression';
 import { WALLPAPERS, resolveBackdrop } from '../../services/v2/wallpapers';
+import { emojiText } from '../emoji/EmojiText';
 import { haptic } from '../../ui';
 import { Bump, Press, SPRING } from '../../ui/motion';
 
@@ -37,7 +38,7 @@ export function viewLook(app: AppColors, isDark: boolean, themes: ThemeEntry[], 
     thumb: WALLPAPERS.find(w => w.source === source)?.thumb ?? source,
     bg: b?.color ?? app.cardBg,
     blur: b?.blur ?? 0, dim: b?.dim ?? 0, dark: b?.dark ?? isDark,
-    incoming: c.bubbleIn, incomingText: c.textPrimary, outgoing: c.bubbleOut,
+    incoming: b ? c.surface : c.bubbleIn, incomingText: c.textPrimary, outgoing: c.bubbleOut,
   };
 }
 
@@ -57,6 +58,7 @@ export function Backdrop({ look, small }: { look: LookView; small?: boolean }) {
 }
 
 const SAYS: Record<number, string> = {
+  27: 'আজকের দিনটা কেমন গেল? 🍩', 28: 'ঘুম আসছে না, কথা বলবি? 🌙',
   2: 'চাঁদটা দেখেছিস? 🌕', 3: 'কক্সবাজার যাবি? 🌊', 5: 'সূর্যাস্তটা দেখ 🌅', 8: 'শাপলা তুলতে যাবি? 🌸', 24: 'পাহাড়ে যাবি? 🏔️', 22: 'আকাশ ভরা তারা ✨', 25: 'বিড়ালটা ঘুমাচ্ছে 🐱', 26: 'আয়, পাশে বস 🐾',
   6: 'শুভ নববর্ষ! 🎉', 7: 'ঈদ মোবারক 🌙', 9: 'বসন্ত এসে গেছে 🌼', 10: 'বৃষ্টি নামছে ☔', 11: 'শিউলি কুড়াতে যাবি?', 12: 'রাস্তাটা লাল হয়ে আছে 🌺',
   13: 'শরৎ এসে গেছে ☁️', 14: 'জোনাকি দেখতে আয় ✨', 15: 'বিজয়ের শুভেচ্ছা 🇧🇩', 19: 'এক কাপ চা হবে? ☕', 20: 'তোমার চিঠি পেয়েছি 💌', 21: 'তোকে মিস করছি ❤️',
@@ -75,8 +77,8 @@ export function SampleChat({ look, themeId, active = true }: { look: LookView; t
   const text = (color: string) => ({ fontSize: 15.5, lineHeight: 22, color });
   return (
     <View pointerEvents="none" style={styles.chat}>
-      <Animated.View style={[styles.bubble, styles.theirs, { backgroundColor: look.incoming }, left]}><Text style={text(look.incomingText)}>{SAYS[themeId] ?? 'বাবা খেয়েছিস?'}</Text></Animated.View>
-      <Animated.View style={[styles.bubble, styles.mine, { backgroundColor: look.outgoing }, right]}><Text style={text('#FFFFFF')}>{SAYS[themeId] ? 'কী সুন্দর! 🥰' : 'হ্যাঁ আম্মু 🥰'}</Text></Animated.View>
+      <Animated.View style={[styles.bubble, styles.theirs, { backgroundColor: look.incoming }, left]}><Text style={text(look.incomingText)}>{emojiText(SAYS[themeId] ?? 'বাবা খেয়েছিস?', 15.5, 'a')}</Text></Animated.View>
+      <Animated.View style={[styles.bubble, styles.mine, { backgroundColor: look.outgoing }, right]}><Text style={text('#FFFFFF')}>{emojiText(SAYS[themeId] ? 'কী সুন্দর! 🥰' : 'হ্যাঁ আম্মু 🥰', 15.5, 'b')}</Text></Animated.View>
       <Animated.View style={[styles.bubble, styles.mine, { backgroundColor: look.outgoing }, right]}><Text style={text('#FFFFFF')}>নতুন থিমটা কেমন?</Text></Animated.View>
     </View>
   );

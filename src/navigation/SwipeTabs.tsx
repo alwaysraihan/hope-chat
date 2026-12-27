@@ -22,7 +22,7 @@ import Animated, {
   withTiming,
   type SharedValue,
 } from 'react-native-reanimated';
-import { railHeld } from '../components/tabs/SwipeRail';
+import { TabPan, railHeld } from '../components/tabs/SwipeRail';
 import { useColors } from '../context/ThemeContext';
 import { TAB_SWIPE, dragOffset, swipeTarget } from '../utils/tabSwipe';
 
@@ -122,6 +122,7 @@ function SwipeTabNavigator({ tabBar, ...options }: Props) {
       <View style={[styles.root, { backgroundColor: colors.background }]}>
         <GestureDetector gesture={pan}>
           <View style={styles.viewport} collapsable={false}>
+            <TabPan.Provider value={pan}>
             <Animated.View style={[styles.row, { width: width * count }, rowStyle]}>
               {routes.map((route: { key: string }, i: number) => (
                 <View
@@ -135,6 +136,7 @@ function SwipeTabNavigator({ tabBar, ...options }: Props) {
                 </View>
               ))}
             </Animated.View>
+            </TabPan.Provider>
           </View>
         </GestureDetector>
         {tabBar({ state, navigation, descriptors, indicator })}

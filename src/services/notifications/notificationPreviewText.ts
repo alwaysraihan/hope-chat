@@ -15,6 +15,8 @@ const VIDEO = '🎬 Video';
 const VOICE = '🎤 Voice message';
 const ATTACHMENT = '📎 Attachment';
 
+const STICKER = /^https:\/\/cdn\.hopenity\.com\/stickers\/[^\s?#]+\?sticker=[a-z]+$/;
+
 const MEDIA_BY_EXTENSION: [RegExp, string][] = [
   [/\.(jpe?g|png|webp|heic)$/i, PHOTO],
   [/\.gif$/i, 'GIF'],
@@ -28,19 +30,26 @@ const MEDIA_BY_EXTENSION: [RegExp, string][] = [
 function mediaLabel(text: string): string | null {
   const m = /^https?:\/\/([^/\s?#]+)([^\s?#]*)(?:[?#]\S*)?$/i.exec(text);
   if (!m) return null;
+  if (STICKER.test(text)) return 'Sticker';
   // An encrypted file names its type after the `#` instead.
   const path = parseEncryptedMedia(text) ? text : m[2]!;
   for (const [pattern, label] of MEDIA_BY_EXTENSION) if (pattern.test(path)) return label;
   return DOCUMENT_HOSTS.includes(m[1]!.toLowerCase()) ? ATTACHMENT : null;
 }
 
+/**
+ * "Location", "Live location" or "Location request"; null for anything else. No emoji: the notification
+ * shows the app's own pin. Coordinates and the `#k=` live-position key are never shown.
+ */
+export const placeLabel = (body: string): string | null =>
+  /^📍 (?:(Live location|Location): https:\/\/maps\.apple\.com\/|(Location request): )/.exec(body.trim())?.slice(1).find(Boolean) ?? null;
+
 export function notificationPreviewText(body: string): string {
   const text = body.trim();
   if (!text) return body;
 
-  // Coordinates and the `#k=` live-position key are never shown.
-  const place = /^📍 (Live location|Location): https:\/\/maps\.apple\.com\//.exec(text);
-  if (place) return `📍 ${place[1]}`;
+  const place = placeLabel(text);
+  if (place) return place;
 
   const doc = parseDocumentWire(text);
   if (doc) return `📎 ${doc.name}`;

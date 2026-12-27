@@ -67,6 +67,8 @@ type RootStackNavigatorParamList = AuthNavigatorParamList & {
     peerUserId?: string;
   };
   Search: undefined;
+  /** My QR code, or the scanner straight away. */
+  QrCode: { scan?: boolean } | undefined;
   ConversationAction: {
     conversationId: string;
     conversationName: string;

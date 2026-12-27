@@ -1,6 +1,5 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import FastImage from '@d11/react-native-fast-image';
 import { Avatar } from '../../ui';
 
 type Props = {
@@ -19,7 +18,7 @@ const CallHeader: React.FC<Props> = ({ name, avatarUrl, status, children, avatar
   <View style={styles.wrap}>
     {avatarSlot ?? (
       <View style={styles.ring} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        {avatarUrl ? <FastImage source={{ uri: avatarUrl }} style={styles.avatar} /> : <Avatar name={name} size={120} />}
+        <Avatar uri={avatarUrl} name={name} size={120} />
       </View>
     )}
     <Text style={styles.name} accessibilityRole="header" numberOfLines={2}>
@@ -37,7 +36,6 @@ const CallHeader: React.FC<Props> = ({ name, avatarUrl, status, children, avatar
 const styles = StyleSheet.create({
   wrap: { alignItems: 'center', marginTop: 40 },
   ring: { borderRadius: 80, padding: 10, backgroundColor: 'rgba(255,255,255,0.1)' },
-  avatar: { width: 120, height: 120, borderRadius: 60, backgroundColor: 'rgba(255,255,255,0.25)' },
   name: { color: '#fff', fontSize: 32, fontWeight: '800', letterSpacing: -0.6, marginTop: 28, textAlign: 'center' },
   status: {
     color: 'rgba(255,255,255,0.85)',

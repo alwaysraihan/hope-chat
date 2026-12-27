@@ -6,7 +6,6 @@ import React, {
   useState,
 } from 'react';
 import VerifiedBadge from '../components/VerifiedBadge';
-import { useColors } from '../hooks/useColors';
 import { isChatHidden, isChatLocked, matchesSecretCode, usePrivacyVersion } from '../services/v2/chatLock';
 import { formatWhen, highlightParts } from '../services/v2/interactive';
 import { rankByName, snippet } from '../services/search/searchCore';
@@ -15,10 +14,10 @@ import { readIndex } from '../services/search/searchIndexStore';
 import { expiryChecker } from '../services/search/expired';
 import { fetchHistoryPage } from '../services/search/history';
 import { openChatAtMessage } from '../services/search/openChatAtMessage';
-import { EyeOff } from 'lucide-react-native';
 import {
   Animated,
   FlatList,
+  ScrollView,
   SectionList,
   StyleSheet,
   Text,
@@ -30,34 +29,31 @@ import {
   SafeAreaView,
   useSafeAreaInsets,
 } from 'react-native-safe-area-context';
-import { ArrowLeft, SearchIcon, X } from 'lucide-react-native';
+import { ChevronLeft, EyeOff, QrCode, ScanLine, SearchIcon, X, type LucideIcon } from 'lucide-react-native';
 import { CompositeScreenProps } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
-import FastImage from '@d11/react-native-fast-image';
 
-import { radius } from '../theme';
-import { IC_PROFILE } from '../assets';
 import type {
   BottomTabNavigatorParamList,
   RootStackNavigatorParamList,
 } from '../types/navigators';
 import { useAppSelector } from '../hooks/redux';
-import { selectHopenityProfile } from '../redux/features/auth/authSlice';
+import { selectActivePage, selectHopenityProfile } from '../redux/features/auth/authSlice';
 import { normalizeChatUserId } from '../utils/chatUserId';
 import { resolveLiveKitRoomName } from '../utils/livekitRoomId';
 import { API_BASE_URL } from '../config/env';
 import { useChats, type ConversationSummary } from '../context/ChatsContext';
-import { ErrorState } from '../ui';
+import { Avatar, Chip, ErrorState, IconButton, Press } from '../ui';
 import { useT } from '../hooks/useT';
+import { useLanguage } from '../context/LanguageContext';
+import { qrCopy } from '../i18n/qrCopy';
 import { useFocusAfterTransition } from '../hooks/useFocusAfterTransition';
 import { getOrCreatePeerChat } from '../services/chatService';
 import { ordinaryChatWith } from '../services/bookingChat';
 import {
   addToSearchHistory,
-  clearSearchHistory,
   getSearchHistory,
-  removeFromSearchHistory,
   type SearchHistoryEntry,
 } from '../services/searchHistoryService';
 import { AppColors, useAppTheme } from '../context/ThemeContext';
@@ -141,15 +137,6 @@ function SkeletonRow() {
   );
 }
 
-function SkeletonGridItem() {
-  return (
-    <View style={skStyles.gridItem}>
-      <SkeletonBox width={52} height={52} borderRadius={26} />
-      <SkeletonBox width={44} height={11} style={{ marginTop: 6 }} />
-    </View>
-  );
-}
-
 // --- API helpers -------------------------------------------------------------
 
 async function fetchUsers(
@@ -193,6 +180,8 @@ const SearchScreen: React.FC<Props> = ({ navigation }) => {
   const t = useT();
   const token = useAppSelector(s => s.auth.token);
   const profile = useAppSelector(selectHopenityProfile);
+  const activePage = useAppSelector(selectActivePage);
+  const qr = qrCopy(useLanguage().lang);
   const giftedChatUser = useAppSelector(s => s.auth.giftedChatUser);
   const { conversations, loadMoreConversations, loadingMoreConversations } = useChats();
   const localUserId =
@@ -380,15 +369,8 @@ const SearchScreen: React.FC<Props> = ({ navigation }) => {
     [navigation, localUserId, conversations, token],
   );
 
-  const handleRemoveHistory = useCallback((userId: string) => {
-    removeFromSearchHistory(userId);
-    setHistory(getSearchHistory());
-  }, []);
-
-  const handleClearHistory = useCallback(() => {
-    clearSearchHistory();
-    setHistory([]);
-  }, []);
+  // Back from the edit page: show what is left.
+  useEffect(() => navigation.addListener('focus', () => setHistory(getSearchHistory())), [navigation]);
 
   const renderUser = useCallback(
     ({ item }: { item: UserResult }) => (
@@ -397,13 +379,7 @@ const SearchScreen: React.FC<Props> = ({ navigation }) => {
         activeOpacity={0.75}
         onPress={() => openChat(item)}
       >
-        <View style={styles.avatarWrap}>
-          <FastImage
-            source={item.image ? { uri: item.image } : IC_PROFILE}
-            style={styles.avatar}
-          />
-          {item.isOnline && <View style={styles.onlineDot} />}
-        </View>
+        <Avatar uri={item.image} name={item.name} size={50} online={item.isOnline} />
         <View style={{ flex: 1 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center' }}>
             <Text style={[styles.userName, { flexShrink: 1 }]} numberOfLines={1}>
@@ -419,7 +395,8 @@ const SearchScreen: React.FC<Props> = ({ navigation }) => {
         </View>
       </TouchableOpacity>
     ),
-    [openChat],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [openChat, colors],
   );
 
   const openMessage = useCallback(
@@ -470,7 +447,7 @@ const SearchScreen: React.FC<Props> = ({ navigation }) => {
         activeOpacity={0.75}
         onPress={() => (item.type === 'group' ? openGroup(item.chat) : openMessage(item.hit))}
       >
-        <FastImage source={chat.avatarUrl ? { uri: chat.avatarUrl } : IC_PROFILE} style={styles.avatar} />
+        <Avatar uri={chat.avatarUrl} name={chat.name} size={50} />
         <View style={{ flex: 1 }}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
             <Text style={[styles.userName, { flexShrink: 1 }]} numberOfLines={1}>{chat.name}</Text>
@@ -500,7 +477,7 @@ const SearchScreen: React.FC<Props> = ({ navigation }) => {
           onBack={() => navigation.goBack()}
         />
 
-        <View style={styles.tabRow}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={styles.tabs} contentContainerStyle={styles.tabRow}>
           {TABS.map(tab => {
             const tabLabel =
               tab === 'All'
@@ -511,23 +488,10 @@ const SearchScreen: React.FC<Props> = ({ navigation }) => {
                 ? t.tab_messages_label
                 : t.tab_groups;
             return (
-              <TouchableOpacity
-                key={tab}
-                onPress={() => setActiveTab(tab)}
-                style={[styles.tab, activeTab === tab && styles.tabActive]}
-              >
-                <Text
-                  style={[
-                    styles.tabText,
-                    activeTab === tab && styles.tabTextActive,
-                  ]}
-                >
-                  {tabLabel}
-                </Text>
-              </TouchableOpacity>
+              <Chip key={tab} label={tabLabel} active={activeTab === tab} onPress={() => setActiveTab(tab)} />
             );
           })}
-        </View>
+        </ScrollView>
 
         {secretMatch ? (
           <TouchableOpacity
@@ -587,116 +551,65 @@ const SearchScreen: React.FC<Props> = ({ navigation }) => {
     );
   }
 
-  // -- Default / home view --
+  // -- Before typing --
+  const recent = history.filter(h => !hiddenPeers.has(normalizeChatUserId(h.userId))).slice(0, 10);
   return (
     <SafeAreaView style={styles.screen} edges={['top', 'left', 'right']}>
-      <Header
-        inputRef={inputRef}
-        query={query}
-        onChangeQuery={setQuery}
-        onBack={() => navigation.goBack()}
-      />
-
+      <Header inputRef={inputRef} query={query} onChangeQuery={setQuery} onBack={() => navigation.goBack()} />
       <FlatList
-        data={[]}
+        data={friends}
+        keyExtractor={u => u.user_id}
+        renderItem={renderUser}
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
         showsVerticalScrollIndicator={false}
         contentContainerStyle={[styles.listPad, { paddingBottom: bottom + 20 }]}
         ListHeaderComponent={
           <>
-            {/* -- Recent Searches -- */}
-            <View style={styles.section}>
-              <View style={styles.sectionHeader}>
-                <Text style={styles.sectionTitle}>{t.recent_searches}</Text>
-                <TouchableOpacity
-                  onPress={() => navigation.navigate('EditSearchHistory')}
-                >
-                  <Text style={styles.editText}>{t.edit}</Text>
-                </TouchableOpacity>
+            {/* A code belongs to a person, not to a page. */}
+            {!activePage ? (
+              <View style={styles.tiles}>
+                <QrTile icon={ScanLine} label={qr.scanCode} onPress={() => navigation.navigate('QrCode', { scan: true })} />
+                <QrTile icon={QrCode} label={qr.myCode} onPress={() => navigation.navigate('QrCode')} />
               </View>
-
-              {history.length === 0 ? (
-                <Text style={styles.emptySection}>No recent searches.</Text>
-              ) : (
-                <View style={styles.recentGrid}>
-                  {history.filter(h => !hiddenPeers.has(normalizeChatUserId(h.userId))).slice(0, 10).map(entry => (
-                    <View key={entry.userId} style={styles.recentItemWrap}>
-                      <TouchableOpacity
-                        style={styles.recentItem}
-                        onPress={() => openChat(entry)}
-                      >
-                        <View style={styles.avatarWrap}>
-                          <FastImage
-                            source={
-                              entry.image ? { uri: entry.image } : IC_PROFILE
-                            }
-                            style={styles.recentAvatar}
-                          />
-                        </View>
-                        <Text style={styles.recentName} numberOfLines={1}>
-                          {entry.name.split(' ')[0]}
-                        </Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity
-                        style={styles.removeBtn}
-                        onPress={() => handleRemoveHistory(entry.userId)}
-                        hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                      >
-                        <X size={11} color={colors.textSecondary} />
-                      </TouchableOpacity>
-                    </View>
-                  ))}
+            ) : null}
+            {recent.length > 0 ? (
+              <>
+                <View style={styles.sectionHeader}>
+                  <Text style={styles.sectionTitle}>{t.recent_searches}</Text>
+                  <TouchableOpacity hitSlop={12} accessibilityRole="button" onPress={() => navigation.navigate('EditSearchHistory')}>
+                    <Text style={styles.editText}>{t.edit}</Text>
+                  </TouchableOpacity>
                 </View>
-              )}
-
-              {history.length > 0 && (
-                <TouchableOpacity
-                  onPress={handleClearHistory}
-                  style={styles.clearBtn}
-                >
-                  <Text style={styles.clearText}>Clear all</Text>
-                </TouchableOpacity>
-              )}
-            </View>
-
-            {/* -- Suggested (friends / accepted chats) -- */}
-            <Text style={styles.sectionTitle}>{t.suggested}</Text>
-            <Text style={styles.sectionSub}>People you chat with</Text>
-
-            {friends.length === 0 ? (
-              <Text style={styles.emptySection}>
-                Start a conversation to see suggestions.
-              </Text>
-            ) : (
-              friends.map(user => (
-                <TouchableOpacity
-                  key={user.user_id}
-                  style={styles.userRow}
-                  activeOpacity={0.75}
-                  onPress={() => openChat(user)}
-                >
-                  <View style={styles.avatarWrap}>
-                    <FastImage
-                      source={user.image ? { uri: user.image } : IC_PROFILE}
-                      style={styles.avatar}
-                    />
-                    {user.isOnline && <View style={styles.onlineDot} />}
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.userName} numberOfLines={1}>
-                      {user.name}
-                    </Text>
-                  </View>
-                </TouchableOpacity>
-              ))
-            )}
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={styles.recentRail} contentContainerStyle={styles.recentRow}>
+                  {recent.map(entry => (
+                    <Press key={entry.userId} scale={0.94} style={styles.recentItem} onPress={() => openChat(entry)} accessibilityRole="button" accessibilityLabel={entry.name}>
+                      <Avatar uri={entry.image} name={entry.name} size={56} />
+                      <Text style={styles.recentName} numberOfLines={1}>{entry.name.split(' ')[0]}</Text>
+                    </Press>
+                  ))}
+                </ScrollView>
+              </>
+            ) : null}
+            <Text style={[styles.sectionTitle, styles.suggested]}>{t.suggested}</Text>
           </>
         }
-        renderItem={() => null}
+        ListEmptyComponent={<Text style={styles.emptySection}>Start a conversation to see suggestions.</Text>}
       />
     </SafeAreaView>
   );
 };
+
+function QrTile({ icon: Icon, label, onPress }: { icon: LucideIcon; label: string; onPress: () => void }) {
+  const { colors } = useAppTheme();
+  const styles = stylesFunc(colors);
+  return (
+    <Press scale={0.97} onPress={onPress} accessibilityRole="button" style={styles.tile}>
+      <Icon size={21} color={colors.primary} strokeWidth={2.1} />
+      <Text style={styles.tileText} numberOfLines={1}>{label}</Text>
+    </Press>
+  );
+}
 
 // --- Header sub-component -----------------------------------------------------
 
@@ -716,9 +629,7 @@ function Header({
   const styles = stylesFunc(colors);
   return (
     <View style={styles.header}>
-      <TouchableOpacity onPress={onBack} style={styles.backBtn}>
-        <ArrowLeft color={colors.textPrimary} />
-      </TouchableOpacity>
+      <IconButton onPress={onBack} label="Back" icon={<ChevronLeft size={26} color={colors.textPrimary} />} />
       <View style={styles.searchBox}>
         <SearchIcon size={18} color={colors.textSecondary} />
         <TextInput
@@ -731,13 +642,18 @@ function Header({
           returnKeyType="search"
           autoCorrect={false}
           autoCapitalize="none"
+          selectionColor={colors.primary}
+          accessibilityLabel={t.search_messages_people}
         />
         {query.length > 0 && (
           <TouchableOpacity
             onPress={() => onChangeQuery('')}
-            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+            hitSlop={12}
+            accessibilityRole="button"
+            accessibilityLabel="Clear"
+            style={styles.clear}
           >
-            <X size={16} color={colors.textSecondary} />
+            <X size={13} strokeWidth={3} color={colors.cardBg} />
           </TouchableOpacity>
         )}
       </View>
@@ -751,107 +667,26 @@ export default SearchScreen;
 
 const stylesFunc = (colorss: AppColors) => {
   return StyleSheet.create({
-    screen: { flex: 1, backgroundColor: colorss.background, paddingTop: 10 },
-    header: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      borderBottomWidth: 0.5,
-      borderBottomColor: colorss.hairline,
-      paddingHorizontal: 10,
-      paddingBottom: 6,
-      gap: 8,
-    },
-    backBtn: {
-      width: 40,
-      height: 40,
-      justifyContent: 'center',
-      alignItems: 'center',
-    },
-    searchBox: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      backgroundColor: colorss.surface,
-      flex: 1,
-      height: 40,
-      borderRadius: radius.md,
-      paddingHorizontal: 12,
-      gap: 8,
-    },
-    input: { flex: 1, fontSize: 15.5, color: colorss.textPrimary, padding: 0 },
-    tabRow: {
-      flexDirection: 'row',
-      paddingHorizontal: 10,
-      paddingTop: 12,
-      paddingBottom: 4,
-      gap: 6,
-    },
-    tab: { borderRadius: 17, height: 34, justifyContent: 'center', paddingHorizontal: 14, backgroundColor: colorss.surface },
-    tabActive: { backgroundColor: colorss.textPrimary },
-    tabText: { fontSize: 14, fontWeight: '600', color: colorss.textPrimary },
-    tabTextActive: { color: colorss.white, fontWeight: '600' },
-    listPad: { paddingHorizontal: 14, paddingTop: 10 },
-    section: { marginVertical: 16 },
-    sectionHeader: {
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      alignItems: 'center',
-      marginBottom: 12,
-    },
-    sectionTitle: {
-      fontSize: 13,
-      color: colorss.textSecondary,
-      fontWeight: '600',
-      textTransform: 'uppercase',
-      letterSpacing: 0.3,
-    },
-    sectionSub: {
-      fontSize: 12,
-      color: colorss.placeholder,
-      marginTop: 2,
-      marginBottom: 8,
-    },
-    editText: { fontSize: 13, color: colorss.primary, fontWeight: '600' },
-    emptySection: {
-      fontSize: 13,
-      color: colorss.placeholder,
-      marginBottom: 12,
-    },
-    recentGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-    recentItemWrap: { width: '17%', alignItems: 'center' },
-    recentItem: { alignItems: 'center' },
-    recentAvatar: { width: 52, height: 52, borderRadius: 26 },
-    recentName: {
-      fontSize: 12,
-      color: colorss.textPrimary,
-      marginTop: 4,
-      textAlign: 'center',
-    },
-    removeBtn: {
-      position: 'absolute',
-      top: -4,
-      right: -4,
-      width: 18,
-      height: 18,
-      borderRadius: 9,
-      backgroundColor: colorss.surface,
-      justifyContent: 'center',
-      alignItems: 'center',
-    },
-    clearBtn: { alignSelf: 'flex-end', marginTop: 8, padding: 4 },
-    clearText: { fontSize: 13, color: colorss.primary },
-    avatarWrap: { position: 'relative' },
-    avatar: { width: 48, height: 48, borderRadius: 24 },
-    onlineDot: {
-      position: 'absolute',
-      bottom: 1,
-      right: 1,
-      width: 12,
-      height: 12,
-      borderRadius: 6,
-      backgroundColor: colorss.success,
-      borderWidth: 2,
-      borderColor: colorss.background,
-    },
+    screen: { flex: 1, backgroundColor: colorss.cardBg },
+    header: { flexDirection: 'row', alignItems: 'center', paddingLeft: 6, paddingRight: 16, paddingTop: 6, paddingBottom: 8, gap: 4 },
+    searchBox: { flexDirection: 'row', alignItems: 'center', backgroundColor: colorss.surface, flex: 1, height: 44, borderRadius: 14, paddingHorizontal: 12, gap: 8 },
+    input: { flex: 1, fontSize: 16, color: colorss.textPrimary, padding: 0 },
+    clear: { width: 20, height: 20, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: colorss.textTertiary },
+    tabs: { flexGrow: 0 },
+    tabRow: { paddingHorizontal: 16, paddingTop: 6, paddingBottom: 8, gap: 8 },
+    listPad: { paddingHorizontal: 16, paddingTop: 6 },
+    tiles: { flexDirection: 'row', gap: 10, marginBottom: 6 },
+    tile: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9, height: 52, borderRadius: 16, paddingHorizontal: 10, backgroundColor: colorss.surface },
+    tileText: { flexShrink: 1, fontSize: 15, fontWeight: '600', color: colorss.textPrimary },
+    sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 16, marginBottom: 12 },
+    sectionTitle: { fontSize: 16, fontWeight: '700', letterSpacing: -0.2, color: colorss.textPrimary },
+    suggested: { marginTop: 18, marginBottom: 6 },
+    editText: { fontSize: 14, color: colorss.primary, fontWeight: '600' },
+    emptySection: { fontSize: 14, color: colorss.textSecondary, marginTop: 4 },
+    recentRail: { marginHorizontal: -16 },
+    recentRow: { paddingHorizontal: 16, gap: 14 },
+    recentItem: { width: 62, alignItems: 'center' },
+    recentName: { fontSize: 12.5, color: colorss.textPrimary, marginTop: 6, textAlign: 'center' },
     userRow: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -872,5 +707,4 @@ const skStyles = StyleSheet.create({
     gap: 12,
     paddingVertical: 8,
   },
-  gridItem: { width: '17%', alignItems: 'center' },
 });

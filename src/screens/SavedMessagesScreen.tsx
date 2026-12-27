@@ -1,3 +1,4 @@
+import PlaceText from '../components/location/PlaceText';
 import { visibleText } from '../services/visibleText';
 import React, { useCallback, useState } from 'react';
 import { openChatAtMessage } from '../services/search/openChatAtMessage';
@@ -61,7 +62,7 @@ export default function SavedMessagesScreen({ navigation }: { navigation: any })
                       <Bookmark size={18} color={c.primaryStrong} fill={c.primaryStrong} />
                     </Pressable>
                   </View>
-                  <Text style={{ color: c.textPrimary, fontSize: 15, lineHeight: 21, marginTop: -6, paddingBottom: 6 }}>{visibleText(m.text) || m.kind}</Text>
+                  <View style={{ marginTop: -6, paddingBottom: 6 }}><PlaceText source={m.text} style={{ color: c.textPrimary, fontSize: 15, lineHeight: 21 }}>{visibleText(m.text) || m.kind}</PlaceText></View>
                 </Pressable>
               ))}
             </Group>

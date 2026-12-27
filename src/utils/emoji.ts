@@ -4,9 +4,6 @@
  * Symbols that default to text style (©, ™, ☺ without U+FE0F) stay plain text.
  */
 
-/** Inline emoji size relative to the text around them. */
-export const INLINE_EMOJI_SCALE = 1.18;
-
 const MODIFIER = '\\p{Emoji_Modifier}';
 const FIRST =
   '(?:\\p{Emoji_Presentation}|\\p{Extended_Pictographic}(?=\\uFE0F|\\u200D|' + MODIFIER + '))' +

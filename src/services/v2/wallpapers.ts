@@ -30,6 +30,8 @@ export const WALLPAPERS: Wallpaper[] = [
   { id: 'geo', name: 'Geometric', group: 'Popular', dark: false, source: require('../../assets/wallpapers/geo.jpg'), thumb: require('../../assets/wallpapers/thumbs/geo.jpg') },
   { id: 'graphite', name: 'Graphite', group: 'Popular', dark: true, source: require('../../assets/wallpapers/graphite.jpg'), thumb: require('../../assets/wallpapers/thumbs/graphite.jpg') },
   { id: 'black', name: 'Pure Black', group: 'Popular', dark: true, source: require('../../assets/wallpapers/black.jpg'), thumb: require('../../assets/wallpapers/thumbs/black.jpg') },
+  { id: 'pop', name: 'Pop', group: 'Popular', dark: false, source: require('../../assets/wallpapers/pop.jpg'), thumb: require('../../assets/wallpapers/thumbs/pop.jpg') },
+  { id: 'neon', name: 'Neon', group: 'Popular', dark: true, source: require('../../assets/wallpapers/neon.jpg'), thumb: require('../../assets/wallpapers/thumbs/neon.jpg') },
   { id: 'hoppi', name: 'Hoppi', group: 'HopeChat', dark: false, night: 'hoppi-night', source: require('../../assets/wallpapers/hoppi.jpg'), thumb: require('../../assets/wallpapers/thumbs/hoppi.jpg') },
   { id: 'hoppi-night', name: 'Hoppi Night', group: 'HopeChat', dark: true, source: require('../../assets/wallpapers/hoppi-night.jpg'), thumb: require('../../assets/wallpapers/thumbs/hoppi-night.jpg') },
   { id: 'chithi', name: 'Chithi', group: 'HopeChat', dark: false, source: require('../../assets/wallpapers/chithi.jpg'), thumb: require('../../assets/wallpapers/thumbs/chithi.jpg') },

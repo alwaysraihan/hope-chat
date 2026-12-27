@@ -33,7 +33,9 @@ import { stopAllLiveShares } from './location/liveStore';
 import { clearQuickUsage } from './v2/quickSuggestStore';
 import { clearSearchIndex } from './search/searchIndexStore';
 import { syncNotificationSharedStore } from './notifications/notificationShared';
+import { forgetConversation } from './notifications/conversationStyle';
 import { clearAllE2eeData } from './e2ee/sessionStore';
+import { clearMediaCache } from './media/mediaCache';
 import { clearGeocodeCache } from './geocode';
 import { clearSharedPlaces } from './location/recentPlaces';
 import { clearPeerIdentities } from './e2ee/safetyNumber';
@@ -136,12 +138,14 @@ export function performLogout(
   clearQuickUsage(); // which quick replies were picked, and when
   // The iOS notification extension's file (user id, muted, locked and hidden chat keys).
   void syncNotificationSharedStore('');
+  void forgetConversation(); // names and photos Android kept for notifications
 
   // 3b. Wipe encryption state: ratchet sessions, cached plaintext and known
   //     peer identities. Leaving decrypted message bodies and live sessions on
   //     a shared device would undo the point of encrypting them.
   clearAllE2eeData();
   void clearEncryptedMedia();
+  void clearMediaCache(); // friends' story videos
   clearGeocodeCache();
   clearSharedPlaces();
   clearPeerIdentities();

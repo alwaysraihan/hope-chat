@@ -12,7 +12,7 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
-import { railHeld } from '../components/tabs/SwipeRail';
+import { TabPan, railHeld } from '../components/tabs/SwipeRail';
 import { useColors } from '../context/ThemeContext';
 import { TAB_SWIPE, swipeTarget } from '../utils/tabSwipe';
 
@@ -66,7 +66,7 @@ export default function SwipeTabScreen({ children, navigation, routeName, order 
   return (
     <GestureDetector gesture={pan}>
       <Animated.View style={[{ flex: 1, backgroundColor: colors.background }, style]} collapsable={false}>
-        {children}
+        <TabPan.Provider value={pan}>{children}</TabPan.Provider>
       </Animated.View>
     </GestureDetector>
   );

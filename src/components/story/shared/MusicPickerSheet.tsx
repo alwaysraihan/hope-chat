@@ -84,10 +84,13 @@ export const MusicPickerSheet = ({ visible, onClose, onSelect, selectedId, selec
   // Opens at half the screen, drags up to 85% (never full screen).
   const sheetRef = useRef<BottomSheetModal>(null);
   const snapPoints = useMemo(() => ['50%', '85%'], []);
+  /** Dismissing a sheet that is not open (never opened, or already swiped away) keeps it from ever opening again. */
+  const open = useRef(false);
   useEffect(() => {
-    if (visible) sheetRef.current?.present();
-    else sheetRef.current?.dismiss();
+    if (visible) { open.current = true; sheetRef.current?.present(); }
+    else if (open.current) { open.current = false; sheetRef.current?.dismiss(); }
   }, [visible]);
+  const dismissed = useCallback(() => { open.current = false; onClose(); }, [onClose]);
 
   const load = useCallback(
     async (append: boolean, search: string) => {
@@ -160,7 +163,7 @@ export const MusicPickerSheet = ({ visible, onClose, onSelect, selectedId, selec
       snapPoints={snapPoints}
       enableDynamicSizing={false}
       enablePanDownToClose
-      onDismiss={onClose}
+      onDismiss={dismissed}
       keyboardBehavior="interactive"
       keyboardBlurBehavior="restore"
       android_keyboardInputMode="adjustResize"

@@ -6,7 +6,8 @@ import notifee, {
 
 import { decryptNotificationBody, fetchMissingGroupKey } from './decryptNotificationBody';
 import { readableTimerText } from '../disappearing';
-import { notificationPreviewText } from './notificationPreviewText';
+import { notificationPreviewText, placeLabel } from './notificationPreviewText';
+import { forgetConversation, showAsConversation } from './conversationStyle';
 import { shouldSilenceNotification } from './notificationShared';
 import { getLockScreenPreviews, PRIVATE_PREVIEW_TEXT } from '../v2/notifPrefs';
 import {
@@ -218,6 +219,7 @@ function routingData(data: Record<string, string>): Record<string, string> {
 /** "HopeChat" / "New message": no sender, photo, group name, text or actions. */
 async function displayPrivateNotification(data: Record<string, string>): Promise<void> {
   const chatId = notificationChatId(data);
+  if (chatId) await forgetConversation(chatId);
   let mutedIds: string[] = [];
   try {
     // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -356,6 +358,8 @@ export async function displayMessagingNotification(
   // Previews turned off (Settings > Notifications): a glance at the lock screen
   // shows "New message" instead of the words.
   const messageText = previews ? visibleText : PRIVATE_PREVIEW_TEXT;
+  // Android draws no picture inside the text, so a location shows the app's pin as the notification's icon.
+  const smallIcon = previews && placeLabel(rawMessageText) ? 'ic_stat_location' : 'ic_stat_notification';
 
   /**
    * Collapsed row text. Android shows only title + body when the notification is
@@ -447,7 +451,7 @@ export async function displayMessagingNotification(
         // Round avatar next to the message, like Messenger.
         // Without an explicit smallIcon Android falls back to the launcher icon and
         // flattens it to a silhouette — the empty ring beside HopeChat messages.
-        smallIcon: 'ic_stat_notification',
+        smallIcon,
         color: NOTIFICATION_ACCENT,
         largeIcon,
         circularLargeIcon: true,
@@ -498,6 +502,7 @@ export async function displayMessagingNotification(
         summaryArgument: isGroup ? groupName || senderName : senderName,
       },
     });
+    if (!isDonationRequest) await showAsConversation(notificationId, chatId, title);
   } catch (e) {
     // The rich call above can throw on things that have nothing to do with
     // whether the user should be notified: a largeIcon URL notifee's native

@@ -94,6 +94,8 @@ import SharePreviewBar, { type PendingShare } from '../components/message/ShareP
 import TypingBubble from '../components/message/TypingBubble';
 
 import { Dialog } from '../components/AppDialog';
+import HistoryNotice from '../components/HistoryNotice';
+import { DECRYPTING_TEXT, isDecryptPlaceholder } from '../services/e2ee/decryptState';
 import { PinBanner } from '../components/group/PinBanner';
 import { PinSheet, type PinTarget } from '../components/group/PinSheet';
 import MessageMoreSheet from '../components/interactive/MessageMoreSheet';
@@ -636,6 +638,11 @@ const InboxScreenInner: React.FC<
   }, [isSentRequest, messages, user?._id]);
   const sentRequestLocked = isSentRequest && sentCount >= REQUEST_MESSAGE_LIMIT;
 
+  const unreadable = useMemo(
+    () => (messages as ExtendedMessage[]).some(m => m.text !== DECRYPTING_TEXT && isDecryptPlaceholder(m.text)),
+    [messages],
+  );
+
   // A warning on a request that has not been accepted: the server's flag, or the same rules on the decrypted text.
   const maybeSpam = useMemo(() => {
     if (!needsAcceptance) return false;
@@ -1094,6 +1101,7 @@ const InboxScreenInner: React.FC<
         // while characters were still on screen, and swapped the Send button
         // for the thumbs-up. Controlled throughout, driven by
         // onInputTextChanged below.
+        // The composer keeps its own text now (MessageField): typing never comes through GiftedChat.
         // GiftedChat stays UNCONTROLLED.
         //
         // Passing `text` made it controlled, but nothing in this app ever
@@ -1374,6 +1382,8 @@ const InboxScreenInner: React.FC<
           navigation.navigate('PinnedMessages', pinsRoute)
         }
       />
+
+      {unreadable ? <HistoryNotice inChat /> : null}
 
       {!conversation.isGroup && conversation.peerUserId && !bookingClosed ? (
         <SecurityCodeNotice
@@ -1690,7 +1700,7 @@ const InboxGate: React.FC<Props> = props => {
     }
     const prompt =
       friendStatus === 'ACCEPTED' ? undefined : `Say hi to ${name.split(/\s+/)[0] || name}.`;
-    return { name, avatarUrl, subtitle, prompt };
+    return { name, avatarUrl, subtitle, prompt, verified: !!conv?.peerIsVerified };
   }, [
     friendStatus,
     conv?.isSentRequest,
@@ -1699,6 +1709,7 @@ const InboxGate: React.FC<Props> = props => {
     conv?.isGroup,
     conv?.name,
     conv?.needsAcceptance,
+    conv?.peerIsVerified,
     props.route.params.avatarUrl,
     props.route.params.displayName,
   ]);

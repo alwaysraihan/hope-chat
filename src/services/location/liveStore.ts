@@ -5,14 +5,13 @@
  * Nothing is persisted, so killing the app stops sending; the server ends the share at its expiry.
  */
 import { useEffect, useSyncExternalStore } from 'react';
-import { AppState, type NativeEventSubscription } from 'react-native';
-import Geolocation from '@react-native-community/geolocation';
+import { AppState } from 'react-native';
 import { callSocket } from '../callSocket';
 import { cachePlaintext } from '../e2ee/sessionStore';
 import { isOldChatRef, liveBase, liveChatRef, startLiveShare, stopLiveShare, type LivePlan } from '../v2/interactive';
 import { enc, v2Request } from '../v2/v2Http';
 import { liveEnded, locationText, newShareKey, parseTime, sealPosition, shouldSendUpdate, type LatLng } from './geo';
-import { isPrecise, toLatLng } from './locate';
+import { followPosition } from './locate';
 
 type Update = { shareId: string; ciphertext?: string; lat?: number; lng?: number; at: number };
 /** `ends`: when each listed share runs out. Messages of the older chats do not carry it themselves. */
@@ -113,29 +112,25 @@ function watch(chatId: string, shareId: string, key: string | null, expiresAt: n
     if (r.ok) last = { at: now, pos };
     else if (r.status === 410 || r.status === 403 || r.status === 404) { stopped.add(shareId); endLocal(shareId); changed(); }
   };
-  const moved = (p: Parameters<typeof toLatLng>[0]) => {
+  const moved = (at: LatLng) => {
     const m = mine.get(shareId);
     if (!m) return;
-    m.current = toLatLng(p);
+    m.current = at;
     changed();
     void tick();
   };
 
-  const watchId = Geolocation.watchPosition(moved, () => {}, { enableHighAccuracy: isPrecise(), distanceFilter: 10, maximumAge: 10_000 });
+  const stopFollowing = followPosition(moved);
   // The heartbeat only runs in the foreground: in the background the last fix may be old.
   const timer = setInterval(() => { if (AppState.currentState === 'active') void tick(); }, 15_000);
   const end = setTimeout(() => void tick(), Math.max(0, expiresAt - Date.now()) + 50);
-  const appState: NativeEventSubscription = AppState.addEventListener('change', s => {
-    if (s === 'active') Geolocation.getCurrentPosition(moved, () => {}, { enableHighAccuracy: isPrecise(), timeout: 20_000, maximumAge: 5_000 });
-  });
   mine.set(shareId, {
     chatId, messageId: '', expiresAt, current: first,
     stopWatching: () => {
       done = true;
-      Geolocation.clearWatch(watchId);
+      stopFollowing();
       clearInterval(timer);
       clearTimeout(end);
-      appState.remove();
     },
   });
   void tick();
