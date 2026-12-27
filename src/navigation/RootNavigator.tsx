@@ -46,6 +46,7 @@ import SafetyNumberScreen from '../screens/SafetyNumberScreen';
 import ReactionsScreen from '../screens/ReactionsScreen';
 import VideoCallScreen from '../screens/VideoCallScreen';
 import EmailLoginScreen from '../screens/EmailLoginScreen';
+import LoginCodeScreen from '../screens/LoginCodeScreen';
 import DeviceApprovalWaitScreen from '../screens/DeviceApprovalWaitScreen';
 import IncomingCallScreen from '../screens/IncomingCallScreen';
 import StoryViewerScreen from '../screens/StoryViewerScreen';
@@ -123,6 +124,7 @@ const StackNavigator = () => {
         name="DeviceApprovalWait"
         component={DeviceApprovalWaitScreen}
       />
+      <RootStack.Screen name="LoginCode" component={LoginCodeScreen} />
       <RootStack.Screen name="ForgotPassword" component={ForgotPasswordScreen} />
       <RootStack.Screen name="MediaTab" component={MediaTabNavigator} />
       <RootStack.Screen name="Inbox" component={InboxScreen} />

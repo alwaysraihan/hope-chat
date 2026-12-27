@@ -1,99 +1,111 @@
-import React, { useMemo, useState } from 'react';
-import {
-  Text,
-  TextInput,
-  StyleSheet,
-  View,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-} from 'react-native';
+import React, { useRef, useState } from 'react';
+import { Text, View } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-
+import { Mail } from 'lucide-react-native';
+import { Dialog } from '../components/AppDialog';
+import { AuthPage, CodeBoxes, ErrorLine, ResendLine } from '../components/auth/AuthKit';
+import { PasswordField, TextField } from '../components/backup/BackupParts';
+import { useLanguage } from '../context/LanguageContext';
 import { useColors } from '../hooks/useColors';
-import { Button, NavHeader } from '../ui';
+import { loginCopy, problemText } from '../i18n/loginCopy';
+import { maskSentTo, resetPassword, sendResetCode } from '../services/loginApi';
+import { PublicStackNavigatorParamList } from '../types/navigators';
+import { Button } from '../ui';
+import { readLoginId, type LoginId } from '../utils/loginIdentifier';
 
-type Props = NativeStackScreenProps<Record<string, undefined>, 'ForgotPassword'>;
+type Props = NativeStackScreenProps<PublicStackNavigatorParamList, 'ForgotPassword'>;
 
-interface InputProps {
-  placeholder: string;
-  secureTextEntry?: boolean;
-  value: string;
-  onChangeText: (text: string) => void;
-  keyboardType?: 'default' | 'email-address' | 'phone-pad';
-}
+/** A new password for the Hopenity account: where to send a code, then the code and the new password. */
+const ForgotPassword: React.FC<Props> = ({ navigation, route }) => {
+  const c = useColors();
+  const t = loginCopy(useLanguage().lang);
+  const [typed, setTyped] = useState(() => {
+    const first = route.params?.prefill ?? '';
+    return readLoginId(first)?.username ? '' : first;
+  });
+  const [id, setId] = useState<LoginId | null>(null);
+  const [code, setCode] = useState('');
+  const [password, setPassword] = useState('');
+  const [sentAt, setSentAt] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const busy = useRef(false);
 
-const AppInput: React.FC<InputProps & { styles: any; placeholderColor: string }> = ({
-  placeholder,
-  secureTextEntry = false,
-  value,
-  onChangeText,
-  keyboardType = 'default',
-  styles,
-  placeholderColor,
-}) => (
-  <TextInput
-    style={styles.input}
-    placeholder={placeholder}
-    placeholderTextColor={placeholderColor}
-    secureTextEntry={secureTextEntry}
-    value={value}
-    onChangeText={onChangeText}
-    keyboardType={keyboardType}
-    autoCapitalize="none"
-  />
-);
+  const run = async (work: () => Promise<void>) => {
+    if (busy.current) return;
+    busy.current = true;
+    setLoading(true);
+    setError(null);
+    try {
+      await work();
+    } finally {
+      busy.current = false;
+      setLoading(false);
+    }
+  };
 
-const ForgotPassword: React.FC<Props> = ({ navigation }) => {
-  const colorss = useColors();
-  const [mobile, setMobile] = useState('');
-  const styles = useMemo(
-    () =>
-      StyleSheet.create({
-        container: { flex: 1, backgroundColor: colorss.cardBg },
-        content: { flexGrow: 1, paddingHorizontal: 20, paddingTop: 24, paddingBottom: 32 },
-        title: { color: colorss.textPrimary, fontSize: 28, fontWeight: '800', letterSpacing: -1, marginBottom: 8 },
-        subtitle: { color: colorss.textSecondary, fontSize: 15, marginBottom: 24 },
-        input: {
-          backgroundColor: colorss.surface,
-          borderRadius: 12,
-          paddingHorizontal: 16,
-          paddingVertical: Platform.OS === 'ios' ? 15 : 12,
-          fontSize: 16,
-          color: colorss.textPrimary,
-        },
-      }),
-    [colorss],
-  );
+  const send = (to: LoginId | null) => run(async () => {
+    if (!to || to.username) return setError(t.resetBadId);
+    const r = await sendResetCode(to);
+    if (r.kind === 'failed') return setError(problemText(r, t));
+    setCode('');
+    setId(to);
+    setSentAt(Date.now());
+  });
 
+  const save = (secret = password) => run(async () => {
+    if (!id || code.length !== 6 || secret.length < 6) return;
+    const r = await resetPassword(id, code, secret);
+    if (r.kind === 'failed') return setError(problemText(r, t));
+    navigation.popTo('EmailLogin', { prefill: typed.trim() });
+    Dialog.alert(t.resetDone, t.resetDoneBody);
+  });
+
+  if (!id) {
+    return (
+      <AuthPage title={t.resetTitle} body={t.resetBody} onBack={() => navigation.goBack()}>
+        <TextField
+          value={typed}
+          onChangeText={v => { setTyped(v); setError(null); }}
+          label={t.resetId}
+          icon={<Mail size={20} color={c.textSecondary} />}
+          keyboardType="email-address"
+          textContentType="username"
+          autoComplete="username"
+          returnKeyType="send"
+          // The text comes with the event: right after the last letter, state can still be one behind.
+          onSubmitEditing={e => { setTyped(e.nativeEvent.text); void send(readLoginId(e.nativeEvent.text)); }}
+        />
+        <ErrorLine text={error} />
+        <Button title={t.resetSend} onPress={() => send(readLoginId(typed))} loading={loading} disabled={!typed.trim()} style={{ marginHorizontal: 20, marginTop: 20 }} />
+      </AuthPage>
+    );
+  }
+
+  const change = () => { setId(null); setError(null); };
   return (
-    <View style={styles.container}>
-      <NavHeader title="Reset Password" background={colorss.cardBg} onBack={() => navigation.goBack()} />
-      <KeyboardAvoidingView
-        style={{ flex: 1 }}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
-        <ScrollView
-          contentContainerStyle={styles.content}
-          keyboardShouldPersistTaps="handled"
-        >
-          <Text style={styles.title}>Find your account</Text>
-          <Text style={styles.subtitle}>Enter your mobile number.</Text>
-
-          <AppInput
-            styles={styles}
-            placeholderColor={colorss.textTertiary}
-            placeholder="Mobile number"
-            value={mobile}
-            onChangeText={setMobile}
-            keyboardType="phone-pad"
-          />
-
-          <Button title="Continue" style={{ marginTop: 16 }} />
-          <Button title="Search by email address instead" variant="plain" size="md" style={{ marginTop: 10 }} />
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </View>
+    <AuthPage
+      title={t.codeTitle}
+      onBack={change}
+      body={<>{t.resetSent.replace('{to}', () => maskSentTo(id))} <Text accessibilityRole="link" onPress={change} style={{ color: c.primaryStrong, fontWeight: '600' }}>{t.change}</Text></>}
+    >
+      <CodeBoxes value={code} onChange={v => { setCode(v); setError(null); }} label={t.codeBox} autoFocus />
+      <View style={{ height: 14 }} />
+      <PasswordField
+        value={password}
+        onChangeText={v => { setPassword(v); setError(null); }}
+        label={t.newPassword}
+        t={t}
+        textContentType="newPassword"
+        autoComplete="new-password"
+        returnKeyType="go"
+        onSubmitEditing={e => save(e.nativeEvent.text)}
+      />
+      {password.length > 0 && password.length < 6 ? <Text style={{ fontSize: 13.5, marginHorizontal: 24, marginTop: 8, color: c.textSecondary }}>{t.short}</Text> : null}
+      <ErrorLine text={error} />
+      <Button title={t.resetDo} onPress={() => save()} loading={loading} disabled={code.length !== 6 || password.length < 6} style={{ marginHorizontal: 20, marginTop: 20, marginBottom: 4 }} />
+      <ResendLine sentAt={sentAt} busy={loading} onResend={() => send(id)} t={t} />
+    </AuthPage>
   );
 };
 

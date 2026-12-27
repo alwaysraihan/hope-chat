@@ -1,238 +1,100 @@
-import React, { useMemo, useState } from 'react';
-import {
-  View,
-  Text,
-  TextInput,
-  StyleSheet,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-} from 'react-native';
+import React, { useRef, useState } from 'react';
+import { TextInput, View } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { PublicStackNavigatorParamList } from '../types/navigators';
-import { AppColors } from '../context/ThemeContext';
+import { UserRound } from 'lucide-react-native';
+import { AuthLink, AuthPage, ErrorLine } from '../components/auth/AuthKit';
+import { PasswordField, TextField } from '../components/backup/BackupParts';
+import { useLanguage } from '../context/LanguageContext';
 import { useColors } from '../hooks/useColors';
-import { Button, NavHeader } from '../ui';
 import { useAppDispatch } from '../hooks/redux';
-import { setOwnAccount } from '../services/chatPrefs';
-import { setHopenitySession } from '../redux/features/auth/authSlice';
-import { persistHopenityUser, userIdFromBlob } from '../services/hopenitySharedAuth';
-import { normalizeHopenityPersistedBlob } from '../services/hopenitySessionNormalize';
-import { API_BASE_URL } from '../config/env';
-import { extractLoginSessionBlob } from '../utils/extractLoginSession';
+import { loginCopy, problemText } from '../i18n/loginCopy';
+import { login, type Failed } from '../services/loginApi';
+import { PublicStackNavigatorParamList } from '../types/navigators';
+import { Button } from '../ui';
+import { loginIdKind, readLoginId } from '../utils/loginIdentifier';
 
-import { Dialog } from '../components/AppDialog';
-type Props = NativeStackScreenProps<
-  PublicStackNavigatorParamList,
-  'EmailLogin'
->;
+type Props = NativeStackScreenProps<PublicStackNavigatorParamList, 'EmailLogin'>;
 
-const LOGIN_ENDPOINT = '/api/v1/auth/login';
-
+/** Email, phone number or username, and the password: the same account as in Hopenity. */
 const EmailLoginScreen: React.FC<Props> = ({ navigation, route }) => {
-  const colorss = useColors();
-  const styles = useMemo(() => stylesFunc(colorss), [colorss]);
+  const c = useColors();
+  const t = loginCopy(useLanguage().lang);
   const dispatch = useAppDispatch();
-  const [identifier, setIdentifier] = useState(route.params?.prefill ?? '');
+  const [typed, setTyped] = useState(route.params?.prefill ?? '');
   const [password, setPassword] = useState('');
+  /** What is wrong, and the box it belongs to (none: not about either). */
+  const [error, setError] = useState<{ at?: 'id' | 'password'; text: string } | null>(null);
   const [loading, setLoading] = useState(false);
+  const busy = useRef(false);
+  const idRef = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const passwordRef = useRef<React.ComponentRef<typeof TextInput>>(null);
 
-  const normalizePhone = (value: string): string | null => {
-    const digits = value.replace(/\D+/g, '');
-    if (digits.length < 10 || digits.length > 15) return null;
-    return digits;
+  const show = (text: string, at?: 'id' | 'password') => {
+    setError({ at, text });
+    (at === 'id' ? idRef : at === 'password' ? passwordRef : null)?.current?.focus();
   };
 
-  const handleLogin = async () => {
-    const trimmedIdentifier = identifier.trim();
-    const trimmedPassword = password.trim();
+  const explain = (r: Failed) => {
+    const kind = loginIdKind(typed);
+    if (r.why === 'no_account') return show(kind === 'email' ? t.noEmailAccount : kind === 'phone' ? t.noPhoneAccount : t.noUsernameAccount, 'id');
+    return show(problemText(r, t), r.why === 'wrong_password' ? 'password' : undefined);
+  };
 
-    if (!trimmedIdentifier || !trimmedPassword) {
-      Dialog.alert(
-        'Login required',
-        'Please enter both email/phone and password.',
-      );
-      return;
-    }
-
+  // From the keyboard's Go key the text comes along: right after the last letter, state can still be one behind.
+  const submit = async (secret = password) => {
+    if (busy.current) return;
+    if (!typed.trim()) return show(t.noId, 'id');
+    const id = readLoginId(typed);
+    if (!id) return show({ email: t.badEmail, phone: t.badPhone, username: t.badUsername }[loginIdKind(typed)], 'id');
+    if (!secret) return show(t.noPassword, 'password');
+    busy.current = true;
     setLoading(true);
-
-    try {
-      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-      const payload: {
-        email?: string;
-        phoneNumber?: string;
-        password: string;
-      } = {
-        password: trimmedPassword,
-      };
-
-      if (emailRegex.test(trimmedIdentifier)) {
-        payload.email = trimmedIdentifier;
-      } else {
-        const cleanPhone = normalizePhone(trimmedIdentifier);
-        if (!cleanPhone) {
-          Dialog.alert(
-            'Invalid phone',
-            'Enter a valid phone number, for example 01XXXXXXXXX.',
-          );
-          return;
-        }
-        payload.phoneNumber = cleanPhone;
-      }
-
-      const response = await fetch(`${API_BASE_URL}${LOGIN_ENDPOINT}`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(payload),
-      });
-
-      const json = await response.json().catch(() => null);
-      const responseData = json?.responseObject ?? json;
-
-      if (!response.ok) {
-        const message =
-          responseData?.message ||
-          responseData?.error ||
-          'Unable to log in. Please check your credentials.';
-        Dialog.alert('Login failed', message);
-        return;
-      }
-
-      if (responseData?.requiresApproval && responseData?.requestToken) {
-        navigation.navigate('DeviceApprovalWait', {
-          requestToken: responseData.requestToken,
-          deviceName: responseData.deviceName,
-          expiresAt: responseData.expiresAt,
-          message: responseData.message,
-          approvalStatus: responseData.approvalStatus,
-          retryPayload: payload,
-        });
-        return;
-      }
-
-      const rawBlob = extractLoginSessionBlob(
-        responseData as Record<string, unknown>,
-        trimmedIdentifier,
-      );
-      const blob = normalizeHopenityPersistedBlob(rawBlob);
-      if (!blob?.token) {
-        Dialog.alert(
-          'Login failed',
-          'No login token was returned by the server.',
-        );
-        return;
-      }
-
-      setOwnAccount(userIdFromBlob(blob));
-      persistHopenityUser(blob);
-      dispatch(setHopenitySession({ blob }));
-    } catch (error: any) {
-      Dialog.alert(
-        'Login error',
-        typeof error === 'string'
-          ? error
-          : error?.message || 'Unable to reach the login server.',
-      );
-    } finally {
-      setLoading(false);
+    setError(null);
+    // The password goes as typed: a space at its end belongs to it.
+    const r = await login(dispatch, { ...id, password: secret });
+    busy.current = false;
+    setLoading(false);
+    if (r.kind === 'failed') return explain(r);
+    if (r.kind === 'pending') {
+      navigation.navigate(r.pending.hasTrustedDevices ? 'DeviceApprovalWait' : 'LoginCode', { pending: r.pending, id, password: secret });
     }
   };
 
   return (
-    <View style={styles.container}>
-      <NavHeader onBack={() => navigation.goBack()} />
-      <KeyboardAvoidingView
-        style={{ flex: 1 }}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
-        <ScrollView
-          contentContainerStyle={styles.content}
-          keyboardShouldPersistTaps="handled"
-        >
-          <Text style={styles.title}>Login with email or phone</Text>
-          <Text style={styles.subtitle}>
-            Enter your email address or phone number and password to continue.
-          </Text>
-
-          <View style={styles.form}>
-            <TextInput
-              style={styles.input}
-              placeholder="Email or phone number"
-              placeholderTextColor={colorss.textSecondary}
-              value={identifier}
-              onChangeText={setIdentifier}
-              keyboardType="email-address"
-              autoCapitalize="none"
-              autoComplete="email"
-              editable={!loading}
-            />
-            <TextInput
-              style={styles.input}
-              placeholder="Password"
-              placeholderTextColor={colorss.textSecondary}
-              secureTextEntry
-              value={password}
-              onChangeText={setPassword}
-              autoCapitalize="none"
-              editable={!loading}
-            />
-          </View>
-
-          <Button title="Log in" onPress={handleLogin} loading={loading} />
-
-          <Button
-            title="Back to Hopenity login"
-            variant="plain"
-            size="md"
-            onPress={() => navigation.goBack()}
-            disabled={loading}
-            style={{ marginTop: 10 }}
-          />
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </View>
+    <AuthPage title={t.title} body={t.body} onBack={() => navigation.goBack()}>
+      <TextField
+        inputRef={idRef}
+        status={error?.at === 'id' ? 'bad' : undefined}
+        value={typed}
+        onChangeText={v => { setTyped(v); setError(null); }}
+        label={t.id}
+        icon={<UserRound size={20} color={c.textSecondary} />}
+        keyboardType="email-address"
+        textContentType="username"
+        autoComplete="username"
+        returnKeyType="next"
+        submitBehavior="submit"
+        onSubmitEditing={() => passwordRef.current?.focus()}
+      />
+      <ErrorLine text={error?.at === 'id' ? error.text : null} />
+      <View style={{ height: 12 }} />
+      <PasswordField
+        inputRef={passwordRef}
+        status={error?.at === 'password' ? 'bad' : undefined}
+        value={password}
+        onChangeText={v => { setPassword(v); setError(null); }}
+        label={t.password}
+        t={t}
+        textContentType="password"
+        autoComplete="current-password"
+        returnKeyType="go"
+        onSubmitEditing={e => submit(e.nativeEvent.text)}
+      />
+      <ErrorLine text={error && error.at !== 'id' ? error.text : null} />
+      <AuthLink title={t.forgot} align="flex-end" onPress={() => navigation.navigate('ForgotPassword', { prefill: typed.trim() })} />
+      <Button title={t.login} onPress={() => submit()} loading={loading} style={{ marginHorizontal: 20, marginTop: 8 }} />
+    </AuthPage>
   );
 };
 
 export default EmailLoginScreen;
-
-const stylesFunc = (colorss: AppColors) => StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colorss.cardBg,
-  },
-  content: {
-    flexGrow: 1,
-    paddingHorizontal: 20,
-    paddingTop: 24,
-    paddingBottom: 32,
-  },
-  title: {
-    fontSize: 28,
-    fontWeight: '800',
-    letterSpacing: -1,
-    color: colorss.textPrimary,
-    marginBottom: 8,
-  },
-  subtitle: {
-    color: colorss.textSecondary,
-    fontSize: 15,
-    lineHeight: 21,
-    marginBottom: 28,
-  },
-  form: {
-    gap: 12,
-    marginBottom: 20,
-  },
-  input: {
-    backgroundColor: colorss.surface,
-    borderRadius: 12,
-    paddingHorizontal: 16,
-    paddingVertical: Platform.OS === 'ios' ? 15 : 12,
-    fontSize: 16,
-    color: colorss.textPrimary,
-  },
-});

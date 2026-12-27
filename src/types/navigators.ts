@@ -1,3 +1,5 @@
+import type { PendingLogin } from '../services/loginApi';
+import type { LoginId } from '../utils/loginIdentifier';
 import { NavigatorScreenParams } from '@react-navigation/native';
 
 import type { ConversationSummary } from '../context/ChatsContext';
@@ -14,20 +16,13 @@ type BottomTabNavigatorParamList = {
 type AuthNavigatorParamList = {
   Login: undefined;
   EmailLogin: { prefill?: string } | undefined;
-  ForgotPassword: undefined;
-  DeviceApprovalWait: {
-    requestToken: string;
-    deviceName?: string;
-    expiresAt?: string;
-    message?: string;
-    approvalStatus?: string;
-    retryPayload?: {
-      email?: string;
-      phoneNumber?: string;
-      password: string;
-    };
-  };
+  ForgotPassword: { prefill?: string } | undefined;
+  DeviceApprovalWait: WaitingLogin;
+  LoginCode: WaitingLogin;
 };
+
+/** A login that needs approval or a code: what was typed is needed again to finish it. */
+type WaitingLogin = { pending: PendingLogin; id: LoginId; password: string };
 
 type RootStackNavigatorParamList = AuthNavigatorParamList & {
   BottomTab: NavigatorScreenParams<BottomTabNavigatorParamList>;

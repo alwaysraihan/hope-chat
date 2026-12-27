@@ -4,6 +4,7 @@ import { PublicStackNavigatorParamList } from '../types/navigators';
 import LoginScreen from '../screens/LoginScreen';
 import EmailLoginScreen from '../screens/EmailLoginScreen';
 import DeviceApprovalWaitScreen from '../screens/DeviceApprovalWaitScreen';
+import LoginCodeScreen from '../screens/LoginCodeScreen';
 import ForgotPassword from '../screens/ForgotPasswordScren';
 
 const Stack = createNativeStackNavigator<PublicStackNavigatorParamList>();
@@ -17,6 +18,7 @@ const PublicStackNavigator = () => {
         name="DeviceApprovalWait"
         component={DeviceApprovalWaitScreen}
       />
+      <Stack.Screen name="LoginCode" component={LoginCodeScreen} />
       <Stack.Screen name="ForgotPassword" component={ForgotPassword} />
     </Stack.Navigator>
   );
