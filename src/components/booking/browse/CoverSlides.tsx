@@ -3,7 +3,7 @@
  * neighbour peeking in on both sides, dots show the place, and the top of the screen takes its colour
  * from their cover (CoverGlow). Each card is their own cover with their photo and one button to book.
  */
-import React, { memo, useEffect, useState } from 'react';
+import React, { memo, useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   FadeIn, FadeOut, interpolate, runOnJS, useAnimatedReaction, useAnimatedRef, useAnimatedScrollHandler, useAnimatedStyle,
@@ -133,6 +133,8 @@ export function CoverSlides({ slides, width, side, onFocus, ...handlers }: { sli
   const [index, setIndex] = useState(start);
   const onScroll = useAnimatedScrollHandler(e => { x.value = e.contentOffset.x; });
   const last = slides.length - 1;
+  // The same object every time: a new one would pull the row back while it is being swiped.
+  const opening = useMemo(() => ({ x: start * step, y: 0 }), [start, step]);
   useAnimatedReaction(
     () => Math.min(last, Math.max(0, Math.round(x.value / step))),
     (now, before) => { if (before !== null && now !== before) runOnJS(setIndex)(now); },
@@ -151,8 +153,10 @@ export function CoverSlides({ slides, width, side, onFocus, ...handlers }: { sli
           scrollEventThrottle={16}
           showsHorizontalScrollIndicator={false}
           snapToInterval={step}
+          // One card per swipe, always resting on a card.
+          disableIntervalMomentum
           decelerationRate="fast"
-          contentOffset={{ x: start * step, y: 0 }}
+          contentOffset={opening}
           contentContainerStyle={{ paddingHorizontal: (width - w) / 2, gap: GAP }}
         >
           {slides.map((p, i) => <CoverSlide key={p.id} slide={p} width={w} index={i} x={x} {...handlers} />)}

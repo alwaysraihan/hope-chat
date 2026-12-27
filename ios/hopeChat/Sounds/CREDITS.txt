@@ -5,3 +5,4 @@ kalimba_C1_dvdfu_536551.mp3           https://freesound.org/people/dvdfu/sounds/
 marimba_Fs5_sgossner_373586.mp3       https://freesound.org/people/sgossner/sounds/373586/
 harp_short5_luckylittleraven_415476.mp3 https://freesound.org/people/luckylittleraven/sounds/415476/
 (Freesound HQ previews, 128 kbps. For final masters, download the original WAVs with a Freesound login.)
+hc_ringback and hc_ringtone: plain telephone tones made by us, no recording used.

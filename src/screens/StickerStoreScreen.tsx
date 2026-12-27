@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { ScrollView, Text, TextInput, View, Pressable } from 'react-native';
+import { ScrollView, Text, TextInput, View } from 'react-native';
 import NetInfo from '@react-native-community/netinfo';
 import { Search } from 'lucide-react-native';
 import { NavHeader, Group, Row, EmptyState } from '../ui';
+import { Press } from '../ui/motion';
+import { useLanguage } from '../context/LanguageContext';
 import { useColors } from '../hooks/useColors';
 import { Dialog } from '../components/AppDialog';
 import { Toast } from '../components/Toast';
@@ -11,15 +13,14 @@ import {
   getExpressionPrefs,
   getInstalledPackIds,
   getStickerPacks,
+  packName,
   refreshStickers,
   setExpressionPrefs,
   setPackInstalled,
   type StickerPackInfo,
 } from '../services/v2/expression';
 
-const TABS = ['Featured', 'Bangla', 'Festive'] as const;
-
-/** Sticker store. Packs show their size in MB, and Added is said in words, not just colour. */
+/** Sticker shop: every pack with a taste of it. Added is said in words, not just colour, and a second tap takes it away. */
 export default function StickerStoreScreen({ navigation }: { navigation: any }) {
   const c = useColors();
   const [packs, setPacks] = useState(() => getStickerPacks());
@@ -31,14 +32,18 @@ export default function StickerStoreScreen({ navigation }: { navigation: any }) 
   const [installed, setInstalled] = useState(() => new Set(getInstalledPackIds()));
   const [prefs, setPrefs] = useState(() => getExpressionPrefs());
   const [q, setQ] = useState('');
-  const [tab, setTab] = useState<(typeof TABS)[number]>('Featured');
+  const bn = useLanguage().lang === 'bn';
 
-  const list = packs.filter(p => (q.trim() ? p.name.toLowerCase().includes(q.trim().toLowerCase()) : p.category === tab));
+  const list = packs.filter(p => `${p.name} ${p.nameBn ?? ''}`.toLowerCase().includes(q.trim().toLowerCase()));
   const patch = (p: Partial<typeof prefs>) => setPrefs(setExpressionPrefs(p));
 
   const add = (p: StickerPackInfo) => setInstalled(new Set(setPackInstalled(p.id, true)));
   const get = async (p: StickerPackInfo) => {
-    if (installed.has(p.id)) return;
+    if (installed.has(p.id)) {
+      setInstalled(new Set(setPackInstalled(p.id, false)));
+      Toast.success(`${p.name} removed`);
+      return;
+    }
     const net = await NetInfo.fetch().catch(() => null);
     if (prefs.gifWifiOnly && net?.type === 'cellular') {
       Dialog.alert('Wi-Fi only is on', `Download ${p.name} on mobile data anyway?`, [
@@ -59,37 +64,33 @@ export default function StickerStoreScreen({ navigation }: { navigation: any }) 
           <Search size={18} color={c.textSecondary} />
           <TextInput value={q} onChangeText={setQ} placeholder="Search packs" placeholderTextColor={c.placeholder} accessibilityLabel="Search sticker packs" style={{ flex: 1, fontSize: 15, color: c.textPrimary, paddingVertical: 0 }} />
         </View>
-        {!q ? (
-          <View style={{ flexDirection: 'row', marginHorizontal: 14, marginBottom: 12, padding: 2, borderRadius: 12, backgroundColor: c.surface2 }} accessibilityRole="tablist">
-            {TABS.map(t => (
-              <Pressable key={t} onPress={() => setTab(t)} accessibilityRole="tab" accessibilityState={{ selected: tab === t }} style={{ flex: 1, minHeight: 44, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: tab === t ? c.cardBg : 'transparent' }}>
-                <Text style={{ color: c.textPrimary, fontSize: 14.5, fontWeight: tab === t ? '700' : '500' }}>{t}</Text>
-              </Pressable>
-            ))}
-          </View>
-        ) : null}
         {packs.length === 0 ? (
           <EmptyState title="Sticker packs are not available yet" body="Stickers and emoji in the chat keep working as usual." />
         ) : list.length === 0 ? (
           <EmptyState title="No packs found" body="Try another word." />
         ) : (
-          <Group>
-            {list.map((p, i) => {
+          <View style={{ gap: 12, paddingHorizontal: 14 }}>
+            {list.map(p => {
               const got = installed.has(p.id);
+              const name = packName(p, bn);
               return (
-                <View key={p.id} style={{ minHeight: 76, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, gap: 12, borderTopWidth: i ? 0.5 : 0, borderTopColor: c.hairline }}>
-                  <StickerView text={p.emoji} size={56} icon animate={p.animated && prefs.animateStickers} />
-                  <View style={{ flex: 1 }}>
-                    <Text style={{ color: c.textPrimary, fontSize: 15.5, fontWeight: '600' }}>{p.name}</Text>
-                    <Text style={{ color: c.textSecondary, fontSize: 13 }} numberOfLines={1}>{`${p.stickers.length} ${p.stickers.length === 1 ? 'sticker' : 'stickers'}${p.sizeMb ? ` · ${p.sizeMb} MB` : ''}`}</Text>
+                <View key={p.id} style={{ borderRadius: 24, padding: 14, gap: 8, backgroundColor: c.cardBg }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ color: c.textPrimary, fontSize: 17, fontWeight: '800', letterSpacing: -0.2 }}>{name}</Text>
+                      <Text style={{ color: c.textSecondary, fontSize: 13 }}>{`${p.stickers.length} ${p.stickers.length === 1 ? 'sticker' : 'stickers'}`}</Text>
+                    </View>
+                    <Press scale={0.94} feel="light" onPress={() => void get(p)} accessibilityRole="button" accessibilityLabel={got ? `${name}, added. Tap to remove` : `Add ${name}`} style={{ minHeight: 40, minWidth: 84, paddingHorizontal: 16, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: got ? c.surface2 : c.textPrimary }}>
+                      <Text style={{ color: got ? c.textPrimary : c.cardBg, fontWeight: '700', fontSize: 14 }}>{got ? 'Added' : 'Add'}</Text>
+                    </Press>
                   </View>
-                  <Pressable onPress={() => void get(p)} disabled={got} accessibilityRole="button" accessibilityLabel={got ? `${p.name}, added` : `Get ${p.name}`} accessibilityState={{ disabled: got }} style={{ minHeight: 44, minWidth: 76, paddingHorizontal: 14, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: got ? c.surface2 : c.primaryStrong }}>
-                    <Text style={{ color: got ? c.textPrimary : '#FFFFFF', fontWeight: '700', fontSize: 14 }}>{got ? 'Added' : 'Get'}</Text>
-                  </Pressable>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -14 }} contentContainerStyle={{ paddingHorizontal: 10, paddingVertical: 8, gap: 2 }}>
+                    {p.stickers.map((g, i) => <StickerView key={g} text={g} size={84} animate={prefs.animateStickers && i < 4} delay={i * 120} />)}
+                  </ScrollView>
                 </View>
               );
             })}
-          </Group>
+          </View>
         )}
         <Group style={{ marginTop: 12 }}>
           <Row first title="Download on Wi-Fi Only" subtitle="Saves mobile data" toggle={{ value: prefs.gifWifiOnly, onChange: v => patch({ gifWifiOnly: v }) }} />

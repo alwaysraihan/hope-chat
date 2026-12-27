@@ -21,9 +21,7 @@ import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import type { CompositeScreenProps } from '@react-navigation/native';
 import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import FastImage from '@d11/react-native-fast-image';
 
-import { IC_PROFILE } from '../assets';
 import { openInHopenity } from '../utils/openInHopenity';
 import type {
   BottomTabNavigatorParamList,
@@ -42,7 +40,11 @@ import { respondToFriendRequest, type FriendRequestResult } from '../services/fr
 import { Toast } from '../components/Toast';
 import { CallIcon, callVisual, parseMissedCallAlert } from '../components/call/callVisual';
 import { AppColors, useAppTheme } from '../context/ThemeContext';
-import { Button, ChipRow, ErrorState, LargeTitleHeader } from '../ui';
+import { useChats } from '../context/ChatsContext';
+import { fetchPerson } from '../services/person';
+import { setPendingPeerLink } from '../services/peerDeepLink';
+import { normalizeChatUserId } from '../utils/chatUserId';
+import { Avatar, Button, ChipRow, ErrorState, LargeTitleHeader } from '../ui';
 import { fetchMockAlerts, type MockAlert } from '../services/v2/alerts';
 import { useTabBarSpace } from '../components/CustomTabBar';
 
@@ -234,6 +236,9 @@ function RichText({ text, style, bold }: { text: string; style: any; bold: any }
   );
 }
 
+/** Alerts you answer: a message in its chat here, a comment on its post in Hopenity. */
+const REPLY = new Set(['MESSAGE', 'COMMENT', 'COMMENT_REPLY']);
+
 const requestKey = (n: NotifItem) => `${n.actor?.user_id}:${n.friendship_id ?? ''}`;
 
 // ─── API helpers ──────────────────────────────────────────────────────────────
@@ -388,12 +393,23 @@ const NotificationsScreen: React.FC<Props> = ({ navigation }) => {
   );
 
   // A notification is about something in Hopenity (a post, a person, a page):
-  // open it there. Message/call types never reach this list.
+  // open it there. A message is answered here, in its chat.
   const handlePress = useCallback(
     (item: NotifItem) => {
       if (!item.is_read) {
         setItems(prev => prev.map(n => (n.id === item.id ? { ...n, is_read: true } : n)));
         void markRead(item.id, token).catch(() => undefined);
+      }
+      if (item.type === 'MESSAGE' && item.actor?.user_id) {
+        // The chat list opens it: that finds the existing chat (and its lock) or starts one.
+        navigation.navigate('Home');
+        setPendingPeerLink({
+          peerId: item.actor.user_id,
+          displayName: item.actor.name,
+          avatarUrl: item.actor.image,
+          targetPageId: item.actor_page_id ? String(item.actor_page_id) : null,
+        });
+        return;
       }
       const postId = item.post_id ?? item.post?.id;
       if (postId) {
@@ -411,8 +427,29 @@ const NotificationsScreen: React.FC<Props> = ({ navigation }) => {
       }
       if (item.actor?.user_id) openInHopenity(`/user/${item.actor.user_id}`);
     },
-    [token],
+    [token, navigation],
   );
+
+  // Call alerts carry only the caller's id: the photo is in the chat list, or else on the server.
+  const { conversations } = useChats();
+  const [photos, setPhotos] = useState<Record<string, string | null>>({});
+  const asked = useRef(new Set<string>());
+  const callerPhoto = useCallback(
+    (m: MockAlert): string | null => {
+      const id = normalizeChatUserId(m.params?.peerUserId as string | undefined);
+      if (!id) return null;
+      return conversations.find(c => !c.isGroup && normalizeChatUserId(c.peerUserId) === id)?.avatarUrl ?? photos[id] ?? null;
+    },
+    [conversations, photos],
+  );
+  useEffect(() => {
+    for (const m of mocks) {
+      const id = m.category === 'calls' ? normalizeChatUserId(m.params?.peerUserId as string | undefined) : '';
+      if (!id || asked.current.has(id) || callerPhoto(m)) continue;
+      asked.current.add(id);
+      void fetchPerson(id, token).then(p => { if (typeof p !== 'string') setPhotos(prev => ({ ...prev, [id]: p.image })); });
+    }
+  }, [mocks, callerPhoto, token]);
 
   // ── One list of rows: Hopenity notifications (real) + calls/bookings/requests/Chithi (mock adapter),
   // grouped Today / Earlier, filtered by the chips.
@@ -444,16 +481,26 @@ const NotificationsScreen: React.FC<Props> = ({ navigation }) => {
       if (row.mock) {
         const m = row.mock;
         const missed = m.category === 'calls' ? parseMissedCallAlert(m.text) : null;
+        const photo = missed ? callerPhoto(m) : null;
         const tint = missed ? callVisual('missed', missed.media, isDark).color : null;
         return (
           <View style={styles.item}>
-            <View style={[styles.avatar, { backgroundColor: tint ? `${tint}22` : colors.primaryTint, alignItems: 'center', justifyContent: 'center' }]}>
-              {m.category === 'calls' ? (
-                <CallIcon outcome="missed" media={missed?.media ?? 'audio'} size={22} isDark={isDark} />
-              ) : (
-                React.createElement({ bookings: CalendarDays, requests: Users, chithi: Mail }[m.category], { size: 22, color: colors.primary })
-              )}
-            </View>
+            {missed ? (
+              <View>
+                <Avatar uri={photo} name={missed.name} size={52} />
+                <View style={[styles.callMark, { backgroundColor: tint! }]}>
+                  <CallIcon outcome="missed" media={missed.media} size={11} strokeWidth={2.6} color="#FFFFFF" isDark={isDark} />
+                </View>
+              </View>
+            ) : (
+              <View style={[styles.avatar, { backgroundColor: colors.primaryTint, alignItems: 'center', justifyContent: 'center' }]}>
+                {m.category === 'calls' ? (
+                  <CallIcon outcome="missed" media="audio" size={22} isDark={isDark} />
+                ) : (
+                  React.createElement({ bookings: CalendarDays, requests: Users, chithi: Mail }[m.category], { size: 22, color: colors.primary })
+                )}
+              </View>
+            )}
             <View style={styles.itemBody}>
               <RichText
                 text={
@@ -467,7 +514,7 @@ const NotificationsScreen: React.FC<Props> = ({ navigation }) => {
               title={missed ? t.call_back : m.actionLabel}
               size="sm"
               variant={m.tone === 'primary' ? 'primary' : 'secondary'}
-              onPress={() => (navigation as any).navigate(m.route, m.params)}
+              onPress={() => (navigation as any).navigate(m.route, missed ? { ...m.params, displayName: missed.name, avatarUrl: photo } : m.params)}
             />
           </View>
         );
@@ -487,10 +534,7 @@ const NotificationsScreen: React.FC<Props> = ({ navigation }) => {
           accessible={!isRequest}
         >
           <View style={styles.avatarWrap}>
-            <FastImage
-              source={item.actor?.image ? { uri: item.actor.image } : IC_PROFILE}
-              style={styles.avatar}
-            />
+            <Avatar uri={item.actor?.image} name={item.actor?.name} size={52} />
             {!item.is_read && <View style={styles.unreadDot} />}
           </View>
 
@@ -519,14 +563,14 @@ const NotificationsScreen: React.FC<Props> = ({ navigation }) => {
             ) : null}
           </View>
           {isRequest ? null : (
-            <Button title={row.category === 'requests' ? 'Review' : 'View'} size="sm" variant="secondary" onPress={() => handlePress(item)} />
+            <Button title={REPLY.has(item.type) ? t.alert_reply : row.category === 'requests' ? 'Review' : 'View'} size="sm" variant="secondary" onPress={() => handlePress(item)} />
           )}
         </TouchableOpacity>
       );
     },
     // styles: without it a theme switch kept the old theme's text colours
     // (dark text on a black background).
-    [handlePress, styles, colors, navigation, answered, respond, t, isDark],
+    [handlePress, styles, colors, navigation, answered, respond, t, isDark, callerPhoto],
   );
 
   // ── Skeleton ── (only when loading with no cached data to show)
@@ -636,6 +680,18 @@ const stylesFunc = (colorss: AppColors) =>
       width: 52,
       height: 52,
       borderRadius: 26,
+    },
+    callMark: {
+      position: 'absolute',
+      right: -3,
+      bottom: -3,
+      width: 22,
+      height: 22,
+      borderRadius: 11,
+      borderWidth: 2,
+      borderColor: colorss.white,
+      alignItems: 'center',
+      justifyContent: 'center',
     },
     unreadDot: {
       position: 'absolute',

@@ -247,6 +247,9 @@ const AUTO_KIND: Record<AutoDownloadKind, 'photos' | 'videos' | 'files' | 'voice
  * Usage: const auto = useAutoDownload('photo'); if (!auto) render blurred + size, tap to fetch.
  */
 const gate = createDownloadGate(getDataSaver);
+let wifiNow = false;
+/** False on mobile data, and until the connection is known. */
+export const onWifi = (): boolean => { startNet(); return wifiNow; };
 let netStarted = false;
 function startNet() {
   if (netStarted) return;
@@ -256,8 +259,9 @@ function startNet() {
     // eslint-disable-next-line @typescript-eslint/no-var-requires
     const NetInfo = require('@react-native-community/netinfo').default as typeof import('@react-native-community/netinfo').default;
     const wifi = (t: string | null | undefined) => t === 'wifi' || t === 'ethernet';
-    NetInfo.fetch().then(st => gate.setWifi(wifi(st.type))).catch(() => undefined);
-    NetInfo.addEventListener(st => gate.setWifi(wifi(st.type)));
+    const seen = (t: string | null | undefined) => { wifiNow = wifi(t); gate.setWifi(wifiNow); };
+    NetInfo.fetch().then(st => seen(st.type)).catch(() => undefined);
+    NetInfo.addEventListener(st => seen(st.type));
   } catch {
     netStarted = false;
   }
@@ -265,6 +269,12 @@ function startNet() {
 function subscribeGate(cb: () => void) {
   startNet();
   return gate.subscribe(cb);
+}
+
+/** The same answer outside a component. */
+export function autoDownloadNow(kind: AutoDownloadKind): boolean {
+  startNet();
+  return gate.get(AUTO_KIND[kind]);
 }
 
 export function useAutoDownload(kind: AutoDownloadKind): boolean {

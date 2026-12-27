@@ -364,6 +364,7 @@ export function useInboxRowActions(): InboxRowActions {
 export interface ThreadIntroPeer {
   name: string;
   avatarUrl?: string | null;
+  verified?: boolean;
   /** Override the default subtitle ("You're friends on Hopenity"). */
   subtitle?: string;
   /** Prompt text below the subtitle (defaults to "Say hi…"). */

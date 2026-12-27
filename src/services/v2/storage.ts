@@ -1,6 +1,7 @@
 import { Platform } from 'react-native';
 import RNFS from 'react-native-fs';
 import FastImage from '@d11/react-native-fast-image';
+import { clearMediaCache, mediaCacheSize } from '../media/mediaCache';
 
 /**
  * Adapter for Data and storage. Sizes are real: files HopeChat keeps in this
@@ -66,7 +67,7 @@ export async function getStorageUsage(): Promise<StorageCategory[]> {
     /* unreadable cache folder: report zero */
   }
   // Photos shown in chats are cached by the image library, in its own folder.
-  totals.media += await dirSize(imageCacheDir());
+  totals.media += (await dirSize(imageCacheDir())) + (await mediaCacheSize());
   return (Object.keys(totals) as StorageKey[])
     .map(key => ({ key, bytes: totals[key] }))
     .sort((a, b) => b.bytes - a.bytes);
@@ -76,6 +77,7 @@ export async function clearStorageCategory(key: StorageKey): Promise<void> {
   if (key === 'media') {
     // Let the image library clear its own cache so its index stays consistent.
     await FastImage.clearDiskCache().catch(() => undefined);
+    await clearMediaCache();
   }
   for (const f of await cacheFiles()) {
     if (classifyFile(f.name) === key) await RNFS.unlink(f.path).catch(() => undefined);

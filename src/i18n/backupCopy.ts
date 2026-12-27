@@ -46,6 +46,7 @@ const en = {
   noOtherTitle: "Don't have the other phone?", noOtherBody: 'Encrypted messages from before today will stay closed here. New messages will be saved.', cancel: 'Cancel', goOn: 'Continue',
   offTitle: 'No internet', offBody: 'Connect to the internet and try again.', retry: 'Try again',
   noticeTitle: 'See your earlier messages', noticeLocked: 'Enter your backup password to open them here.', noticeWaiting: 'Set a password on your other phone first.',
+  noticeSetTitle: 'Set up your backup code', noticeUnset: 'Needed to open chats on a new phone', noticeDevice: 'Needed to open chats on other phones',
 };
 export type BackupCopy = { [K in keyof typeof en]: string };
 
@@ -94,6 +95,7 @@ const bn: BackupCopy = {
   noOtherTitle: 'অন্য ফোনটা নেই?', noOtherBody: 'আজকের আগের এনক্রিপ্টেড মেসেজ এখানে খুলবে না। নতুন মেসেজ সেভ হবে।', cancel: 'বাতিল', goOn: 'এগিয়ে যান',
   offTitle: 'ইন্টারনেট নেই', offBody: 'ইন্টারনেট চালু করে আবার চেষ্টা করুন।', retry: 'আবার চেষ্টা করুন',
   noticeTitle: 'আগের মেসেজ দেখুন', noticeLocked: 'এখানে খুলতে ব্যাকআপ পাসওয়ার্ড দিন।', noticeWaiting: 'আগে অন্য ফোনে পাসওয়ার্ড দিন।',
+  noticeSetTitle: 'ব্যাকআপ কোড সেট করুন', noticeUnset: 'নতুন ফোনে চ্যাট খুলতে এটা লাগবে', noticeDevice: 'অন্য ফোনে চ্যাট খুলতে এটা লাগবে',
 };
 
 export const backupCopy = (lang: AppLanguage): BackupCopy => (lang === 'bn' ? bn : en);

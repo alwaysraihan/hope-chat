@@ -334,7 +334,7 @@ const ChirkutScreen: React.FC<{ navigation: any; route: any; asTab?: boolean }> 
   );
   const sub = activePage?.name || unread > 0 ? `${activePage?.name ? `${activePage.name}${unread > 0 ? ' · ' : ''}` : ''}${unread > 0 ? L(`${unread} new`, `${unread} নতুন`) : ''}` : undefined;
   const headerEl = asTab ? (
-    <LargeTitleHeader title={chirkutLabel} right={rightEl} />
+    <LargeTitleHeader title={chirkutLabel} right={rightEl} sheet={colors.background} />
   ) : (
     <NavHeader title={chirkutLabel} subtitle={sub} onBack={() => navigation.goBack()} right={rightEl} />
   );

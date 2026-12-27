@@ -37,7 +37,8 @@ import { Toast } from '../Toast';
 import StickerView from '../stickers/StickerView';
 import { parseSticker } from '../../services/v2/stickerWire';
 import BigEmoji from '../expression/BigEmoji';
-import { hasEmoji, splitEmoji, INLINE_EMOJI_SCALE } from '../../utils/emoji';
+import { hasEmoji } from '../../utils/emoji';
+import { emojiText } from '../emoji/EmojiText';
 import { isBigEmoji, getExpressionPrefs } from '../../services/v2/expression';
 import {
   claimAutoSave,
@@ -242,19 +243,6 @@ function parseTextWithLinks(text: string): Array<{ text: string; isLink: boolean
   return parts.length > 0 ? parts : [{ text, isLink: false }];
 }
 
-/** Emoji inside a sentence, a touch larger than the words so they don't look tiny. */
-function withBigInlineEmoji(text: string, key: string): React.ReactNode {
-  return splitEmoji(text).map((run, i) =>
-    run.emoji ? (
-      <Text key={`${key}-e${i}`} style={styles.inlineEmoji}>
-        {run.text}
-      </Text>
-    ) : (
-      run.text
-    ),
-  );
-}
-
 // ─── Download helper ──────────────────────────────────────────────────────────
 
 async function writeMediaToGallery(
@@ -376,6 +364,7 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
           peerName={msg.threadIntro.peerName}
           subtitle={msg.threadIntro.subtitle}
           avatarUrl={msg.threadIntro.avatarUrl}
+          verified={msg.threadIntro.verified}
           prompt={
             msg.text || `Say hi to your new Hopenity friend, ${introFirst}.`
           }
@@ -978,7 +967,7 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
             <View style={[styles.replyWrap, isOwn ? styles.replyOwn : styles.replyOther]}>{ReplySnippet}</View>
           ) : null}
           {sticker ? (
-            <View accessible accessibilityLabel={`Sticker: ${rawText.trim()}`}><StickerView text={rawText.trim()} size={150} /></View>
+            <View accessible accessibilityLabel={rawText.startsWith('http') ? 'Sticker' : `Sticker: ${rawText.trim()}`}><StickerView text={rawText.trim()} size={156} animate={getExpressionPrefs().animateStickers} touch /></View>
           ) : (
             <BigEmoji text={rawText} mine={isOwn} />
           )}
@@ -1053,11 +1042,11 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
                         {part.text}
                       </Text>
                     ) : (
-                      withBigInlineEmoji(part.text, `${i}-${j}`)
+                      emojiText(part.text, 15.5, `${i}-${j}`)
                     ),
                   )
                 ) : (
-                  withBigInlineEmoji(seg.text, String(i))
+                  emojiText(seg.text, 15.5, String(i))
                 ),
               )}
             </Text>
@@ -1235,7 +1224,6 @@ const styles = themedStyles(() => StyleSheet.create({
    * padding is restored.
    */
   messageTextEmoji: { lineHeight: 23 },
-  inlineEmoji: { fontSize: 15.5 * INLINE_EMOJI_SCALE },
   messageTextComplex: {
     letterSpacing: 0,
     includeFontPadding: true,

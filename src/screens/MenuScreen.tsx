@@ -185,7 +185,7 @@ const MenuScreen: React.FC<Props> = ({ navigation }) => {
 
   return (
     <View style={styles.container}>
-      <LargeTitleHeader title={t.menu} style={{ backgroundColor: colors.surface }} />
+      <LargeTitleHeader title={t.menu} sheet={colors.surface} />
 
       <ScrollView
         showsVerticalScrollIndicator={false}

@@ -18,6 +18,7 @@
  *          cold-starts read from this MMKV directly — no network call needed.
  */
 
+import { photoOf } from './accountPhoto';
 import { createMMKV, type MMKV } from 'react-native-mmkv';
 import { NativeModules, Platform } from 'react-native';
 import {
@@ -234,20 +235,9 @@ export function displayNameFromBlob(b: HopenityPersistedUserBlob | null): string
   return 'Hopenity user';
 }
 
-/** Pick the first http(s) avatar URL from the user blob. */
+/** The photo on the "Continue as {name}" card. */
 export function avatarFromBlob(b: HopenityPersistedUserBlob | null): string | null {
-  const u = b?.user;
-  if (!u) return null;
-  const candidates = [
-    u.profile_image, u.profile_photo, u.avatar, u.avatar_url,
-    u.image, u.photo, u.photo_url,
-  ];
-  for (const c of candidates) {
-    if (typeof c === 'string' && (c.startsWith('http://') || c.startsWith('https://'))) {
-      return c;
-    }
-  }
-  return null;
+  return photoOf(b?.user);
 }
 
 export function userIdFromBlob(b: HopenityPersistedUserBlob | null): string {

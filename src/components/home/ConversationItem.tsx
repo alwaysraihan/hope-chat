@@ -1,3 +1,4 @@
+import { emojiText } from '../emoji/EmojiText';
 import React, { useMemo } from 'react';
 import { StyleSheet, View, Text } from 'react-native';
 import VerifiedBadge from '../VerifiedBadge';
@@ -112,15 +113,15 @@ const ConversationItem = ({
       onLongPress={onLongPress ? () => { haptic('medium'); onLongPress(); } : undefined}
       accessibilityRole="button"
       accessibilityLabel={label}
-      style={styles.row}
+      style={[styles.row, bold && !item.muted ? { backgroundColor: c.primaryTint } : null]}
     >
       {avatarNode ?? <Avatar uri={item.avatarUrl} name={item.name} size={54} online={item.isOnline === true} />}
 
       <View style={{ flex: 1, minWidth: 0 }}>
         <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
           <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center' }}>
-            <Text style={{ fontSize: 16, fontWeight: '600', color: c.textPrimary, flexShrink: 1 }} numberOfLines={1}>
-              {item.name}
+            <Text style={{ fontSize: 16.5, fontWeight: bold ? '800' : '700', letterSpacing: -0.2, color: c.textPrimary, flexShrink: 1 }} numberOfLines={1}>
+              {emojiText(item.name, 16.5)}
             </Text>
             {item.peerIsVerified ? <VerifiedBadge size={14} /> : null}
             {bookingLabel ? (
@@ -155,7 +156,7 @@ const ConversationItem = ({
             }}
             numberOfLines={1}
           >
-            {item.isTyping ? 'typing' : split.text}
+            {item.isTyping ? 'typing' : emojiText(split.text, 14)}
           </Text>
           {item.muted ? <BellOff size={16} color={c.textTertiary} /> : null}
           {item.pinned ? <Pin size={16} color={c.textTertiary} /> : null}
@@ -167,7 +168,7 @@ const ConversationItem = ({
 };
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 8 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 13, marginHorizontal: 8, paddingHorizontal: 9, paddingVertical: 8, marginBottom: 2, borderRadius: 26 },
   disc: { width: 21, height: 21, borderRadius: 10.5, alignItems: 'center', justifyContent: 'center' },
 });
 

@@ -4,7 +4,9 @@ import { useAppDispatch, useAppSelector } from '../hooks/redux';
 import {
   clearAuth,
   selectHopeChatLoggedIn,
+  selectAuthToken,
   selectHopenityProfile,
+  setFreshProfile,
   setHopenitySession,
 } from '../redux/features/auth/authSlice';
 import {
@@ -15,6 +17,7 @@ import {
 import { normalizeHopenityPersistedBlob } from '../services/hopenitySessionNormalize';
 import { clearOwnAccount, getOwnAccount, isAutoLoginAcked } from '../services/chatPrefs';
 import { syncNotificationSharedStore } from '../services/notifications/notificationShared';
+import { fetchAccountProfile, savedAccountProfile } from '../services/accountProfile';
 import { saveAccountFromBlob, savedBlobFor } from '../services/savedAccounts';
 import { getLockScreenPreviews } from '../services/v2/notifPrefs';
 import { clearOtherAccountRequest, otherAccountRequested } from '../services/otherAccountSignIn';
@@ -77,6 +80,24 @@ const AuthBootstrap = () => {
     sharedOnce.current = true;
     void syncNotificationSharedStore(nseUserId, getLockScreenPreviews());
   }, [nseUserId]);
+
+  // The saved Hopenity copy can miss the photo or hold an old one: ask the server on sign-in and when the app returns.
+  const token = useAppSelector(selectAuthToken);
+  useEffect(() => {
+    if (!token || !nseUserId) return undefined;
+    let live = true;
+    let asked = 0;
+    const saved = savedAccountProfile(nseUserId);
+    if (saved) dispatch(setFreshProfile(saved));
+    const refresh = () => {
+      if (Date.now() - asked < 60_000) return;
+      asked = Date.now();
+      void fetchAccountProfile(token, nseUserId).then(p => { if (live && p) dispatch(setFreshProfile(p)); });
+    };
+    refresh();
+    const sub = AppState.addEventListener('change', s => { if (s === 'active') refresh(); });
+    return () => { live = false; sub.remove(); };
+  }, [token, nseUserId, dispatch]);
 
   // Signed in again, by any route: "another account" is settled.
   useEffect(() => {

@@ -1,36 +1,32 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Modal, Pressable, Text, View } from 'react-native';
-import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
+import Animated, { FadeIn } from 'react-native-reanimated';
 import { useColors } from '../../hooks/useColors';
 import { Button, NavHeader } from '../../ui';
 import type { WordPreset } from '../../services/v2/expression';
-import EffectPlayer from './EffectPlayer';
+import EmojiGlyph from '../emoji/EmojiGlyph';
+import { emojiText } from '../emoji/EmojiText';
+import EffectPlayer, { EffectIcon, effectOfEmoji } from './EffectPlayer';
 
-function Drop({ emoji, k, play, h }: { emoji: string; k: number; play: number; h: number }) {
-  const v = useSharedValue(0);
-  useEffect(() => {
-    v.value = 0;
-    v.value = withDelay(k * 120, withTiming(1, { duration: 1600, easing: Easing.in(Easing.quad) }));
-  }, [play, emoji, k, v]);
-  const st = useAnimatedStyle(() => ({ opacity: v.value < 0.1 ? v.value * 10 : v.value > 0.85 ? (1 - v.value) / 0.15 : 1, transform: [{ translateY: v.value * (h + 40) }] }));
-  return <Animated.Text style={[{ position: 'absolute', left: `${8 + k * 15}%`, top: -40, fontSize: 28 }, st]}>{emoji}</Animated.Text>;
-}
-
-/** Emoji rain preview for a custom word. Reduce Motion shows the emoji still in a row. */
-export function EmojiRainPreview({ emoji, word, replay, height = 180 }: { emoji: string; word: string; replay: number; height?: number }) {
+/** What a custom word will look like. Tap to see it again. */
+export function EmojiRainPreview({ emoji, word, replay, height = 168 }: { emoji: string; word: string; replay: number; height?: number }) {
   const c = useColors();
-  const reduced = useReducedMotion();
+  const [again, setAgain] = useState(0);
+  const key = replay * 1000 + again;
+  const [seen, setSeen] = useState(-1);
   return (
-    <View style={{ height, marginHorizontal: 14, marginTop: 8, borderRadius: 24, backgroundColor: c.cardBg, overflow: 'hidden' }} accessible accessibilityLabel={`Preview: ${emoji} for the word ${word || 'your word'}`}>
-      {reduced ? (
-        <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 10, marginTop: 24 }}>{[0, 1, 2].map(i => <Text key={i} style={{ fontSize: 30 }}>{emoji}</Text>)}</View>
-      ) : (
-        [0, 1, 2, 3, 4, 5].map(k => <Drop key={k} emoji={emoji} k={k} play={replay} h={height} />)
-      )}
-      <View style={{ position: 'absolute', right: 14, bottom: 14, backgroundColor: c.bubbleOut, paddingHorizontal: 13, paddingVertical: 8, borderRadius: 20, borderBottomRightRadius: 6 }}>
+    <Pressable onPress={() => setAgain(a => a + 1)} accessibilityRole="button" accessibilityLabel={`Preview: ${emoji} for the word ${word || 'your word'}. Tap to play`} style={{ height, marginHorizontal: 14, marginTop: 8, borderRadius: 24, backgroundColor: c.cardBg, overflow: 'hidden' }}>
+      <View style={{ position: 'absolute', right: 14, bottom: 14, maxWidth: '80%', backgroundColor: c.bubbleOut, paddingHorizontal: 13, paddingVertical: 8, borderRadius: 20, borderBottomRightRadius: 6 }}>
         <Text style={{ color: c.bubbleTextOut, fontSize: 15 }} numberOfLines={1}>{word || 'Your word'}</Text>
       </View>
-    </View>
+      {seen === key ? (
+        <Animated.View entering={FadeIn.duration(200)} style={{ position: 'absolute', left: 0, right: 0, top: 26, alignItems: 'center', gap: 6 }}>
+          <EmojiGlyph emoji={emoji} size={40} />
+          <Text style={{ color: c.textSecondary, fontSize: 13 }}>Tap to play</Text>
+        </Animated.View>
+      ) : null}
+      <EffectPlayer effect={effectOfEmoji(emoji)} emoji={emoji} playKey={key} onDone={() => setSeen(key)} />
+    </Pressable>
   );
 }
 
@@ -50,12 +46,12 @@ export function WordEffectPreview({ preset, visible, onClose, onTurnOff }: { pre
             <Text style={{ color: c.bubbleTextOut, fontSize: 16 }}>কেমন আছিস?</Text>
           </View>
           <View style={{ alignSelf: 'flex-start', backgroundColor: preset.id === 'eid' ? c.bubbleIn : c.cardBg, borderRadius: 18, borderBottomLeftRadius: 6, paddingHorizontal: 14, paddingVertical: 10 }}>
-            <Text style={{ color: c.bubbleTextIn, fontSize: 16 }}>{`${sample} ${preset.emoji}`}</Text>
+            <Text style={{ color: c.bubbleTextIn, fontSize: 16 }}>{emojiText(`${sample} ${preset.emoji}`, 16)}</Text>
           </View>
         </View>
         <EffectPlayer effect={preset.effect} playKey={key} />
         <View style={{ margin: 14, marginBottom: 34, padding: 12, borderRadius: 18, backgroundColor: c.glass, borderWidth: 0.5, borderColor: c.glassBorder, flexDirection: 'row', alignItems: 'center', gap: 10 }} accessibilityRole="alert">
-          <Text style={{ fontSize: 24 }}>{preset.emoji}</Text>
+          <EffectIcon effect={preset.effect} size={42} />
           <View style={{ flex: 1 }}>
             <Text style={{ color: c.textPrimary, fontSize: 15, fontWeight: '700' }}>{preset.title.split(' · ')[0]} effect</Text>
             <Text style={{ color: c.textSecondary, fontSize: 12.5 }}>Tap the screen to play it again.</Text>

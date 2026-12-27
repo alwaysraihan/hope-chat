@@ -25,6 +25,7 @@ export function buildThreadIntroMessage(peer: ThreadIntroPeer): ExtendedMessage 
       peerName: peer.name,
       subtitle: peer.subtitle ?? "You're friends on Hopenity",
       avatarUrl: peer.avatarUrl ?? null,
+      verified: peer.verified,
     },
     text: peer.prompt ?? `Say hi to your new Hopenity friend, ${first}.`,
     createdAt: new Date(1),

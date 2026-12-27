@@ -1,7 +1,7 @@
 /**
  * The Hopechat wordmark in the Chats header.
- * - While the list refreshes it goes faint and fills back from left to right, like Hopenity's RefreshingLogo;
- *   a quick refresh still plays one full sweep.
+ * - The first time the list loads it goes faint and fills back once from left to right, like Hopenity's RefreshingLogo.
+ *   After that it rests: at most one sweep in ten minutes, however often the list refreshes.
  * - A tap wiggles it, throws a small pink burst (a different one each time) and scrolls the list to the top.
  */
 import React, { useEffect, useRef, useState } from 'react';
@@ -24,9 +24,12 @@ const WORDMARK = require('../../assets/hopechat-wordmark.png');
 const HEIGHT = 30;
 const WIDTH = HEIGHT * (1453 / 409);
 export const SWEEP_MS = 650;
+const REST_MS = 10 * 60_000;
+/** Outside the component: coming back to Home is not a first time. */
+let lastSweep = 0;
 const BURST_MS = 650;
 
-function Particle({ spec }: { spec: Burst['particles'][number] }) {
+function Particle({ spec, color = BRAND_PINK }: { spec: Burst['particles'][number]; color?: string }) {
   const p = useSharedValue(0);
   useEffect(() => {
     p.value = withTiming(1, { duration: BURST_MS, easing: Easing.out(Easing.cubic) });
@@ -38,12 +41,13 @@ function Particle({ spec }: { spec: Burst['particles'][number] }) {
   const Icon = spec.shape === 'heart' ? Heart : Sparkle;
   return (
     <Animated.View pointerEvents="none" style={[styles.particle, style]}>
-      <Icon size={spec.size} color={BRAND_PINK} fill={BRAND_PINK} />
+      <Icon size={spec.size} color={color} fill={color} />
     </Animated.View>
   );
 }
 
-export default function Wordmark({ refreshing = false, onPress }: { refreshing?: boolean; onPress?: () => void }) {
+export default function Wordmark({ refreshing = false, onPress, tint }: { refreshing?: boolean; onPress?: () => void; /** One colour for the artwork, on a coloured bar. */ tint?: string }) {
+  const image = [styles.image, tint ? { tintColor: tint } : null];
   const t = useT();
   const reduceMotion = useReducedMotion();
 
@@ -51,25 +55,20 @@ export default function Wordmark({ refreshing = false, onPress }: { refreshing?:
   const fill = useSharedValue(1);
   const faint = useSharedValue(1);
   const [sweeping, setSweeping] = useState(false);
-  const busy = useRef(refreshing);
-  busy.current = refreshing;
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    if (!refreshing || reduceMotion || timer.current) return;
+    if (!refreshing || reduceMotion || timer.current || Date.now() - lastSweep < REST_MS) return;
+    lastSweep = Date.now();
     setSweeping(true);
     faint.value = withTiming(0.22, { duration: 120 });
-    const sweep = () => {
-      fill.value = 0;
-      fill.value = withTiming(1, { duration: SWEEP_MS, easing: Easing.inOut(Easing.cubic) });
-      timer.current = setTimeout(() => {
-        if (busy.current) return sweep();
-        timer.current = null;
-        faint.value = withTiming(1, { duration: 180 });
-        setSweeping(false);
-      }, SWEEP_MS);
-    };
-    sweep();
+    fill.value = 0;
+    fill.value = withTiming(1, { duration: SWEEP_MS, easing: Easing.inOut(Easing.cubic) });
+    timer.current = setTimeout(() => {
+      timer.current = null;
+      faint.value = withTiming(1, { duration: 180 });
+      setSweeping(false);
+    }, SWEEP_MS);
   }, [refreshing, reduceMotion, fill, faint]);
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); timer.current = null; }, []);
 
@@ -121,17 +120,17 @@ export default function Wordmark({ refreshing = false, onPress }: { refreshing?:
     >
       <Animated.View style={playStyle}>
         <Animated.View style={faintStyle}>
-          <Image source={WORDMARK} style={styles.image} resizeMode="contain" />
+          <Image source={WORDMARK} style={image} resizeMode="contain" />
         </Animated.View>
         {sweeping ? (
           <Animated.View style={[styles.reveal, fillStyle]}>
-            <Image source={WORDMARK} style={styles.image} resizeMode="contain" />
+            <Image source={WORDMARK} style={image} resizeMode="contain" />
           </Animated.View>
         ) : null}
       </Animated.View>
       {burst ? (
         <View key={burst.id} pointerEvents="none" style={styles.origin}>
-          {burst.spec.particles.map((spec, i) => <Particle key={i} spec={spec} />)}
+          {burst.spec.particles.map((spec, i) => <Particle key={i} spec={spec} color={tint} />)}
         </View>
       ) : null}
     </Pressable>

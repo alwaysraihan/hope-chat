@@ -4,7 +4,7 @@ import FastImage from '@d11/react-native-fast-image';
 import { Search } from 'lucide-react-native';
 import { useColors } from '../../hooks/useColors';
 import { Button } from '../../ui';
-import { fetchGifs, type GifInfo } from '../../services/v2/expression';
+import { fetchGifs, loadGifs, savedGifs, type GifInfo } from '../../services/v2/expression';
 
 type Props = { onPick: (gif: GifInfo) => void; height?: number };
 
@@ -15,8 +15,10 @@ export default function GifPanel({ onPick, height = 340 }: Props) {
   const c = useColors();
   const [q, setQ] = useState('');
   const [retry, setRetry] = useState(0);
-  const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
-  const [results, setResults] = useState<GifInfo[]>([]);
+  // What this phone already has shows at once; only the very first time is there anything to wait for.
+  const [first] = useState(() => savedGifs(''));
+  const [state, setState] = useState<'loading' | 'ready' | 'failed'>(first ? 'ready' : 'loading');
+  const [results, setResults] = useState<GifInfo[]>(() => (first?.items ?? []).filter(g => g.text));
   const [more, setMore] = useState(false);
   const [screen, setScreen] = useState(0);
   const next = useRef<string | undefined>(undefined);
@@ -32,14 +34,21 @@ export default function GifPanel({ onPick, height = 340 }: Props) {
     loading.current = false;
     next.current = undefined;
     setMore(false);
+    const show = (r: { items: GifInfo[]; next?: string }) => {
+      next.current = r.next;
+      setResults(r.items.filter(g => g.text));
+      setScreen(0);
+      list.current?.scrollTo({ y: 0, animated: false });
+      setState('ready');
+    };
+    const saved = savedGifs(q);
+    if (saved) show(saved);
     const t = setTimeout(() => {
-      fetchGifs(q).then(r => {
-        if (!live) return;
-        next.current = r.next;
-        setResults(r.items.filter(g => g.text));
-        setScreen(0);
-        list.current?.scrollTo({ y: 0, animated: false });
-        setState(r.available ? 'ready' : 'failed');
+      loadGifs(q).then(r => {
+        // Newer ones wait for the next opening: nothing changes under the finger.
+        if (!live || saved) return;
+        if (r.available) show(r);
+        else { setResults([]); setState('failed'); }
       });
     }, q ? 350 : 0);
     return () => { live = false; clearTimeout(t); };
@@ -82,7 +91,7 @@ export default function GifPanel({ onPick, height = 340 }: Props) {
     const y = e.nativeEvent.contentOffset.y;
     const at = Math.max(0, Math.floor(y / height));
     if (at !== screen) setScreen(at);
-    if (y + height * 2 > tall) loadMore();
+    if (y + height * 4 > tall) loadMore();
   };
   /** Only GIFs within about a screen of the view play, so a long scroll does not fill the memory. */
   const near = (top: number, bottom: number) => bottom > (screen - 1) * height && top < (screen + 3) * height;
@@ -94,7 +103,13 @@ export default function GifPanel({ onPick, height = 340 }: Props) {
         <TextInput value={q} onChangeText={setQ} placeholder="Search GIFs" placeholderTextColor={c.placeholder} accessibilityLabel="Search GIFs" style={{ flex: 1, fontSize: 15, color: c.textPrimary, paddingVertical: 0 }} autoCorrect={false} autoCapitalize="none" />
       </View>
       {state === 'loading' ? (
-        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color={c.primary} /></View>
+        <View accessible accessibilityLabel="Loading GIFs" style={{ flex: 1, flexDirection: 'row', gap: GAP, paddingHorizontal: 14, overflow: 'hidden' }}>
+          {[[1.3, 0.8, 1], [0.9, 1.4, 1]].map((col, i) => (
+            <View key={i} style={{ width: colWidth, gap: GAP }}>
+              {col.map((ratio, k) => <View key={k} style={{ aspectRatio: ratio, borderRadius: 14, backgroundColor: c.surface }} />)}
+            </View>
+          ))}
+        </View>
       ) : state === 'failed' ? (
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 10 }} accessibilityRole="alert">
           <Text style={{ color: c.textPrimary, fontSize: 16, fontWeight: '700', textAlign: 'center' }}>GIFs could not load</Text>

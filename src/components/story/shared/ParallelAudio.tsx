@@ -1,7 +1,8 @@
-import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet } from 'react-native';
 import Video, { type OnLoadData, type OnProgressData, type VideoRef } from 'react-native-video';
 import { AUDIO_SEEK_MIN_INTERVAL_MS, planAudioSync } from '../../../services/story/musicPlayback';
+import { cachedMedia, dropMedia } from '../../../services/media/mediaCache';
 
 type Props = {
   uri: string;
@@ -30,6 +31,9 @@ type Props = {
 export const ParallelAudio = memo(
   ({ uri, active, muted, mode, videoTime = 0, videoPlaying = true, duration = 0, paused = false }: Props) => {
     const playerRef = useRef<VideoRef>(null);
+    // The copy on this phone when there is one.
+    const [streamed, setStreamed] = useState(false);
+    const source = useMemo(() => ({ uri: streamed ? uri : cachedMedia(uri) }), [uri, streamed]);
     const loadedRef = useRef(false);
     const audioTimeRef = useRef(0);
     const lastSeekAtRef = useRef(0);
@@ -84,7 +88,7 @@ export const ParallelAudio = memo(
     return (
       <Video
         ref={playerRef}
-        source={{ uri }}
+        source={source}
         style={styles.hidden}
         paused={paused || (mode === 'follow' ? pausedByPlan : false)}
         muted={muted}
@@ -97,6 +101,10 @@ export const ParallelAudio = memo(
         onLoad={onLoad}
         onProgress={onProgress}
         onError={() => {
+          if (source.uri !== uri) {
+            dropMedia(uri);
+            setStreamed(true);
+          }
           // A track that will not play is simply silent: the post itself is unaffected.
         }}
       />

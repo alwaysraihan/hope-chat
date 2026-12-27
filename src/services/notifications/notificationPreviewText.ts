@@ -15,6 +15,8 @@ const VIDEO = '🎬 Video';
 const VOICE = '🎤 Voice message';
 const ATTACHMENT = '📎 Attachment';
 
+const STICKER = /^https:\/\/cdn\.hopenity\.com\/stickers\/[^\s?#]+\?sticker=[a-z]+$/;
+
 const MEDIA_BY_EXTENSION: [RegExp, string][] = [
   [/\.(jpe?g|png|webp|heic)$/i, PHOTO],
   [/\.gif$/i, 'GIF'],
@@ -28,6 +30,7 @@ const MEDIA_BY_EXTENSION: [RegExp, string][] = [
 function mediaLabel(text: string): string | null {
   const m = /^https?:\/\/([^/\s?#]+)([^\s?#]*)(?:[?#]\S*)?$/i.exec(text);
   if (!m) return null;
+  if (STICKER.test(text)) return 'Sticker';
   // An encrypted file names its type after the `#` instead.
   const path = parseEncryptedMedia(text) ? text : m[2]!;
   for (const [pattern, label] of MEDIA_BY_EXTENSION) if (pattern.test(path)) return label;
