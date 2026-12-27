@@ -36,6 +36,17 @@ it('keeps every letter of fast typing, Bangla and long pastes, without redrawing
   expect(f.bars()).toBe(1);
 });
 
+it('drops the sent words when Android still reports them with new letters', () => {
+  const f = setup();
+  f.type('Quick2');
+  act(() => f.ref.current!.set(''));
+  f.type('Quick2Q');
+  f.type('Quick2Qu');
+  expect(f.value()).toBe('Qu');
+  f.type('Qui');
+  expect(f.value()).toBe('Qui');
+});
+
 it('puts an emoji where the caret is, two in one frame too', () => {
   const f = setup();
   f.type('hello world');

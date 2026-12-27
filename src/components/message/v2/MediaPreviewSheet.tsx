@@ -25,6 +25,7 @@ import {
 } from 'lucide-react-native';
 import { ScreenBars } from '../../../ui/ScreenBars';
 import {
+  canTrimVideo,
   cropPhoto,
   editPhoto,
   trimVideo,
@@ -158,15 +159,17 @@ export default function MediaPreviewSheet({ items, onCancel, onSend }: Props) {
             </Text>
             <View style={s.tools}>
               {list[current]?.type === 'video' ? (
-                <Pressable
-                  style={s.iconBtn}
-                  onPress={() => void edit('trim')}
-                  disabled={editing}
-                  accessibilityRole="button"
-                  accessibilityLabel="Trim video"
-                >
-                  <Scissors size={22} color="#fff" />
-                </Pressable>
+                canTrimVideo() ? (
+                  <Pressable
+                    style={s.iconBtn}
+                    onPress={() => void edit('trim')}
+                    disabled={editing}
+                    accessibilityRole="button"
+                    accessibilityLabel="Trim video"
+                  >
+                    <Scissors size={22} color="#fff" />
+                  </Pressable>
+                ) : null
               ) : (
                 <>
                   <Pressable

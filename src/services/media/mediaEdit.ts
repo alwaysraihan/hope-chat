@@ -1,4 +1,4 @@
-import { Image, Platform } from 'react-native';
+import { Image, NativeModules, Platform } from 'react-native';
 import PhotoEditor from '@baronha/react-native-photo-editor';
 import ImageCropPicker from 'react-native-image-crop-picker';
 import VideoTrim, { cleanFiles, showEditor } from 'react-native-video-trim';
@@ -59,8 +59,20 @@ export async function cropPhoto(uri: string): Promise<string | null> {
   }
 }
 
+/**
+ * False only where the trimmer's FFmpeg has no library for the CPU (32-bit x86; arm64, armv7 and
+ * x86_64 emulators are covered), because tapping Done there would close the app. Native side:
+ * HopeChatVideoTrimSupport. An older native build without the module counts as supported.
+ */
+export function canTrimVideo(): boolean {
+  if (Platform.OS !== 'android') return true;
+  const mod = NativeModules.HopeChatVideoTrimSupport as { ffmpegAvailable?: boolean } | undefined;
+  return mod?.ffmpegAvailable !== false;
+}
+
 /** Trim a video in the full-screen trimmer. Null when the user backs out. */
 export async function trimVideo(uri: string): Promise<string | null> {
+  if (!canTrimVideo()) throw new Error('Video trimming is not available on this device.');
   await settle();
   return new Promise<string | null>((resolve, reject) => {
     const subs: Array<{ remove: () => void }> = [];

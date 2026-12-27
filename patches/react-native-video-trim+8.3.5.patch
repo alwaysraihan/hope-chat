@@ -1,0 +1,86 @@
+diff --git a/node_modules/react-native-video-trim/android/build.gradle b/node_modules/react-native-video-trim/android/build.gradle
+index 0062008..53d2c34 100644
+--- a/node_modules/react-native-video-trim/android/build.gradle
++++ b/node_modules/react-native-video-trim/android/build.gradle
+@@ -101,7 +101,8 @@ def kotlin_version = getExtOrDefault("kotlinVersion")
+ dependencies {
+   implementation "com.facebook.react:react-android"
+   implementation "org.jetbrains.kotlin:kotlin-stdlib:$kotlin_version"
+-  implementation 'io.github.maitrungduc1410:ffmpeg-kit-' + getPackageNameOrDefault() +':' + getPackageVersionOrDefault()
++  // com.antonkarpenko build: same FFmpegKit API (renamed package) but also ships x86_64, so trimming works on emulators.
++  implementation 'com.antonkarpenko:ffmpeg-kit-' + getPackageNameOrDefault() +':' + getPackageVersionOrDefault()
+ }
+ 
+ if (isNewArchitectureEnabled()) {
+diff --git a/node_modules/react-native-video-trim/android/gradle.properties b/node_modules/react-native-video-trim/android/gradle.properties
+index aeac168..ed4d22d 100644
+--- a/node_modules/react-native-video-trim/android/gradle.properties
++++ b/node_modules/react-native-video-trim/android/gradle.properties
+@@ -4,4 +4,4 @@ VideoTrim_targetSdkVersion=34
+ VideoTrim_compileSdkVersion=35
+ VideoTrim_ndkVersion=27.1.12297006
+ VideoTrim_ffmpeg_package=min
+-VideoTrim_ffmpeg_version=6.0.6
+\ No newline at end of file
++VideoTrim_ffmpeg_version=3.0.1
+\ No newline at end of file
+diff --git a/node_modules/react-native-video-trim/android/src/main/java/com/videotrim/BaseVideoTrimModule.kt b/node_modules/react-native-video-trim/android/src/main/java/com/videotrim/BaseVideoTrimModule.kt
+index 429d2ae..0c752ba 100644
+--- a/node_modules/react-native-video-trim/android/src/main/java/com/videotrim/BaseVideoTrimModule.kt
++++ b/node_modules/react-native-video-trim/android/src/main/java/com/videotrim/BaseVideoTrimModule.kt
+@@ -32,8 +32,8 @@ import androidx.core.graphics.toColorInt
+ import androidx.core.net.toUri
+ import androidx.core.view.ViewCompat
+ import androidx.core.view.WindowInsetsCompat
+-import com.arthenica.ffmpegkit.FFmpegKit
+-import com.arthenica.ffmpegkit.ReturnCode
++import com.antonkarpenko.ffmpegkit.FFmpegKit
++import com.antonkarpenko.ffmpegkit.ReturnCode
+ import com.facebook.react.bridge.Arguments
+ import com.facebook.react.bridge.BaseActivityEventListener
+ import com.facebook.react.bridge.LifecycleEventListener
+diff --git a/node_modules/react-native-video-trim/android/src/main/java/com/videotrim/utils/VideoTrimmerUtil.kt b/node_modules/react-native-video-trim/android/src/main/java/com/videotrim/utils/VideoTrimmerUtil.kt
+index 32cc553..8dd28aa 100644
+--- a/node_modules/react-native-video-trim/android/src/main/java/com/videotrim/utils/VideoTrimmerUtil.kt
++++ b/node_modules/react-native-video-trim/android/src/main/java/com/videotrim/utils/VideoTrimmerUtil.kt
+@@ -8,9 +8,9 @@ import android.media.MediaFormat
+ import android.media.MediaMetadataRetriever
+ import android.net.Uri
+ import android.util.Log
+-import com.arthenica.ffmpegkit.FFmpegKit
+-import com.arthenica.ffmpegkit.FFmpegSession
+-import com.arthenica.ffmpegkit.ReturnCode
++import com.antonkarpenko.ffmpegkit.FFmpegKit
++import com.antonkarpenko.ffmpegkit.FFmpegSession
++import com.antonkarpenko.ffmpegkit.ReturnCode
+ import com.facebook.react.bridge.Arguments
+ import com.facebook.react.bridge.UiThreadUtil
+ import com.facebook.react.bridge.WritableMap
+@@ -390,8 +390,27 @@ object VideoTrimmerUtil {
+     val session = FFmpegKit.executeWithArgumentsAsync(command, { session ->
+       val state = session.state
+       val returnCode = session.returnCode
++      // Some MediaCodec encoders (e.g. the Android emulator's) configure fine, accept no
++      // input frames and still let FFmpeg exit 0: the "trimmed" file then has audio only
++      // and plays black. Treat a hardware attempt that encoded zero video frames as a
++      // failure so the chain moves on to the next encoder. An empty statistics list means
++      // unknown, not zero, and keeps the result.
++      val encodedNoVideo = ReturnCode.isSuccess(returnCode) &&
++        selectedEncoder.endsWith("_mediacodec") &&
++        session.getAllStatistics(5000).let { stats ->
++          stats.isNotEmpty() && stats.maxOf { it.videoFrameNumber } == 0
++        }
+       UiThreadUtil.runOnUiThread {
+         when {
++          encodedNoVideo && encoderIterator.hasNext() -> {
++            val noticeMsg =
++              "Encoder '$selectedEncoder' produced no video frames; falling back to next encoder in chain"
++            Log.d(TAG, noticeMsg)
++            val notice = Arguments.createMap()
++            notice.putString("message", noticeMsg)
++            callbacks.onLog(notice)
++            runAttempt(trimSession, encoderIterator, buildCommand, videoDurationMs, callbacks)
++          }
+           ReturnCode.isSuccess(returnCode) -> {
+             val successMsg = "Encoder succeeded: $selectedEncoder$capNote"
+             Log.d(TAG, successMsg)

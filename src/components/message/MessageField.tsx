@@ -1,5 +1,6 @@
 import React, { forwardRef, memo, useCallback, useImperativeHandle, useRef, useState } from 'react';
 import { TextInput, View, type StyleProp, type TextStyle } from 'react-native';
+import { reconcileAfterSend, type PendingClear } from './composerSendRace';
 import { createDoubleTap, insertAtCaret, type Caret } from '../../utils/composerText';
 
 export type MessageFieldHandle = {
@@ -33,6 +34,8 @@ const MessageField = forwardRef<MessageFieldHandle, Props>(({ onText, onHeight, 
   // Read by calls that come between two draws (two emoji in one frame).
   const now = useRef('');
   const caret = useRef<Caret | null>(null);
+  /** What was just taken out. Android may still report it with new letters on the end. */
+  const cleared = useRef<PendingClear | null>(null);
   const [doubleTap] = useState(() => createDoubleTap());
 
   const change = useCallback((t: string) => {
@@ -41,9 +44,16 @@ const MessageField = forwardRef<MessageFieldHandle, Props>(({ onText, onHeight, 
     onText(t);
   }, [onText]);
 
+  const typed = useCallback((incoming: string) => {
+    const next = reconcileAfterSend(incoming, cleared.current, Date.now());
+    cleared.current = next.pending;
+    change(next.text);
+  }, [change]);
+
   useImperativeHandle(ref, () => ({
     set(t) {
       caret.current = null;
+      cleared.current = !t && now.current ? { text: now.current, at: Date.now() } : null;
       change(t);
     },
     insert(add) {
@@ -63,7 +73,7 @@ const MessageField = forwardRef<MessageFieldHandle, Props>(({ onText, onHeight, 
     >
       <TextInput
         value={text}
-        onChangeText={change}
+        onChangeText={typed}
         onSelectionChange={e => { caret.current = e.nativeEvent.selection; }}
         onContentSizeChange={e => onHeight(e.nativeEvent.contentSize.height)}
         onFocus={onFocus}

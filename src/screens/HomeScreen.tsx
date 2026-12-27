@@ -81,6 +81,7 @@ import { getOrCreatePeerChat } from '../services/chatService';
 import { ordinaryChatWith } from '../services/bookingChat';
 
 import { Dialog } from '../components/AppDialog';
+import { useTabBarSpace } from '../components/CustomTabBar';
 type Props = CompositeScreenProps<
   BottomTabScreenProps<BottomTabNavigatorParamList, 'Home'>,
   NativeStackScreenProps<RootStackNavigatorParamList, 'Search'>
@@ -794,6 +795,7 @@ const HomeScreen: React.FC<Props> = ({ navigation, route }) => {
   // The Stories row always renders — it holds the user's own "Your story" tile.
   const showStoryStrips = true;
 
+  const tabBarSpace = useTabBarSpace();
   const styles = useMemo(() => StyleSheet.create({
     filterRow: {
       flexDirection: 'row',
@@ -969,10 +971,6 @@ const HomeScreen: React.FC<Props> = ({ navigation, route }) => {
       color: colorss.textPrimary,
       letterSpacing: 0.08 * 11,
     },
-    listContent: {
-      flexGrow: 1,
-      paddingBottom: 8,
-    },
     emptyState: {
       alignItems: 'center',
       paddingTop: 40,
@@ -1100,7 +1098,7 @@ const HomeScreen: React.FC<Props> = ({ navigation, route }) => {
   const insets = useSafeAreaInsets();
   const scrollY = useSharedValue(0);
   const onScroll = useAnimatedScrollHandler(e => { scrollY.value = e.contentOffset.y; });
-  const listPad = [styles.listContent, { paddingTop: insets.top + HEADER_HEIGHT, paddingBottom: Platform.OS === 'ios' ? insets.bottom + 24 : 8 }];
+  const listPad = { flexGrow: 1, paddingTop: insets.top + HEADER_HEIGHT, paddingBottom: Platform.OS === 'ios' ? insets.bottom + 24 : 8 + tabBarSpace };
   // The other list starts at its top.
   const onFriends = activeFilter === 'friends';
   useEffect(() => { scrollY.value = withTiming(0, { duration: 180 }); }, [onFriends, scrollY]);

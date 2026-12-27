@@ -49,6 +49,7 @@ import ProductPickerSheet from '../shop/ProductPickerSheet';
 import { useShopCatalogue } from '../shop/useShopCatalogue';
 import { useNavigation } from '@react-navigation/native';
 import { useInbox } from '../../context/InboxContext';
+import { isDoubleSend } from './composerSendRace';
 import { ExtendedMessage } from '../types/chat';
 import { themedStyles, colorss } from '../../theme';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -289,32 +290,35 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
    * at once, so a second tap finds nothing to send. New words never wait: someone
    * quick may well send two short messages within that moment.
    */
-  const lastSendAtRef = useRef(0);
-  const lastSentRef = useRef('');
-  const SEND_GUARD_MS = 700;
-  const claimSend = useCallback(() => {
+  // A different message sent straight after the last one is let through: only a repeat of the
+  // same text (or the 👍 that takes Send's place) inside the window is a double tap.
+  const lastSendRef = useRef<{ text: string; at: number } | null>(null);
+  const claimSend = useCallback((text = '') => {
     const now = Date.now();
-    if (now - lastSendAtRef.current < SEND_GUARD_MS) return false;
-    lastSendAtRef.current = now;
+    if (isDoubleSend(text, lastSendRef.current, now)) return false;
+    lastSendRef.current = { text, at: now };
     return true;
   }, []);
   const handleSendPress = useCallback(() => {
     const t = textRef.current.trim();
-    // The same words again at once: the keyboard put back what was just sent.
-    if (!t || (t === lastSentRef.current && Date.now() - lastSendAtRef.current < SEND_GUARD_MS)) return;
-    lastSendAtRef.current = Date.now();
-    lastSentRef.current = t;
+    if (!t || !claimSend(t)) return;
     putText('');
     onSendRef.current?.({ text: t }, true);
-  }, [putText]);
+  }, [claimSend, putText]);
   const handleQuickReactionPress = useCallback(() => {
+    // The 👍 sits where Send goes. A tap that lands before the screen has caught up with the
+    // typing (a busy phone) still finds the text here, and sends that instead of a 👍.
+    if (textRef.current.trim()) {
+      handleSendPress();
+      return;
+    }
     if (!claimSend()) return;
     onSendRef.current?.({ text: quickReaction || '👍' }, true);
-  }, [claimSend, quickReaction]);
+  }, [claimSend, quickReaction, handleSendPress]);
   /** Long press: the chosen emoji is sent now and stays this chat's one-tap reaction. */
   const pickQuickReaction = (emoji: string) => {
     if (threadId) setConvAppearance(String(threadId), { quickReaction: emoji });
-    if (claimSend()) onSendRef.current?.({ text: emoji }, true);
+    if (claimSend(emoji)) onSendRef.current?.({ text: emoji }, true);
   };
 
   /** Two taps on the empty message box or on the chat's background: the quick replies. Written words stay as they are. */
@@ -565,7 +569,7 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
             height={isKeyboardVisible ? 190 : 330}
             onEmoji={e => field.current?.insert(e)}
             onSticker={st => {
-              if (claimSend()) onSendRef.current?.({ text: st.glyph }, false);
+              if (claimSend(st.glyph)) onSendRef.current?.({ text: st.glyph }, false);
             }}
             onGif={g => {
               if (g.text && claimSend()) onSendRef.current?.({ text: g.text }, false);

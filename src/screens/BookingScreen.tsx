@@ -44,6 +44,7 @@ import {
   type PremiumDirectory,
 } from '../services/premiumCallService';
 import { currencyForCountry, shortPriceFromUSD } from '../utils/currency';
+import { useTabBarSpace } from '../components/CustomTabBar';
 
 /** The phone's own Bangla formatting can still return 0-9. */
 const bnDigits = (n: number | string) => String(n).replace(/\d/g, d => '০১২৩৪৫৬৭৮৯'[Number(d)]);
@@ -56,6 +57,7 @@ const GLOW = 540;
 
 const BookingScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
   const { colors, isDark } = useAppTheme();
+  const tabBarSpace = useTabBarSpace();
   const { lang } = useLanguage();
   const bn = lang === 'bn';
   const { width } = useWindowDimensions();
@@ -290,7 +292,7 @@ const BookingScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
           keyExtractor={c => c.userId}
           numColumns={2}
           columnWrapperStyle={s.pair}
-          contentContainerStyle={s.list}
+          contentContainerStyle={[s.list, { paddingBottom: 24 + tabBarSpace }]}
           contentInsetAdjustmentBehavior="automatic"
           renderItem={renderCard}
           ListHeaderComponent={top}

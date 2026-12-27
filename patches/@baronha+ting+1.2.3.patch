@@ -1,0 +1,15 @@
+diff --git a/node_modules/@baronha/ting/android/src/main/java/com/ting/TingModule.kt b/node_modules/@baronha/ting/android/src/main/java/com/ting/TingModule.kt
+index 720ffb9..caa0407 100644
+--- a/node_modules/@baronha/ting/android/src/main/java/com/ting/TingModule.kt
++++ b/node_modules/@baronha/ting/android/src/main/java/com/ting/TingModule.kt
+@@ -36,8 +36,8 @@ import kotlin.math.roundToInt
+ class TingModule internal constructor(context: ReactApplicationContext) : TingSpec(context) {
+ 
+   private var context: Context = context
+-  private val alertWindow = EasyWindow<EasyWindow<*>>(currentActivity)
+-  private val toastWindow = EasyWindow<EasyWindow<*>>(currentActivity)
++  private val alertWindow = EasyWindow<EasyWindow<*>>(getCurrentActivity())
++  private val toastWindow = EasyWindow<EasyWindow<*>>(getCurrentActivity())
+   private var toastOptionInit: ReadableMap? = null
+   private var alertOptionInit: ReadableMap? = null
+ 
