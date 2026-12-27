@@ -51,7 +51,9 @@ import {
   onAuthDeepLink,
 } from '../services/authDeepLink';
 
+import type { PublicStackNavigatorParamList } from '../types/navigators';
 import {
+  identifierFromBlob,
   isAccountRemoved,
   listSavedAccounts,
   removeSavedAccount,
@@ -61,7 +63,7 @@ import {
 import LangSwitch from '../components/LangSwitch';
 import { signInChoices } from '../utils/signInChoices';
 import { Dialog } from '../components/AppDialog';
-type Props = NativeStackScreenProps<Record<string, undefined>, 'Login'>;
+type Props = NativeStackScreenProps<PublicStackNavigatorParamList, 'Login'>;
 
 const LoginScreen: React.FC<Props> = ({ navigation }) => {
   const colorss = useColors();
@@ -101,6 +103,11 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
     else setSharedRemoved(false);
   }, []);
 
+  /** The saved login is too old, or was ended somewhere else. Nothing is removed: the password opens it again. */
+  const askPassword = useCallback((id: string, who: string, photo: string | null) => {
+    navigation.navigate('EmailLogin', { prefill: id, account: { name: who, avatar: photo } });
+  }, [navigation]);
+
   const onContinueSaved = useCallback(
     async (acc: SavedAccount) => {
       if (busyId) return;
@@ -117,9 +124,7 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
           return;
         }
         if (probe === 'unauthorized') {
-          // Nothing is removed; the user signs in again with the id prefilled.
-          Dialog.alert(t.saved_account_expired_title, t.saved_account_expired_body);
-          (navigation as unknown as { navigate: (n: string, p?: object) => void }).navigate('EmailLogin', { prefill: acc.identifier });
+          askPassword(acc.identifier, acc.name, acc.avatar);
           return;
         }
         markAutoLoginAcked();
@@ -130,7 +135,7 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
         setBusyId(null);
       }
     },
-    [busyId, peeked, navigation, dispatch, t],
+    [busyId, peeked, askPassword, dispatch, t],
   );
 
   const onRemoveSaved = useCallback(
@@ -256,7 +261,7 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
     try {
       const probe = await validateHopeChatAccessToken(normalized.token);
       if (probe === 'unauthorized') {
-        Dialog.alert(t.session_expired_title, t.session_expired_body);
+        askPassword(identifierFromBlob(normalized), name, avatar);
         return;
       }
       if (probe === 'unavailable') {
@@ -270,7 +275,7 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
     } finally {
       setContinueBusy(false);
     }
-  }, [activeBlob, continueBusy, dispatch, t]);
+  }, [activeBlob, continueBusy, askPassword, name, avatar, dispatch, t]);
 
   // The text carries its own line break, so it reads the same on every phone. With very large text or a
   // very narrow screen the first line would not fit: then let it wrap by itself.

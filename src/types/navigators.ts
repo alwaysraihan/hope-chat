@@ -15,7 +15,8 @@ type BottomTabNavigatorParamList = {
 
 type AuthNavigatorParamList = {
   Login: undefined;
-  EmailLogin: { prefill?: string } | undefined;
+  /** `account`: known on this phone, only its password is needed. */
+  EmailLogin: { prefill?: string; account?: { name: string; avatar: string | null } } | undefined;
   ForgotPassword: { prefill?: string } | undefined;
   DeviceApprovalWait: WaitingLogin;
   LoginCode: WaitingLogin;

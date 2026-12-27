@@ -1,5 +1,5 @@
-import React, { useRef, useState } from 'react';
-import { TextInput, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { UserRound } from 'lucide-react-native';
 import { AuthLink, AuthPage, ErrorLine } from '../components/auth/AuthKit';
@@ -8,26 +8,36 @@ import { useLanguage } from '../context/LanguageContext';
 import { useColors } from '../hooks/useColors';
 import { useAppDispatch } from '../hooks/redux';
 import { loginCopy, problemText } from '../i18n/loginCopy';
-import { login, type Failed } from '../services/loginApi';
+import { login, maskSentTo, type Failed } from '../services/loginApi';
 import { PublicStackNavigatorParamList } from '../types/navigators';
-import { Button } from '../ui';
+import { Avatar, Button } from '../ui';
 import { loginIdKind, readLoginId } from '../utils/loginIdentifier';
 
 type Props = NativeStackScreenProps<PublicStackNavigatorParamList, 'EmailLogin'>;
 
-/** Email, phone number or username, and the password: the same account as in Hopenity. */
+/**
+ * Email, phone number or username, and the password: the same account as in Hopenity.
+ * An account this phone knows shows its photo and name instead, and asks only for the password.
+ */
 const EmailLoginScreen: React.FC<Props> = ({ navigation, route }) => {
   const c = useColors();
   const t = loginCopy(useLanguage().lang);
   const dispatch = useAppDispatch();
   const [typed, setTyped] = useState(route.params?.prefill ?? '');
   const [password, setPassword] = useState('');
+  const knownId = readLoginId(route.params?.prefill ?? '');
+  // Without a usable email, phone or username the password alone would not be enough.
+  const [account, setAccount] = useState(knownId ? route.params?.account ?? null : null);
   /** What is wrong, and the box it belongs to (none: not about either). */
   const [error, setError] = useState<{ at?: 'id' | 'password'; text: string } | null>(null);
   const [loading, setLoading] = useState(false);
   const busy = useRef(false);
   const idRef = useRef<React.ComponentRef<typeof TextInput>>(null);
   const passwordRef = useRef<React.ComponentRef<typeof TextInput>>(null);
+
+  // From the known account to the full form: typing starts in its first box.
+  const wasKnown = !!route.params?.account;
+  useEffect(() => { if (wasKnown && !account) idRef.current?.focus(); }, [wasKnown, account]);
 
   const show = (text: string, at?: 'id' | 'password') => {
     setError({ at, text });
@@ -36,6 +46,8 @@ const EmailLoginScreen: React.FC<Props> = ({ navigation, route }) => {
 
   const explain = (r: Failed) => {
     const kind = loginIdKind(typed);
+    // Its email or username has changed since: let them type the new one.
+    if (r.why === 'no_account') setAccount(null);
     if (r.why === 'no_account') return show(kind === 'email' ? t.noEmailAccount : kind === 'phone' ? t.noPhoneAccount : t.noUsernameAccount, 'id');
     return show(problemText(r, t), r.why === 'wrong_password' ? 'password' : undefined);
   };
@@ -61,7 +73,18 @@ const EmailLoginScreen: React.FC<Props> = ({ navigation, route }) => {
   };
 
   return (
-    <AuthPage title={t.title} body={t.body} onBack={() => navigation.goBack()}>
+    <AuthPage title={t.title} body={account ? t.knownBody : t.body} onBack={() => navigation.goBack()}>
+      {account ? (
+        <View accessible style={[s.account, { backgroundColor: c.surface }]}>
+          <Avatar uri={account.avatar} name={account.name} size={52} />
+          <View style={s.names}>
+            <Text numberOfLines={1} style={[s.name, { color: c.textPrimary }]}>{account.name}</Text>
+            {/* Partly hidden: the phone may be in someone else's hands. */}
+            <Text numberOfLines={1} style={[s.id, { color: c.textSecondary }]}>{knownId?.username ? `@${knownId.username}` : maskSentTo(knownId ?? {})}</Text>
+          </View>
+        </View>
+      ) : (
+        <>
       <TextField
         inputRef={idRef}
         status={error?.at === 'id' ? 'bad' : undefined}
@@ -77,6 +100,8 @@ const EmailLoginScreen: React.FC<Props> = ({ navigation, route }) => {
         onSubmitEditing={() => passwordRef.current?.focus()}
       />
       <ErrorLine text={error?.at === 'id' ? error.text : null} />
+        </>
+      )}
       <View style={{ height: 12 }} />
       <PasswordField
         inputRef={passwordRef}
@@ -87,14 +112,23 @@ const EmailLoginScreen: React.FC<Props> = ({ navigation, route }) => {
         t={t}
         textContentType="password"
         autoComplete="current-password"
+        autoFocus={!!account}
         returnKeyType="go"
         onSubmitEditing={e => submit(e.nativeEvent.text)}
       />
       <ErrorLine text={error && error.at !== 'id' ? error.text : null} />
       <AuthLink title={t.forgot} align="flex-end" onPress={() => navigation.navigate('ForgotPassword', { prefill: typed.trim() })} />
       <Button title={t.login} onPress={() => submit()} loading={loading} style={{ marginHorizontal: 20, marginTop: 8 }} />
+      {account ? <AuthLink title={t.notYou} onPress={() => { setAccount(null); setTyped(''); setPassword(''); setError(null); }} /> : null}
     </AuthPage>
   );
 };
+
+const s = StyleSheet.create({
+  account: { flexDirection: 'row', alignItems: 'center', gap: 14, marginHorizontal: 20, padding: 14, borderRadius: 24 },
+  names: { flex: 1 },
+  name: { fontSize: 17, lineHeight: 26, fontWeight: '700' },
+  id: { fontSize: 14.5, lineHeight: 20 },
+});
 
 export default EmailLoginScreen;

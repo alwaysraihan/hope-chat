@@ -65,7 +65,7 @@ async function writeVault(v: Vault): Promise<void> {
   });
 }
 
-function identifierFromBlob(b: HopenityPersistedUserBlob): string {
+export function identifierFromBlob(b: HopenityPersistedUserBlob): string {
   const u = (b.user ?? {}) as Record<string, unknown>;
   for (const k of ['email', 'username', 'phone_number', 'phoneNumber', 'phone']) {
     const v = u[k];
