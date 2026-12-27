@@ -23,7 +23,8 @@ import { CodeCard, PasswordField, Steps, StrengthBar, TickRow } from '../compone
 import { backupCopy, localNumber } from '../i18n/backupCopy';
 import { CODE_DIGITS, canUsePassword, codeDigits, codeLines, passwordStrength } from '../utils/backupSecret';
 import { createVault, fetchVault, openVault, putVault, vaultKeyId, type VaultBlob } from '../services/e2ee/masterKey';
-import { historyKey, historyState, keyIdOf, keyToProtect, useHistoryKey as saveHistoryKey } from '../services/e2ee/archive';
+import { userIdFromBlob } from '../services/hopenitySharedAuth';
+import { historyKey, historyState, keyIdOf, keyToProtect, knownHistoryState, useHistoryKey as saveHistoryKey } from '../services/e2ee/archive';
 import { Dialog } from '../components/AppDialog';
 
 type Mode = 'loading' | 'offline' | 'on' | 'waiting' | 'intro' | 'password' | 'code' | 'done' | 'unlock' | 'enter-code' | 'back';
@@ -35,6 +36,8 @@ export const EncryptionSetupScreen: React.FC = () => {
   const { lang } = useLanguage();
   const t = backupCopy(lang);
   const token = useAppSelector(selectAuthToken);
+  // The same id the history was started with, or it would count as another person's.
+  const userId = useAppSelector(state => userIdFromBlob(state.auth.hopenityBlob));
 
   const [mode, setMode] = useState<Mode>('loading');
   const [vault, setVault] = useState<VaultBlob | null>(null);
@@ -60,13 +63,15 @@ export const EncryptionSetupScreen: React.FC = () => {
   const load = useCallback(async () => {
     if (!token) return;
     setMode('loading');
-    const existing = await fetchVault(token);
+    // First what is saved already: setting up without knowing it would start a second history next to the first.
+    const known = await knownHistoryState(token, userId);
+    const existing = known ? await fetchVault(token) : undefined;
     if (existing === undefined) return setMode('offline');
     setVault(existing);
     const key = historyKey();
     if (existing) setMode(key && keyIdOf(key) === vaultKeyId(existing) ? 'on' : 'unlock');
     else setMode(historyState() === 'waiting' ? 'waiting' : 'intro');
-  }, [token]);
+  }, [token, userId]);
   useEffect(() => void load(), [load]);
 
   const strength = passwordStrength(password);
@@ -81,7 +86,12 @@ export const EncryptionSetupScreen: React.FC = () => {
     try {
       const key = keyToProtect();
       const made = await createVault(key, keyIdOf(key), password);
-      if (!(await putVault(token, made.vault))) return setError(t.saveFailed);
+      const kept = await putVault(token, made.vault);
+      if (kept === 'taken') {
+        await load();
+        return setError(t.taken);
+      }
+      if (!kept) return setError(t.saveFailed);
       void saveHistoryKey(key);
       setVault(made.vault);
       setCode(made.recoveryCode);

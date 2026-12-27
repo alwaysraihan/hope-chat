@@ -165,7 +165,7 @@ export async function startLive(args: {
   const expiresAt = r.expiresAt ?? Date.now();
   if (r.messageId) {
     // Our own single-use ciphertext cannot be decrypted again: keep the text for this device.
-    if (content !== text) cachePlaintext(r.messageId, text);
+    if (content !== text) cachePlaintext(r.messageId, text, { chat: chatId.replace(/^v1:/, '') });
     const c = chats.get(chatId) ?? { fetchedAt: 0, byMessage: new Map<string, string>(), ends: new Map<string, number>() };
     c.byMessage.set(r.messageId, r.shareId);
     c.ends.set(r.messageId, expiresAt);

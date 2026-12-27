@@ -65,7 +65,7 @@ export const StoryReplyBar = ({
         return;
       }
       if (!sent) throw new Error('Not sent');
-      if (sent.id != null && isEndToEndWire(wire)) cachePlaintext(String(sent.id), message);
+      if (sent.id != null && isEndToEndWire(wire)) cachePlaintext(String(sent.id), message, { chat: String(chat.chatId) });
       setText('');
       Keyboard.dismiss();
       toast({ title: 'Reply sent', preset: 'done' });

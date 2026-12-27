@@ -288,7 +288,7 @@ const SearchScreen: React.FC<Props> = ({ navigation }) => {
   }, [typed]);
   const [indexVersion, setIndexVersion] = useState(0);
   const messageHits = useMemo(
-    () => searchAllMessages(chats, messageQuery, readIndex, expiryChecker()),
+    () => searchAllMessages(chats, messageQuery, readIndex, expiryChecker(chats)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [chats, messageQuery, indexVersion],
   );

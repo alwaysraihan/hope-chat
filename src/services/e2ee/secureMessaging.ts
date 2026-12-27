@@ -44,6 +44,8 @@ import { deviceId, getOrCreateSignedPreKey, unb64 } from './identity';
 import { acceptSession, initiateSession, type InitialMessageHeader, type PeerBundle } from './x3dh';
 import {
   cachePlaintext,
+  claimPlaintext,
+  isUnproven,
   noteBuiltOn,
   loadOldSession,
   loadSession,
@@ -221,8 +223,17 @@ export function decryptIncoming(
   if (!content) return content;
 
   // Fast path — already decrypted once.
-  const cached = messageId ? readPlaintext(messageId) : null;
-  if (cached != null) return cached;
+  const chat = conversationId;
+  const cached = messageId ? readPlaintext(messageId, chat) : null;
+  // Saved by an earlier version, which did not note the chat. Message keys work once: if ours still opens this one, the
+  // saved text is another chat's message with the same number; if not, it is ours.
+  const unproven = cached != null && isUnproven(messageId, chat);
+  if (cached != null && !unproven) return cached;
+  const failure = (text: string): string => {
+    if (cached == null) return rememberFailure(messageId, conversationId, text);
+    claimPlaintext(messageId, chat);
+    return cached;
+  };
 
   // Groups use sender keys (HCG2): one ciphertext for the whole group.
   if (isSenderKeyEnvelope(content)) {
@@ -230,18 +241,18 @@ export function decryptIncoming(
     if (out == null) {
       // The sender's key distribution has not arrived yet. This resolves on its
       // own once it does, so say "not yet" rather than "broken".
-      return DECRYPTING_TEXT;
+      return cached ?? DECRYPTING_TEXT;
     }
-    if (messageId) cachePlaintext(messageId, out);
+    if (messageId) cachePlaintext(messageId, out, { chat });
     return out;
   }
 
   if (isV2Envelope(content)) {
     const memo = messageId ? failed.get(`${conversationId}\u0000${messageId}`) : undefined;
-    if (memo) return memo;
+    if (memo && cached == null) return memo;
 
     const parsed = decode(content);
-    if (!parsed) return rememberFailure(messageId, conversationId, CANNOT_DECRYPT_TEXT);
+    if (!parsed) return failure(CANNOT_DECRYPT_TEXT);
 
     // Multi-device: take the copy sealed for THIS device. Anything else was
     // sealed for a different ratchet session and will not open.
@@ -249,7 +260,7 @@ export function decryptIncoming(
     if (parsed.m && !mine) {
       // Nothing addressed to this device — usually a message sent before this
       // install existed, which no key here can open.
-      return rememberFailure(messageId, conversationId, NOT_FOR_DEVICE_TEXT);
+      return failure(NOT_FOR_DEVICE_TEXT);
     }
     const env: Sealed = mine ?? parsed;
     // The session is per SENDER device: the X3DH header names it, newer
@@ -285,12 +296,17 @@ export function decryptIncoming(
       // Sent before that phone signed out and in again, and only arriving now.
       const old = loadOldSession(conversationId, fromDevice);
       result = old ? ratchetDecrypt(old, env.h, env.b) : null;
-      if (result) {
+      if (result && result.plaintext !== cached) {
         saveOldSession(conversationId, fromDevice, result.state);
         keepOurSession = true;
       }
     }
-    if (!result) return rememberFailure(messageId, conversationId, CANNOT_DECRYPT_TEXT);
+    if (!result) return failure(CANNOT_DECRYPT_TEXT);
+    // An old first message opened a second time gives the text we have: keep the sessions as they are.
+    if (result.plaintext === cached) {
+      claimPlaintext(messageId, chat);
+      return cached;
+    }
 
     if (!keepOurSession) {
       saveSession(conversationId, fromDevice, result.state);
@@ -304,7 +320,7 @@ export function decryptIncoming(
     }
     forgetFailures(conversationId);
     if (messageId) {
-      cachePlaintext(messageId, result.plaintext);
+      cachePlaintext(messageId, result.plaintext, { chat });
     }
     return result.plaintext;
   }
@@ -314,13 +330,13 @@ export function decryptIncoming(
   if (content.startsWith('HC1:') && legacyKeys?.dm) {
     const out = maybeDecryptContent(content, legacyKeys.dm);
     if (out === content) return CANNOT_DECRYPT_TEXT;
-    if (messageId) cachePlaintext(messageId, out, { backedUp: false });
+    if (messageId) cachePlaintext(messageId, out, { chat, backedUp: false });
     return out;
   }
   if (content.startsWith('HCG1:') && legacyKeys?.group) {
     const out = maybeDecryptGroupContent(content, legacyKeys.group);
     if (out === content) return CANNOT_DECRYPT_TEXT;
-    if (messageId) cachePlaintext(messageId, out, { backedUp: false });
+    if (messageId) cachePlaintext(messageId, out, { chat, backedUp: false });
     return out;
   }
 

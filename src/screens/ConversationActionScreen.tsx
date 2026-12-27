@@ -76,7 +76,7 @@ import { selectHopenityProfile } from '../redux/features/auth/authSlice';
 import { sendReport } from '../services/reportAbuse';
 import ReportSheet from '../components/chatinfo/ReportSheet';
 import { buildReportMessages } from '../services/reportTranscript';
-import { effectiveTimer } from '../services/disappearing';
+import { effectiveTimer, timerKey } from '../services/disappearing';
 import { legacyDisappearingTimer } from '../services/chatPrefs';
 import ReadReceiptsRow from '../components/chatinfo/ReadReceiptsRow';
 import { Toast } from '../components/Toast';
@@ -301,7 +301,7 @@ const ConversationActionScreen: React.FC<Props> = ({ navigation, route }) => {
     () =>
       reportSheet
         ? buildReportMessages(readThreadMessagesCache(conversationId) ?? [], {
-            timer: effectiveTimer(conversationId, legacyDisappearingTimer(conversationId)),
+            timer: effectiveTimer(timerKey(conversationId, !!isGroup || !isV1Chat), legacyDisappearingTimer(conversationId)),
             fallbackName: conversationName,
           })
         : [],

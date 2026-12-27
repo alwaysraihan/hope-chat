@@ -136,14 +136,15 @@ function auth(token: string): Record<string, string> {
   };
 }
 
-export async function putVault(token: string, vault: VaultBlob): Promise<boolean> {
+/** "taken": another phone set a password first, and replacing it would lock that phone's messages away. */
+export async function putVault(token: string, vault: VaultBlob): Promise<boolean | 'taken'> {
   try {
     const res = await fetch(`${API_BASE_URL}/api/v1/e2ee/vault`, {
       method: 'PUT',
       headers: auth(token),
       body: JSON.stringify(vault),
     });
-    return res.ok;
+    return res.status === 409 ? 'taken' : res.ok;
   } catch {
     return false;
   }

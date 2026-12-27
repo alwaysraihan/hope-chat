@@ -103,6 +103,6 @@ export async function forwardToChat(args: {
     clientId,
   );
   if (!message) return false;
-  if (message.id != null && sealed !== content) cachePlaintext(String(message.id), content);
+  if (message.id != null && sealed !== content) cachePlaintext(String(message.id), content, { chat: String(chatId) });
   return true;
 }

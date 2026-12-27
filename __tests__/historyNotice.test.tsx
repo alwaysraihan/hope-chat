@@ -27,7 +27,7 @@ const close = (t: renderer.ReactTestRenderer) => t.root.findAll(n => n.props.acc
 beforeEach(() => mockSaved.clear());
 
 it('asks for a backup code until there is one, without a way to close it', () => {
-  expect(text(show('unset'))).toContain('Set up your backup code');
+  expect(text(show('unset'))).toContain('Set up your chat backup');
   expect(close(show('unset'))).toBeUndefined();
   expect(text(show('device'))).toContain('Needed to open chats on other phones');
   expect(show('on').toJSON()).toBeNull();

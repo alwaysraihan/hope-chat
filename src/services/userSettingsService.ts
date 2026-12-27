@@ -1,3 +1,5 @@
+import { readOwnTimer, timerKey } from './disappearing';
+import { createMMKV, type MMKV } from 'react-native-mmkv';
 import { API_BASE_URL } from '../config/env';
 
 export type UserSettings = {
@@ -85,6 +87,29 @@ export async function patchConversationDisappearing(
     return false;
   }
 }
+
+let kv: MMKV | null = null;
+const waiting = () => (kv ??= createMMKV({ id: 'hopechat-timer-changes-v1' }));
+type TimerChange = { seconds: number; messageId?: string | number | null; since: number };
+
+/** Tells the server about a new timer (v2 chats), and keeps trying until it knows. */
+export function saveServerTimer(conversationId: string, change: TimerChange, token: string): void {
+  waiting().set(conversationId, JSON.stringify(change));
+  void sendWaitingTimers(token);
+}
+export async function sendWaitingTimers(token: string): Promise<void> {
+  for (const id of waiting().getAllKeys()) {
+    const raw = waiting().getString(id);
+    if (!raw) continue;
+    const change = JSON.parse(raw) as TimerChange;
+    // Somebody changed the timer after this: theirs counts, and their phone tells the server.
+    const newest = readOwnTimer(timerKey(id, true));
+    const overtaken = newest != null && newest.since > change.since;
+    const sent = overtaken || (await patchConversationDisappearing(id, change.seconds, token, change.messageId));
+    if (sent && waiting().getString(id) === raw) waiting().remove(id);
+  }
+}
+export const clearWaitingTimers = (): void => waiting().clearAll();
 
 /** Pin or unpin a conversation. */
 export async function patchConversationPin(

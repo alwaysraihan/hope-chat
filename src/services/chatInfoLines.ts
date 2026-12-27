@@ -17,7 +17,7 @@ export async function sendChatInfoLine(chat: Chat | undefined, text: string, tok
     if (wire == null) return false;
     const res = await sendHopenityChatMessageResult(chat.id, wire, token, null, isGroup || !chat.isV1Chat);
     // Sealed for the other phones only: without its own copy, this phone shows "Sent before you signed in".
-    if (res?.message?.id != null && wire !== text) cachePlaintext(String(res.message.id), text);
+    if (res?.message?.id != null && wire !== text) cachePlaintext(String(res.message.id), text, { chat: String(chat.id) });
     return !!res?.message;
   } catch {
     return false;
