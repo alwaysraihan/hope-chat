@@ -19,7 +19,7 @@
  * server's placeholder. A wrong or partial decrypt must never be shown.
  */
 import { store } from '../../redux/store';
-import { readPersistedHopenityUser } from '../hopenitySharedAuth';
+import { sessionToRestore } from '../ownSession';
 import {
   deriveConversationMessageKey,
   maybeDecryptContent,
@@ -55,7 +55,7 @@ function localUserIdForNotification(): string {
   if (fromRedux) return fromRedux;
 
   try {
-    const u = readPersistedHopenityUser()?.user;
+    const u = sessionToRestore()?.user;
     return String(u?.user_id ?? u?.userId ?? u?.id ?? u?._id ?? '').trim();
   } catch {
     return '';

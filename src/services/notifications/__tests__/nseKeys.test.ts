@@ -24,7 +24,7 @@ jest.mock('react-native-mmkv', () => {
   };
 });
 jest.mock('../../../redux/store', () => ({ store: { getState: () => ({ auth: { profile: { userId: 'bob' } } }) } }));
-jest.mock('../../hopenitySharedAuth', () => ({ readPersistedHopenityUser: () => null }));
+jest.mock('../../ownSession', () => ({ sessionToRestore: () => null }));
 
 export {};
 declare const process: any;

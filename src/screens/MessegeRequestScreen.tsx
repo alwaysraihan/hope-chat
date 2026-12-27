@@ -14,9 +14,9 @@ import {
   HopenityChatItem,
 } from '../services/chatService';
 import { readRequestsCache, writeRequestsCache } from '../services/offlineCache';
-import { useAppDispatch, useAppSelector } from '../hooks/redux';
+import { useAppSelector } from '../hooks/redux';
+import { sessionRefused } from '../services/sessionEnded';
 import {
-  clearAuth,
   selectActivePage,
   selectAuthToken,
   selectHopenityProfile,
@@ -112,7 +112,6 @@ const MessageRequestsScreen: React.FC<Props> = ({ navigation }) => {
   const { colors } = useAppTheme();
   const insets = useSafeAreaInsets();
   const t = useT();
-  const dispatch = useAppDispatch();
   const token = useAppSelector(selectAuthToken);
   const giftedChatUser = useAppSelector(s => s.auth.giftedChatUser);
   const profile = useAppSelector(selectHopenityProfile);
@@ -162,8 +161,8 @@ const MessageRequestsScreen: React.FC<Props> = ({ navigation }) => {
       const { chats, httpStatus, hasMore: more, nextOffset: nOffset } =
         await fetchChatRequests(token, pageId, 0, 100);
       if (httpStatus === 401) {
-        dispatch(clearAuth());
-        setRequested([]);
+        void sessionRefused(token);
+        setLoadFailed(true);
         return;
       }
       if (httpStatus < 200 || httpStatus >= 300) {
@@ -181,7 +180,7 @@ const MessageRequestsScreen: React.FC<Props> = ({ navigation }) => {
     } finally {
       setLoading(false);
     }
-  }, [dispatch, token, localUser._id, activePage?.id]);
+  }, [token, localUser._id, activePage?.id]);
 
   // Requests screen used to silently show only the first 100 pending requests —
   // the backend hard-capped there with no way to page further. It now supports
@@ -194,7 +193,7 @@ const MessageRequestsScreen: React.FC<Props> = ({ navigation }) => {
       const { chats, httpStatus, hasMore: more, nextOffset: nOffset } =
         await fetchChatRequests(token, pageId, nextOffset, 100);
       if (httpStatus === 401) {
-        dispatch(clearAuth());
+        void sessionRefused(token);
         return;
       }
       setRequested(prev => {
@@ -210,7 +209,7 @@ const MessageRequestsScreen: React.FC<Props> = ({ navigation }) => {
     } finally {
       setLoadingMore(false);
     }
-  }, [token, hasMore, loadingMore, activePage?.id, nextOffset, dispatch, localUser._id]);
+  }, [token, hasMore, loadingMore, activePage?.id, nextOffset, localUser._id]);
 
   // Re-read on every focus: a request opened from here may have been accepted,
   // deleted or blocked in the thread.

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { AppState, Platform } from 'react-native';
 import { useAppDispatch, useAppSelector } from '../hooks/redux';
 import {
@@ -15,7 +15,8 @@ import {
   userIdFromBlob,
 } from '../services/hopenitySharedAuth';
 import { normalizeHopenityPersistedBlob } from '../services/hopenitySessionNormalize';
-import { clearOwnAccount, getOwnAccount, isAutoLoginAcked } from '../services/chatPrefs';
+import { getOwnAccount, isAutoLoginAcked } from '../services/chatPrefs';
+import { isRefused, refreshOwnSession, sessionToRestore } from '../services/ownSession';
 import { syncNotificationSharedStore } from '../services/notifications/notificationShared';
 import { fetchAccountProfile, savedAccountProfile } from '../services/accountProfile';
 import { saveAccountFromBlob, savedBlobFor } from '../services/savedAccounts';
@@ -33,14 +34,16 @@ function isStructurallyValidJwt(token: string | null | undefined): boolean {
   return parts.length === 3 && parts[0].length >= 4 && parts[1].length >= 4;
 }
 
-/** Read, validate, and return a usable blob — or null. */
-function tryReadBlob() {
-  const raw = readPersistedHopenityUser();
-  const blob = normalizeHopenityPersistedBlob(raw);
-  if (!blob) return null;
-  if (!isStructurallyValidJwt(blob.token)) return null;
-  return blob;
+/** What Hopenity holds now, when it is a usable login. */
+function readHopenity() {
+  const blob = normalizeHopenityPersistedBlob(readPersistedHopenityUser());
+  return blob && isStructurallyValidJwt(blob.token) ? blob : null;
 }
+
+const followsHopenity = () => !getOwnAccount() && isAutoLoginAcked();
+
+/** Hopenity rewriting its store looks empty for an instant: a login is gone only when it still is after this long. */
+const GONE_MS = 2000;
 
 // ── Component ──────────────────────────────────────────────────────────────────
 
@@ -52,9 +55,10 @@ function tryReadBlob() {
  *     The tap calls markAutoLoginAcked() so every subsequent cold-start skips
  *     the login screen entirely.
  *   • AFTER ACK: cold-start auto-logins directly to the chat list.
- *   • LOGOUT: clearAutoLoginAck() is called → next cold-start shows the
+ *   • LOGOUT: forgetSession() is called → next cold-start shows the
  *     "Continue as {name}" card again.
- *   • If Hopenity's token is revoked / expired, HopeChat logs out in real time.
+ *   • Following Hopenity: a log out there logs HopeChat out too. An account chosen in HopeChat
+ *     (email login, other saved account) is independent: nothing Hopenity does replaces or ends it.
  *
  * Sync mechanisms:
  *   iOS    — App Group shared MMKV + NSDistributedNotificationCenter (real-time).
@@ -107,7 +111,9 @@ const AuthBootstrap = () => {
   // Remember this account on the device (secure store) so the login screen can
   // offer "Continue as {name}" after logout. Re-runs on token refresh.
   useEffect(() => {
-    if (loggedIn && sessionBlob) void saveAccountFromBlob(sessionBlob);
+    if (!loggedIn || !sessionBlob) return;
+    refreshOwnSession(sessionBlob);
+    saveAccountFromBlob(sessionBlob).catch(() => undefined); // saved again on the next start
   }, [loggedIn, sessionBlob]);
 
   // ── Cold-start auto-login ──────────────────────────────────────────────────
@@ -117,18 +123,20 @@ const AuthBootstrap = () => {
   // that tap calls markAutoLoginAcked() so every subsequent start is instant.
   useEffect(() => {
     if (loggedIn) return;
-    const own = getOwnAccount();
-    if (own) {
-      // Signed in here with their own choice of account: bring that one back, never Hopenity's.
-      void savedBlobFor(own).then(saved => {
-        const blob = normalizeHopenityPersistedBlob(saved);
-        if (getOwnAccount() === own && isStructurallyValidJwt(blob?.token)) dispatch(setHopenitySession({ blob: blob! }));
-      });
+    const last = sessionToRestore();
+    if (isStructurallyValidJwt(last?.token)) {
+      dispatch(setHopenitySession({ blob: last! }));
       return;
     }
-    if (!isAutoLoginAcked()) return; // first time — let LoginScreen show the confirmation
-    const blob = tryReadBlob();
-    if (blob) dispatch(setHopenitySession({ blob }));
+    const own = getOwnAccount();
+    if (own) {
+      // Chosen here before HopeChat kept its own copy: the secure store still has it. Never Hopenity's instead.
+      void savedBlobFor(own).then(saved => {
+        const blob = normalizeHopenityPersistedBlob(saved);
+        if (getOwnAccount() === own && isStructurallyValidJwt(blob?.token) && !isRefused(blob!.token!)) dispatch(setHopenitySession({ blob: blob! }));
+      });
+    }
+    // Otherwise the first time, or logged out: LoginScreen shows the accounts.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []); // mount only — explicit logout stays logged-out until next foreground or restart
 
@@ -138,23 +146,33 @@ const AuthBootstrap = () => {
   //          to HopeChat instantly, even while both apps are in the foreground.
   // Android: fires only within-process (deep-link auth writes).  Cross-process
   //          sync is handled by the AppState listener below.
+  const goneTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const checkGone = useCallback(() => {
+    if (goneTimer.current) clearTimeout(goneTimer.current);
+    goneTimer.current = setTimeout(() => {
+      if (followsHopenity() && !readHopenity()) dispatch(clearAuth());
+    }, GONE_MS);
+  }, [dispatch]);
+  useEffect(() => () => { if (goneTimer.current) clearTimeout(goneTimer.current); }, [loggedIn]);
+
   useEffect(() => {
     if (!loggedIn) return undefined;
     return subscribePersistedHopenityUser(raw => {
       const blob = normalizeHopenityPersistedBlob(raw);
       const own = getOwnAccount();
-      if (own && userIdFromBlob(blob) !== own) return; // Hopenity changed; this account was chosen here
+      // Hopenity changed, but this account was chosen here.
+      if (own ? userIdFromBlob(blob) !== own : !isAutoLoginAcked()) return;
       const hasToken =
         !!blob?.token &&
         typeof blob.token === 'string' &&
         blob.token.trim().length > 0;
       if (!hasToken) {
-        dispatch(clearAuth());
+        checkGone();
         return;
       }
       dispatch(setHopenitySession({ blob }));
     });
-  }, [loggedIn, dispatch]);
+  }, [loggedIn, dispatch, checkGone]);
 
   // ── Live auto-login while on LoginScreen ──────────────────────────────────
   // Handles the case where HopeChat's LoginScreen is open and Hopenity logs in.
@@ -165,9 +183,10 @@ const AuthBootstrap = () => {
     return subscribePersistedHopenityUser(raw => {
       // Someone is typing another account: Hopenity refreshing its token must not sign the old one back in.
       if (otherAccountRequested()) return;
+      // Nor after a log out, or while an account chosen here is being opened: then the person picks one by a tap.
+      if (!followsHopenity()) return;
       const blob = normalizeHopenityPersistedBlob(raw);
-      if (!isStructurallyValidJwt(blob?.token)) return;
-      clearOwnAccount();
+      if (!isStructurallyValidJwt(blob?.token) || isRefused(blob!.token!)) return;
       dispatch(setHopenitySession({ blob: blob! }));
     });
   }, [loggedIn, dispatch]);
@@ -181,16 +200,16 @@ const AuthBootstrap = () => {
     if (Platform.OS !== 'android') return;
 
     const sub = AppState.addEventListener('change', nextState => {
-      if (nextState !== 'active' || getOwnAccount()) return;
+      if (nextState !== 'active' || !followsHopenity()) return;
       // AppState.addEventListener only fires on CHANGES (background→foreground),
       // not on the initial 'active' state at mount — so no guard needed.
-      const blob = tryReadBlob();
-      const hasFreshToken = blob !== null;
+      const blob = readHopenity();
+      const hasFreshToken = blob !== null && !isRefused(blob.token!);
 
-      if (loggedIn && !hasFreshToken) {
-        // Hopenity logged out or token expired while HopeChat was backgrounded.
-        dispatch(clearAuth());
-      } else if (!loggedIn && hasFreshToken && isAutoLoginAcked()) {
+      if (loggedIn && !blob) {
+        // Hopenity logged out while HopeChat was backgrounded.
+        checkGone();
+      } else if (!loggedIn && hasFreshToken) {
         // Hopenity is logged in AND user has already confirmed once — restore
         // the session immediately when they foreground back to HopeChat.
         // If the user explicitly logged out (ack cleared), we do NOT auto-login
@@ -199,12 +218,12 @@ const AuthBootstrap = () => {
       }
       // "still logged in" — no action needed.  iOS token refreshes propagate
       // via the NSDistributedNotificationCenter live-sync subscription above.
-      // Android token refreshes are caught by API 401 → clearAuth() → re-login.
+      // Android token refreshes are caught by API 401 → sessionRefused(), which takes the newer one.
     });
 
     return () => sub.remove();
   // Re-register when loggedIn changes so the closure captures the current value.
-  }, [loggedIn, dispatch]);
+  }, [loggedIn, dispatch, checkGone]);
 
   return null;
 };

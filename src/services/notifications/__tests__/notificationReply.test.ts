@@ -4,12 +4,10 @@ jest.mock('../../../redux/store', () => ({
   store: { getState: () => mockState, dispatch: jest.fn() },
 }));
 jest.mock('../../../redux/features/auth/authSlice', () => ({ setHopenitySession: jest.fn() }));
-jest.mock('../../hopenitySharedAuth', () => ({ readPersistedHopenityUser: () => null }));
-jest.mock('../../hopenitySessionNormalize', () => ({ normalizeHopenityPersistedBlob: () => null }));
+jest.mock('../../ownSession', () => ({ sessionToRestore: () => null }));
 const mockSetMuted = jest.fn();
 const mockPatchMute = jest.fn();
 jest.mock('../../chatPrefs', () => ({
-  isAutoLoginAcked: () => true,
   getAppLanguage: () => 'en',
   setMutedConversation: (...a: any[]) => mockSetMuted(...a),
 }));

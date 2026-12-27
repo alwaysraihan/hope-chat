@@ -53,3 +53,17 @@ test('concurrent saves do not clobber each other', async () => {
   await Promise.all([1, 2, 3, 4].map(i => saveAccountFromBlob(blob(i, 'u' + i))));
   expect(await listSavedAccounts()).toHaveLength(4);
 });
+
+test('keeps five accounts: a sixth takes the place of the one used longest ago', async () => {
+  const clock = jest.spyOn(Date, 'now');
+  let at = 5_000_000_000_000;
+  const use = (id: string) => {
+    clock.mockReturnValue((at += 1000));
+    return saveAccountFromBlob({ token: `t${id}`, user: { user_id: id, name: id } });
+  };
+  for (const id of ['a', 'b', 'c', 'd', 'e']) await use(id);
+  await use('a'); // used again, so now the newest
+  await use('f');
+  expect((await listSavedAccounts()).map(a => a.userId)).toEqual(['f', 'a', 'e', 'd', 'c']);
+  clock.mockRestore();
+});

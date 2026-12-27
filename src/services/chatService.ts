@@ -467,7 +467,8 @@ export async function validateHopeChatAccessToken(
       status: 'inbox',
     });
     const st = dir.httpStatus ?? 200;
-    if (st === 401 || st === 403) return 'unauthorized';
+    // Another 403 is a firewall or a hiccup, not a login that ended.
+    if (st === 401 || dir.suspended) return 'unauthorized';
     if (st >= 400) return 'unavailable';
     return 'valid';
   } catch {

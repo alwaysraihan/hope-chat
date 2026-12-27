@@ -34,9 +34,10 @@ const POLL_INTERVAL_MS = 30_000;
 // 5 minutes: someone who closes the app for a moment stays in the active strip
 // instead of popping out and back in (people read that as the app glitching).
 const PRESENCE_GRACE_MS = 5 * 60_000;
-import { useAppDispatch, useAppSelector } from '../hooks/redux';
+import { useAppSelector } from '../hooks/redux';
+import { store } from '../redux/store';
+import { endSession, sessionRefused } from '../services/sessionEnded';
 import {
-  clearAuth,
   selectAuthToken,
   selectHopenityProfile,
 } from '../redux/features/auth/authSlice';
@@ -980,7 +981,6 @@ export function mapChatItemToSummary(
 }
 
 export function ChatsProvider({ children }: { children: React.ReactNode }) {
-  const dispatch = useAppDispatch();
   const giftedChatUser = useAppSelector(s => s.auth.giftedChatUser);
   const hopenityProfile = useAppSelector(selectHopenityProfile);
   const activePage = useAppSelector(s => s.auth.activePage);
@@ -1099,19 +1099,18 @@ export function ChatsProvider({ children }: { children: React.ReactNode }) {
       });
 
       if (httpStatus === 401) {
-        dispatch(clearAuth());
-        setConversations([]);
-        setPendingRequestCount(0);
+        void sessionRefused(token);
         return;
       }
       // Suspended by Hopenity's admins: the server refuses every request, so
       // say why and sign out instead of leaving a chat list that silently fails.
       if (suspended) {
+        if (store.getState().auth.token !== token) return; // the account before this one
         Dialog.alert(
           'Account suspended',
           'Your Hopenity account has been suspended, so HopeChat is not available. Please contact Hopenity support.',
         );
-        dispatch(clearAuth());
+        endSession(token);
         setConversations([]);
         setPendingRequestCount(0);
         return;
@@ -1282,7 +1281,7 @@ export function ChatsProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setListLoading(false);
     }
-  }, [dispatch, localUser, token, activePage]);
+  }, [localUser, token, activePage]);
 
   /**
    * Append the next page of conversations. Guarded on the loading flag because

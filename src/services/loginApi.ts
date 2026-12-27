@@ -6,9 +6,8 @@ import type { AppDispatch } from '../redux/store';
 import { setHopenitySession } from '../redux/features/auth/authSlice';
 import { extractLoginSessionBlob } from '../utils/extractLoginSession';
 import type { LoginId } from '../utils/loginIdentifier';
-import { setOwnAccount } from './chatPrefs';
 import { normalizeHopenityPersistedBlob } from './hopenitySessionNormalize';
-import { persistHopenityUser, userIdFromBlob } from './hopenitySharedAuth';
+import { chooseOwnAccount } from './ownSession';
 
 /** Signing in to HopeChat with a password: the same server steps as Hopenity's own login. */
 export type LoginPayload = LoginId & { password: string };
@@ -95,8 +94,7 @@ function finish(dispatch: AppDispatch, r: Reply, label: string): LoginResult {
   if (!blob?.token) return failed('server');
   // Being deleted: only Hopenity can stop that, so don't open the account here.
   if ((blob.user as { scheduled_deletion_at?: string | null } | null)?.scheduled_deletion_at) return failed('deleting');
-  setOwnAccount(userIdFromBlob(blob));
-  persistHopenityUser(blob);
+  chooseOwnAccount(blob);
   dispatch(setHopenitySession({ blob }));
   return { kind: 'in' };
 }

@@ -19,9 +19,8 @@ import { DeviceEventEmitter } from 'react-native';
 
 import { store } from '../../redux/store';
 import { setHopenitySession } from '../../redux/features/auth/authSlice';
-import { readPersistedHopenityUser } from '../hopenitySharedAuth';
-import { normalizeHopenityPersistedBlob } from '../hopenitySessionNormalize';
-import { getAppLanguage, isAutoLoginAcked, setMutedConversation } from '../chatPrefs';
+import { sessionToRestore } from '../ownSession';
+import { getAppLanguage, setMutedConversation } from '../chatPrefs';
 import { patchConversationMute } from '../userSettingsService';
 import { readChatDirectoryCache } from '../offlineCache';
 import { markHopenityChatRead, sendHopenityChatMessageResult } from '../chatService';
@@ -143,9 +142,9 @@ type Session = { token: string; userId: string };
 /** The signed-in session, loading the persisted login in a cold headless start. */
 export function currentSession(): Session | null {
   let state = store.getState().auth;
-  if (!state.token && isAutoLoginAcked()) {
+  if (!state.token) {
     try {
-      const blob = normalizeHopenityPersistedBlob(readPersistedHopenityUser());
+      const blob = sessionToRestore();
       if (blob?.token) {
         store.dispatch(setHopenitySession({ blob }));
         state = store.getState().auth;

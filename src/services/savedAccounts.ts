@@ -14,6 +14,7 @@
  *
  * All writes are serialised so concurrent saves can't clobber each other.
  */
+import { Platform } from 'react-native';
 import * as Keychain from 'react-native-keychain';
 import {
   avatarFromBlob,
@@ -23,7 +24,8 @@ import {
 } from './hopenitySharedAuth';
 
 const SERVICE = 'hopechat-saved-accounts-v1';
-const MAX_ACCOUNTS = 8;
+/** A sixth account takes the place of the one used longest ago. */
+export const MAX_ACCOUNTS = 5;
 
 export type SavedAccount = {
   userId: string;
@@ -44,9 +46,15 @@ function serial<T>(fn: () => Promise<T>): Promise<T> {
   return next;
 }
 
-async function readVault(): Promise<Vault> {
+async function readVault(toWrite = false): Promise<Vault> {
+  let got: Awaited<ReturnType<typeof Keychain.getGenericPassword>> = false;
   try {
-    const got = await Keychain.getGenericPassword({ service: SERVICE });
+    got = await Keychain.getGenericPassword({ service: SERVICE });
+  } catch (e) {
+    // The iPhone refuses for a moment (locked). Writing now would leave only the newest account.
+    if (toWrite && Platform.OS === 'ios') throw e;
+  }
+  try {
     if (!got) return { accounts: [], removed: [] };
     const v = JSON.parse(got.password) as Partial<Vault>;
     return {
@@ -77,7 +85,7 @@ export function identifierFromBlob(b: HopenityPersistedUserBlob): string {
 /** Newest first. */
 export async function listSavedAccounts(): Promise<SavedAccount[]> {
   const v = await readVault();
-  return [...v.accounts].sort((a, b) => b.savedAt - a.savedAt);
+  return [...v.accounts].sort((a, b) => b.savedAt - a.savedAt).slice(0, MAX_ACCOUNTS);
 }
 
 /** The saved session of one account, if this phone still has it. */
@@ -96,7 +104,7 @@ export function saveAccountFromBlob(
   const userId = userIdFromBlob(blob);
   if (userId === 'me') return Promise.resolve(); // no stable identity to key on
   return serial(async () => {
-    const v = await readVault();
+    const v = await readVault(true);
     const prev = v.accounts.find(a => a.userId === userId);
     const entry: SavedAccount = {
       userId,
@@ -106,7 +114,8 @@ export function saveAccountFromBlob(
       blob,
       savedAt: Date.now(),
     };
-    const accounts = [entry, ...v.accounts.filter(a => a.userId !== userId)].slice(
+    const others = v.accounts.filter(a => a.userId !== userId).sort((a, b) => b.savedAt - a.savedAt);
+    const accounts = [entry, ...others].slice(
       0,
       MAX_ACCOUNTS,
     );
@@ -121,7 +130,7 @@ export function saveAccountFromBlob(
 export function removeSavedAccount(userId: string): Promise<void> {
   if (!userId) return Promise.resolve();
   return serial(async () => {
-    const v = await readVault();
+    const v = await readVault(true);
     await writeVault({
       accounts: v.accounts.filter(a => a.userId !== userId),
       removed: v.removed.includes(userId) ? v.removed : [...v.removed, userId],

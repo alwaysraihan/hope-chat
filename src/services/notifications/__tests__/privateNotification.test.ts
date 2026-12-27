@@ -9,7 +9,7 @@ jest.mock('@notifee/react-native', () => ({
 }));
 jest.mock('../../../redux/store', () => ({ store: { getState: () => ({ auth: {} }), dispatch: jest.fn() } }));
 jest.mock('../../../redux/features/auth/authSlice', () => ({ setHopenitySession: jest.fn() }));
-jest.mock('../../hopenitySharedAuth', () => ({ readPersistedHopenityUser: () => null }));
+jest.mock('../../ownSession', () => ({ sessionToRestore: () => null }));
 jest.mock('../../hopenitySessionNormalize', () => ({ normalizeHopenityPersistedBlob: () => null }));
 jest.mock('../../chatPrefs', () => ({ getAppLanguage: () => 'en', getMutedConversationIds: () => [] }));
 jest.mock('../../userSettingsService', () => ({}));

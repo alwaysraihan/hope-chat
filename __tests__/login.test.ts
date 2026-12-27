@@ -9,10 +9,7 @@ jest.mock('react-native-mmkv', () => ({
 }));
 jest.mock('../src/services/appConfig', () => ({}));
 jest.mock('../src/services/notifications/notificationShared', () => ({ syncNotificationSharedStore: () => undefined }));
-jest.mock('../src/services/hopenitySharedAuth', () => ({
-  persistHopenityUser: (b: unknown) => mockSaved(b),
-  userIdFromBlob: (b: { user?: { user_id?: string } }) => b?.user?.user_id ?? 'me',
-}));
+jest.mock('../src/services/ownSession', () => ({ chooseOwnAccount: (b: unknown) => mockSaved(b) }));
 
 import { loginCopy } from '../src/i18n/loginCopy';
 import { installId, login, sendLoginCode, verifyLoginCode, resetPassword } from '../src/services/loginApi';

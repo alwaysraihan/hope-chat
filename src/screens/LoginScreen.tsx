@@ -44,7 +44,7 @@ import {
 } from '../services/hopenityLinking';
 import { PLAY_STORE_WEB_URL, HOPENITY_PACKAGE_ID } from '../constants/hopenity';
 import { useT } from '../hooks/useT';
-import { markAutoLoginAcked, setOwnAccount } from '../services/chatPrefs';
+import { chooseOwnAccount, followHopenity } from '../services/ownSession';
 import { otherAccountRequested } from '../services/otherAccountSignIn';
 import {
   consumePendingAuthLink,
@@ -127,9 +127,8 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
           askPassword(acc.identifier, acc.name, acc.avatar);
           return;
         }
-        markAutoLoginAcked();
-        if (userIdFromBlob(live) !== acc.userId) setOwnAccount(acc.userId);
-        persistHopenityUser(blob);
+        if (userIdFromBlob(live) === acc.userId) followHopenity(blob);
+        else chooseOwnAccount(blob);
         dispatch(setHopenitySession({ blob }));
       } finally {
         setBusyId(null);
@@ -211,7 +210,7 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
     // Replay protection is handled upstream in parseAuthDeepLink via the `ts`
     // timestamp: links older than 5 minutes are rejected before reaching here.
     persistHopenityUser(normalized);
-    markAutoLoginAcked();
+    followHopenity(normalized);
     dispatch(setHopenitySession({ blob: normalized }));
   }, [dispatch]);
 
@@ -269,8 +268,7 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
         return;
       }
 
-      persistHopenityUser(normalized);
-      markAutoLoginAcked();
+      followHopenity(normalized);
       dispatch(setHopenitySession({ blob: normalized }));
     } finally {
       setContinueBusy(false);

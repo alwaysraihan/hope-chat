@@ -6,7 +6,7 @@
  *     screens that own the call unmount.
  *  2. Unregisters this device's FCM token so the account stops receiving
  *     calls and message previews here after logout.
- *  3. Clears the auto-login ack flag so the next cold start shows
+ *  3. Forgets which login to open with, so the next cold start shows
  *     "Continue as {name}" (the first-time confirmation) again.
  *  4. Dispatches clearAuth() — App.tsx's auth gate flips the NavigationContainer
  *     key from 'hopechat-session' → 'hopechat-guest', which:
@@ -27,7 +27,8 @@ import { store } from '../redux/store';
 import { clearAuth, logOut } from '../redux/features/auth/authSlice';
 import { removeSavedAccount } from './savedAccounts';
 import { userIdFromBlob } from './hopenitySharedAuth';
-import { clearAutoLoginAck } from './chatPrefs';
+import { forgetSession } from './ownSession';
+import { consumePendingAuthLink } from './authDeepLink';
 import { clearOfflineCacheForLogout } from './offlineCache';
 import { stopAllLiveShares } from './location/liveStore';
 import { clearQuickUsage } from './v2/quickSuggestStore';
@@ -166,7 +167,9 @@ export function performLogout(
   wipeAccountData();
 
   // 4. Clear the auto-login ack so the next cold start requires "Continue as {name}".
-  clearAutoLoginAck();
+  forgetSession();
+  // A login link from Hopenity still waiting from the start must not sign the person straight back in.
+  consumePendingAuthLink();
 
   // 5. Dispatch clearAuth — App.tsx's key-change handles the full navigation
   //    transition to PublicStackNavigator / LoginScreen.
