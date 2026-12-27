@@ -39,11 +39,13 @@ export function applyRead(list: ExtendedMessage[], me: string, readAt: string): 
   return raise(list, me, { state: 'read', readAt }, m => new Date(m.createdAt as Date).getTime() <= until);
 }
 
+/** The phone that has one of these has my earlier ones too. */
 export function applyDelivered(list: ExtendedMessage[], me: string, ids: ReadonlySet<string>): ExtendedMessage[] {
-  return raise(list, me, { state: 'delivered' }, m => ids.has(String(m._id)));
+  const upTo = Math.max(-1, ...[...ids].map(Number).filter(Number.isFinite));
+  return raise(list, me, { state: 'delivered' }, m => ids.has(String(m._id)) || Number(m._id) <= upTo);
 }
 
-/** A fresh server list must not lose what a live event already told us (the server does not store "delivered"). */
+/** A fresh server list must not lose what a live event already told us (an older server does not store "delivered"). */
 export function keepDeliveryUpgrades(prev: ExtendedMessage[], next: ExtendedMessage[]): ExtendedMessage[] {
   const known = new Map(prev.filter(m => m.delivery).map(m => [String(m._id), m.delivery]));
   if (known.size === 0) return next;

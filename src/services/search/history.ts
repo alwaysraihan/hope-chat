@@ -68,7 +68,7 @@ function open(value: string, cacheSuffix: string, raw: Record<string, unknown>, 
     const out = decryptIncoming(cacheId, ctx.chatId, cachedPeerDeviceId(ctx.peerUserId ?? '') ?? '', value, keys, {
       senderUserId: senderId,
     });
-    if (isSenderKeyEnvelope(value) && readPlaintext(cacheId) == null) {
+    if (isSenderKeyEnvelope(value) && readPlaintext(cacheId, ctx.chatId) == null) {
       syncSenderKeysOnMiss(ctx.token);
       return null;
     }

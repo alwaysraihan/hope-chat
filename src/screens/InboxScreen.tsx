@@ -114,7 +114,7 @@ import {
   TRANSLATION_NOT_AVAILABLE,
   unsaveMessage,
 } from '../services/v2/interactive';
-import { tapOutsideTray } from '../components/message/trayDismiss';
+import { listTouchEnd, listTouchStart, tapOutsideTray } from '../components/message/trayDismiss';
 import ThreadCatchUp from '../components/interactive/ThreadCatchUp';
 import { isShopChat } from '../services/v2/shopChat';
 import { isChatLocked, isChatUnlocked, lockKeyOf } from '../services/v2/chatLock';
@@ -128,7 +128,9 @@ const LIST_PROPS = {
   keyboardShouldPersistTaps: 'handled' as const,
   // The emoji tray closes on a tap or a scroll, when the finger lifts: closing earlier would move the messages under it.
   // Android ends the touch itself when a scroll begins, so the scroll reports its own end.
-  onTouchEnd: tapOutsideTray,
+  // Two quick taps on the background open the quick replies.
+  onTouchStart: listTouchStart,
+  onTouchEnd: listTouchEnd,
   onScrollEndDrag: tapOutsideTray,
   // Long threads were mounting too many rows at once.
   initialNumToRender: 12,

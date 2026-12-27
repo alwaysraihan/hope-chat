@@ -86,7 +86,7 @@ function decryptedBody(
         senderUserId: sender,
       });
       // Only a real decrypt is saved; every failure text is not.
-      return readPlaintext(messageId);
+      return readPlaintext(messageId, chatId);
     }
 
     if (cipher.startsWith(GROUP_PREFIX)) {

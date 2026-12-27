@@ -73,6 +73,7 @@ import { publishKeys } from '../services/e2ee/keyDirectory';
 import { syncSenderKeys } from '../services/e2ee/groupSenderKeys';
 import { userIdFromBlob } from '../services/hopenitySharedAuth';
 import { startHistory, syncNow } from '../services/e2ee/archive';
+import { sendWaitingTimers } from '../services/userSettingsService';
 import {
   getActiveCall,
   endActiveCallForReplacement,
@@ -101,6 +102,7 @@ import {
   notifyCallRinging,
   readRingStatus,
 } from '../services/invitePeerToHopeChatCall';
+import { confirmPushDelivered } from '../services/deliveryAck';
 import { callSocket } from '../services/callSocket';
 import {
   displayMessagingNotification,
@@ -801,6 +803,7 @@ const IncomingCallListener = () => {
         // Then pick up any group sender keys (HCG2) that arrived while away.
         void publishKeys(apiToken).then(() => syncSenderKeys(apiToken));
         void startHistory(apiToken, userIdFromBlob(store.getState().auth.hopenityBlob));
+        void sendWaitingTimers(apiToken);
       }
     }
 
@@ -921,8 +924,10 @@ const IncomingCallListener = () => {
     const unsubAppState = AppState.addEventListener('change', next => {
       {
         const { token: apiToken, hopenityBlob } = store.getState().auth;
-        if (next === 'active' && apiToken) void startHistory(apiToken, userIdFromBlob(hopenityBlob));
-        else if (next === 'background') void syncNow();
+        if (next === 'active' && apiToken) {
+          void startHistory(apiToken, userIdFromBlob(hopenityBlob));
+          void sendWaitingTimers(apiToken);
+        } else if (next === 'background') void syncNow();
       }
       if (next === 'active') {
         consumePending();
@@ -1026,6 +1031,7 @@ const IncomingCallListener = () => {
             }
           }
         } else {
+          void confirmPushDelivered(data);
           // Non-call notification (new chat message, request, etc.) — refresh inbox.
           if (Object.keys(data).length > 0) {
             DeviceEventEmitter.emit(RELOAD_CHAT_LIST_EVENT);

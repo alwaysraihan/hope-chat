@@ -36,7 +36,7 @@ describe('chat info lines', () => {
     expect(await sendChatInfoLine({ id: '5', isV1Chat: true, peerUserId: '2' }, 'x', 't', '1')).toBe(true);
     expect(send).toHaveBeenLastCalledWith('5', 'sealed:x', 't', null, false);
     // The sender cannot open its own sealed line, so it keeps a copy.
-    expect(mockCache).toHaveBeenLastCalledWith('1', 'x');
+    expect(mockCache).toHaveBeenLastCalledWith('1', 'x', { chat: '5' });
     expect(await sendChatInfoLine({ id: '6', isGroup: true }, 'x', 't', '1')).toBe(true);
     expect(send).toHaveBeenLastCalledWith('6', 'sealed:x', 't', null, true);
     expect(await sendChatInfoLine({ id: '7' }, 'x', 't', '1')).toBe(false);

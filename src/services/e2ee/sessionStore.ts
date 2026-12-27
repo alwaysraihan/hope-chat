@@ -172,48 +172,123 @@ export function writePendingHeader(
 
 // ── Decrypted plaintext cache ───────────────────────────────────────────────
 
-const plainKey = (messageId: string) => `p:${messageId}`;
+const plainKey = (id: string) => `p:${id}`;
 
-let savedListener: ((messageId: string) => void) | null = null;
+/**
+ * Older and newer chats number their messages separately, so message 25200 can exist twice for one person. `w:<id>` says
+ * which chat a saved text belongs to; the second message with the same number is saved as "<chat>/<id>". Texts saved by
+ * earlier app versions have no `w:` until someone proves whose they are (`isUnproven`).
+ */
+const ownerKey = (id: string) => `w:${id}`;
+const apart = (id: string, chat: string) => `${chat}/${id}`;
+const rawText = (id: string): string | null => plaintext().getString(plainKey(id)) || null;
+
+/** Under which id this chat's text is saved, or null when it is not. */
+function slotOf(id: string, chat?: string): string | null {
+  const text = rawText(id);
+  if (!chat) return text == null ? null : id;
+  const owner = plaintext().getString(ownerKey(id));
+  if (text != null && owner === chat) return id;
+  if (rawText(apart(id, chat)) != null) return apart(id, chat);
+  return text != null && !owner ? id : null;
+}
+
+let savedListener: ((id: string) => void) | null = null;
 /** The history backup hears about each end-to-end message this phone reads or sends. */
-export function onPlaintextSaved(listener: (messageId: string) => void): void {
+export function onPlaintextSaved(listener: (id: string) => void): void {
   savedListener = listener;
 }
 export function forgetPlaintextListener(): void {
   savedListener = null;
 }
 
-/** `backedUp: false` for old-format messages, which any phone of this person can still open by itself. */
-export function cachePlaintext(messageId: string, text: string, opts?: { backedUp: boolean }): void {
+type SaveOpts = { chat?: string; backedUp?: boolean };
+/**
+ * Always say the `chat` when it is known. `backedUp: false` for old-format messages, which any phone of this person can
+ * still open by itself.
+ */
+export function cachePlaintext(messageId: string, text: string, opts?: SaveOpts): void {
   if (!messageId) return;
+  const chat = opts?.chat;
   try {
-    plaintext().set(plainKey(messageId), text);
-    if (opts?.backedUp !== false) savedListener?.(messageId);
+    let id = messageId;
+    if (chat) {
+      const there = rawText(messageId);
+      const owner = plaintext().getString(ownerKey(messageId));
+      if (there != null && owner !== chat && (owner || there !== text)) id = apart(messageId, chat);
+      else if (owner !== chat) plaintext().set(ownerKey(messageId), chat);
+    }
+    plaintext().set(plainKey(id), text);
+    if (opts?.backedUp !== false) savedListener?.(id);
   } catch {
     /* the message still renders this session; only the cache is lost */
   }
 }
 
-/** From the backup: saved, without being backed up again. */
-export function restorePlaintext(messageId: string, text: string): void {
-  cachePlaintext(messageId, text, { backedUp: false });
+/** From the backup: saved, without being backed up again. True when it was not here yet. */
+export function restorePlaintext(messageId: string, text: string, chat?: string): boolean {
+  try {
+    const slot = slotOf(messageId, chat);
+    const proven = slot != null && !(chat && isUnproven(messageId, chat));
+    if (proven) return false;
+    const isNew = slot == null || rawText(slot) !== text;
+    cachePlaintext(messageId, text, { chat, backedUp: false });
+    return isNew;
+  } catch {
+    return false;
+  }
 }
 
 export function allPlaintextIds(): string[] {
   try {
-    return plaintext().getAllKeys().filter(k => k.startsWith('p:')).map(k => k.slice(2));
+    // "@" and "~": backup notes that an older app version saved as if they were messages.
+    return plaintext().getAllKeys().filter(k => k.startsWith('p:') && k[2] !== '@' && k[2] !== '~').map(k => k.slice(2));
   } catch {
     return [];
   }
 }
 
-export function readPlaintext(messageId: string): string | null {
+export function readPlaintext(messageId: string, chat?: string): string | null {
   if (!messageId) return null;
   try {
-    const v = plaintext().getString(plainKey(messageId));
-    return v && v.length > 0 ? v : null;
+    const slot = slotOf(messageId, chat);
+    return slot == null ? null : rawText(slot);
   } catch {
     return null;
+  }
+}
+/** A text saved by an earlier version: it may belong to another chat's message with the same number. */
+export function isUnproven(messageId: string, chat: string): boolean {
+  try {
+    return slotOf(messageId, chat) === messageId && !plaintext().getString(ownerKey(messageId));
+  } catch {
+    return false;
+  }
+}
+/** This chat's own key was already used on it, so the text saved for it is right. */
+export function claimPlaintext(messageId: string, chat: string): void {
+  try {
+    plaintext().set(ownerKey(messageId), chat);
+  } catch {
+    /* asked again next time */
+  }
+}
+export function plaintextOwner(id: string): string | null {
+  try {
+    return plaintext().getString(ownerKey(id)) || null;
+  } catch {
+    return null;
+  }
+}
+/** For good: the text of messages that disappeared or were deleted for everyone. */
+export function forgetPlaintext(ids: string[]): void {
+  try {
+    for (const id of ids) {
+      plaintext().remove(plainKey(id));
+      plaintext().remove(ownerKey(id));
+    }
+  } catch {
+    /* tried again next time */
   }
 }
 

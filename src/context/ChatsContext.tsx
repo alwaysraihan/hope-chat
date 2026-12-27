@@ -17,7 +17,7 @@ import { Dialog } from '../components/AppDialog';
 import { CHAT_READ_LOCALLY_EVENT, isChatOpen } from '../services/openChat';
 
 /** Emitting this event from anywhere (e.g. FCM handler) triggers an immediate inbox reload. */
-import { disappearingPreview } from '../services/disappearing';
+import { disappearingPreview, timerKey } from '../services/disappearing';
 import { getTypingIndicator, legacyDisappearingTimer } from '../services/chatPrefs';
 export const RELOAD_CHAT_LIST_EVENT = 'hopechat:reload_chat_list';
 const POLL_INTERVAL_MS = 30_000;
@@ -61,8 +61,9 @@ import {
 import { decryptIncoming, isV2Envelope } from '../services/e2ee/secureMessaging';
 import { senderKeyCacheId } from '../services/e2ee/senderKey';
 import { cachedPeerDeviceId } from '../services/e2ee/peerSession';
+import { openUnread } from '../services/e2ee/openUnread';
 import { SENDER_KEYS_INSTALLED_EVENT } from '../services/e2ee/groupSenderKeys';
-import { cachePlaintext, readPlaintext } from '../services/e2ee/sessionStore';
+import { cachePlaintext, isUnproven, readPlaintext } from '../services/e2ee/sessionStore';
 import { isSenderKeyEnvelope } from '../services/e2ee/senderKey';
 import { buildGroupKeyring } from '../services/e2ee/groupKeyring';
 import {
@@ -752,8 +753,6 @@ export function decryptPreviewContent(
 ): unknown {
   if (typeof content !== 'string' || !isCipherContent(content)) return content;
   const messageId = ctx.messageId != null ? String(ctx.messageId) : '';
-  const cached = messageId ? readPlaintext(ctx.edited ? senderKeyCacheId(messageId, content, true) : messageId) : null;
-  if (cached) return cached;
   if (isV2Envelope(content) || isSenderKeyEnvelope(content)) {
     // The same call the open chat makes: it saves the text under the message's id, so the chat reads that text later
     // instead of needing the single-use key again. Older messages skipped here keep their own keys.
@@ -762,8 +761,12 @@ export function decryptPreviewContent(
     decryptIncoming(cacheId, ctx.chatId, cachedPeerDeviceId(ctx.peerUserId ?? '') ?? '', content, undefined, {
       senderUserId: ctx.senderId ?? undefined,
     });
-    return readPlaintext(cacheId) ?? unreadablePreview(ctx.isGroup);
+    return readPlaintext(cacheId, ctx.chatId) ?? unreadablePreview(ctx.isGroup);
   }
+  const savedId = ctx.edited ? senderKeyCacheId(messageId, content, true) : messageId;
+  const cached = messageId ? readPlaintext(savedId, ctx.chatId) : null;
+  // Old-format messages open again any time, so a text without a chat is checked instead of trusted.
+  if (cached && !isUnproven(savedId, ctx.chatId)) return cached;
   if (messageId && failedPreviewIds.has(messageId)) return unreadablePreview(ctx.isGroup);
 
   let out: string = content;
@@ -790,13 +793,14 @@ export function decryptPreviewContent(
   }
 
   if (isCipherContent(out)) {
+    if (cached) return cached;
     if (messageId) {
       if (failedPreviewIds.size > 500) failedPreviewIds.clear();
       failedPreviewIds.add(messageId);
     }
     return unreadablePreview(ctx.isGroup);
   }
-  if (messageId) cachePlaintext(messageId, out, { backedUp: false });
+  if (messageId) cachePlaintext(savedId, out, { chat: ctx.chatId, backedUp: false });
   return out;
 }
 
@@ -826,7 +830,7 @@ export function mapChatItemToSummary(
     lastForPreview = {
       ...lastForPreview,
       content: disappearingPreview(
-        String(chat.id ?? ''),
+        timerKey(chat.id, isGroup || !(chat as { conversationKey?: unknown }).conversationKey),
         decryptPreviewContent(lastForPreview.content, {
           chatId: String(chat.id ?? ''),
           messageId: (lastForPreview as { id?: string | number }).id ?? null,
@@ -1270,6 +1274,7 @@ export function ChatsProvider({ children }: { children: React.ReactNode }) {
       // Only cache personal-mode results — page inbox is transient and should
       // never appear after switching back to personal account.
       if (!activePage) {
+        void openUnread(token, String(localUser._id ?? ''), fresh);
         writeRequestCountCache(String(localUser._id ?? ''), newRequestCount);
       }
     } catch (err) {
@@ -1609,7 +1614,7 @@ export function ChatsProvider({ children }: { children: React.ReactNode }) {
         const decrypted = {
           ...raw,
           content: disappearingPreview(
-            id,
+            timerKey(id, !!target.isGroup || !target.isV1Chat),
             decryptPreviewContent(raw.content, {
               chatId: id,
               messageId: raw.id ?? null,

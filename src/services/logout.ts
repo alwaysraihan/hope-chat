@@ -44,6 +44,7 @@ import { clearGroupSenderKeyState } from './e2ee/groupSenderKeys';
 import { clearPeerBundles } from './e2ee/peerSession';
 import { clearEncryptedMedia } from './e2ee/encryptedMedia';
 import { clearHistory } from './e2ee/archive';
+import { clearWaitingTimers } from './userSettingsService';
 import { renewSignedPreKey } from './e2ee/identity';
 import { getActiveCall } from './livekit/activeCallRegistry';
 import {
@@ -113,26 +114,8 @@ export type LogoutOptions = {
   removeFromDevice?: boolean;
 };
 
-export function performLogout(
-  dispatch: AppDispatch,
-  opts: LogoutOptions = {},
-): void {
-  const leavingUserId = userIdFromBlob(store.getState().auth.hopenityBlob);
-
-  // 1. Close any active LiveKit call first so WebRTC cleans up before unmount.
-  const activeCall = getActiveCall();
-  if (activeCall) {
-    Promise.resolve(activeCall.leave?.()).catch(() => {});
-  }
-
-  // 2. Stop this device from ringing for the account being signed out.
-  stopAllLiveShares(); // needs the auth token too
-  unregisterFcmToken();
-  unregisterVoipToken();
-
-  // 3. Drop this account's cached conversations, threads and previews from the
-  //    device. They are keyed per user so the next account never reads them, but
-  //    leaving them on disk keeps one person's chat history on a shared phone.
+/** Everything of the signed-in person that this phone keeps. Also used when another person signs in without a log out. */
+export function wipeAccountData(): void {
   clearOfflineCacheForLogout();
   clearSearchIndex();
   clearQuickUsage(); // which quick replies were picked, and when
@@ -156,7 +139,31 @@ export function performLogout(
   clearGroupSenderKeyState();
   clearPeerBundles();
   clearHistory();
+  clearWaitingTimers();
   renewSignedPreKey(); // tells friends' phones that this one lost its sessions
+}
+
+export function performLogout(
+  dispatch: AppDispatch,
+  opts: LogoutOptions = {},
+): void {
+  const leavingUserId = userIdFromBlob(store.getState().auth.hopenityBlob);
+
+  // 1. Close any active LiveKit call first so WebRTC cleans up before unmount.
+  const activeCall = getActiveCall();
+  if (activeCall) {
+    Promise.resolve(activeCall.leave?.()).catch(() => {});
+  }
+
+  // 2. Stop this device from ringing for the account being signed out.
+  stopAllLiveShares(); // needs the auth token too
+  unregisterFcmToken();
+  unregisterVoipToken();
+
+  // 3. Drop this account's cached conversations, threads and previews from the
+  //    device. They are keyed per user so the next account never reads them, but
+  //    leaving them on disk keeps one person's chat history on a shared phone.
+  wipeAccountData();
 
   // 4. Clear the auto-login ack so the next cold start requires "Continue as {name}".
   clearAutoLoginAck();

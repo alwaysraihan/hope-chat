@@ -59,7 +59,7 @@ test.each([
   expect(call[1]).toBe('SEALED(5:secret)');
   expect(call[4]).toBe(useV2);
   expect(call[7]).toBe(mockSeal.mock.calls[0][0].ownId);
-  expect(mockCache).toHaveBeenCalledWith('99', 'secret');
+  expect(mockCache).toHaveBeenCalledWith('99', 'secret', { chat: '5' });
 });
 
 test('a group learns its roster before sealing', async () => {

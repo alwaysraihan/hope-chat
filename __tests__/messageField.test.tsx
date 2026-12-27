@@ -58,7 +58,7 @@ it('puts an emoji where the caret is, two in one frame too', () => {
   expect(f.value()).toBe('👍');
 });
 
-it('opens quick reactions on two quick taps, only while empty', () => {
+it('reports two quick taps only while empty', () => {
   const f = setup();
   f.tap(); f.tap();
   expect(f.onDoubleTapEmpty).toHaveBeenCalledTimes(1);

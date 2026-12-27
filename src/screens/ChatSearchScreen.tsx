@@ -35,11 +35,11 @@ export default function ChatSearchScreen({ navigation, route }: { navigation: an
   const hits = useMemo(
     () => {
       if (locked) return [];
-      const gone = expiryChecker();
+      const gone = expiryChecker(ctx ? [{ id: chatId, isGroup: ctx.useV2, isV1Chat: !ctx.useV2 }] : []);
       return searchChat(chatId, q, kind).filter(m => !gone(chatId, m.at));
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [chatId, q, kind, locked, history.scanned, history.status],
+    [chatId, q, kind, locked, ctx?.useV2, history.scanned, history.status],
   );
   const idx = Math.min(pos, Math.max(0, hits.length - 1));
   const jump = (id: string) => openChatAtMessage(navigation, chatId, id);

@@ -1,5 +1,5 @@
 import { isMockGroupId, mockGroupMessages } from '../services/v2/mockGroup';
-import { HISTORY_RESTORED_EVENT } from '../services/e2ee/archive';
+import { HISTORY_RESTORED_EVENT, forgetAt } from '../services/e2ee/archive';
 import React, {
   createContext,
   Dispatch,
@@ -106,7 +106,10 @@ import {
   applyTimerMessage,
   DISAPPEARING_CHANGED_EVENT,
   effectiveTimer,
+  goneAt,
   isExpired,
+  readOwnTimer,
+  timerKey,
   nextExpiryInMs,
   parseTimerText,
   timerSystemLine,
@@ -440,6 +443,7 @@ export function InboxProvider({
   // v2 endpoint is needed for groups AND for v2-native DMs (no conversationKey).
   // v1-native DMs (have conversationKey) use v1 endpoints.
   const useV2Messages = isGroup || !isV1Chat;
+  const chatTimerKey = timerKey(_conversationId, useV2Messages);
   const dispatch = useAppDispatch();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -653,9 +657,9 @@ export function InboxProvider({
   // messages (see services/disappearing.ts), else this phone's older setting.
   const [timerVersion, setTimerVersion] = useState(0);
   const disappearingTimer = useMemo(
-    () => effectiveTimer(_conversationId, legacyDisappearingTimer(_conversationId)),
+    () => effectiveTimer(chatTimerKey, legacyDisappearingTimer(_conversationId)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [_conversationId, timerVersion],
+    [chatTimerKey, timerVersion],
   );
   const [disappearPulse, setDisappearPulse] = useState(0);
   useEffect(() => {
@@ -843,7 +847,7 @@ export function InboxProvider({
           { dm: dmCryptoKey, group: groupCryptoKey },
           { senderUserId: senderId },
         );
-        if (isSenderKeyEnvelope(rawContent) && readPlaintext(cacheId) == null) {
+        if (isSenderKeyEnvelope(rawContent) && readPlaintext(cacheId, String(_conversationId ?? '')) == null) {
           // The sender's key has not reached this device yet. Keep the envelope
           // so it can be retried once the key is installed, and fetch it now.
           pendingCipherText = rawContent;
@@ -910,7 +914,7 @@ export function InboxProvider({
             { senderUserId: senderId },
           ),
         };
-        if (isSenderKeyEnvelope(envelope) && readPlaintext(`${id}:remote`) == null) {
+        if (isSenderKeyEnvelope(envelope) && readPlaintext(`${id}:remote`, String(_conversationId ?? '')) == null) {
           // Key not here yet: no URL rather than a placeholder string as a URL.
           media = { ...media, remoteUri: undefined };
           pendingMediaCipher = { ...pendingMediaCipher, remoteUri: envelope };
@@ -929,7 +933,7 @@ export function InboxProvider({
             { senderUserId: senderId },
           ),
         };
-        if (isSenderKeyEnvelope(envelope) && readPlaintext(`${id}:url`) == null) {
+        if (isSenderKeyEnvelope(envelope) && readPlaintext(`${id}:url`, String(_conversationId ?? '')) == null) {
           media = { ...media, url: undefined };
           pendingMediaCipher = { ...pendingMediaCipher, url: envelope };
         }
@@ -1050,7 +1054,7 @@ export function InboxProvider({
       // way to quote an HC2 message, whose ratchet key is single-use.
       const quotedLocal =
         quotedIsCipher && quotedId
-          ? readPlaintext(quotedId) ??
+          ? readPlaintext(quotedId, String(_conversationId ?? '')) ??
             (() => {
               const t = allMessagesRef.current.find(m => String(m._id) === quotedId)?.text;
               return t && !isDecryptPlaceholder(t) ? String(t) : null;
@@ -1237,10 +1241,32 @@ export function InboxProvider({
     if (!_conversationId) return;
     for (const m of messages) {
       if (m.timerSeconds == null || m.pending || m.failed) continue;
-      applyTimerMessage(String(_conversationId), m.timerSeconds, sentAtOf(m));
+      applyTimerMessage(chatTimerKey, m.timerSeconds, sentAtOf(m));
     }
     setTimerVersion(v => v + 1);
-  }, [messages, _conversationId]);
+  }, [messages, _conversationId, chatTimerKey]);
+
+  const handledGone = useRef(new Set<string>());
+  // What disappeared or was deleted for everyone also leaves this phone's saved texts, the search and the backup.
+  useEffect(() => {
+    if (!_conversationId || !chatTimerKey) return;
+    const chat = String(_conversationId);
+    // Only the timer both people see: this phone's own default hides, it does not delete from other phones.
+    const shared = readOwnTimer(chatTimerKey) ? effectiveTimer(chatTimerKey, null) : null;
+    const gone: string[] = [];
+    for (const m of messages) {
+      if (m.pending || m.failed || m.timerSeconds != null) continue;
+      const at = m.deleted ? 1 : goneAt(sentAtOf(m), shared);
+      if (at == null) continue;
+      const isGone = at <= Date.now();
+      const once = `${chatTimerKey}/${m._id}/${at}/${isGone}`;
+      if (handledGone.current.has(once)) continue;
+      handledGone.current.add(once);
+      forgetAt(chat, String(m._id), at);
+      if (isGone) gone.push(String(m._id));
+    }
+    if (gone.length > 0) removeFromIndex(chat, gone);
+  }, [messages, _conversationId, chatTimerKey, timerVersion, disappearPulse]);
 
   const messagesForUi = useMemo(() => {
     if (!disappearingTimer) return messages;
@@ -1300,13 +1326,16 @@ export function InboxProvider({
   // Debounced: serialising the whole thread to disk on EVERY state change (each
   // keystroke-adjacent update, ack, reaction, poll) blocked the JS thread. The
   // latest snapshot is flushed when the thread closes so nothing is lost.
-  const cacheSnapshotRef = useRef<{ id: string; msgs: ExtendedMessage[] } | null>(null);
+  const cacheSnapshotRef = useRef<{ id: string; msgs: ExtendedMessage[]; v2: boolean } | null>(null);
+  const timerRef = useRef(disappearingTimer);
+  timerRef.current = disappearingTimer;
+  const keptOnPhone = (list: ExtendedMessage[]) => list.filter(m => m.timerSeconds != null || !isExpired(sentAtOf(m), timerRef.current));
   useEffect(() => {
     if (!_conversationId || allMessages.length === 0) return;
-    cacheSnapshotRef.current = { id: _conversationId, msgs: allMessages };
+    cacheSnapshotRef.current = { id: _conversationId, msgs: allMessages, v2: useV2Messages };
     const t = setTimeout(() => {
       const snap = cacheSnapshotRef.current;
-      if (snap) writeThreadMessagesCache(snap.id, snap.msgs);
+      if (snap) writeThreadMessagesCache(snap.id, keptOnPhone(snap.msgs), snap.v2);
       cacheSnapshotRef.current = null;
     }, 1200);
     return () => clearTimeout(t);
@@ -1314,7 +1343,7 @@ export function InboxProvider({
   useEffect(
     () => () => {
       const snap = cacheSnapshotRef.current;
-      if (snap) writeThreadMessagesCache(snap.id, snap.msgs);
+      if (snap) writeThreadMessagesCache(snap.id, keptOnPhone(snap.msgs), snap.v2);
     },
     [],
   );
@@ -1341,7 +1370,7 @@ export function InboxProvider({
     pageRef.current = 1;
     const cached =
       _conversationId && token
-        ? readThreadMessagesCache(_conversationId)
+        ? readThreadMessagesCache(_conversationId, useV2Messages)
         : null;
     const fromSeed = seedMessagesRef.current?.length ? seedMessagesRef.current : [];
     const base = fromSeed.length
@@ -1418,7 +1447,7 @@ export function InboxProvider({
           page.pagination?.hasMore ??
             fetched.length >= PAGE_SIZE,
         );
-        writeThreadMessagesCache(_conversationId, mergedAsc);
+        writeThreadMessagesCache(_conversationId, keptOnPhone(mergedAsc), useV2Messages);
         // Route by generation: v2-native DMs must hit the v2 read endpoint or a
         // colliding v1 chat id gets marked read instead (shared numeric id space).
         if (!needsAcceptanceRef.current && (!shownPeerId || newestPeerId(mergedAsc, localUserIdStr) !== shownPeerId)) {
@@ -1539,7 +1568,7 @@ export function InboxProvider({
       setAllMessages(prev => {
         const merged = mergeFetchedAsc(prev, mapped);
         if (!merged) return prev;
-        writeThreadMessagesCache(_conversationId, merged);
+        writeThreadMessagesCache(_conversationId, keptOnPhone(merged), useV2Messages);
         return merged;
       });
       
@@ -1618,7 +1647,7 @@ export function InboxProvider({
           res.pagination?.hasMore ?? chunk.length >= PAGE_SIZE,
         );
         if (page === 1 && _conversationId) {
-          writeThreadMessagesCache(_conversationId, nextAsc);
+          writeThreadMessagesCache(_conversationId, keptOnPhone(nextAsc), useV2Messages);
         }
       } catch (err) {
         console.error('[InboxProvider] fetchMessages error:', err);
@@ -2011,7 +2040,7 @@ export function InboxProvider({
       const sender = String(m.user?._id ?? '');
       const open = (msgId: string, wire: string) => {
         const out = decryptIncoming(msgId, groupId, '', wire, undefined, { senderUserId: sender });
-        return readPlaintext(msgId) != null ? out : null;
+        return readPlaintext(msgId, groupId) != null ? out : null;
       };
       let next = m;
       const cipher = m.pendingCipherText;
@@ -2243,7 +2272,7 @@ export function InboxProvider({
         return;
       }
       wire = sealed;
-      if (isEndToEndWire(sealed)) cachePlaintext(senderKeyCacheId(String(target._id), sealed, true), plain);
+      if (isEndToEndWire(sealed)) cachePlaintext(senderKeyCacheId(String(target._id), sealed, true), plain, { chat: String(_conversationId) });
       const { ok, editedAt, error } = await editHopenityChatMessage(
         target._id,
         wire,
@@ -2406,7 +2435,7 @@ export function InboxProvider({
               // Key the plaintext by the SERVER id too: the list preview and a
               // later re-open look it up by that id, and the client id is gone.
               if (res.id != null && wire !== plain && plain) {
-                cachePlaintext(String(res.id), plain);
+                cachePlaintext(String(res.id), plain, { chat: String(_conversationId) });
               }
               confirmMessage(stamped._id, {
                 pending: false,
@@ -2614,7 +2643,7 @@ export function InboxProvider({
             }
             if (sent?.id) {
               // We cannot decrypt our own end-to-end message, so keep its link for later opens of the chat.
-              if (wire !== remoteUri) cachePlaintext(String(sent.id), remoteUri);
+              if (wire !== remoteUri) cachePlaintext(String(sent.id), remoteUri, { chat: String(_conversationId) });
               const p = mapApiMessageToTimeline(
                 sent as Record<string, unknown>,
               );
@@ -2802,7 +2831,7 @@ export function InboxProvider({
             }
             if (sent?.id) {
               // We cannot decrypt our own end-to-end message, so keep its link for later opens of the chat.
-              if (wire !== remoteUri) cachePlaintext(String(sent.id), remoteUri);
+              if (wire !== remoteUri) cachePlaintext(String(sent.id), remoteUri, { chat: String(_conversationId) });
               const p = mapApiMessageToTimeline(
                 sent as Record<string, unknown>,
               );
@@ -3379,7 +3408,7 @@ function isVideoAsset(asset: {
               formatChatListPreview({ content: wire, senderId: localUserIdStr }, localUserIdStr),
               msg.createdAt as Date,
             );
-            if (sent.id != null && sealed !== wire) cachePlaintext(String(sent.id), wire);
+            if (sent.id != null && sealed !== wire) cachePlaintext(String(sent.id), wire, { chat: String(_conversationId) });
             const parsed = mapApiMessageToTimeline(sent as Record<string, unknown>);
             const ackSender =
               extractMessageSenderId(sent as Record<string, unknown>) || String(sent.senderId ?? '').trim();

@@ -39,6 +39,7 @@ import { receiptIndicator } from '../../utils/receipts';
 import MediaPreviewModal from './ImagePreviewModal';
 import { copyableText } from '../../utils/copyableText';
 import { createDoubleTap } from '../../utils/composerText';
+import { messageTouched } from './trayDismiss';
 import { useInboxRowActions } from '../../context/InboxContext';
 import { ExtendedMessage, Anchor } from '../types/chat';
 import { themedStyles, colorss } from '../../theme';
@@ -685,7 +686,7 @@ export default function Reaction({
             isRight ? styles.rowRight : styles.rowLeft,
                       ]}
         >
-          <Pressable onLongPress={handleLongPress} onPress={handlePress}>
+          <Pressable onLongPress={handleLongPress} onPress={handlePress} onTouchEnd={messageTouched}>
             <MessageMenuContext.Provider value={handleLongPress}>{children}</MessageMenuContext.Provider>
           </Pressable>
 
@@ -696,6 +697,7 @@ export default function Reaction({
                 isRight ? styles.badgeRight : styles.badgeLeft,
               ]}
               onPress={() => setReactorListVisible(true)}
+              onTouchEnd={messageTouched}
               accessibilityRole="button"
               accessibilityLabel={`Reactions: ${reactionSummary.map(r => `${r.emoji} ${r.count}`).join(', ')}`}
             >

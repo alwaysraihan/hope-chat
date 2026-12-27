@@ -1,3 +1,4 @@
+import { readOwnTimer, timerKey } from './disappearing';
 import RNFS from 'react-native-fs';
 import { Image as ImageCompressor } from 'react-native-compressor';
 import { sealFile } from './e2ee/encryptedMedia';
@@ -968,6 +969,8 @@ export async function sendHopenityChatMessageResult(
   storyId?: string | number | null,
   /** Stable per-message id so a retry can never create a duplicate server-side. */
   clientMessageId?: string | number | null,
+  /** `stays`: not even a timer deletes this one (the timer message itself, which new phones must still find). */
+  opts?: { stays?: boolean },
 ): Promise<SendResult> {
   if (!content || !token) return { message: null };
 
@@ -983,6 +986,9 @@ export async function sendHopenityChatMessageResult(
   if (senderPageId) body.senderPageId = senderPageId;
   if (replyToId != null) body.replyToId = replyToId;
   if (clientMessageId != null) body.clientMessageId = String(clientMessageId);
+  // Older chats have no timer on the server, so each message says itself when it is to be deleted there.
+  const chatTimer = isGroup || opts?.stays ? null : readOwnTimer(timerKey(chatId, false));
+  if (chatTimer && chatTimer.seconds > 0) body.disappearAfterSeconds = chatTimer.seconds;
   // Backend validates storyId as a number ("Expected number, received
   // string") — StorySlide.id is a string, so passing it through unconverted
   // made every story-reply send fail with a 400 the caller never surfaced,

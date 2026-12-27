@@ -15,7 +15,7 @@ import {
   setDisappearingForConversation,
   setDisappearingGlobal,
 } from '../services/chatPrefs';
-import { patchConversationDisappearing } from '../services/userSettingsService';
+import { saveServerTimer } from '../services/userSettingsService';
 import { useAppSelector } from '../hooks/redux';
 import { selectAuthToken, selectHopenityProfile } from '../redux/features/auth/authSlice';
 import {
@@ -23,8 +23,10 @@ import {
   buildTimerText,
   DISAPPEARING_CHANGED_EVENT,
   readChatTimer,
+  timerKey,
 } from '../services/disappearing';
 import { sealTextForChat } from '../services/e2ee/sealForChat';
+import { cachePlaintext } from '../services/e2ee/sessionStore';
 import { sendHopenityChatMessageResult } from '../services/chatService';
 import { Toast } from '../components/Toast';
 
@@ -48,7 +50,7 @@ const DisappearingMessagesScreen: React.FC<Props> = ({ navigation, route }) => {
   const [saving, setSaving] = useState(false);
   const [selected, setSelected] = useState(() => {
     // The timer both phones agreed on wins over this phone's older setting.
-    const synced = conversationId ? readChatTimer(conversationId) : null;
+    const synced = conversationId ? readChatTimer(timerKey(conversationId, useV2)) : null;
     const ttl = synced ? synced.seconds : initialDisappearingTtlSec(conversationId);
     return OPTIONS.find(o => o.seconds === ttl)?.id ?? 'off';
   });
@@ -90,20 +92,22 @@ const DisappearingMessagesScreen: React.FC<Props> = ({ navigation, route }) => {
         peerUserId: peerUserId ?? null,
         plain,
       });
-      const res = wire == null ? null : await sendHopenityChatMessageResult(conversationId, wire, token, null, useV2);
+      const res = wire == null ? null : await sendHopenityChatMessageResult(conversationId, wire, token, null, useV2, null, null, null, { stays: true });
       if (!res?.message) {
         setSelected(previous);
         Toast.error(res?.refusal?.message || "Couldn't change the timer. Check your connection and try again.");
         return;
       }
       const sentAt = res.message.createdAt ? new Date(res.message.createdAt).getTime() : Date.now();
-      applyTimerMessage(conversationId, sec, sentAt);
+      // Sealed for the other phones only: this one keeps its own copy.
+      if (res.message.id != null && wire !== plain) cachePlaintext(String(res.message.id), plain, { chat: String(conversationId) });
+      applyTimerMessage(timerKey(conversationId, useV2), sec, sentAt);
       // The synced timer replaces this phone's old per-chat setting.
       setDisappearingForConversation(conversationId, 0);
       DeviceEventEmitter.emit(DISAPPEARING_CHANGED_EVENT, conversationId);
       // Keep the server's copy of the setting in step (v2 chats only; the
       // v1 route does not exist and v1/v2 ids collide).
-      if (useV2) void patchConversationDisappearing(conversationId, sec, token, res.message.id);
+      if (useV2) saveServerTimer(conversationId, { seconds: sec, messageId: res.message.id, since: sentAt }, token);
     } catch {
       setSelected(previous);
       Toast.error("Couldn't change the timer. Check your connection and try again.");

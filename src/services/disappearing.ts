@@ -11,14 +11,23 @@
  * A timer applies only to messages sent AFTER it was set (`since`), as the
  * settings screen promises, and a message keeps the timer it was sent under:
  * changing or turning off the timer does not bring earlier ones back. The phones
- * hide them; the server also deletes messages in newer (v2) chats, but not in
- * older ones — the copy in the app must not claim more than that.
+ * hide them, and forget their text (e2ee/archive.ts). The server deletes them too:
+ * in newer (v2) chats by the chat's own setting, in older (v1) chats by the time
+ * the sending app gives with each message. Messages sent to an older chat by an
+ * app that predates this are only hidden.
+ *
+ * Chats are named "v1:<id>" or "v2:<id>" here (`timerKey`): their ids collide.
  */
 import { createMMKV, type MMKV } from 'react-native-mmkv';
 
 /** Invisible separator + stopwatch: typed text cannot match by accident. */
 export const TIMER_MARKER = '\u2063⏱ ';
 const PREFIX = `${TIMER_MARKER}Disappearing messages: `;
+
+export const timerKey = (chatId: string | number | null | undefined, v2: boolean): string =>
+  chatId == null || chatId === '' ? '' : `${v2 ? 'v2' : 'v1'}:${chatId}`;
+/** What versions before `timerKey` stored: nobody can say which of the two chats it was. */
+const oldKey = (key: string) => key.replace(/^v[12]:/, '');
 
 /** Emitted with the chat id when a chat's timer changes on this device. */
 export const DISAPPEARING_CHANGED_EVENT = 'hopechat:disappearing_changed';
@@ -84,7 +93,10 @@ export function __setDisappearingStoreForTests(s: MMKV | null): void {
 
 /** The synced timer of a chat (from the newest timer message seen), or null if none. */
 export function readChatTimer(chatId: string | null | undefined): ChatTimer | null {
-  if (!chatId) return null;
+  return chatId ? readOwnTimer(chatId) ?? (oldKey(chatId) !== chatId ? readOwnTimer(oldKey(chatId)) : null) : null;
+}
+/** Only what a timer message in this very chat said. Deleting anything needs this one. */
+export function readOwnTimer(chatId: string): ChatTimer | null {
   try {
     const raw = store().getString(`t:${chatId}`);
     if (!raw) return null;
@@ -103,8 +115,52 @@ function readTimerHistory(chatId: string): TimerChange[] {
   } catch {
     /* fall back to the current timer */
   }
-  const cur = readChatTimer(chatId);
+  const cur = readOwnTimer(chatId);
   return cur ? [cur] : [];
+}
+
+/** The old, unnamed setting holds this very timer message: it was this chat's, so it moves over with its history. */
+function claimOldTimer(chatId: string, sentAt: number): void {
+  const old = oldKey(chatId);
+  if (old === chatId || readOwnTimer(chatId)) return;
+  const history = readTimerHistory(old);
+  if (!history.some(h => h.since === sentAt)) return;
+  store().set(`h:${chatId}`, JSON.stringify(history));
+  store().set(`t:${chatId}`, JSON.stringify(history[history.length - 1]));
+  store().remove(`h:${old}`);
+  store().remove(`t:${old}`);
+  savedListener?.(chatId);
+}
+
+// ── In the backup, so a new phone hides what has disappeared from the first moment ──
+
+let savedListener: ((chatId: string) => void) | null = null;
+export function onTimerSaved(listener: ((chatId: string) => void) | null): void {
+  savedListener = listener;
+}
+export function allTimerKeys(): string[] {
+  try {
+    return store().getAllKeys().filter(k => /^h:v[12]:/.test(k)).map(k => k.slice(2));
+  } catch {
+    return [];
+  }
+}
+export function readTimerBackup(chatId: string): string | null {
+  const history = readTimerHistory(chatId);
+  return history.length ? JSON.stringify(history) : null;
+}
+/** Another person signs in on this phone. */
+export function clearTimers(): void {
+  store().clearAll();
+}
+export function restoreTimerBackup(chatId: string, text: string): void {
+  try {
+    for (const h of JSON.parse(text) as TimerChange[]) {
+      if (typeof h?.seconds === 'number' && typeof h?.since === 'number') applyTimerMessage(chatId, h.seconds, h.since);
+    }
+  } catch {
+    /* the chat's own timer messages say it again */
+  }
 }
 
 /**
@@ -115,13 +171,15 @@ function readTimerHistory(chatId: string): TimerChange[] {
  */
 export function applyTimerMessage(chatId: string, seconds: number, sentAt: number): boolean {
   if (!chatId || !Number.isFinite(sentAt)) return false;
-  const cur = readChatTimer(chatId);
+  claimOldTimer(chatId, sentAt);
+  const cur = readOwnTimer(chatId);
   const next = { seconds: Math.max(0, seconds), since: sentAt };
   try {
     const history = readTimerHistory(chatId);
     if (!history.some(h => h.since === sentAt)) {
       const all = [...history, next].sort((a, b) => a.since - b.since).slice(-MAX_HISTORY);
       store().set(`h:${chatId}`, JSON.stringify(all));
+      savedListener?.(chatId);
     }
     if (cur && cur.since >= sentAt) return false;
     store().set(`t:${chatId}`, JSON.stringify(next));
@@ -143,7 +201,8 @@ export function effectiveTimer(
 ): ChatTimer | null {
   const synced = readChatTimer(chatId);
   if (synced) {
-    const history = readTimerHistory(String(chatId));
+    const own = readOwnTimer(String(chatId));
+    const history = readTimerHistory(own ? String(chatId) : oldKey(String(chatId)));
     if (!history.some(h => h.seconds > 0)) return null;
     return history.length > 1 ? { ...synced, history } : synced;
   }
@@ -157,6 +216,12 @@ function lifetimeOf(sentAt: number, timer: ChatTimer): number {
     if (sentAt >= changes[i]!.since) return Math.max(0, changes[i]!.seconds);
   }
   return 0; // sent before the first timer
+}
+
+/** When a message sent at `sentAt` disappears, or null when it stays. */
+export function goneAt(sentAt: number, timer: ChatTimer | null): number | null {
+  const seconds = timer && Number.isFinite(sentAt) ? lifetimeOf(sentAt, timer) : 0;
+  return seconds > 0 ? sentAt + seconds * 1000 : null;
 }
 
 /** Whether a message sent at `sentAt` has disappeared under `timer`. */

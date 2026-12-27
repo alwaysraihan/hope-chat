@@ -218,7 +218,7 @@ export async function sendNotificationReply(
         ? { ok: false, reason: 'refused', message: refusal.message }
         : { ok: false, reason: 'network' };
     }
-    if (message.id != null && wire !== plain) cachePlaintext(String(message.id), plain);
+    if (message.id != null && wire !== plain) cachePlaintext(String(message.id), plain, { chat: String(target.chatId) });
   } catch {
     return { ok: false, reason: 'network' };
   }

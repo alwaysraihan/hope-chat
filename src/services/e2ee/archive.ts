@@ -4,6 +4,9 @@
  *   history key   32 random bytes, made on the person's first phone
  *   pieces        decrypted messages, sealed with that key, uploaded about 30 KB at a time
  *
+ * Inside a piece: "<id>": text, "@<id>": the chat it belongs to, "~t:<chat>": that chat's disappearing timers. Older app
+ * versions keep the last two as texts nobody asks for, and still find every message under its id.
+ *
  * A new phone gets the history key in one of two ways:
  *   - iCloud Keychain, by itself (Apple cannot read it either);
  *   - the passphrase or recovery code (masterKey.ts), on any phone.
@@ -20,7 +23,8 @@ import { API_BASE_URL } from '../../config/env';
 import { b64, unb64 } from './identity';
 import { fetchVault, vaultKeyId } from './masterKey';
 import { openSecureStore } from './secureStore';
-import { allPlaintextIds, forgetPlaintextListener, onPlaintextSaved, readPlaintext, restorePlaintext } from './sessionStore';
+import { allTimerKeys, onTimerSaved, readTimerBackup, restoreTimerBackup } from '../disappearing';
+import { allPlaintextIds, cachePlaintext, forgetPlaintext, forgetPlaintextListener, onPlaintextSaved, plaintextOwner, readPlaintext, restorePlaintext } from './sessionStore';
 
 /** Messages were restored: chats showing "can't read" text should read them again. */
 export const HISTORY_RESTORED_EVENT = 'e2ee:history-restored';
@@ -50,6 +54,8 @@ let starting: Promise<void> | null = null;
 let syncTimer: ReturnType<typeof setTimeout> | null = null;
 let syncing: Promise<boolean> | null = null;
 let lastCatchUp = 0;
+/** From the server's last answer: a phone with a wrong clock must not delete messages early. */
+let serverTime = 0;
 const listeners = new Set<() => void>();
 
 export const historyState = (): HistoryState | null => state;
@@ -91,6 +97,8 @@ type Page = { parts: { partId: string; blob: string }[]; cursor: string | null; 
 async function fetchPage(since: string): Promise<Page | null> {
   try {
     const res = await fetch(`${API_BASE_URL}/api/v1/e2ee/backup/parts?since=${encodeURIComponent(since)}`, { headers: auth() });
+    const at = Date.parse(res.headers?.get?.('date') ?? '');
+    if (at > 0) serverTime = at;
     return res.ok ? ((await res.json())?.responseObject as Page) ?? null : null;
   } catch {
     return null;
@@ -119,17 +127,51 @@ export function openPiece(key: Uint8Array, partId: string, blob: string): Record
 
 /** Remember every message saved from now on, also while the history key is still missing. */
 function watch(): void {
-  onPlaintextSaved(id => {
+  const mark = (id: string) => {
     try {
       store().set(`new:${user}:${id}`, '1');
     } catch {
       return;
     }
     scheduleSync();
-  });
+  };
+  onPlaintextSaved(mark);
+  onTimerSaved(key => mark(`${TIMER}${key}`));
 }
 function markEverything(): void {
   for (const id of allPlaintextIds()) store().set(`new:${user}:${id}`, '1');
+  for (const key of allTimerKeys()) store().set(`new:${user}:${TIMER}${key}`, '1');
+}
+const TIMER = '~t:';
+/** What a piece says under this id. */
+const textOf = (id: string): string | null => (id.startsWith(TIMER) ? readTimerBackup(id.slice(TIMER.length)) : readPlaintext(id));
+
+// ── Another person signs in on this phone ───────────────────────────────────
+
+/** Whose history key this phone holds, for phones from before `accountChange` kept a note. Null when it is `me` (any of these names) or nobody. */
+export function historyOwner(me: string[]): string | null {
+  const owners = store().getAllKeys().filter(k => k.startsWith('key:')).map(k => k.slice(4)).filter(Boolean);
+  return owners.length === 0 || owners.some(o => me.includes(o)) ? null : owners[0]!;
+}
+const aside = (): MMKV => openSecureStore('hopechat-e2ee-aside-v1');
+/** Messages of `who` that are in no backup yet stay on the phone, locked away, until that person signs in here again. */
+export function putAsideUnsaved(who: string): void {
+  const mark = `new:${who}:`;
+  for (const k of store().getAllKeys()) {
+    if (!k.startsWith(mark)) continue;
+    const id = k.slice(mark.length);
+    const text = readPlaintext(id);
+    if (text != null) aside().set(`${who}:${id}`, JSON.stringify([text, plaintextOwner(id)]));
+  }
+}
+function takeBackUnsaved(): void {
+  const mark = `${user}:`;
+  for (const k of aside().getAllKeys()) {
+    if (!k.startsWith(mark)) continue;
+    const [text, chat] = JSON.parse(aside().getString(k) ?? '[]') as [string?, string?];
+    if (text) cachePlaintext(k.slice(mark.length), text, { chat: chat || undefined });
+    aside().remove(k);
+  }
 }
 
 function adopt(key: Uint8Array): void {
@@ -141,6 +183,12 @@ function adopt(key: Uint8Array): void {
   markEverything(); // what this phone already reads belongs in this history too
 }
 
+/** Null until the server said whether this person has history or a password already: nothing may be set up before that. */
+export async function knownHistoryState(apiToken: string, userId: string): Promise<HistoryState | null> {
+  await startHistory(apiToken, userId);
+  return state;
+}
+
 /** On sign-in and whenever the app comes to the front. Cheap when nothing changed. */
 export function startHistory(apiToken: string, userId: string): Promise<void> {
   if (!apiToken || !userId || userId === 'me') return Promise.resolve();
@@ -148,6 +196,15 @@ export function startHistory(apiToken: string, userId: string): Promise<void> {
     user = userId;
     state = null;
     watch();
+    try {
+      takeBackUnsaved();
+      if (store().getString(`index:${userId}`) !== '1') {
+        store().remove(`cursor:${userId}`); // read the pieces once more, to learn which messages are in which
+        store().set(`index:${userId}`, '1');
+      }
+    } catch {
+      /* next time */
+    }
   }
   token = apiToken;
   starting ??= begin()
@@ -213,11 +270,12 @@ async function restore(): Promise<number> {
     }
     for (const p of page.parts) {
       const messages = openPiece(key, p.partId, p.blob);
+      if (messages) noteContents(p.partId, messages, store().getString(`piece:${who}`)?.includes(`"${p.partId}"`) ?? false);
       for (const [id, text] of Object.entries(messages ?? {})) {
-        if (typeof text === 'string' && readPlaintext(id) == null) {
-          restorePlaintext(id, text);
-          added += 1;
-        }
+        if (typeof text !== 'string' || id[0] === '@') continue;
+        if (id.startsWith(TIMER)) restoreTimerBackup(id.slice(TIMER.length), text);
+        else if (isDead(id, messages![`@${id}`])) store().set(`clean:${who}`, '1');
+        else if (id[0] !== '~' && restorePlaintext(id, text, messages![`@${id}`])) added += 1;
       }
       await new Promise<void>(r => setTimeout(() => r(), 0)); // keep the screen responsive
     }
@@ -235,6 +293,95 @@ export function catchUpHistory(): void {
   // The other phone saves a few seconds after it reads.
   setTimeout(() => void restore(), 1_000);
   setTimeout(() => void restore(), SYNC_DELAY_MS + 4_000);
+}
+
+// ── Messages that disappeared ───────────────────────────────────────────────
+
+/** Which messages a piece holds, and of which chats. `own`: this phone made it. `full`: no phone adds to it any more. */
+type Contents = { ids: string[]; chats: Record<string, string>; own: boolean; full: boolean };
+/** One name for a message on every phone, whichever id its text got here. */
+const nameOf = (id: string, chat: string | null | undefined) => (chat && !id.includes('/') ? `${chat}/${id}` : id);
+const isDead = (id: string, chat: string | null | undefined) => store().getString(`dead:${user}:${nameOf(id, chat)}`) != null;
+function noteContents(partId: string, messages: Record<string, string>, own: boolean): void {
+  const ids = Object.keys(messages).filter(id => id[0] !== '@');
+  const size = ids.reduce((n, id) => n + messages[id]!.length + id.length + 8, 0);
+  const chats: Record<string, string> = {};
+  for (const id of ids) if (messages[`@${id}`]) chats[id] = messages[`@${id}`]!;
+  const before = JSON.parse(store().getString(`in:${user}:${partId}`) ?? 'null') as Contents | null;
+  store().set(`in:${user}:${partId}`, JSON.stringify({ ids, chats, own: own || !!before?.own, full: !!before?.full || size >= PIECE_CHARS } satisfies Contents));
+}
+
+/** This message is gone from its chat at `at`: then its text must also leave this phone and the backup. */
+export function forgetAt(chat: string, messageId: string, at: number): void {
+  if (!user || !chat || !messageId) return;
+  try {
+    const key = `gone:${user}:${chat}/${messageId}`;
+    if (store().getString(key) !== String(at) && textsOf(chat, messageId).length > 0) store().set(key, String(at));
+  } catch {
+    /* noted again when the chat is opened */
+  }
+}
+/** A message's text and its file links are saved side by side: "<id>", "<id>:remote", "<id>#<edit>". */
+function textsOf(chat: string, messageId: string, all?: string[]): string[] {
+  if (!all) return [messageId, `${messageId}:remote`, `${messageId}:url`].filter(id => readPlaintext(id, chat) != null);
+  return all.filter(id => {
+    const own = id.startsWith(`${chat}/`) ? id.slice(chat.length + 1) : plaintextOwner(id) === chat ? id : '';
+    return own.split(/[:#]/)[0] === messageId;
+  });
+}
+
+async function forgetDue(key: Uint8Array | null): Promise<void> {
+  const who = user;
+  const mark = `gone:${who}:`;
+  const due = serverTime > 0 ? store().getAllKeys().filter(k => k.startsWith(mark) && Number(store().getString(k)) <= serverTime) : [];
+  if (due.length > 0) {
+    const all = allPlaintextIds();
+    for (const k of due) {
+      const [chat, messageId] = k.slice(mark.length).split('/') as [string, string];
+      const ids = textsOf(chat, messageId, all);
+      for (const id of ids) {
+        store().set(`dead:${who}:${nameOf(id, plaintextOwner(id))}`, '1'); // an old piece must not bring it back
+        store().remove(`new:${who}:${id}`);
+      }
+      forgetPlaintext(ids);
+      store().set(`clean:${who}`, '1');
+      store().remove(k);
+    }
+  }
+  if (!key || !canSave() || store().getString(`clean:${who}`) == null) return;
+  // Send the pieces it was in again without it. A piece another phone may still be adding to is left to that phone, and
+  // one with a message this phone cannot read is left whole: nothing else may get lost here.
+  const inMark = `in:${who}:`;
+  for (const k of store().getAllKeys().filter(n => n.startsWith(inMark))) {
+    const piece = JSON.parse(store().getString(k) ?? 'null') as Contents | null;
+    const dead = piece?.ids.filter(id => isDead(id, piece.chats[id])) ?? [];
+    if (!piece || dead.length === 0 || !(piece.own || piece.full)) continue;
+    const kept = piece.ids.filter(id => !dead.includes(id));
+    const messages = withChats(kept, piece.chats);
+    if (kept.some(id => messages[id] == null)) continue;
+    const partId = k.slice(inMark.length);
+    if (!(await sendPiece(key, partId, messages)) || user !== who) return;
+    store().set(k, JSON.stringify({ ...piece, ids: kept }));
+  }
+  store().remove(`clean:${who}`);
+}
+
+function withChats(ids: string[], chats: Record<string, string> = {}): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const id of ids) {
+    const chat = id[0] === '~' ? null : chats[id] ?? plaintextOwner(id);
+    const text = chat ? readPlaintext(id, chat) : textOf(id);
+    if (text == null) continue;
+    out[id] = text;
+    if (chat) out[`@${id}`] = chat;
+  }
+  return out;
+}
+async function sendPiece(key: Uint8Array, partId: string, messages: Record<string, string>): Promise<boolean> {
+  const res = await fetch(`${API_BASE_URL}/api/v1/e2ee/backup/parts/${partId}`, {
+    method: 'PUT', headers: auth(), body: JSON.stringify({ blob: sealPiece(key, partId, messages) }),
+  });
+  return res.ok;
 }
 
 // ── Save ────────────────────────────────────────────────────────────────────
@@ -255,6 +402,7 @@ export function syncNow(): Promise<boolean> {
 
 async function upload(): Promise<boolean> {
   const key = historyKey();
+  await forgetDue(key);
   if (!key || !canSave()) return false;
   const who = user;
   const mark = `new:${who}:`;
@@ -262,12 +410,12 @@ async function upload(): Promise<boolean> {
   // The open piece is sent again with more in it until it is full; then a new one begins.
   let piece: { id: string; ids: string[] } = JSON.parse(store().getString(`piece:${who}`) ?? 'null') ?? newPiece();
   while (waiting.length > 0) {
-    const messages: Record<string, string> = {};
+    const ids = new Set<string>();
     let size = 0;
     const put = (id: string) => {
-      const text = readPlaintext(id);
+      const text = textOf(id);
       if (text == null) return;
-      messages[id] = text;
+      ids.add(id);
       size += text.length + id.length + 8;
     };
     piece.ids.forEach(put);
@@ -277,13 +425,12 @@ async function upload(): Promise<boolean> {
       batch.push(id);
       if (!piece.ids.includes(id)) put(id);
     }
-    const res = await fetch(`${API_BASE_URL}/api/v1/e2ee/backup/parts/${piece.id}`, {
-      method: 'PUT', headers: auth(), body: JSON.stringify({ blob: sealPiece(key, piece.id, messages) }),
-    });
-    if (!res.ok || user !== who) return false;
+    const messages = withChats([...ids]);
+    if (!(await sendPiece(key, piece.id, messages)) || user !== who) return false;
+    noteContents(piece.id, messages, true);
     for (const id of batch) store().remove(mark + id);
     waiting = waiting.slice(batch.length);
-    piece = size >= PIECE_CHARS ? newPiece() : { id: piece.id, ids: Object.keys(messages) };
+    piece = size >= PIECE_CHARS ? newPiece() : { id: piece.id, ids: [...ids] };
     store().set(`piece:${who}`, JSON.stringify(piece));
     await new Promise<void>(r => setTimeout(() => r(), 0));
   }
@@ -307,10 +454,12 @@ export function clearHistory(): void {
   if (syncTimer) clearTimeout(syncTimer);
   syncTimer = null;
   forgetPlaintextListener();
+  onTimerSaved(null);
   user = '';
   token = '';
   state = null;
   lastCatchUp = 0;
+  serverTime = 0;
   try {
     store().clearAll();
   } catch {

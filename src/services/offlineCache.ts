@@ -67,8 +67,12 @@ export function writeChatDirectoryCache(
 
 export function readThreadMessagesCache(
   conversationId: string,
+  /** The caller's kind of chat. An older and a newer chat can have the same id: the other one's page is not shown. */
+  v2?: boolean,
 ): ExtendedMessage[] | null {
   if (!conversationId) return null;
+  const kind = storage().getString(`${threadPage1Key(conversationId)}:kind`);
+  if (v2 != null && kind && kind !== (v2 ? 'v2' : 'v1')) return null;
   const raw = storage().getString(threadPage1Key(conversationId));
   if (!raw) return null;
   try {
@@ -91,6 +95,7 @@ export function clearThreadMessagesCache(conversationId: string): void {
 export function writeThreadMessagesCache(
   conversationId: string,
   messagesAsc: ExtendedMessage[],
+  v2?: boolean,
 ): void {
   if (!conversationId) return;
   try {
@@ -98,6 +103,7 @@ export function writeThreadMessagesCache(
       v instanceof Date ? v.toISOString() : v,
     );
     storage().set(threadPage1Key(conversationId), payload);
+    if (v2 != null) storage().set(`${threadPage1Key(conversationId)}:kind`, v2 ? 'v2' : 'v1');
   } catch (e) {
     console.warn('[offlineCache] writeThreadMessagesCache', e);
   }
