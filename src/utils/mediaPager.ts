@@ -2,7 +2,7 @@
 
 /**
  * Where a sideways swipe ends: the index to show, or 'close' when it goes on past the first or last one.
- * `dx` is how far the page has moved (left is negative), `vx` the speed on release.
+ * `dx` is how far the finger has moved (left is negative), `vx` the speed on release.
  */
 export function settlePage(index: number, count: number, dx: number, vx: number, width: number): number | 'close' {
   'worklet';

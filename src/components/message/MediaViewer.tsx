@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, ActivityIndicator, FlatList, Modal, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { AccessibilityInfo, ActivityIndicator, FlatList, Image, Modal, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import FastImage from '@d11/react-native-fast-image';
 import LinearGradient from 'react-native-linear-gradient';
 import Video, { type VideoRef } from 'react-native-video';
@@ -17,7 +17,6 @@ import { useMediaSource } from '../../services/e2ee/encryptedMedia';
 import { useAutoDownload } from '../../services/v2/interactive';
 import { ScreenBars } from '../../ui/ScreenBars';
 import { clockText, fitInside, keepInside, pulledAway, settlePage } from '../../utils/mediaPager';
-import { ChatPhoto } from './ChatMedia';
 
 /** Black between two pages while swiping. */
 const GAP = 20;
@@ -204,10 +203,11 @@ function Viewer({ items, startId, onClose, back, onReply, onForward, onDelete }:
       .onEnd(e => {
         if (mode.value === 1) {
           const at = Math.round(-target.value / step);
-          const to = settlePage(at, count, offset.value - target.value, e.velocityX, width);
+          // The finger's own way decides: swiping quickly, the last page is still sliding in when the next swipe ends.
+          const to = settlePage(at, count, e.translationX, e.velocityX, width);
           mode.value = 0;
           if (to === 'close') {
-            offset.value = withTiming(target.value + Math.sign(offset.value - target.value) * step, { duration: 200 });
+            offset.value = withTiming(target.value + Math.sign(e.translationX) * step, { duration: 200 });
             runOnJS(leave)();
             return;
           }
@@ -310,8 +310,10 @@ function Viewer({ items, startId, onClose, back, onReply, onForward, onDelete }:
           onAccessibilityAction={e => show(index + (e.nativeEvent.actionName === 'increment' ? 1 : -1))}
         >
           <Animated.View style={[s.fill, strip]}>
-            {items.map((it, i) =>
-              Math.abs(i - index) > 1 ? null : (
+            {/* Only the open one and its neighbours exist, however many the chat has. */}
+            {items.slice(Math.max(0, index - 1), index + 2).map((it, k) => {
+              const i = Math.max(0, index - 1) + k;
+              return (
                 <View key={it.id} style={[s.page, { left: i * step, width, height }]}>
                   <Animated.View style={[s.fill, i === index ? zoomed : null]}>
                     {it.type === 'image' ? (
@@ -321,8 +323,8 @@ function Viewer({ items, startId, onClose, back, onReply, onForward, onDelete }:
                     )}
                   </Animated.View>
                 </View>
-              ),
-            )}
+              );
+            })}
           </Animated.View>
         </Animated.View>
       </GestureDetector>
@@ -496,14 +498,28 @@ function Scrubber({ time, length, onSeek, label }: { time: SharedValue<number>; 
   );
 }
 
+/** A tiny picture. A file on this phone is read at that size; a full-size copy of each would fill the memory. */
+function SmallPhoto({ link }: { link: string }) {
+  const source = useMediaSource(link);
+  if (source.status !== 'ready') return null;
+  return source.uri.startsWith('file:')
+    ? <Image source={{ uri: source.uri }} style={s.small} resizeMode="cover" resizeMethod="resize" />
+    : <FastImage source={{ uri: source.uri }} style={FULL} resizeMode={FastImage.resizeMode.cover} />;
+}
+
 /** Small pictures of everything in the chat; the open one is always in the middle. */
 const Thumbs = React.memo(function Thumbs({ items, index, width, load, onPick, t }: { items: ViewerItem[]; index: number; width: number; load: boolean; onPick: (i: number) => void; t: Copy }) {
   const list = useRef<FlatList<ViewerItem>>(null);
-  const first = useRef(true);
+  const placed = useRef(false);
   useEffect(() => {
-    list.current?.scrollToOffset({ offset: index * THUMB_STEP, animated: !first.current });
-    first.current = false;
+    if (placed.current) list.current?.scrollToOffset({ offset: index * THUMB_STEP, animated: true });
   }, [index]);
+  // The list opens with the picture at the left edge; put it in the middle as soon as there is something to scroll.
+  const place = () => {
+    if (placed.current) return;
+    placed.current = true;
+    requestAnimationFrame(() => list.current?.scrollToOffset({ offset: index * THUMB_STEP, animated: false }));
+  };
   return (
     <FlatList
       ref={list}
@@ -515,6 +531,12 @@ const Thumbs = React.memo(function Thumbs({ items, index, width, load, onPick, t
       style={s.thumbs}
       contentContainerStyle={{ paddingHorizontal: (width - THUMB_STEP) / 2 }}
       initialScrollIndex={index}
+      onContentSizeChange={place}
+      // About one screen of pictures on each side, no more.
+      windowSize={3}
+      initialNumToRender={12}
+      maxToRenderPerBatch={6}
+      removeClippedSubviews
       getItemLayout={(_d, i) => ({ length: THUMB_STEP, offset: (width - THUMB_STEP) / 2 + i * THUMB_STEP, index: i })}
       renderItem={({ item, index: i }) => {
         const picture = item.type === 'image' ? item.url : item.thumbnail;
@@ -528,7 +550,7 @@ const Thumbs = React.memo(function Thumbs({ items, index, width, load, onPick, t
           >
             <View style={[s.thumb, i === index ? s.thumbOn : s.thumbOff]}>
               {/* Data saver on: only what was opened gets a picture, nothing is fetched for the strip. */}
-              {picture && (load || i === index) ? <ChatPhoto link={picture} style={s.fill} compact /> : null}
+              {picture && (load || i === index) ? <SmallPhoto link={picture} /> : null}
               {item.type === 'video' ? <View style={[StyleSheet.absoluteFill, s.center]}><Play size={13} color="#FFFFFF" fill="#FFFFFF" /></View> : null}
             </View>
           </Pressable>
@@ -560,6 +582,7 @@ const SHADOW = { textShadowColor: 'rgba(0,0,0,0.55)', textShadowRadius: 5, textS
 
 const s = StyleSheet.create({
   fill: { flex: 1 },
+  small: { width: '100%', height: '100%' },
   black: { backgroundColor: '#000000' },
   center: { alignItems: 'center', justifyContent: 'center' },
   page: { position: 'absolute', top: 0 },

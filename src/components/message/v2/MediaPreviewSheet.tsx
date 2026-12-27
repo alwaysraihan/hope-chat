@@ -31,6 +31,9 @@ import {
 } from '../../../services/media/mediaEdit';
 import { Toast } from '../../Toast';
 
+/** A small picture and the space after it. */
+const THUMB_STEP = 60;
+
 export type PickedMedia = { uri: string; type: 'image' | 'video' };
 
 type Props = {
@@ -50,6 +53,7 @@ export default function MediaPreviewSheet({ items, onCancel, onSend }: Props) {
   const [index, setIndex] = useState(0);
   const [caption, setCaption] = useState('');
   const pager = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const strip = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const sent = useRef(false);
   // One editor at a time: a second tap while one opens would stack them.
   const [editing, setEditing] = useState(false);
@@ -61,6 +65,14 @@ export default function MediaPreviewSheet({ items, onCancel, onSend }: Props) {
     setIndex(0);
     setCaption('');
   }, [items]);
+
+  // The small picture of the one on screen stays in the middle.
+  useEffect(() => {
+    strip.current?.scrollTo({
+      x: Math.max(0, 12 + index * THUMB_STEP - (width - THUMB_STEP) / 2),
+      animated: true,
+    });
+  }, [index, width]);
 
   if (!items) return null;
   const current = Math.min(index, list.length - 1);
@@ -202,9 +214,11 @@ export default function MediaPreviewSheet({ items, onCancel, onSend }: Props) {
           >
             {list.map((m, i) => (
               <View key={m.uri} style={{ width, flex: 1 }}>
-                {m.type === 'image' ? (
+                {/* Full size only for this one and its neighbours: ten at once can run a phone out of memory. */}
+                {Math.abs(i - current) > 1 ? null : m.type === 'image' ? (
                   <Image
                     source={{ uri: m.uri }}
+                    resizeMethod="resize"
                     style={s.fill}
                     resizeMode="contain"
                     accessibilityLabel={`Photo ${i + 1}`}
@@ -224,7 +238,9 @@ export default function MediaPreviewSheet({ items, onCancel, onSend }: Props) {
 
           {list.length > 1 ? (
             <ScrollView
+              ref={strip}
               horizontal
+              showsHorizontalScrollIndicator={false}
               style={s.strip}
               contentContainerStyle={s.stripContent}
               keyboardShouldPersistTaps="handled"
@@ -239,7 +255,11 @@ export default function MediaPreviewSheet({ items, onCancel, onSend }: Props) {
                   style={[s.thumb, i === current && s.thumbActive]}
                 >
                   {m.type === 'image' ? (
-                    <Image source={{ uri: m.uri }} style={s.fill} />
+                    <Image
+                      source={{ uri: m.uri }}
+                      style={s.fill}
+                      resizeMethod="resize"
+                    />
                   ) : (
                     <Play size={20} color="#fff" />
                   )}
