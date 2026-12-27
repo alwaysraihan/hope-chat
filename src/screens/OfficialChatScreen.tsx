@@ -7,7 +7,7 @@ import { useColors } from '../context/ThemeContext';
 import { IconButton, NavHeader, type } from '../ui';
 import { OfficialAvatar, OfficialBadge } from '../components/official/OfficialAvatar';
 import { clearChatNotification } from '../services/notifications/messageNotification';
-import MediaPreviewModal from '../components/message/ImagePreviewModal';
+import MediaViewer from '../components/message/MediaViewer';
 import { officialTarget } from '../services/v2/officialLinks';
 import { setPendingPeerLink } from '../services/peerDeepLink';
 import { Toast } from '../components/Toast';
@@ -109,7 +109,7 @@ export default function OfficialChatScreen() {
           );
         })}
       </ScrollView>
-      <MediaPreviewModal visible={!!media} mediaUrl={media?.url ?? null} mediaType={media?.type} onClose={() => setMedia(null)} />
+      <MediaViewer items={media ? [{ id: media.url, url: media.url, type: media.type, title: account.name }] : []} startId={media?.url ?? null} onClose={() => setMedia(null)} />
       <View
         style={{
           flexDirection: 'row',

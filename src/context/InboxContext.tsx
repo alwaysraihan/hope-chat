@@ -172,6 +172,8 @@ import { acceptRelayedEffect, effectForText } from '../services/wordEffectMatch'
 import { CHAT_SCREEN_WIDTH } from '../data/chatTemplates';
 
 import { Dialog } from '../components/AppDialog';
+import MediaViewer from '../components/message/MediaViewer';
+import { chatMediaItems } from '../services/chatMediaItems';
 import MediaPreviewSheet, { type PickedMedia } from '../components/message/v2/MediaPreviewSheet';
 import DocumentPreviewSheet from '../components/message/v2/DocumentPreviewSheet';
 import { pickDocument, type PickedDocument } from '../services/v2/documents';
@@ -349,6 +351,8 @@ export type InboxRowActions = Pick<
   isOldChat: boolean;
   peerAvatarUrl: string | null;
   peerName: string;
+  /** Opens this message's photo or video full screen, with the chat's others beside it. */
+  openMedia: (messageId: string) => void;
 };
 
 const InboxRowActionsContext = createContext<InboxRowActions | null>(null);
@@ -3733,8 +3737,21 @@ function isVideoAsset(asset: {
 
   const latestValueRef = useRef(value);
   latestValueRef.current = value;
+  // One viewer for the whole chat. Its list follows the chat, so a deleted photo leaves it at once.
+  const [openedMedia, setOpenedMedia] = useState<string | null>(null);
+  const closeMedia = useCallback(() => setOpenedMedia(null), []);
+  const viewerItems = useMemo(
+    () => (openedMedia ? chatMediaItems(allMessages, String(localUserIdStr ?? ''), getAppLanguage() === 'bn' ? 'আপনি' : 'You') : []),
+    [openedMedia, allMessages, localUserIdStr],
+  );
+  const withMessage = (run: (m: IMessage) => void) => (id: string) => {
+    const m = allMessagesRef.current.find(x => String(x._id) === id);
+    if (m) run(m as IMessage);
+  };
+
   const rowActions = useMemo<InboxRowActions>(
     () => ({
+      openMedia: setOpenedMedia,
       handleReact: (...a) => latestValueRef.current.handleReact(...a),
       handleReply: (...a) => latestValueRef.current.handleReply(...a),
       handleDelete: (...a) => latestValueRef.current.handleDelete(...a),
@@ -3764,6 +3781,14 @@ function isVideoAsset(asset: {
       <InboxRowActionsContext.Provider value={rowActions}>
         {children}
       </InboxRowActionsContext.Provider>
+      <MediaViewer
+        items={viewerItems}
+        startId={openedMedia}
+        onClose={closeMedia}
+        onReply={withMessage(m => latestValueRef.current.handleReply(m))}
+        onForward={withMessage(m => latestValueRef.current.handleForward(m))}
+        onDelete={withMessage(m => latestValueRef.current.handleDelete(m))}
+      />
       <MediaPreviewSheet items={pickedMedia} onCancel={cancelPickedMedia} onSend={sendPickedMedia} />
       <DocumentPreviewSheet document={pickedDocument} onCancel={cancelPickedDocument} onSend={sendPickedDocument} />
     </InboxContext.Provider>

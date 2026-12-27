@@ -3,7 +3,7 @@ import { ActivityIndicator, Dimensions, Pressable, SectionList, StyleSheet, Text
 import { useNavigation } from '@react-navigation/native';
 import { Image as ImageIcon, Play } from 'lucide-react-native';
 import { ChatPhoto, ChatVideoStill } from '../components/message/ChatMedia';
-import MediaPreviewModal from '../components/message/ImagePreviewModal';
+import MediaViewer from '../components/message/MediaViewer';
 import { useColors } from '../hooks/useColors';
 import { useT } from '../hooks/useT';
 import { useLanguage } from '../context/LanguageContext';
@@ -28,7 +28,7 @@ const MediaFilesLinksScreen = (_props: { navigation?: any }) => {
   const [chat] = useState(() => chatFromRoutes(navigation.getParent()?.getState()?.routes ?? []));
   const ctx = useHistoryContext(chat?.chatId, chat?.useV2);
   const history = useChatHistory(ctx, isVisual, { maxPages: 5, wanted: 30 });
-  const [open, setOpen] = useState<HistoryItem['media'] | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
 
   // One section per month, rows of 3 (tight grid, 2px gutters).
   const sections: { title: string; data: HistoryItem[][] }[] = [];
@@ -83,7 +83,7 @@ const MediaFilesLinksScreen = (_props: { navigation?: any }) => {
               return (
                 <Pressable
                   key={p.id}
-                  onPress={() => setOpen(m)}
+                  onPress={() => setOpen(p.id)}
                   accessibilityRole="button"
                   accessibilityLabel={m.type === 'video' ? t.kind_video : t.kind_photo}
                   style={{ width: ITEM, height: ITEM, backgroundColor: c.surface2, alignItems: 'center', justifyContent: 'center' }}
@@ -106,10 +106,9 @@ const MediaFilesLinksScreen = (_props: { navigation?: any }) => {
         }
         ListFooterComponent={footer}
       />
-      <MediaPreviewModal
-        visible={!!open}
-        mediaUrl={open?.url ?? null}
-        mediaType={open?.type === 'video' ? 'video' : 'image'}
+      <MediaViewer
+        items={open ? history.items.flatMap(i => (i.media && i.media.type !== 'voice' ? [{ id: i.id, type: i.media.type, url: i.media.url, thumbnail: i.media.thumbnail, at: i.at }] : [])) : []}
+        startId={open}
         onClose={() => setOpen(null)}
       />
     </View>

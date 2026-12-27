@@ -36,7 +36,6 @@ import ReactorList from './ReactorList';
 import ReceiptStatus, { SeenByRow } from './ReceiptStatus';
 import SeenByList from './SeenByList';
 import { receiptIndicator } from '../../utils/receipts';
-import MediaPreviewModal from './ImagePreviewModal';
 import { copyableText } from '../../utils/copyableText';
 import { createDoubleTap } from '../../utils/composerText';
 import { messageTouched } from './trayDismiss';
@@ -155,6 +154,7 @@ export default function Reaction({
     isGroup,
     peerAvatarUrl,
     peerName,
+    openMedia,
   } = useInboxRowActions();
 
   const isRight = position === 'right';
@@ -170,8 +170,6 @@ export default function Reaction({
   const [liftedH, setLiftedH] = useState<number | null>(null);
   const [reactorListVisible, setReactorListVisible] = useState(false);
   const [pickerVisible, setPickerVisible] = useState(false);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-  const [previewType, setPreviewType] = useState<'image' | 'video'>('image');
 
   const media = currentMessage?.media;
 
@@ -341,10 +339,9 @@ export default function Reaction({
   //  Media preview
   const handleMediaPress = useCallback(() => {
     if (media?.type === 'image' || media?.type === 'video') {
-      setPreviewUrl(media.remoteUri ?? media.url ?? '');
-      setPreviewType(media.type);
+      if (!media.uploading) openMedia(String(currentMessage._id));
     }
-  }, [media]);
+  }, [media, openMedia, currentMessage._id]);
 
   /** Two quick taps on a message open its reactions, like holding it. A photo or video opens on the first tap. */
   const [doubleTap] = useState(() => createDoubleTap());
@@ -457,7 +454,7 @@ export default function Reaction({
     // Destructive action always last, in red.
     {
       id: 'delete',
-      label: isRight ? 'Unsend' : 'Delete',
+      label: 'Delete message',
       icon: <Trash2 size={19} color={colors.error} />,
       color: colors.error,
       onPress: () => closeTray(() => handleDelete(currentMessage)),
@@ -747,13 +744,6 @@ export default function Reaction({
         />
       ) : null}
 
-      {/* Media preview modal */}
-      <MediaPreviewModal
-        visible={!!previewUrl}
-        mediaUrl={previewUrl}
-        mediaType={previewType}
-        onClose={() => setPreviewUrl(null)}
-      />
     </View>
   );
 }

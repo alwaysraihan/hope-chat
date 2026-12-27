@@ -23,7 +23,6 @@ import { normalizeHopenityWireContent } from '../../services/chatMessagePreview'
 import DonationRequestBubble from './DonationRequestBubble';
 import BookingCardBubble from './BookingCardBubble';
 import StoryReplyBubble from './StoryReplyBubble';
-import MediaPreviewModal from './ImagePreviewModal';
 import { ChatPhoto, ChatVideoStill } from './ChatMedia';
 import { openEncryptedMedia, parseEncryptedMedia } from '../../services/e2ee/encryptedMedia';
 import ReplyPreview from './ReplyPreview';
@@ -321,10 +320,8 @@ const forcedMedia = new Set<string>();
 
 function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
   const { currentMessage, position, onPressReactions, isGroup, onSenderPress } = props;
-  const { handlePressReplyPreview, handleDelete, handleReply, conversationId, isOldChat, peerAvatarUrl, peerName } = useInboxRowActions();
+  const { handlePressReplyPreview, handleDelete, handleReply, conversationId, isOldChat, peerAvatarUrl, peerName, openMedia } = useInboxRowActions();
   const msg = currentMessage as ExtendedMessage;
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-  const [previewType, setPreviewType] = useState<'image' | 'video'>('image');
   // A sender photo that fails to load shows their initial, never an empty circle.
   const [avatarFailedUri, setAvatarFailedUri] = useState<string | null>(null);
   const { isDark, colors, overPicture } = useAppTheme();
@@ -343,15 +340,6 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
     if (v && forcedKey) forcedMedia.add(forcedKey);
     setMediaForcedState(v);
   }, [forcedKey]);
-  // Modals mount on first use (not per row up front) and then STAY mounted, so
-  // their close animation still plays.
-  const [previewEverOpened, setPreviewEverOpened] = useState(false);
-  const openPreview = useCallback((url: string, type: 'image' | 'video') => {
-    setPreviewEverOpened(true);
-    setPreviewType(type);
-    setPreviewUrl(url);
-  }, []);
-
   if (msg.threadIntro) {
     const introFirst =
       (msg.threadIntro.peerName ?? '').trim().split(/\s+/)[0] || 'Friend';
@@ -778,7 +766,7 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
             accessibilityRole="imagebutton"
             accessibilityLabel="Photo"
             onPress={() =>
-              !media.uploading && imageUri && openPreview(imageUri, 'image')
+              !media.uploading && imageUri && openMedia(String(msg._id))
             }
           >
             <ChatPhoto link={imageUri} style={styles.mediaBubble} />
@@ -795,16 +783,6 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
           </MediaTouchable>
           )}
         </View>
-        {previewEverOpened ? (
-
-          <MediaPreviewModal
-          visible={previewUrl !== null && previewType === 'image'}
-          mediaUrl={previewUrl}
-          mediaType="image"
-          onClose={() => setPreviewUrl(null)}
-        />
-
-        ) : null}
       </Reaction>
     );
   }
@@ -828,7 +806,7 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
           <MediaTouchable
             style={styles.mediaWrapper}
             onPress={() =>
-              !media.uploading && videoUri && openPreview(videoUri, 'video')
+              !media.uploading && videoUri && openMedia(String(msg._id))
             }
           >
             {thumbUri ? (
@@ -855,16 +833,6 @@ function ChatMessageBoxImpl(props: ChatMessageBoxProps) {
             )}
           </MediaTouchable>
           )}
-          {previewEverOpened ? (
-
-            <MediaPreviewModal
-            visible={previewUrl !== null && previewType === 'video'}
-            mediaUrl={previewUrl}
-            mediaType="video"
-            onClose={() => setPreviewUrl(null)}
-          />
-
-          ) : null}
         </View>
       </Reaction>
     );
@@ -1136,7 +1104,7 @@ const styles = themedStyles(() => StyleSheet.create({
     fontSize: 12,
     textAlign: 'center',
   },
-  mediaWrapper: { maxWidth: MAX_BUBBLE_WIDTH, marginVertical: 2 },
+  mediaWrapper: { maxWidth: MAX_BUBBLE_WIDTH, marginVertical: 2, borderRadius: 14, overflow: 'hidden' },
   senderRow: {
     flexDirection: 'row',
     alignItems: 'center',

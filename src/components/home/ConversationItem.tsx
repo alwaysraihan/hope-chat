@@ -113,7 +113,7 @@ const ConversationItem = ({
       onLongPress={onLongPress ? () => { haptic('medium'); onLongPress(); } : undefined}
       accessibilityRole="button"
       accessibilityLabel={label}
-      style={[styles.row, bold && !item.muted ? { backgroundColor: c.primaryTint } : null]}
+      style={styles.row}
     >
       {avatarNode ?? <Avatar uri={item.avatarUrl} name={item.name} size={54} online={item.isOnline === true} />}
 
