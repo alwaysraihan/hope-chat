@@ -243,6 +243,8 @@ const InboxScreenInner: React.FC<
   // hasn't accepted yet.  We restrict to 1 outgoing message before acceptance
   // to prevent spam and match the "single intro message" UX pattern.
   const isSentRequest = !!conversation.isSentRequest;
+  // Only people can be called: a page's chat, or chatting as a page, has no call buttons.
+  const pageChat = !!conversation.peerPageId || !!activePage?.id;
 
   useEffect(() => {
     setNeedsAcceptance(!!conversation.needsAcceptance);
@@ -1248,7 +1250,7 @@ const InboxScreenInner: React.FC<
         // the chat must be accepted before voice/video calls are allowed.
         // Booking callers (the person who booked) also cannot initiate calls —
         // only the callee (expert) can call when the scheduled time arrives.
-        onAudioCall={(callActionsRef.current.audio = needsAcceptance || isSentRequest || bookingClosed || callsOff ? undefined : async () => {
+        onAudioCall={(callActionsRef.current.audio = needsAcceptance || isSentRequest || bookingClosed || callsOff || pageChat ? undefined : async () => {
           if (isBlocked) {
             Toast.info("You can't call this user — you've blocked them.");
             return;
@@ -1306,7 +1308,7 @@ const InboxScreenInner: React.FC<
             isGroupCall: isGroupDispatch,
           });
         })}
-        onVideoCall={(callActionsRef.current.video = needsAcceptance || isSentRequest || bookingClosed || callsOff ? undefined : async () => {
+        onVideoCall={(callActionsRef.current.video = needsAcceptance || isSentRequest || bookingClosed || callsOff || pageChat ? undefined : async () => {
           if (isBlocked) {
             Toast.info("You can't call this user — you've blocked them.");
             return;

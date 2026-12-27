@@ -77,7 +77,7 @@ import {
   onPeerDeepLink,
   type PeerLinkPayload,
 } from '../services/peerDeepLink';
-import { getOrCreatePeerChat } from '../services/chatService';
+import { openablePeerChatId } from '../utils/openPeerChat';
 import { ordinaryChatWith } from '../services/bookingChat';
 
 import { Dialog } from '../components/AppDialog';
@@ -468,10 +468,9 @@ const HomeScreen: React.FC<Props> = ({ navigation, route }) => {
       } else if (chatId && !senderPageId && !targetPageId) {
         conversationId = chatId;
       } else {
-        const realId = token
-          ? await getOrCreatePeerChat(peerId, token, senderPageId ?? undefined, targetPageId ?? undefined)
-          : null;
-        conversationId = realId ?? peerId;
+        const realId = await openablePeerChatId({ userId: peerId, name: displayName, token, senderPageId, targetPageId });
+        if (!realId) return;
+        conversationId = realId;
         // Switch to page mode AFTER the chat is provisioned on the server so
         // the inbox reload (triggered by activePage change) can immediately
         // find the new conversation — avoids the race where reload runs before

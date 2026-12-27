@@ -433,8 +433,11 @@ const ConversationActionScreen: React.FC<Props> = ({ navigation, route }) => {
     : online ? 'Online' : isBlocked ? '' : formatLastSeenLine(peer?.lastSeenAt);
 
   const quick: QuickAction[] = [
-    { id: 'audio', label: 'Audio', icon: <Phone size={22} color={colorss.primary} />, onPress: call('audio') },
-    { id: 'video', label: 'Video', icon: <Video size={22} color={colorss.primary} />, onPress: call('video') },
+    // A page can't be called, only the people in their own chats.
+    ...(peer?.peerPageId ? [] : [
+      { id: 'audio', label: 'Audio', icon: <Phone size={22} color={colorss.primary} />, onPress: call('audio') },
+      { id: 'video', label: 'Video', icon: <Video size={22} color={colorss.primary} />, onPress: call('video') },
+    ]),
     { id: 'mute', label: muted ? 'Unmute' : 'Mute', icon: muted ? <Bell size={22} color={colorss.primary} /> : <BellOff size={22} color={colorss.primary} />, onPress: run('mute', handleMute) },
     { id: 'search', label: 'Search', icon: <Search size={22} color={colorss.primary} />, onPress: () => navigation.navigate('ChatSearch', { chatId: String(conversationId), chatName: conversationName }) },
   ];

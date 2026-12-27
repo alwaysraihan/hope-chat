@@ -10,7 +10,7 @@ import { useChats } from '../context/ChatsContext';
 import { API_BASE_URL } from '../config/env';
 import { normalizeChatUserId } from '../utils/chatUserId';
 import { resolveLiveKitRoomName } from '../utils/livekitRoomId';
-import { getOrCreatePeerChat } from '../services/chatService';
+import { openablePeerChatId } from '../utils/openPeerChat';
 import { ordinaryChatWith } from '../services/bookingChat';
 import { useFriendContacts } from '../hooks/useFriendContacts';
 
@@ -53,7 +53,7 @@ export default function NewChatScreen() {
 
   const suggested = useMemo<Person[]>(() => {
     const recent: Person[] = conversations
-      .filter(x => !x.isGroup && !x.needsAcceptance && x.peerUserId)
+      .filter(x => !x.isGroup && !x.needsAcceptance && !x.peerPageId && x.peerUserId)
       .filter((x, i, all) => all.findIndex(o => o.peerUserId === x.peerUserId) === i)
       .slice(0, 8)
       .map(x => ({ userId: String(x.peerUserId), name: x.name, avatarUrl: x.avatarUrl ?? null, sub: x.isOnline ? 'Active now' : undefined, online: x.isOnline }));
@@ -88,8 +88,9 @@ export default function NewChatScreen() {
       let conversationId: string;
       if (existing) conversationId = String(existing.id);
       else {
-        const realId = token ? await getOrCreatePeerChat(p.userId, token) : null;
-        conversationId = realId ?? p.userId;
+        const realId = await openablePeerChatId({ userId: p.userId, name: p.name, token });
+        if (!realId) return;
+        conversationId = realId;
       }
       nav.replace('Inbox', {
         conversationId,

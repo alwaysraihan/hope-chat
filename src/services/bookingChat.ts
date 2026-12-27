@@ -13,11 +13,14 @@ import type { CallBooking } from './premiumCallService';
 export const isBookingOver = (status?: string | null): boolean =>
   status === 'COMPLETED' || status === 'CANCELLED' || status === 'NO_SHOW' || status === 'CLOSED';
 
-/** The ordinary one-to-one chat with someone. Never the chat of a booking with them. */
+/**
+ * The ordinary one-to-one chat with someone. Never the chat of a booking with them, and never the chat of a page
+ * they run: that row carries their user id too, but it is the page's, and nobody can be called there.
+ */
 export function ordinaryChatWith(conversations: ConversationSummary[], userId: string | null | undefined): ConversationSummary | undefined {
   const want = normalizeChatUserId(userId);
   if (!want) return undefined;
-  return conversations.find(c => !c.isGroup && !c.bookingId && c.peerUserId != null && normalizeChatUserId(c.peerUserId) === want);
+  return conversations.find(c => !c.isGroup && !c.bookingId && !c.peerPageId && c.peerUserId != null && normalizeChatUserId(c.peerUserId) === want);
 }
 
 /** The chat id of a booking, made on first use. Null when it could not be opened. */

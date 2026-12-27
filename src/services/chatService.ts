@@ -561,16 +561,22 @@ function unwrapChatMessagesEnvelope(json: unknown): HopenityChatMessagesPage {
   return { messages: [], pagination: null };
 }
 
-/**
- * POST /api/v1/chats — get or create a 1-to-1 conversation with targetUserId.
- * Returns the real conversation ID, or null on failure.
- */
-export async function getOrCreatePeerChat(
+export type PeerChatRequest = {
+  /** The real conversation id, or null when the server refused or could not be reached. */
+  id: string | null;
+  /** Why the server refused, in words for the person. */
+  message?: string;
+  /** `BLOCKED_BY_YOU`: this person has to unblock first. */
+  reason?: string;
+};
+
+/** POST /api/v1/chats — get or create a 1-to-1 conversation with targetUserId. */
+export async function requestPeerChat(
   targetUserId: string,
   token: string,
   senderPageId?: string | null,
   targetPageId?: string | null,
-): Promise<string | null> {
+): Promise<PeerChatRequest> {
   try {
     const body: Record<string, unknown> = { targetUserId };
     if (senderPageId) body.senderPageId = senderPageId;
@@ -587,10 +593,29 @@ export async function getOrCreatePeerChat(
     });
     const json = await response.json().catch(() => null);
     const raw = json?.responseObject ?? json?.data ?? json;
+    if (!response.ok) {
+      // Only a deliberate refusal carries words meant for the person.
+      const refused = response.status === 403 || response.status === 404 || response.status === 429;
+      return { id: null, message: refused ? json?.message : undefined, reason: json?.responseObject?.reason };
+    }
     const id = raw?.id ?? raw?.chatId ?? raw?.conversation_id;
-    return id != null ? String(id) : null;
+    return { id: id != null ? String(id) : null };
   } catch {
-    return null;
+    return { id: null };
+  }
+}
+
+/** Lift your block on a person, wherever it was set. */
+export async function unblockPerson(userId: string, token: string): Promise<boolean> {
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/v1/users/unblock`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ blockedId: userId }),
+    });
+    return response.ok;
+  } catch {
+    return false;
   }
 }
 
@@ -603,7 +628,7 @@ export type PeerChatVersion = {
 };
 
 /**
- * Same as getOrCreatePeerChat but also reports which message-API generation
+ * Same as requestPeerChat but also reports which message-API generation
  * this chat is, so a caller outside InboxContext (e.g. a story reply) can
  * send the message through the endpoint that will actually be read back.
  */
@@ -637,7 +662,7 @@ export type PeerChatInfo = {
 };
 
 /**
- * Same as getOrCreatePeerChat but also returns the peer's display name and
+ * Same as requestPeerChat but also returns the peer's display name and
  * avatar extracted from the response, so callers can pass them to navigation
  * params without a separate profile lookup.
  */
