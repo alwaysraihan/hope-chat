@@ -34,7 +34,7 @@ import { Lock } from 'lucide-react-native';
 import { useShakeToReveal } from '../components/privacy/useShakeToReveal';
 import { isChatHidden, isChatInMainList, isChatLocked, isChatUnlocked, lockKeyOf, usePrivacyVersion } from '../services/v2/chatLock';
 import { useOpenChat } from '../components/privacy/useOpenChat';
-import { useSponsoredAd } from '../components/ads/useSponsoredAd';
+import { useSponsoredAds } from '../components/ads/useSponsoredAd';
 import { placeSponsored, type Ad } from '../services/v2/ads';
 import { spacing } from '../theme';
 import { useColors } from '../context/ThemeContext';
@@ -193,17 +193,24 @@ const HomeScreen: React.FC<Props> = ({ navigation, route }) => {
   /** The chat being pressed and held. */
   const [menuFor, setMenuFor] = useState<ConversationSummary | null>(null);
   const closeMenu = useCallback(() => setMenuFor(null), []);
-  const sp = useSponsoredAd({
+  const sp = useSponsoredAds({
     enabled: !activePage,
     onPrefs: () => navigation.navigate('AdPreferences'),
   });
   // An ad counts as seen only after most of its row was on screen for a second.
-  const onAdSeen = sp.onSeen;
+  const onAdsVisible = sp.onVisible;
+  /** Rows of the "All" list; 0 on the other tabs, which carry no ads. */
+  const allRows = useRef(0);
   const onListViewable = useCallback(
-    ({ viewableItems }: { viewableItems: Array<{ item: ListRow }> }) => {
-      if (viewableItems.some(v => 'ad' in v.item)) onAdSeen();
+    ({ viewableItems }: { viewableItems: Array<{ item: ListRow; index?: number | null }> }) => {
+      if (!allRows.current || viewableItems.length === 0) return;
+      onAdsVisible(
+        viewableItems.flatMap(v => ('ad' in v.item ? [v.item.ad] : [])),
+        Math.max(...viewableItems.map(v => v.index ?? 0)),
+        allRows.current,
+      );
     },
-    [onAdSeen],
+    [onAdsVisible],
   );
   // Sealed Chithi letters sit in the list as ordinary rows (opened with a tap).
   const { letters: sealedLetters, link: chithiLink } = useSealedChithi(token, activePage ? activePage.id : null);
@@ -670,7 +677,7 @@ const HomeScreen: React.FC<Props> = ({ navigation, route }) => {
           onPress={() => navigation.navigate('ChirkutNote', { note: item.chithi, link: chithiLink, sealed: true })}
         />
       ) : 'ad' in item ? (
-        sp.row
+        sp.renderAd(item.ad)
       ) : (
       <ConversationItem
         item={
@@ -688,7 +695,7 @@ const HomeScreen: React.FC<Props> = ({ navigation, route }) => {
       />
     ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [navigation, navigateInbox, chithiLink, sp.row, colorss, privacyVersion, official],
+    [navigation, navigateInbox, chithiLink, sp.ads, colorss, privacyVersion, official],
   );
 
   const unreadChatCount = useMemo(
@@ -711,12 +718,13 @@ const HomeScreen: React.FC<Props> = ({ navigation, route }) => {
       default: {
         let rows = withSealedLetters(conversations, sealedLetters);
         if (officialAvailable() && !activePage) rows = withOfficial(rows, official.lastAt);
-        // One sponsored row, only on the plain "All" list.
-        if (!sp.ad) return rows;
-        return placeSponsored(rows as any[], sp.ad).map(p => (p.kind === 'ad' ? { ad: p.ad } : p.row)) as ListRow[];
+        // Sponsored rows, only on the plain "All" list.
+        if (!sp.ads.length) return rows;
+        return placeSponsored(rows as any[], sp.ads).map(p => (p.kind === 'ad' ? { ad: p.ad } : p.row)) as ListRow[];
       }
     }
-  }, [activeFilter, conversations, sealedLetters, sp.ad, official, activePage]);
+  }, [activeFilter, conversations, sealedLetters, sp.ads, official, activePage]);
+  useEffect(() => { allRows.current = activeFilter === 'all' ? filteredConversations.length : 0; }, [activeFilter, filteredConversations]);
 
   const FRIENDS_PAGE_SIZE = 30;
 

@@ -38,27 +38,35 @@ const NA: AdResult = { ok: false, reason: 'not_available' };
 
 /* ───────── pure placement rule ───────── */
 
-type RowLike = { pinned?: boolean; isPinned?: boolean; unreadCount?: number; unread?: number | boolean };
+type RowLike = { pinned?: boolean; isPinned?: boolean; unreadCount?: number };
+/** An ad and how many rows are above it, other ads not counted. Fixed once placed, so it never jumps while reading. */
+export type PlacedAd = { ad: Ad; at: number };
 export type PlacedItem<T> = { kind: 'chat'; row: T } | { kind: 'ad'; ad: Ad };
 
-const isPriority = (r: RowLike) =>
-  !!(r.pinned || r.isPinned || (r.unreadCount ?? 0) > 0 || (typeof r.unread === 'number' ? r.unread > 0 : !!r.unread));
-
 /**
- * Exactly one sponsored row, placed directly below the last pinned or unread chat, never above
- * them. No ad when there is none, or when the list is empty (nothing to be placed below). The ad
- * is its own list item, so it is never inside a personal or group chat.
+ * Puts the ads among the rows. The first one shows even in a list shorter than its place, then at the end; it never
+ * sits above a pinned chat, nor on top of an unread one. Later ads wait until the list is long enough.
  */
-export function placeSponsored<T extends RowLike>(rows: T[], ad: Ad | null | undefined): PlacedItem<T>[] {
-  const items: PlacedItem<T>[] = rows.map(row => ({ kind: 'chat', row }));
-  if (!ad || rows.length === 0) return items;
-  let last = -1;
-  rows.forEach((r, i) => {
-    if (isPriority(r)) last = i;
+export function placeSponsored<T extends RowLike>(rows: T[], ads: PlacedAd[]): PlacedItem<T>[] {
+  const items: PlacedItem<T>[] = [];
+  if (rows.length === 0) return items;
+  const isPinned = (r: T) => !!(r.pinned || r.isPinned);
+  const pinned = rows.findIndex(r => !isPinned(r));
+  const lowest = pinned < 0 ? rows.length : pinned || ((rows[0].unreadCount ?? 0) > 0 ? 1 : 0);
+  let from = 0;
+  ads.forEach(({ ad, at }, i) => {
+    const place = Math.max(at, lowest);
+    if (i > 0 && place > rows.length) return;
+    const to = Math.max(from, Math.min(place, rows.length));
+    for (; from < to; from++) items.push({ kind: 'chat', row: rows[from] });
+    items.push({ kind: 'ad', ad });
   });
-  items.splice(last + 1, 0, { kind: 'ad', ad });
+  for (; from < rows.length; from++) items.push({ kind: 'chat', row: rows[from] });
   return items;
 }
+
+/** Where the next ad goes: the server's gap below the last one, and always below what is on screen, so nothing jumps. */
+export const nextAdPlace = (lastAt: number, gap: number, lastVisible: number): number => Math.max(lastAt + gap, lastVisible + 3);
 
 /* ───────── on-device store ───────── */
 
@@ -145,14 +153,28 @@ export function mapServerAd(d: any): Ad | null {
   };
 }
 
-// GET /api/v1/ads/hopechat?hide= -> one ad placed on HopeChat, or 204. Nothing is asked for when ads are limited.
-export async function getChatListAd(): Promise<Ad | null> {
+const ids = (list: string[]) => list.filter(id => /^\d+$/.test(id)).slice(0, 50).join(',');
+
+export type NextAd = {
+  ad: Ad;
+  /** Chats between the previous ad (or the top) and this one. null: a server that only knows one ad per list. */
+  gap: number | null;
+};
+
+/**
+ * GET /api/v1/ads/hopechat?hide=&shown= -> the next ad for the chat list and its place, or 204. `shown` names the
+ * advertisers already in the list, so none comes twice. Nothing is asked for when ads are limited.
+ */
+export async function getChatListAd(shown: string[] = []): Promise<NextAd | null> {
   if (getAdPreferences().limitAds) return null;
-  const hide = getHiddenAdvertisers().map(h => h.advertiserId).filter(id => /^\d+$/.test(id)).slice(0, 50).join(',');
-  const r = await v2Request('GET', `/api/v1/ads/hopechat${hide ? `?hide=${hide}` : ''}`);
-  if (V2_MOCKS_ENABLED && r.unavailable) return isAdvertiserHidden(SAMPLE_AD.advertiser.id) ? null : SAMPLE_AD;
+  const hide = ids(getHiddenAdvertisers().map(h => h.advertiserId));
+  const query = [hide && `hide=${hide}`, ids(shown) && `shown=${ids(shown)}`].filter(Boolean).join('&');
+  const r = await v2Request('GET', `/api/v1/ads/hopechat${query ? `?${query}` : ''}`);
+  if (V2_MOCKS_ENABLED && r.unavailable) return shown.length || isAdvertiserHidden(SAMPLE_AD.advertiser.id) ? null : { ad: SAMPLE_AD, gap: null };
   const ad = r.ok ? mapServerAd(r.data) : null;
-  return ad && !isAdvertiserHidden(ad.advertiser.id) ? ad : null;
+  if (!ad || isAdvertiserHidden(ad.advertiser.id) || shown.includes(ad.advertiser.id)) return null;
+  const gap = (r.data as { afterChats?: unknown } | null)?.afterChats;
+  return { ad, gap: typeof gap === 'number' && gap >= 0 ? Math.floor(gap) : null };
 }
 
 /** Tells the server the ad was really seen or tapped. Best effort: it only affects the advertiser's numbers. */

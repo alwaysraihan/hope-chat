@@ -1,7 +1,7 @@
 const mockReq = jest.fn();
 jest.mock('../v2Http', () => ({ v2Request: (...a: unknown[]) => mockReq(...a) }));
 
-import { __setStoreForTests, getChatListAd, mapServerAd, reportAd, trackAd, getAdPreferences, getHiddenAdvertisers, hideAdvertiser, placeSponsored, setAdPreferences, unhideAdvertiser, type Ad } from '../ads';
+import { __setStoreForTests, getChatListAd, mapServerAd, reportAd, trackAd, getAdPreferences, getHiddenAdvertisers, hideAdvertiser, nextAdPlace, placeSponsored, setAdPreferences, unhideAdvertiser, type Ad } from '../ads';
 
 jest.mock('react-native-mmkv', () => ({ createMMKV: jest.fn() }));
 
@@ -9,23 +9,29 @@ const ad: Ad = { adId: 'a', advertiser: { id: 'x', name: 'Shop', logo: null, ver
 const chat = (id: string, o: { pinned?: boolean; unreadCount?: number } = {}) => ({ id, ...o });
 const order = (items: ReturnType<typeof placeSponsored<any>>) => items.map(i => (i.kind === 'ad' ? 'AD' : i.row.id)).join(',');
 
+const at = (n: number, id = 'a') => ({ ad: { ...ad, adId: id }, at: n });
+const chats = (n: number) => Array.from({ length: n }, (_, i) => chat(String(i + 1)));
+
 describe('placeSponsored', () => {
-  it('goes below pinned and unread chats', () => {
-    const rows = [chat('p', { pinned: true }), chat('u', { unreadCount: 2 }), chat('r1'), chat('r2')];
-    expect(order(placeSponsored(rows, ad))).toBe('p,u,AD,r1,r2');
+  it('goes where the server said, first included', () => {
+    expect(order(placeSponsored(chats(5), [at(0)]))).toBe('AD,1,2,3,4,5');
+    expect(order(placeSponsored(chats(5), [at(3)]))).toBe('1,2,3,AD,4,5');
   });
-  it('goes below an unread chat that is lower in the list', () => {
-    const rows = [chat('p', { pinned: true }), chat('r1'), chat('u', { unreadCount: 1 }), chat('r2')];
-    expect(order(placeSponsored(rows, ad))).toBe('p,r1,u,AD,r2');
+  it('never sits above a pinned chat, nor on top of an unread one', () => {
+    expect(order(placeSponsored([chat('p', { pinned: true }), chat('q', { pinned: true }), chat('a')], [at(0)]))).toBe('p,q,AD,a');
+    expect(order(placeSponsored([chat('u', { unreadCount: 1 }), chat('v', { unreadCount: 1 }), chat('a')], [at(0)]))).toBe('u,AD,v,a');
   });
-  it('is first only when nothing is pinned or unread', () => {
-    expect(order(placeSponsored([chat('a'), chat('b')], ad))).toBe('AD,a,b');
+  it('shows the first one at the end of a short list; later ones wait for more chats', () => {
+    expect(order(placeSponsored(chats(2), [at(4), at(12, 'b')]))).toBe('1,2,AD');
+    expect(order(placeSponsored(chats(5), [at(2), at(4, 'b')]))).toBe('1,2,AD,3,4,AD,5');
   });
-  it('is exactly one and absent when there is no ad or no chats', () => {
-    const rows = [chat('a')];
-    expect(placeSponsored(rows, null)).toHaveLength(1);
-    expect(placeSponsored([], ad)).toHaveLength(0);
-    expect(placeSponsored(rows, ad).filter(i => i.kind === 'ad')).toHaveLength(1);
+  it('keeps every chat, and adds nothing without ads or chats', () => {
+    expect(order(placeSponsored(chats(3), []))).toBe('1,2,3');
+    expect(placeSponsored([], [at(0)])).toHaveLength(0);
+  });
+  it('puts the next ad below what is on screen', () => {
+    expect(nextAdPlace(3, 9, 8)).toBe(12);
+    expect(nextAdPlace(3, 9, 40)).toBe(43);
   });
 });
 
@@ -63,12 +69,21 @@ describe('ads from the server', () => {
   });
   it('asks for nothing when ads are limited, and names who is hidden', async () => {
     hideAdvertiser({ ...ad, advertiser: { ...ad.advertiser, id: '7' } });
-    expect((await getChatListAd())?.adId).toBe('c9');
+    expect((await getChatListAd())?.ad.adId).toBe('c9');
     expect(mockReq).toHaveBeenLastCalledWith('GET', '/api/v1/ads/hopechat?hide=7');
     mockReq.mockClear();
     setAdPreferences({ limitAds: true });
     expect(await getChatListAd()).toBeNull();
     expect(mockReq).not.toHaveBeenCalled();
+  });
+  it('names who is already in the list, and takes the place from the server', async () => {
+    mockReq.mockResolvedValue({ ok: true, unavailable: false, data: { ...server, afterChats: 9 } });
+    expect((await getChatListAd(['8']))?.gap).toBe(9);
+    expect(mockReq).toHaveBeenLastCalledWith('GET', '/api/v1/ads/hopechat?shown=8');
+    // An older server repeats the same ad and gives no place.
+    expect(await getChatListAd(['30'])).toBeNull();
+    mockReq.mockResolvedValue({ ok: true, unavailable: false, data: server });
+    expect((await getChatListAd())?.gap).toBeNull();
   });
   it('shows no ad when the server has none', async () => {
     mockReq.mockResolvedValue({ ok: true, unavailable: false, data: null });
