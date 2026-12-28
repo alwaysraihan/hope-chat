@@ -15,6 +15,13 @@ import {
 } from '../services/chatPrefs';
 import QuickReactionsEditor from '../components/expression/QuickReactionsEditor';
 import ReactorsList from '../components/expression/ReactorsList';
+import { useChats } from '../context/ChatsContext';
+import { useAppSelector } from '../hooks/redux';
+import { selectAuthToken, selectHopenityProfile } from '../redux/features/auth/authSlice';
+import { shareQuickReactions } from '../services/chatLook';
+import { quickLineText, sendChatInfoLine } from '../services/chatInfoLines';
+import { openedPeer } from '../services/openedPeers';
+import { Toast } from '../components/Toast';
 
 type Props = NativeStackScreenProps<RootStackNavigatorParamList, 'Reactions'>;
 
@@ -30,6 +37,15 @@ export default function ReactionsScreen({ navigation, route }: Props) {
   const p = (route?.params ?? {}) as { conversationId?: string; chatId?: string; messageId?: string; myUserId?: string; v2?: boolean };
   const conversationId = p.conversationId;
 
+  const token = useAppSelector(selectAuthToken);
+  const myUserId = useAppSelector(selectHopenityProfile)?.userId;
+  const asPage = !!useAppSelector(s => s.auth.activePage);
+  const { conversations } = useChats();
+  const conv = conversationId ? conversations.find(x => x.id === conversationId) ?? openedPeer(conversationId) : undefined;
+  const shared = !conv || asPage || ('isGroup' in conv && conv.isGroup)
+    ? null
+    : { isV1Chat: conv.isV1Chat, peerUserId: 'userId' in conv ? conv.userId : conv.peerUserId };
+
   const [palette, setPalette] = useState<string[]>(() => {
     const cur = getEffectiveAppearance(conversationId).reactionEmojiPalette;
     return cur.length >= SLOT_COUNT ? cur.slice(0, SLOT_COUNT) : [...cur, ...DEFAULT_REACTION_PALETTE.slice(cur.length, SLOT_COUNT)];
@@ -44,8 +60,15 @@ export default function ReactionsScreen({ navigation, route }: Props) {
     setQuick(DEFAULT_QUICK_REACTION);
   };
   const onSave = () => {
-    save({ reactionEmojiPalette: palette, quickReaction: quick });
     navigation.goBack();
+    if (!conversationId || !shared) return save({ reactionEmojiPalette: palette, quickReaction: quick });
+    // One-to-one: both people get them.
+    const before = getEffectiveQuickReaction(conversationId);
+    void shareQuickReactions(conversationId, { quick, palette }, token, !shared.isV1Chat).then(ok => {
+      if (!ok) return Toast.error('Could not save. Check your connection and try again.');
+      Toast.success('Set for both of you');
+      if (quick !== before) void sendChatInfoLine({ ...shared, id: conversationId }, quickLineText(quick), token, myUserId);
+    });
   };
 
   const showReactors = !!p.messageId && !!(p.chatId ?? conversationId);

@@ -19,7 +19,7 @@ import {
   selectAuthToken,
   selectHopenityProfile,
 } from '../redux/features/auth/authSlice';
-import { getOrCreatePeerChatWithVersion } from '../services/chatService';
+import { openablePeerChatId } from '../utils/openPeerChat';
 import { fetchMyFriends } from '../services/friendsService';
 import { emitStoryDeleted } from '../services/story/storyEvents';
 import { deleteStory } from '../services/story/storyInteractions';
@@ -79,10 +79,16 @@ const StoryViewerScreen: React.FC<Props> = ({ navigation, route }) => {
   const openChat = useCallback(
     async (targetId: string, displayName: string, avatarUrl: string | null) => {
       if (!targetId || !token) return;
-      const chat = await getOrCreatePeerChatWithVersion(targetId, token);
-      if (!chat) return;
+      const conversationId = await openablePeerChatId({ userId: targetId, name: displayName, token });
+      if (!conversationId) return;
       // replace, not navigate/push: pushing left the story mounted (and playing) underneath the chat.
-      navigation.replace('Inbox', { conversationId: chat.chatId, displayName, avatarUrl });
+      navigation.replace('Inbox', {
+        conversationId, displayName, avatarUrl,
+        seedConversation: {
+          id: conversationId, name: displayName, avatarUrl, peerUserId: targetId, isGroup: false,
+          needsAcceptance: false, preview: '', time: '', unreadCount: 0, messages: [],
+        },
+      });
     },
     [navigation, token],
   );

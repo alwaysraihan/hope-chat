@@ -8,10 +8,10 @@ const MARGIN = 12;
 /** Room kept for the controls bar, so the preview can't cover the buttons. */
 const BOTTOM_RESERVE = 110;
 
-type Props = { top: number; onPress: () => void; children: React.ReactNode };
+type Props = { top: number; onPress: () => void; label?: string; children: React.ReactNode };
 
 /** Picture-in-picture preview: tap to swap, drag to move, snaps to a side. */
-const DraggablePip: React.FC<Props> = ({ top, onPress, children }) => {
+const DraggablePip: React.FC<Props> = ({ top, onPress, label = 'Swap main and picture-in-picture video', children }) => {
   const window = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const position = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
@@ -53,7 +53,7 @@ const DraggablePip: React.FC<Props> = ({ top, onPress, children }) => {
         style={styles.fill}
         onPress={onPress}
         accessibilityRole="button"
-        accessibilityLabel="Swap main and picture-in-picture video"
+        accessibilityLabel={label}
       >
         <View style={styles.fill} pointerEvents="none">
           {children}

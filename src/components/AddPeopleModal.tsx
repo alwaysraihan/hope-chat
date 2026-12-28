@@ -81,7 +81,7 @@ export function AddPeopleModal({
       return groupMembers
         .map(member => {
           const dmConv = conversations.find(
-            c => !c.isGroup && !c.bookingId && c.peerUserId === member.userId,
+            c => !c.isGroup && !c.bookingId && !c.peerPageId && c.peerUserId === member.userId,
           );
           if (!dmConv) return null;
           return {

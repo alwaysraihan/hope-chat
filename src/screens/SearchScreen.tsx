@@ -49,7 +49,7 @@ import { useT } from '../hooks/useT';
 import { useLanguage } from '../context/LanguageContext';
 import { qrCopy } from '../i18n/qrCopy';
 import { useFocusAfterTransition } from '../hooks/useFocusAfterTransition';
-import { getOrCreatePeerChat } from '../services/chatService';
+import { openablePeerChatId } from '../utils/openPeerChat';
 import { ordinaryChatWith } from '../services/bookingChat';
 import {
   addToSearchHistory,
@@ -221,9 +221,9 @@ const SearchScreen: React.FC<Props> = ({ navigation }) => {
   const friends = useMemo<UserResult[]>(
     () =>
       chats
-        .filter(c => !c.isGroup && !c.needsAcceptance && c.peerUserId)
-        // A person can have two chats (old + new system, or personal + page):
-        // list them once.
+        // A page's chat carries the user id of who runs it, but it is not that person.
+        .filter(c => !c.isGroup && !c.needsAcceptance && !c.peerPageId && c.peerUserId)
+        // A person can have two chats (old + new system): list them once.
         .filter((c, i, all) => all.findIndex(o => o.peerUserId === c.peerUserId) === i)
         .map(c => ({
           user_id: c.peerUserId!,
@@ -337,8 +337,9 @@ const SearchScreen: React.FC<Props> = ({ navigation }) => {
       if (existing) {
         conversationId = String(existing.id);
       } else {
-        const realId = token ? await getOrCreatePeerChat(peerId, token) : null;
-        conversationId = realId ?? peerId;
+        const realId = await openablePeerChatId({ userId: peerId, name: user.name, token, senderPageId: activePage?.id });
+        if (!realId) return;
+        conversationId = realId;
       }
 
       const liveKitRoom = resolveLiveKitRoomName({
@@ -366,7 +367,7 @@ const SearchScreen: React.FC<Props> = ({ navigation }) => {
         },
       });
     },
-    [navigation, localUserId, conversations, token],
+    [navigation, localUserId, conversations, token, activePage?.id],
   );
 
   // Back from the edit page: show what is left.

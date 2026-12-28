@@ -143,12 +143,12 @@ const MessageHeader: React.FC<MessageHeaderProps> = ({
             onPress={onPress}
             style={styles.actionBtn}
           >
-            <Icon size={22} color={colors.textPrimary} />
+            <Icon size={20} strokeWidth={1.8} color={colors.textPrimary} />
           </Press>
         ))}
         {onMorePress && (
           <Press scale={0.84} accessibilityRole="button" accessibilityLabel="More options" onPress={onMorePress} style={styles.actionBtn}>
-            <MoreVertical size={21} color={colors.textPrimary} />
+            <MoreVertical size={20} strokeWidth={1.8} color={colors.textPrimary} />
           </Press>
         )}
       </View>
@@ -234,7 +234,7 @@ const stylesFor = (colors: ReturnType<typeof useColors>) =>
       justifyContent: 'center',
     },
     actionBtn: {
-      width: 40,
+      width: 38,
       height: 44,
       alignItems: 'center',
       justifyContent: 'center',

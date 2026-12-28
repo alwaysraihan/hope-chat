@@ -369,7 +369,7 @@ const ConversationActionScreen: React.FC<Props> = ({ navigation, route }) => {
 
   const peer = conversations.find(c => String(c.id) === String(conversationId));
   const peerUserId = route.params.peerUserId ?? peer?.peerUserId ?? undefined;
-  const avatarUrl = (peer as any)?.avatarUrl ?? null;
+  const avatarUrl = peer?.avatarUrl ?? route.params.avatarUrl ?? null;
   const verified = !isGroup && !!peer?.peerIsVerified;
 
   // "Profile" and the avatar/name go straight to Hopenity.
@@ -418,6 +418,7 @@ const ConversationActionScreen: React.FC<Props> = ({ navigation, route }) => {
           state === null ? ''
             : state === 'all' ? 'Messages and files are end-to-end encrypted'
               : state === 'messages' ? 'Messages are end-to-end encrypted'
+                : state === 'mixed' ? `Not end-to-end encrypted yet: ${conversationName || 'the other person'} also has an older HopeChat on another phone`
                 : isGroup ? 'Not end-to-end encrypted yet: everyone needs the latest HopeChat'
                   : `Not end-to-end encrypted yet: ${conversationName || 'the other person'} needs the latest HopeChat`,
         );
@@ -433,8 +434,11 @@ const ConversationActionScreen: React.FC<Props> = ({ navigation, route }) => {
     : online ? 'Online' : isBlocked ? '' : formatLastSeenLine(peer?.lastSeenAt);
 
   const quick: QuickAction[] = [
-    { id: 'audio', label: 'Audio', icon: <Phone size={22} color={colorss.primary} />, onPress: call('audio') },
-    { id: 'video', label: 'Video', icon: <Video size={22} color={colorss.primary} />, onPress: call('video') },
+    // A page can't be called, only the people in their own chats.
+    ...(peer?.peerPageId ? [] : [
+      { id: 'audio', label: 'Audio', icon: <Phone size={22} color={colorss.primary} />, onPress: call('audio') },
+      { id: 'video', label: 'Video', icon: <Video size={22} color={colorss.primary} />, onPress: call('video') },
+    ]),
     { id: 'mute', label: muted ? 'Unmute' : 'Mute', icon: muted ? <Bell size={22} color={colorss.primary} /> : <BellOff size={22} color={colorss.primary} />, onPress: run('mute', handleMute) },
     { id: 'search', label: 'Search', icon: <Search size={22} color={colorss.primary} />, onPress: () => navigation.navigate('ChatSearch', { chatId: String(conversationId), chatName: conversationName }) },
   ];

@@ -40,6 +40,7 @@ import { clearMediaCache } from './media/mediaCache';
 import { clearGeocodeCache } from './geocode';
 import { clearSharedPlaces } from './location/recentPlaces';
 import { clearPeerIdentities } from './e2ee/safetyNumber';
+import { forgetOpenedPeers } from './openedPeers';
 import { clearSenderKeys } from './e2ee/senderKey';
 import { clearGroupSenderKeyState } from './e2ee/groupSenderKeys';
 import { clearPeerBundles } from './e2ee/peerSession';
@@ -133,6 +134,7 @@ export function wipeAccountData(): void {
   clearGeocodeCache();
   clearSharedPlaces();
   clearPeerIdentities();
+  forgetOpenedPeers();
   // Group sender keys and cached peer bundles are key material too — leaving
   // them behind on a shared device would let the next account's owner decrypt
   // the previous user's group traffic.

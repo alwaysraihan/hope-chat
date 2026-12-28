@@ -13,11 +13,30 @@ import type { CallBooking } from './premiumCallService';
 export const isBookingOver = (status?: string | null): boolean =>
   status === 'COMPLETED' || status === 'CANCELLED' || status === 'NO_SHOW' || status === 'CLOSED';
 
-/** The ordinary one-to-one chat with someone. Never the chat of a booking with them. */
+/**
+ * The ordinary one-to-one chat with someone. Never the chat of a booking with them, and never the chat of a page
+ * they run: that row carries their user id too, but it is the page's, and nobody can be called there.
+ */
 export function ordinaryChatWith(conversations: ConversationSummary[], userId: string | null | undefined): ConversationSummary | undefined {
   const want = normalizeChatUserId(userId);
   if (!want) return undefined;
-  return conversations.find(c => !c.isGroup && !c.bookingId && c.peerUserId != null && normalizeChatUserId(c.peerUserId) === want);
+  return conversations.find(c => !c.isGroup && !c.bookingId && !c.peerPageId && c.peerUserId != null && normalizeChatUserId(c.peerUserId) === want);
+}
+
+/**
+ * Whether the list row with this number is a different chat than the one that was opened. The two chat systems number
+ * their chats separately, so a chat with a person can share its number with a page's chat or a group.
+ */
+export function isAnotherChat(
+  row: Pick<ConversationSummary, 'isGroup' | 'peerUserId' | 'peerPageId' | 'isV1Chat' | 'needsAcceptance'>,
+  opened: Pick<ConversationSummary, 'isGroup' | 'peerUserId' | 'peerPageId' | 'isV1Chat' | 'needsAcceptance'>,
+): boolean {
+  if (opened.needsAcceptance && !!row.isV1Chat !== !!opened.isV1Chat) return true;
+  if (!!row.isGroup !== !!opened.isGroup) return true;
+  if (opened.isGroup) return false;
+  const a = normalizeChatUserId(row.peerUserId);
+  const b = normalizeChatUserId(opened.peerUserId);
+  return !!a && !!b && a !== b;
 }
 
 /** The chat id of a booking, made on first use. Null when it could not be opened. */

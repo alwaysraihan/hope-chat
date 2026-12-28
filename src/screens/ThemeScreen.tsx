@@ -22,7 +22,7 @@ import WallpaperPanel, { nextDesign } from '../components/expression/WallpaperPa
 import LookConfirmSheet, { type LookChange } from '../components/expression/LookConfirmSheet';
 import EffectPlayer from '../components/expression/EffectPlayer';
 import { getEffectiveAppearance } from '../services/chatPrefs';
-import { applyRemoteLook, decodeLook, encodeLook, isPrivateWallpaper, readLook, writeLook, type LookSnapshot } from '../services/chatLook';
+import { applyRemoteLook, decodeLook, encodeLook, isPrivateWallpaper, readLook, sharedValue, writeLook, type LookSnapshot } from '../services/chatLook';
 import { useGroup } from '../components/group/useGroup';
 import { useAppTheme } from '../context/ThemeContext';
 import { useAppSelector } from '../hooks/redux';
@@ -155,7 +155,7 @@ const ThemeScreen = ({ navigation, route }: { navigation: any; route?: any }) =>
     if (next.shared === undefined || next.shared === fallback.shared) return;
     const value = next.shared;
     savingRef.current = savingRef.current.then(async () => {
-      const res = token ? await saveChatTheme(conversationId, value, token, isV2) : 'failed';
+      const res = token ? await saveChatTheme(conversationId, sharedValue(conversationId, value), token, isV2) : 'failed';
       if (res === 'ok') return true;
       pendingRef.current = null;
       setUndo(null);

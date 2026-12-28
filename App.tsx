@@ -19,6 +19,7 @@ import AuthBootstrap from './src/components/AuthBootstrap';
 import IncomingCallListener from './src/components/IncomingCallListener';
 import CallWaitingBanner from './src/components/CallWaitingBanner';
 import CallStatusBanner from './src/components/CallStatusBanner';
+import CallFloatingWindow from './src/components/call/CallFloatingWindow';
 import AppErrorBoundary from './src/components/AppErrorBoundary';
 import { ToastContainer } from './src/components/Toast';
 import { DialogHost } from './src/components/AppDialog';
@@ -369,6 +370,7 @@ const AppInner = () => {
       <CallStatusBanner>
         <RootNavigator />
       </CallStatusBanner>
+      <CallFloatingWindow />
       {/* Overlays the call screens, so it must render AFTER the navigator. */}
       <CallWaitingBanner />
       {/* Terms (EULA) must be accepted before chatting — App Review 1.2. */}

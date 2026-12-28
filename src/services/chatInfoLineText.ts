@@ -11,10 +11,13 @@ const MARK = '\u2063';
 const THEME = `${MARK}🎨 Changed the theme to `;
 const PAPER = `${MARK}🖼️ `;
 const NICK = `${MARK}🏷️ `;
+const QUICK = `${MARK}Changed the quick reaction to `;
 
 const oneLine = (s: string) => s.replace(/\s+/g, ' ').trim();
 
 export const themeLineText = (themeName: string): string => THEME + oneLine(themeName);
+
+export const quickLineText = (emoji: string): string => QUICK + oneLine(emoji);
 
 /** Null = the wallpaper was removed. */
 export const wallpaperLineText = (name: string | null): string => PAPER + (name ? `Changed the wallpaper to ${oneLine(name)}` : 'Removed the wallpaper');
@@ -37,6 +40,11 @@ export function chatInfoLine(text: unknown, byMe: boolean, name?: string | null,
     const theme = text.slice(THEME.length).trim();
     if (!theme) return null;
     return bn ? `${who} থিম বদলে ${theme} করেছেন` : `${who} changed the theme to ${theme}`;
+  }
+  if (text.startsWith(QUICK)) {
+    const emoji = text.slice(QUICK.length).trim();
+    if (!emoji) return null;
+    return bn ? `${who} কুইক রিঅ্যাকশন বদলে ${emoji} করেছেন` : `${who} changed the quick reaction to ${emoji}`;
   }
   if (text.startsWith(PAPER)) {
     const p = /^(?:Removed the wallpaper|Changed the wallpaper to (.+))$/.exec(text.slice(PAPER.length).trim());

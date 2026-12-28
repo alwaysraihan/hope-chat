@@ -4,9 +4,8 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
 import type { RootStackNavigatorParamList } from '../types/navigators';
 import type { ConversationSummary } from '../context/ChatsContext';
-import { getOrCreatePeerChat } from '../services/chatService';
 import { ordinaryChatWith } from '../services/bookingChat';
-import { Toast } from '../components/Toast';
+import { openablePeerChatId } from './openPeerChat';
 
 type Nav = NativeStackNavigationProp<RootStackNavigatorParamList>;
 
@@ -20,12 +19,8 @@ export async function openDirectChatWith(params: {
 }): Promise<void> {
   const { userId, name, avatarUrl, navigation, token, conversations } = params;
   const existing = ordinaryChatWith(conversations, userId);
-  let conversationId = existing ? String(existing.id) : null;
-  if (!conversationId && token) conversationId = await getOrCreatePeerChat(userId, token);
-  if (!conversationId) {
-    Toast.show("Couldn't open the chat. Please try again.", 'error');
-    return;
-  }
+  const conversationId = existing ? String(existing.id) : await openablePeerChatId({ userId, name, token });
+  if (!conversationId) return;
   // push, not navigate: the group thread is already an 'Inbox' route, and
   // navigate would just swap its params instead of opening the DM on top.
   navigation.push('Inbox', {

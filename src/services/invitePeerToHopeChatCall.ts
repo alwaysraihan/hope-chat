@@ -59,7 +59,8 @@ export async function notifyPeerIncomingHopeChatCall(params: {
     // 403 (blocked / request pending) and 429 (spam guard) are deliberate refusals
     // carrying a message meant for the caller. Every other status is treated as a
     // soft failure so an outage or an old server build never blocks calling.
-    if (res.status === 403 || res.status === 429) {
+    // 400 is the page chat rule: nobody was rung, so the call screen would ring forever.
+    if (res.status === 400 || res.status === 403 || res.status === 429) {
       let message = '';
       let reason: string | undefined;
       try {

@@ -74,6 +74,8 @@ type RootStackNavigatorParamList = AuthNavigatorParamList & {
     isMuted?: boolean;
     isPinned?: boolean;
     peerUserId?: string;
+    /** For a chat that is not in the chat list yet. */
+    avatarUrl?: string | null;
     isArchived?: boolean;
     /** When this chat was created from a booking, used for messaging toggle. */
     bookingId?: number;

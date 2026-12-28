@@ -31,7 +31,6 @@ import ExpressionTray from '../expression/ExpressionTray';
 import QuickRepliesBar from '../interactive/QuickRepliesBar';
 import EmojiGlyph from '../emoji/EmojiGlyph';
 import ReactionPicker from '../expression/ReactionPicker';
-import { setConvAppearance } from '../../services/chatPrefs';
 import { haptic } from '../../ui/haptics';
 import { Pop, Press, Turned } from '../../ui/motion';
 import AttachSheet from './v2/AttachSheet';
@@ -53,6 +52,7 @@ import { isDoubleSend } from './composerSendRace';
 import { ExtendedMessage } from '../types/chat';
 import { themedStyles, colorss } from '../../theme';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { composerBottomPadding } from '../../utils/composerPadding';
 import useKeyboardVisible from '../../hooks/useKeyboardVisible';
 import { ChatPaletteProvider, darkColors, lightColors, useAppTheme, useColors } from '../../context/ThemeContext';
 import { activeMentionQuery, insertMention } from '../../utils/mentions';
@@ -189,6 +189,7 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
     cancelEdit,
     openSellerSheet,
     quickReaction,
+    changeQuickReaction,
     reactionEmojiRow,
     mentionCandidates,
     user,
@@ -317,7 +318,7 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
   }, [claimSend, quickReaction, handleSendPress]);
   /** Long press: the chosen emoji is sent now and stays this chat's one-tap reaction. */
   const pickQuickReaction = (emoji: string) => {
-    if (threadId) setConvAppearance(String(threadId), { quickReaction: emoji });
+    changeQuickReaction(emoji);
     if (claimSend(emoji)) onSendRef.current?.({ text: emoji }, true);
   };
 
@@ -363,14 +364,14 @@ const CustomInputToolbar: React.FC<CustomInputToolbarProps> = props => {
     putText('');
   };
 
-  const bottomPadding = isKeyboardVisible ? 8 : bottom - 8;
+  const bottomPadding = composerBottomPadding(isKeyboardVisible, bottom);
 
   return (
     <View
       style={[
         styles.container,
         {
-          paddingBottom: Math.max(8, bottomPadding),
+          paddingBottom: bottomPadding,
           // Over a wallpaper, the same frosted sheet as the chat header.
           backgroundColor: glass ? colors.glass : colors.cardBg,
           borderTopWidth: StyleSheet.hairlineWidth,

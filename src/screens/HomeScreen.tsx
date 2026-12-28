@@ -77,7 +77,7 @@ import {
   onPeerDeepLink,
   type PeerLinkPayload,
 } from '../services/peerDeepLink';
-import { getOrCreatePeerChat } from '../services/chatService';
+import { openablePeerChatId } from '../utils/openPeerChat';
 import { ordinaryChatWith } from '../services/bookingChat';
 
 import { Dialog } from '../components/AppDialog';
@@ -458,7 +458,10 @@ const HomeScreen: React.FC<Props> = ({ navigation, route }) => {
       // Same when TARGETING a page: peerId is the page owner's userId, so the
       // local lookup would wrongly match a personal chat with the owner instead
       // of the page conversation — always resolve via the API.
-      const existing = senderPageId || targetPageId
+      const personalFromPage = !!activePage && !senderPageId && !!peerId;
+      // A link to a person is from the person, not from the page that happens to be open.
+      if (personalFromPage) dispatch(setActivePage(null));
+      const existing = senderPageId || targetPageId || personalFromPage
         ? undefined
         : ordinaryChatWith(conversations, peerId);
 
@@ -468,10 +471,9 @@ const HomeScreen: React.FC<Props> = ({ navigation, route }) => {
       } else if (chatId && !senderPageId && !targetPageId) {
         conversationId = chatId;
       } else {
-        const realId = token
-          ? await getOrCreatePeerChat(peerId, token, senderPageId ?? undefined, targetPageId ?? undefined)
-          : null;
-        conversationId = realId ?? peerId;
+        const realId = await openablePeerChatId({ userId: peerId, name: displayName, token, senderPageId, targetPageId });
+        if (!realId) return;
+        conversationId = realId;
         // Switch to page mode AFTER the chat is provisioned on the server so
         // the inbox reload (triggered by activePage change) can immediately
         // find the new conversation — avoids the race where reload runs before
@@ -518,7 +520,7 @@ const HomeScreen: React.FC<Props> = ({ navigation, route }) => {
         seedConversation: seed,
       });
     },
-    [navigation, conversations, localUserId, token, dispatch],
+    [navigation, conversations, localUserId, token, dispatch, activePage],
   );
 
   // Runtime deep link — app already running / backgrounded.

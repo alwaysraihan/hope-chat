@@ -128,6 +128,8 @@ export function DialogHost() {
       >
         <Animated.View entering={CARD_IN} style={styles.holder}>
         <Pressable
+          // One item otherwise: a screen reader could not reach the buttons inside.
+          accessible={false}
           style={styles.card}
           onPress={e => e.stopPropagation?.()}
           accessibilityViewIsModal

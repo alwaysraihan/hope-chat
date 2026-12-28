@@ -8,6 +8,7 @@ import React, {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from 'react';
 import {
   Dimensions,
@@ -43,12 +44,14 @@ import {
 } from 'lucide-react-native';
 import { useCallAudio, type AudioOutputKind } from '../hooks/useCallAudio';
 import AudioOutputPickerSheet from '../components/AudioOutputPickerSheet';
-import { acquireCallAudio, releaseCallAudio } from '../components/call/callAudioSession';
+import { acquireCallAudio, releaseCallAudio, settleCallAudioRoute } from '../components/call/callAudioSession';
+import { CALL_PIP, NO_PIP } from '../components/call/callPip';
+import { callWindow, closeCallWindow, onCallWindow, showInCallWindow } from '../services/livekit/callWindow';
 import { describeAudioControl } from '../components/call/callAudioRoute';
 import { useT } from '../hooks/useT';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { activateKeepAwake, deactivateKeepAwake } from '../utils/keepAwake';
-import { StackActions } from '@react-navigation/native';
+import { StackActions, useIsFocused } from '@react-navigation/native';
 import { useAppSelector } from '../hooks/redux';
 import { store } from '../redux/store';
 import { notifyCallEndedByRoom } from '../services/invitePeerToHopeChatCall';
@@ -643,6 +646,7 @@ function VideoCallGate({
     />
   ) : (
     <VideoStage
+      liveKitRoom={liveKitRoomName}
       safePop={safePop}
       displayName={displayName}
       peerAvatarUrl={peerAvatarUrl}
@@ -861,6 +865,7 @@ function AndroidConnectedCallStage({
 }
 
 function VideoStage({
+  liveKitRoom,
   safePop,
   displayName,
   peerAvatarUrl,
@@ -872,6 +877,7 @@ function VideoStage({
   waitingLabel,
   reconnecting,
 }: {
+  liveKitRoom: string;
   safePop: () => void;
   displayName: string;
   peerAvatarUrl?: string | null;
@@ -1104,6 +1110,25 @@ function VideoStage({
   /** Below top bar row; SafeAreaView `edges` already offsets from the status bar. */
   const pipTop = 56;
 
+  // Turning the camera, the microphone or screen sharing on or off, or a picture arriving, makes the phone set up its sound
+  // again, and it can drop the headset or the speaker. For a moment after that the chosen one is put back.
+  useEffect(() => {
+    settleCallAudioRoute();
+  }, [isCameraEnabled, isMicrophoneEnabled, isScreenShareEnabled, remoteVisualShowsLive, remotes.length]);
+
+  // Their picture in a small window while this screen is not in front.
+  const inFront = useIsFocused();
+  const { overApps } = useSyncExternalStore(onCallWindow, callWindow);
+  const windowTrack = remoteVisualShowsLive && isTrackReference(primaryRemoteVisual!) ? primaryRemoteVisual : null;
+  const windowTrackRef = useRef(windowTrack);
+  windowTrackRef.current = windowTrack;
+  const windowSid = windowTrack?.publication?.trackSid;
+  useEffect(() => {
+    if (!liveKitRoom || isRinging) return;
+    showInCallWindow({ liveKitRoom, name: displayName, avatarUrl: peerAvatarUrl, track: windowTrackRef.current, fit: primaryRemoteFit });
+  }, [liveKitRoom, isRinging, displayName, peerAvatarUrl, windowSid, primaryRemoteFit]);
+  useEffect(() => (liveKitRoom ? () => closeCallWindow(liveKitRoom) : undefined), [liveKitRoom]);
+
   const isGroupMode = remotes.length > 1;
   const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get('window');
   const gridRows = Math.ceil((remotes.length + 1) / 2);
@@ -1216,6 +1241,7 @@ function VideoStage({
           style={styles.mainVideoFill}
           objectFit={primaryRemoteFit}
           zOrder={0}
+          iosPIP={inFront ? CALL_PIP : NO_PIP}
         />
       );
     }
@@ -1435,7 +1461,7 @@ function VideoStage({
           )}
         </View>
 
-        {!isGroupMode && showPip ? (
+        {!isGroupMode && showPip && !overApps ? (
           <DraggablePip top={pipTop} onPress={() => setMainIsLocal(v => !v)}>
             {renderPipLayer()}
           </DraggablePip>
@@ -1782,7 +1808,8 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     zIndex: 25,
-    paddingBottom: 10,
+    // Up from the edge, where the thumb is and the system's own bar is not.
+    paddingBottom: 30,
     backgroundColor: 'transparent',
   },
   autoSwitchBanner: {

@@ -15,6 +15,10 @@ import {
 } from '../services/v2/callHistory';
 import { CallIcon, callOutcomeLabel, callOutcomeOfRecord, callVisual } from '../components/call/callVisual';
 import { useT } from '../hooks/useT';
+import { useAppSelector } from '../hooks/redux';
+import { selectAuthToken } from '../redux/features/auth/authSlice';
+import { useChats } from '../context/ChatsContext';
+import { openDirectChatWith } from '../utils/memberActions';
 
 // Route "CallHistory" (no params) is registered by the navigation owner.
 type Props = { navigation: NativeStackNavigationProp<RootStackNavigatorParamList> };
@@ -23,6 +27,8 @@ const CallHistoryScreen: React.FC<Props> = ({ navigation }) => {
   const colors = useColors();
   const { isDark } = useAppTheme();
   const t = useT();
+  const token = useAppSelector(selectAuthToken);
+  const { conversations } = useChats();
   const [calls, setCalls] = useState<CallRecord[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [filter, setFilter] = useState<CallFilter>('all');
@@ -45,9 +51,15 @@ const CallHistoryScreen: React.FC<Props> = ({ navigation }) => {
   // The chat header's call button rings the peer (permission check, invite,
   // room), so a call back opens that chat with the same button one tap away.
   const callBack = useCallback(
-    (c: CallRecord) =>
-      navigation.navigate('Inbox', { conversationId: c.conversationId, displayName: c.name, avatarUrl: c.avatarUrl ?? null }),
-    [navigation],
+    (c: CallRecord) => {
+      // Not in the list (deleted, or never written in): opened through the person, so the chat knows who it is with.
+      if (c.peerUserId && !conversations.some(x => x.id === String(c.conversationId))) {
+        void openDirectChatWith({ userId: c.peerUserId, name: c.name, avatarUrl: c.avatarUrl, navigation, token, conversations });
+        return;
+      }
+      navigation.navigate('Inbox', { conversationId: c.conversationId, displayName: c.name, avatarUrl: c.avatarUrl ?? null });
+    },
+    [navigation, token, conversations],
   );
 
   const renderItem = ({ item: c }: { item: CallRecord }) => {
