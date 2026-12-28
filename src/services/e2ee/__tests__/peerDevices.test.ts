@@ -72,7 +72,7 @@ it('chat info: an old install that only cannot open files does not make the mess
   expect(mockBundles).not.toHaveBeenCalledWith('t', 'eve');
   expect((await sealDirectMessage('t', '8', 'eve', 'hi')).kind).toBe('sealed');
   use(phone('n', 4), { ...phone('x'), protocol: null });
-  expect(await peerEncryption('t', '9', 'fay')).toBe('none');
+  expect(await peerEncryption('t', '9', 'fay')).toBe('mixed');
   expect((await sealDirectMessage('t', '9', 'fay', 'hi')).kind).toBe('legacy');
   use(phone('n', 4));
   expect(await peerEncryption('t', '10', 'gus')).toBe('all');

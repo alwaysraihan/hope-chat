@@ -1,8 +1,9 @@
 /**
  * Message backup: the first set-up, changing it, and opening earlier messages on a new phone.
  *
- * One job per page: why, password, backup code, done. LOSE BOTH THE PASSWORD AND THE CODE AND THE HISTORY IS GONE
- * (except on iPhones with the same iCloud). There is no reset on purpose: anything the server could reset, it could read.
+ * One job per page: why, password, backup code, done. A phone that is already open sets a new password or code without the
+ * old ones. On a phone that is not, LOSING BOTH THE PASSWORD AND THE CODE MEANS THE OLD BACKUP IS GONE: "Start over" deletes
+ * it and begins a new one. Nobody can recover it: anything the server could reset, it could read.
  *
  * The backup code is shown ONCE: the only readable copy is the one in memory right now, the server keeps it locked.
  */
@@ -11,7 +12,7 @@ import { ActivityIndicator, BackHandler, Clipboard, ScrollView, Share, StyleShee
 import { KeyboardAwareScrollView, KeyboardStickyView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
-import { Check, ClipboardPaste, Copy, KeyRound, Lock, LockOpen, ShieldCheck, Smartphone, WifiOff, Upload } from 'lucide-react-native';
+import { Check, ClipboardPaste, Copy, KeyRound, Lock, LockOpen, RefreshCw, ShieldCheck, Smartphone, WifiOff, Upload } from 'lucide-react-native';
 
 import { useAppSelector } from '../hooks/redux';
 import { selectAuthToken } from '../redux/features/auth/authSlice';
@@ -22,9 +23,9 @@ import { ErrorLine, Heading, Hero, Note, PointRow, StepBar, TextLink } from '../
 import { CodeCard, PasswordField, Steps, StrengthBar, TickRow } from '../components/backup/BackupParts';
 import { backupCopy, localNumber } from '../i18n/backupCopy';
 import { CODE_DIGITS, canUsePassword, codeDigits, codeLines, passwordStrength } from '../utils/backupSecret';
-import { createVault, fetchVault, openVault, putVault, vaultKeyId, type VaultBlob } from '../services/e2ee/masterKey';
+import { createVault, fetchVault, openVault, putVault, renewCode, vaultKeyId, type VaultBlob } from '../services/e2ee/masterKey';
 import { userIdFromBlob } from '../services/hopenitySharedAuth';
-import { historyKey, historyState, keyIdOf, keyToProtect, knownHistoryState, useHistoryKey as saveHistoryKey } from '../services/e2ee/archive';
+import { historyKey, historyState, keyIdOf, keyToProtect, knownHistoryState, startOver, useHistoryKey as saveHistoryKey } from '../services/e2ee/archive';
 import { Dialog } from '../components/AppDialog';
 
 type Mode = 'loading' | 'offline' | 'on' | 'waiting' | 'intro' | 'password' | 'code' | 'done' | 'unlock' | 'enter-code' | 'back';
@@ -45,6 +46,8 @@ export const EncryptionSetupScreen: React.FC = () => {
   const [again, setAgain] = useState('');
   const [codeInput, setCodeInput] = useState('');
   const [code, setCode] = useState('');
+  /** The code page after only a new code was asked for, not as step 2 of setting up. */
+  const [codeOnly, setCodeOnly] = useState(false);
   const [copied, setCopied] = useState(false);
   const [saved, setSaved] = useState(false);
   const [restored, setRestored] = useState(0);
@@ -95,6 +98,7 @@ export const EncryptionSetupScreen: React.FC = () => {
       void saveHistoryKey(key);
       setVault(made.vault);
       setCode(made.recoveryCode);
+      setCodeOnly(false);
       setCopied(false);
       setSaved(false);
       go('code');
@@ -104,6 +108,40 @@ export const EncryptionSetupScreen: React.FC = () => {
       setBusy(false);
     }
   };
+
+  const newCode = async () => {
+    const key = historyKey();
+    if (!vault || !key || !token || busy) return;
+    setBusy(true);
+    try {
+      const made = await renewCode(vault, key);
+      if ((await putVault(token, made.vault)) !== true) return Dialog.alert(t.saveFailed);
+      setVault(made.vault);
+      setCode(made.recoveryCode);
+      setCodeOnly(true);
+      setCopied(false);
+      setSaved(false);
+      go('code');
+    } catch {
+      Dialog.alert(t.saveFailed);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const askNewCode = () => Dialog.alert(t.resetCodeAsk, t.resetCodeAskBody, [{ text: t.cancel, style: 'cancel' }, { text: t.goOn, onPress: () => void newCode() }]);
+
+  const beginAgain = async () => {
+    if (busy) return;
+    setBusy(true);
+    const ok = await startOver().catch(() => false);
+    setBusy(false);
+    if (!ok) return setError(t.lostFailed);
+    setVault(null);
+    go('password');
+  };
+  const lostBoth = (
+    <TextLink label={t.lostBoth} onPress={() => Dialog.alert(t.lostTitle, t.lostBody, [{ text: t.cancel, style: 'cancel' }, { text: t.lostGo, style: 'destructive', onPress: () => void beginAgain() }])} />
+  );
 
   const open = async (how: 'passphrase' | 'recovery', secret: string) => {
     if (!vault || busy || !secret) return;
@@ -226,7 +264,7 @@ export const EncryptionSetupScreen: React.FC = () => {
           <TickRow on={saved} label={t.savedIt} onPress={() => setSaved(v => !v)} />
           <Button title={t.finish} disabled={!saved} onPress={() => { setCode(''); go('done'); }} />
         </>,
-        { step: 2, onBack: leaveCode },
+        { step: codeOnly ? undefined : 2, onBack: leaveCode },
       );
 
     case 'done':
@@ -243,7 +281,8 @@ export const EncryptionSetupScreen: React.FC = () => {
         <>
           <Hero size="lg" tint={`${c.success}26`} icon={<ShieldCheck size={46} color={c.success} />} title={t.onTitle} body={t.onBody} />
           <Group style={{ backgroundColor: c.surface, marginHorizontal: 20 }}>
-            <Row first icon={<KeyRound size={18} color="#FFFFFF" />} iconBg="#7C5CFF" title={t.change} onPress={() => go('password')} />
+            <Row first icon={<KeyRound size={18} color="#FFFFFF" />} iconBg="#7C5CFF" title={t.resetPass} subtitle={t.resetPassBody} onPress={() => go('password')} />
+            <Row icon={<RefreshCw size={18} color="#FFFFFF" />} iconBg="#0A84FF" title={t.resetCode} subtitle={t.resetCodeBody} onPress={askNewCode} />
           </Group>
           <Text style={[st.hint, { color: c.textSecondary }]}>{t.changeNote}</Text>
         </>,
@@ -309,6 +348,7 @@ export const EncryptionSetupScreen: React.FC = () => {
         <>
           <Button title={t.unlock} disabled={digits.length !== CODE_DIGITS} loading={busy} onPress={() => void open('recovery', codeInput)} />
           <TextLink label={t.usePass} onPress={() => go('unlock')} />
+          {lostBoth}
         </>,
         { form: true, onBack: () => go('unlock') },
       );

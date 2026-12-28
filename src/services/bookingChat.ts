@@ -23,6 +23,22 @@ export function ordinaryChatWith(conversations: ConversationSummary[], userId: s
   return conversations.find(c => !c.isGroup && !c.bookingId && !c.peerPageId && c.peerUserId != null && normalizeChatUserId(c.peerUserId) === want);
 }
 
+/**
+ * Whether the list row with this number is a different chat than the one that was opened. The two chat systems number
+ * their chats separately, so a chat with a person can share its number with a page's chat or a group.
+ */
+export function isAnotherChat(
+  row: Pick<ConversationSummary, 'isGroup' | 'peerUserId' | 'peerPageId' | 'isV1Chat' | 'needsAcceptance'>,
+  opened: Pick<ConversationSummary, 'isGroup' | 'peerUserId' | 'peerPageId' | 'isV1Chat' | 'needsAcceptance'>,
+): boolean {
+  if (opened.needsAcceptance && !!row.isV1Chat !== !!opened.isV1Chat) return true;
+  if (!!row.isGroup !== !!opened.isGroup) return true;
+  if (opened.isGroup) return false;
+  const a = normalizeChatUserId(row.peerUserId);
+  const b = normalizeChatUserId(opened.peerUserId);
+  return !!a && !!b && a !== b;
+}
+
 /** The chat id of a booking, made on first use. Null when it could not be opened. */
 export async function bookingChatId(booking: Pick<CallBooking, 'id' | 'chatThreadId'>, token: string): Promise<string | null> {
   if (booking.chatThreadId) return String(booking.chatThreadId);

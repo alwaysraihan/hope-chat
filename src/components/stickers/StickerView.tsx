@@ -4,7 +4,7 @@ import FastImage from '@d11/react-native-fast-image';
 import { SvgAst, parse, type JsxAST } from 'react-native-svg';
 import Animated from 'react-native-reanimated';
 import EmojiGlyph from '../emoji/EmojiGlyph';
-import { useMotion } from '../emoji/EmojiAlive';
+import { useMotion } from '../emoji/motion';
 import { ROUND, type Motion } from '../emoji/motions';
 import { parseSticker, type HopePose, type StickerLook } from '../../services/v2/stickerWire';
 import { haptic } from '../../ui/haptics';

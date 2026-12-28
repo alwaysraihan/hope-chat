@@ -68,7 +68,6 @@ import {
   selectAuthToken,
   selectHopenityProfile,
 } from '../redux/features/auth/authSlice';
-import SecurityCodeNotice from '../components/message/SecurityCodeNotice';
 import { ensureCallPermissions } from '../utils/permissions';
 import { useAppSelector } from '../hooks/redux';
 import { normalizeChatUserId } from '../utils/chatUserId';
@@ -82,6 +81,8 @@ import {
 import { callSocket } from '../services/callSocket';
 import { fetchChatReadReceipts, fetchChatTheme } from '../services/userSettingsService';
 import { applyRemoteLook } from '../services/chatLook';
+import { openedPeer } from '../services/openedPeers';
+import { isAnotherChat } from '../services/bookingChat';
 import { getEffectiveAppearance, areChatReceiptsOn, setChatReceiptsOn } from '../services/chatPrefs';
 import { withoutSeen } from '../services/chatReceipts';
 import { Toast } from '../components/Toast';
@@ -1230,6 +1231,7 @@ const InboxScreenInner: React.FC<
               isGroup: conversation.isGroup,
               isV1Chat: conversation.isV1Chat,
               peerUserId: conversation.peerUserId ?? undefined,
+              avatarUrl: route.params.avatarUrl ?? conversation.avatarUrl ?? null,
               isPinned: !!conversation.pinned,
               isMuted: !!conversation.isMuted,
               bookingId: resolvedBookingId,
@@ -1370,6 +1372,7 @@ const InboxScreenInner: React.FC<
             isGroup: conversation.isGroup,
             isV1Chat: conversation.isV1Chat,
             peerUserId: conversation.peerUserId ?? undefined,
+            avatarUrl: route.params.avatarUrl ?? conversation.avatarUrl ?? null,
             isPinned: !!conversation.pinned,
             isMuted: !!conversation.isMuted,
             bookingId: resolvedBookingId,
@@ -1390,14 +1393,6 @@ const InboxScreenInner: React.FC<
       />
 
       {unreadable ? <HistoryNotice inChat /> : null}
-
-      {!conversation.isGroup && conversation.peerUserId && !bookingClosed ? (
-        <SecurityCodeNotice
-          peerUserId={String(conversation.peerUserId)}
-          peerName={peerName}
-          onVerify={() => navigation.navigate('SafetyNumber', { peerUserId: String(conversation.peerUserId), peerName })}
-        />
-      ) : null}
 
       {maybeSpam ? (
         <View accessibilityRole="alert" style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingVertical: 10, backgroundColor: colorss.surface2 }}>
@@ -1585,18 +1580,24 @@ const InboxGate: React.FC<Props> = props => {
 
   const baseConv = useMemo(() => {
     const found = conversations.find(c => c.id === id);
-    // v1 and v2 ids collide: a request opened from the folder must not show the other chat.
-    const otherChat = !!found && seed?.id === id && !!seed.needsAcceptance && !!found.isV1Chat !== !!seed.isV1Chat;
+    // v1 and v2 ids collide: a chat opened with a person must not show another chat that has the same number.
+    const otherChat = !!found && seed?.id === id && isAnotherChat(found, seed);
     if (found && !otherChat) return found;
     if (seed?.id === id) {
-      return { ...seed, messages: seed.messages?.length ? seed.messages : [] };
+      // A person picked in search: which chat system it is in came with the server's answer.
+      const peer = seed.isGroup || seed.isV1Chat !== undefined ? undefined : openedPeer(id);
+      const isV1Chat = peer && normalizeChatUserId(peer.userId) === normalizeChatUserId(seed.peerUserId) ? peer.isV1Chat : seed.isV1Chat;
+      return { ...seed, isV1Chat, messages: seed.messages?.length ? seed.messages : [] };
     }
     if (requestRow && requestRow.id === id) return requestRow;
     if (!id) return undefined;
+    // A chat just opened with someone (story, search, a member) that has no messages yet is in no list.
+    const opened = props.route.params.isGroupBooking ? undefined : openedPeer(id);
     return {
       id,
-      name: props.route.params.displayName ?? '',
+      name: props.route.params.displayName ?? opened?.name ?? '',
       avatarUrl: props.route.params.avatarUrl ?? null,
+      ...(opened ? { peerUserId: opened.userId, isV1Chat: opened.isV1Chat } : null),
       isGroup: !!props.route.params.isGroupBooking,
       needsAcceptance: false,
       preview: '',

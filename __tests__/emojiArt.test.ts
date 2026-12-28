@@ -1,5 +1,5 @@
 import { DRAWN, emojiSvg } from '../src/components/emoji/art';
-import { EMOJI_PICTURES } from '../src/components/emoji/pictures';
+import { EMOJI_LARGE, EMOJI_PICTURES } from '../src/components/emoji/pictures';
 import { EMOJI_CATEGORIES, applySkinTone, canTone } from '../src/services/v2/expression';
 import { emojiUnits } from '../src/utils/emoji';
 
@@ -10,11 +10,14 @@ jest.mock('react-native-mmkv', () => ({
 
 const named = (n: string) => EMOJI_CATEGORIES.find(c => c.name === n)!.items;
 
-test('every emoji in the panel is our own drawing, so a page never mixes two styles', () => {
-  for (const i of EMOJI_CATEGORIES.flatMap(c => c.items)) expect([i.e, !!emojiSvg(i.e)]).toEqual([i.e, true]);
+test('every emoji in the panel has a picture in both sizes, so a page never mixes two styles', () => {
+  for (const i of EMOJI_CATEGORIES.flatMap(c => c.items)) {
+    const e = i.e.replace(/\uFE0F/g, '');
+    expect([e, !!EMOJI_PICTURES[e], !!EMOJI_LARGE[e]]).toEqual([e, true, true]);
+  }
 });
 
-test('every drawing has the small picture used inside text (run scripts/emoji-sheet.js after adding one)', () => {
+test('every drawing has the small picture used inside text (run scripts/emoji-sheet.js after changing the set)', () => {
   for (const e of DRAWN) expect([e, !!EMOJI_PICTURES[e]]).toEqual([e, true]);
 });
 

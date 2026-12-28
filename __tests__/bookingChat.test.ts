@@ -1,4 +1,4 @@
-import { bookingChatId, isBookingOver, ordinaryChatWith } from '../src/services/bookingChat';
+import { bookingChatId, isAnotherChat, isBookingOver, ordinaryChatWith } from '../src/services/bookingChat';
 
 const row = (id: string, over: object = {}) => ({ id, name: 'R', preview: '', time: '', unreadCount: 0, messages: [], peerUserId: 'u1', ...over }) as any;
 
@@ -23,5 +23,18 @@ describe('booking chats stay apart from the ordinary chat', () => {
   it('knows which bookings are over', () => {
     expect(['PENDING', 'CONFIRMED', 'IN_CALL'].some(isBookingOver)).toBe(false);
     expect(['COMPLETED', 'CANCELLED', 'NO_SHOW', 'CLOSED'].every(isBookingOver)).toBe(true);
+  });
+});
+
+describe('a chat opened with a person never shows another chat with the same number', () => {
+  const opened = row('500');
+  it('a group, or a chat with someone else', () => {
+    expect(isAnotherChat(row('500', { isGroup: true, peerUserId: undefined }), opened)).toBe(true);
+    expect(isAnotherChat(row('500', { peerUserId: 'u2', peerPageId: '12' }), opened)).toBe(true);
+  });
+  it('the same person is the same chat, also when the row knows more', () => {
+    expect(isAnotherChat(row('500', { isV1Chat: true, unreadCount: 3 }), opened)).toBe(false);
+    expect(isAnotherChat(row('500', { peerUserId: undefined }), opened)).toBe(false);
+    expect(isAnotherChat(row('500', { isGroup: true }), row('500', { isGroup: true }))).toBe(false);
   });
 });

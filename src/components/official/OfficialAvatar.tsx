@@ -5,14 +5,14 @@ import VerifiedBadge from '../VerifiedBadge';
 
 const OFFICIAL_LOGO = require('../../assets/hopechat-official.png');
 
-/** HopeChat logo tile (rounded square) used for the official account. */
+/** The HopeChat logo as a round profile picture, like every other row. */
 export function OfficialAvatar({ size = 54 }: { size?: number }) {
   const c = useColors();
   return (
     <Image
       source={OFFICIAL_LOGO}
       accessibilityLabel="HopeChat"
-      style={{ width: size, height: size, borderRadius: size * 0.28, backgroundColor: c.primary }}
+      style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: c.primary }}
     />
   );
 }

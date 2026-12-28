@@ -21,7 +21,7 @@ import { randomBytes } from '@noble/hashes/utils.js';
 
 import { API_BASE_URL } from '../../config/env';
 import { b64, unb64 } from './identity';
-import { fetchVault, vaultKeyId } from './masterKey';
+import { deleteVault, fetchVault, vaultKeyId } from './masterKey';
 import { openSecureStore } from './secureStore';
 import { allTimerKeys, onTimerSaved, readTimerBackup, restoreTimerBackup } from '../disappearing';
 import { allPlaintextIds, cachePlaintext, forgetPlaintext, forgetPlaintextListener, onPlaintextSaved, plaintextOwner, readPlaintext, restorePlaintext } from './sessionStore';
@@ -250,6 +250,28 @@ export async function useHistoryKey(key: Uint8Array): Promise<number> {
   void syncNow();
   return n;
 }
+/**
+ * Password and code both lost. The old backup goes, a new one begins with what this phone can read, and every other
+ * phone of this person asks for the new password and then adds what it still has.
+ */
+export async function startOver(): Promise<boolean> {
+  await starting;
+  if (!user || !token || !(await deleteVault(token))) return false;
+  const who = user;
+  try {
+    store().remove(`key:${who}`);
+    store().remove(`cursor:${who}`);
+    store().remove(`piece:${who}`);
+    // What the old pieces held no longer matters; a message that disappeared stays gone.
+    for (const k of store().getAllKeys()) if (k.startsWith(`in:${who}:`) || k === `clean:${who}`) store().remove(k);
+  } catch {
+    /* the new key below is adopted all the same */
+  }
+  state = null;
+  await startHistory(token, who);
+  return historyKey() != null;
+}
+
 /** The key a new passphrase should protect: the one already in use, if any. */
 export const keyToProtect = (): Uint8Array => historyKey() ?? randomBytes(32);
 

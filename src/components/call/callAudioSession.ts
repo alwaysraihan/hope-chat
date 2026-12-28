@@ -1,4 +1,4 @@
-import { Platform } from 'react-native';
+import { NativeModules, Platform } from 'react-native';
 import { AndroidAudioTypePresets, AudioSession, setupIOSAudioManagement } from '@livekit/react-native';
 import RNCallKeep from 'react-native-callkeep';
 
@@ -87,9 +87,14 @@ export function releaseCallAudio(): void {
     stopTimer = null;
     live = false;
     routeState = INITIAL_ROUTE_STATE;
+    nativeRoute()?.setCallAudioRoute?.('');
     AudioSession.stopAudioSession().catch(() => undefined);
   }, STOP_DELAY_MS);
 }
+
+type NativeRoute = { getCallAudioRoute?: () => Promise<string | null>; setCallAudioRoute?: (route: string) => void };
+const nativeRoute = (): NativeRoute | undefined =>
+  Platform.OS === 'android' ? (NativeModules.HopeChatCallRingtone as NativeRoute | undefined) : undefined;
 
 async function readNative(): Promise<{ devices: NativeCallRoute[]; active: CallRoute | null } | null> {
   if (Platform.OS === 'ios') {
@@ -104,12 +109,16 @@ async function readNative(): Promise<{ devices: NativeCallRoute[]; active: CallR
   const raw = await AudioSession.getAudioOutputs();
   // Empty until the native audio switch has started.
   if (raw.length === 0) return null;
-  return { devices: parseAndroidRoutes(raw), active: null };
+  // What Android really plays through. The list says a headset is there, not that the sound reached it.
+  const active = (await nativeRoute()?.getCallAudioRoute?.().catch(() => null)) ?? null;
+  return { devices: parseAndroidRoutes(raw), active: active as CallRoute | null };
 }
 
 async function selectNative(route: CallRoute, devices: NativeCallRoute[]): Promise<void> {
   if (Platform.OS !== 'ios') {
     await AudioSession.selectAudioOutput(route === 'wired' ? 'headset' : route);
+    // On Android 12 and later the older switch is only a request and often stays where it was; this one is not.
+    nativeRoute()?.setCallAudioRoute?.(route);
     return;
   }
   if (route === 'speaker') {
@@ -126,12 +135,13 @@ async function syncNow(): Promise<CallRouteSnapshot | null> {
   if (!live) return null;
   const native = await readNative();
   if (!native) return null;
+  const settling = Date.now() < settleUntil;
   const plan = planCallRoute({
     state: routeState,
     kind: mediaKind,
     available: native.devices.map(d => d.id),
     actual: native.active,
-    settling: Date.now() < settleUntil,
+    settling,
   });
   routeState = plan.state;
   let active = native.active;
@@ -143,6 +153,8 @@ async function syncNow(): Promise<CallRouteSnapshot | null> {
       console.warn('[callAudio] select', err);
     }
   }
+  // A headset takes a second or two to take over on Android: until then show where the sound is going.
+  if (Platform.OS === 'android' && settling) active = null;
   return { devices: native.devices, activeId: active ?? plan.desired, connected: plan.connected };
 }
 
@@ -156,6 +168,6 @@ export function syncCallAudioRoute(): Promise<CallRouteSnapshot | null> {
 export function chooseCallAudioRoute(route: CallRoute): Promise<CallRouteSnapshot | null> {
   routeState = { ...routeState, userChoice: route };
   // The native route takes a moment to move; don't mistake the old one for a choice.
-  settleCallAudioRoute(2000);
+  settleCallAudioRoute(Platform.OS === 'android' ? 4000 : 2000);
   return syncCallAudioRoute();
 }

@@ -47,10 +47,10 @@ async function wrappingKey(secret: string, salt: string, rounds: number): Promis
   return unb64(await (NativeModules.HopeChatSecure as Native).stretch(secret, salt, rounds));
 }
 
-async function wrap(masterKey: Uint8Array, secret: string): Promise<{ wrapped: string; salt: string }> {
+async function wrap(masterKey: Uint8Array, secret: string, rounds = ROUNDS): Promise<{ wrapped: string; salt: string }> {
   const salt = b64(randomBytes(16));
   const nonce = randomBytes(24);
-  const ct = xchacha20poly1305(await wrappingKey(secret, salt, ROUNDS), nonce).encrypt(masterKey);
+  const ct = xchacha20poly1305(await wrappingKey(secret, salt, rounds), nonce).encrypt(masterKey);
   return { wrapped: b64(new Uint8Array([...nonce, ...ct])), salt };
 }
 
@@ -110,6 +110,14 @@ export async function createVault(
   };
 }
 
+/** A new backup code for the same password: the old code stops working. */
+export async function renewCode(vault: VaultBlob, masterKey: Uint8Array): Promise<{ vault: VaultBlob; recoveryCode: string }> {
+  const recoveryCode = generateRecoveryCode();
+  const rounds = Number(JSON.parse(vault.kdfParams).i) || ROUNDS;
+  const recovery = await wrap(masterKey, plainCode(recoveryCode), rounds);
+  return { recoveryCode, vault: { ...vault, recoveryWrappedKey: recovery.wrapped, recoverySalt: recovery.salt } };
+}
+
 /** Which history key this vault protects. */
 export function vaultKeyId(vault: VaultBlob): string {
   try {
@@ -145,6 +153,15 @@ export async function putVault(token: string, vault: VaultBlob): Promise<boolean
       body: JSON.stringify(vault),
     });
     return res.status === 409 ? 'taken' : res.ok;
+  } catch {
+    return false;
+  }
+}
+
+/** Password and code both lost: throws the backup away on the server, so a new one can begin. */
+export async function deleteVault(token: string): Promise<boolean> {
+  try {
+    return (await fetch(`${API_BASE_URL}/api/v1/e2ee/vault`, { method: 'DELETE', headers: auth(token) })).ok;
   } catch {
     return false;
   }

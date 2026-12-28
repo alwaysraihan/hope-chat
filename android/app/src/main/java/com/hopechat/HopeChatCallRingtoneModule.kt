@@ -2,9 +2,11 @@ package com.hopechat
 
 import android.content.Context
 import android.media.AudioAttributes
+import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.media.MediaPlayer
 import android.media.SoundPool
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.view.WindowManager
@@ -129,6 +131,80 @@ class HopeChatCallRingtoneModule(private val reactContext: ReactApplicationConte
 
   private fun audioManager(): AudioManager? =
     reactContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+
+  private val routeTypes =
+    mapOf(
+      "speaker" to listOf(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER),
+      "earpiece" to listOf(AudioDeviceInfo.TYPE_BUILTIN_EARPIECE),
+      "wired" to
+        listOf(
+          AudioDeviceInfo.TYPE_WIRED_HEADSET,
+          AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+          AudioDeviceInfo.TYPE_USB_HEADSET,
+          AudioDeviceInfo.TYPE_USB_DEVICE,
+        ),
+      "bluetooth" to
+        listOf(
+          AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+          AudioDeviceInfo.TYPE_BLE_HEADSET,
+          AudioDeviceInfo.TYPE_BLE_SPEAKER,
+          AudioDeviceInfo.TYPE_HEARING_AID,
+        ),
+    )
+
+  /** Where the call's sound really goes now: speaker, earpiece, wired or bluetooth. Null when Android does not say. */
+  @ReactMethod
+  fun getCallAudioRoute(promise: Promise) {
+    val route =
+      try {
+        val am = audioManager()
+        if (am == null) {
+          null
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+          val type = am.communicationDevice?.type
+          routeTypes.entries.firstOrNull { type != null && it.value.contains(type) }?.key
+        } else {
+          @Suppress("DEPRECATION")
+          when {
+            am.isBluetoothScoOn -> "bluetooth"
+            am.isSpeakerphoneOn -> "speaker"
+            am.isWiredHeadsetOn -> "wired"
+            else -> "earpiece"
+          }
+        }
+      } catch (_: Exception) {
+        null
+      }
+    promise.resolve(route)
+  }
+
+  /** Android 12 and later: the one switch that is not just a request. An empty route gives it back when the call is over. */
+  @ReactMethod
+  fun setCallAudioRoute(route: String) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+    mainHandler.post {
+      try {
+        val am = audioManager() ?: return@post
+        if (route.isEmpty()) {
+          am.clearCommunicationDevice()
+          return@post
+        }
+        val types = routeTypes[route] ?: return@post
+        val device = am.availableCommunicationDevices.firstOrNull { types.contains(it.type) } ?: return@post
+        if (am.communicationDevice?.id != device.id) am.setCommunicationDevice(device)
+      } catch (_: Exception) {
+        /* the older switch has been tried already */
+      }
+    }
+  }
+
+  /** While a video call is running, leaving the app shrinks it into a small window with their picture. */
+  @ReactMethod
+  fun setCallWindowEnabled(on: Boolean) {
+    MainActivity.callWindowEnabled = on
+    val activity = reactContext.currentActivity as? MainActivity ?: return
+    activity.runOnUiThread { activity.applyCallWindow() }
+  }
 
   /** Attributes have to be set before prepare, so they go through `MediaPlayer.create`. */
   private fun startLoop(resId: Int, usage: Int): MediaPlayer? =

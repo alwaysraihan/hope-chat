@@ -1,10 +1,15 @@
 package com.hopechat
 
 import android.app.KeyguardManager
+import android.app.PictureInPictureParams
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
+import android.util.Rational
 import android.view.WindowManager
+import androidx.annotation.RequiresApi
 import com.facebook.react.ReactActivity
 import com.facebook.react.ReactApplication
 import com.facebook.react.ReactActivityDelegate
@@ -33,6 +38,53 @@ class MainActivity : ReactActivity() {
     setIntent(intent)
     answerCallFrom(intent)
     maybeRequestDismissKeyguard()
+  }
+
+  companion object {
+    /** A video call with someone in it is running. Set from JavaScript (callWindow.ts). */
+    @Volatile var callWindowEnabled = false
+  }
+
+  @RequiresApi(Build.VERSION_CODES.O)
+  private fun callWindowParams(): PictureInPictureParams {
+    val params = PictureInPictureParams.Builder().setAspectRatio(Rational(9, 16))
+    // Android 12 and later shrink the app by themselves on the way home, also with the swipe.
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) params.setAutoEnterEnabled(callWindowEnabled)
+    return params.build()
+  }
+
+  private fun hasCallWindow() =
+      Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+          packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+
+  fun applyCallWindow() {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || !hasCallWindow()) return
+    try {
+      setPictureInPictureParams(callWindowParams())
+      // The call ended in the small window: nothing left to show there.
+      if (!callWindowEnabled && isInPictureInPictureMode) moveTaskToBack(true)
+    } catch (_: Exception) {
+      /* a phone that refuses the window keeps the call, without it */
+    }
+  }
+
+  override fun onUserLeaveHint() {
+    super.onUserLeaveHint()
+    if (!callWindowEnabled) return
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) return
+    if (!hasCallWindow()) return
+    try {
+      enterPictureInPictureMode(callWindowParams())
+    } catch (_: Exception) {
+      /* switched off by the person in the phone's settings */
+    }
+  }
+
+  @RequiresApi(Build.VERSION_CODES.O)
+  override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
+    super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+    (application as ReactApplication).reactHost?.currentReactContext
+        ?.emitDeviceEvent("hopechat:call_window_v1", isInPictureInPictureMode)
   }
 
   override fun onResume() {

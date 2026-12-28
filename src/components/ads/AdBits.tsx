@@ -5,13 +5,13 @@ import { useColors } from '../../context/ThemeContext';
 import type { Ad } from '../../services/v2/ads';
 
 /** Rounded-square shop logo: a square (not a circle) so an ad is never mistaken for a person. */
-export function AdLogo({ ad, size = 52 }: { ad: Pick<Ad, 'advertiser'>; size?: number }) {
+export function AdLogo({ ad, size = 54 }: { ad: Pick<Ad, 'advertiser'>; size?: number }) {
   const c = useColors();
   const { name, logo } = ad.advertiser;
   return logo ? (
-    <Image source={{ uri: logo }} accessibilityIgnoresInvertColors style={{ width: size, height: size, borderRadius: size * 0.27 }} />
+    <Image source={{ uri: logo }} accessibilityIgnoresInvertColors style={{ width: size, height: size, borderRadius: size / 2 }} />
   ) : (
-    <View style={{ width: size, height: size, borderRadius: size * 0.27, backgroundColor: c.surface2, alignItems: 'center', justifyContent: 'center' }}>
+    <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: c.surface2, alignItems: 'center', justifyContent: 'center' }}>
       <Text style={{ fontSize: size * 0.42, fontWeight: '800', color: c.textPrimary }}>{name.slice(0, 1).toUpperCase()}</Text>
     </View>
   );

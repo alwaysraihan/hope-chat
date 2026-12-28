@@ -7,6 +7,7 @@ import { Alert, DeviceEventEmitter } from 'react-native';
 import { Toast } from '../components/Toast';
 import { RELOAD_CHAT_LIST_EVENT } from '../context/ChatsContext';
 import { requestPeerChat, unblockPerson } from '../services/chatService';
+import { rememberOpenedPeer } from '../services/openedPeers';
 
 function confirmUnblock(name: string): Promise<boolean> {
   return new Promise(resolve => {
@@ -41,5 +42,7 @@ export async function openablePeerChatId(p: {
     DeviceEventEmitter.emit(RELOAD_CHAT_LIST_EVENT);
     chat = await requestPeerChat(p.userId, p.token, p.senderPageId, p.targetPageId);
   }
-  return chat.id ?? failed(chat.message);
+  if (!chat.id) return failed(chat.message);
+  if (!p.targetPageId) rememberOpenedPeer(chat.id, { userId: p.userId, name: p.name?.trim() || undefined, isV1Chat: !!chat.isV1Chat });
+  return chat.id;
 }

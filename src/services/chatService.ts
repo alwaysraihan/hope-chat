@@ -564,6 +564,7 @@ function unwrapChatMessagesEnvelope(json: unknown): HopenityChatMessagesPage {
 export type PeerChatRequest = {
   /** The real conversation id, or null when the server refused or could not be reached. */
   id: string | null;
+  isV1Chat?: boolean;
   /** Why the server refused, in words for the person. */
   message?: string;
   /** `BLOCKED_BY_YOU`: this person has to unblock first. */
@@ -599,7 +600,7 @@ export async function requestPeerChat(
       return { id: null, message: refused ? json?.message : undefined, reason: json?.responseObject?.reason };
     }
     const id = raw?.id ?? raw?.chatId ?? raw?.conversation_id;
-    return { id: id != null ? String(id) : null };
+    return { id: id != null ? String(id) : null, isV1Chat: !!raw?.conversationKey };
   } catch {
     return { id: null };
   }

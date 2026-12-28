@@ -1,3 +1,5 @@
+import { shareQuickReactions } from '../services/chatLook';
+import { quickLineText, sendChatInfoLine } from '../services/chatInfoLines';
 import { isMockGroupId, mockGroupMessages } from '../services/v2/mockGroup';
 import { HISTORY_RESTORED_EVENT, forgetAt } from '../services/e2ee/archive';
 import React, {
@@ -162,6 +164,7 @@ import {
   getAppLanguage,
   legacyDisappearingTimer,
   getEffectiveQuickReaction,
+  setConvAppearance,
   getEffectiveReactionPalette,
   hasConvReactionPalette,
   shouldEncryptOutgoingMessages,
@@ -282,6 +285,8 @@ interface InboxContextValue {
   reactionEmojiRow: string[];
   /** Emoji the composer's one-tap button sends — this chat's quick reaction. */
   quickReaction: string;
+  /** Changes it: for both people in a one-to-one chat, only here in a group. */
+  changeQuickReaction: (emoji: string) => void;
   conversationId?: string;
 
   /** True when E2EE is active for the current conversation (DM or group). */
@@ -786,6 +791,14 @@ export function InboxProvider({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [_conversationId, appearanceVersion],
   );
+  const changeQuickReaction = useCallback((emoji: string) => {
+    if (!_conversationId || emoji === getEffectiveQuickReaction(_conversationId)) return;
+    if (isGroup || activePage) return setConvAppearance(_conversationId, { quickReaction: emoji });
+    void shareQuickReactions(_conversationId, { quick: emoji }, token, useV2Messages).then(ok => {
+      if (!ok) return Toast.error('Could not save. Check your connection and try again.');
+      void sendChatInfoLine({ id: _conversationId, isV1Chat, peerUserId }, quickLineText(emoji), token, user._id);
+    });
+  }, [_conversationId, isGroup, activePage, token, useV2Messages, isV1Chat, peerUserId, user._id]);
 
   const mapHopenityMessage = useCallback(
     (raw: any): ExtendedMessage => {
@@ -3677,6 +3690,7 @@ function isVideoAsset(asset: {
   
       reactionEmojiRow,
       quickReaction,
+      changeQuickReaction,
       conversationId: _conversationId,
   
       isEncrypted: shouldEncryptOutgoing,
@@ -3740,6 +3754,7 @@ function isVideoAsset(asset: {
       handleVoiceRecordingCancel,
       reactionEmojiRow,
       quickReaction,
+      changeQuickReaction,
       _conversationId,
       shouldEncryptOutgoing,
       registerScrollToMessage,

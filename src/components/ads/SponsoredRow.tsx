@@ -29,7 +29,7 @@ export default function SponsoredRow({
     const hidden = state === 'hidden';
     return (
       <View accessibilityRole="alert" accessibilityLiveRegion="polite" style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 12, backgroundColor: c.surface }}>
-        <View style={{ width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: hidden ? c.surface2 : c.success }}>
+        <View style={{ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: hidden ? c.surface2 : c.success }}>
           {hidden ? <EyeOff size={20} color={c.textPrimary} /> : <Check size={20} color="#fff" />}
         </View>
         <View style={{ flex: 1 }}>
@@ -55,7 +55,7 @@ export default function SponsoredRow({
       accessibilityHint={`${ad.linkUrl ? 'Opens the advertiser’s link' : 'Opens the post in Hopenity'}. Press and hold for ad options.`}
       accessibilityActions={[{ name: 'more', label: 'Ad options' }]}
       onAccessibilityAction={() => onMenu()}
-      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 16, paddingRight: 4, minHeight: 72, backgroundColor: pressed ? c.surface2 : 'transparent' })}
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 13, paddingLeft: 17, paddingRight: 4, minHeight: 72, backgroundColor: pressed ? c.surface2 : 'transparent' })}
     >
       <AdLogo ad={ad} />
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>

@@ -1,12 +1,9 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
-import Animated from 'react-native-reanimated';
 import { Clock3, Search, X } from 'lucide-react-native';
 import { SheetFlatList } from '../../ui/SheetModal';
 import { Press } from '../../ui/motion';
 import EmojiGlyph from '../emoji/EmojiGlyph';
-import { useMotion } from '../emoji/EmojiAlive';
-import { motionOf } from '../emoji/motions';
 import { useColors } from '../../hooks/useColors';
 import { useLanguage } from '../../context/LanguageContext';
 import { EMOJI_CATEGORIES, SEARCH_SUGGESTIONS, addRecentEmoji, getExpressionPrefs, searchEmoji } from '../../services/v2/expression';
@@ -24,15 +21,14 @@ const BN: Record<string, string> = { [RECENT]: 'সম্প্রতি', Smile
 type Cell = { e: string; label: string };
 type Line = { key: string; section: string; head?: string; items?: Cell[] };
 
-/** A category at the bottom of the panel. The open one wakes up and moves. */
+/** A category at the bottom of the panel. The open one is in full colour. */
 function Tab({ icon, name, on, onPress }: { icon: string | null; name: string; on: boolean; onPress: () => void }) {
   const c = useColors();
-  const alive = useMotion(motionOf(icon ?? ''), 26, on ? 1 : 0, 2);
   return (
     <Press scale={0.88} feel={on ? undefined : 'select'} onPress={onPress} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={name} style={[s.tab, on ? { backgroundColor: c.primaryTint } : null]}>
-      <Animated.View style={[alive, on ? null : s.quiet]}>
+      <View style={on ? null : s.quiet}>
         {icon ? <EmojiGlyph emoji={icon} size={23} /> : <Clock3 size={23} color={on ? c.textPrimary : c.textSecondary} strokeWidth={2.1} />}
-      </Animated.View>
+      </View>
     </Press>
   );
 }

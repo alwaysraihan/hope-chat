@@ -458,7 +458,10 @@ const HomeScreen: React.FC<Props> = ({ navigation, route }) => {
       // Same when TARGETING a page: peerId is the page owner's userId, so the
       // local lookup would wrongly match a personal chat with the owner instead
       // of the page conversation — always resolve via the API.
-      const existing = senderPageId || targetPageId
+      const personalFromPage = !!activePage && !senderPageId && !!peerId;
+      // A link to a person is from the person, not from the page that happens to be open.
+      if (personalFromPage) dispatch(setActivePage(null));
+      const existing = senderPageId || targetPageId || personalFromPage
         ? undefined
         : ordinaryChatWith(conversations, peerId);
 
@@ -517,7 +520,7 @@ const HomeScreen: React.FC<Props> = ({ navigation, route }) => {
         seedConversation: seed,
       });
     },
-    [navigation, conversations, localUserId, token, dispatch],
+    [navigation, conversations, localUserId, token, dispatch, activePage],
   );
 
   // Runtime deep link — app already running / backgrounded.

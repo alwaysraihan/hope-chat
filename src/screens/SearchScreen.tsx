@@ -337,7 +337,7 @@ const SearchScreen: React.FC<Props> = ({ navigation }) => {
       if (existing) {
         conversationId = String(existing.id);
       } else {
-        const realId = await openablePeerChatId({ userId: peerId, name: user.name, token });
+        const realId = await openablePeerChatId({ userId: peerId, name: user.name, token, senderPageId: activePage?.id });
         if (!realId) return;
         conversationId = realId;
       }
@@ -367,7 +367,7 @@ const SearchScreen: React.FC<Props> = ({ navigation }) => {
         },
       });
     },
-    [navigation, localUserId, conversations, token],
+    [navigation, localUserId, conversations, token, activePage?.id],
   );
 
   // Back from the edit page: show what is left.

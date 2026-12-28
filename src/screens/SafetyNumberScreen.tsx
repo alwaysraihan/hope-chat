@@ -6,14 +6,14 @@
  * middle, and every signature still verifies. Comparing this number out of
  * band (aloud, or in person) is the only thing that closes that hole.
  */
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import Svg, { Rect } from 'react-native-svg';
 import { useNavigation, useRoute } from '@react-navigation/native';
 
 import { useColors } from '../hooks/useColors';
 import { NavHeader } from '../ui';
-import { knownPeerIdentity, safetyNumber } from '../services/e2ee/safetyNumber';
+import { acknowledgeSecurityCode, knownPeerIdentity, safetyNumber, securityCodeChanged } from '../services/e2ee/safetyNumber';
 
 type Params = { peerUserId?: string; peerName?: string };
 
@@ -59,6 +59,9 @@ export const SafetyNumberScreen: React.FC = () => {
     for (let i = 0; i < g.length; i += 3) rows.push(g.slice(i, i + 3).join(' '));
     return rows;
   }, [number]);
+  // Said here, where the code can be compared, and not in the chat: it is nearly always just a new phone.
+  const [changed] = useState(() => securityCodeChanged(peerUserId));
+  useEffect(() => { if (peerUserId) acknowledgeSecurityCode(peerUserId); }, [peerUserId]);
   const cells = useMemo(() => pattern(number), [number]);
   const who = peerName?.trim() || 'this contact';
 
@@ -89,7 +92,7 @@ export const SafetyNumberScreen: React.FC = () => {
               </View>
             </View>
             <Text style={{ paddingHorizontal: 24, paddingTop: 14, fontSize: 14, lineHeight: 21, color: c.textSecondary, textAlign: 'center' }}>
-              If these numbers match on {who}'s phone, the keys on your two phones are the right ones. Read them aloud on a call, or compare side by side in person.
+              {changed ? 'This code is new since you last checked it here. ' : ''}If these numbers match on {who}'s phone, the keys on your two phones are the right ones. Read them aloud on a call, or compare side by side in person.
             </Text>
             <Text style={{ paddingHorizontal: 24, paddingTop: 12, fontSize: 13, lineHeight: 19, color: c.textSecondary, textAlign: 'center' }}>
               If they do NOT match, someone may be intercepting this conversation. Stop sending anything sensitive and contact {who} another way. The code also changes if {who} reinstalls the app or switches phone, so check again when it does.

@@ -11,6 +11,7 @@ jest.mock('../src/components/Toast', () => ({ Toast: { show: (...a: unknown[]) =
 
 import { ordinaryChatWith } from '../src/services/bookingChat';
 import { openablePeerChatId } from '../src/utils/openPeerChat';
+import { openedPeer } from '../src/services/openedPeers';
 
 const reply = (status: number, body: object) => ({ ok: status < 400, status, json: async () => body });
 const fetchMock = jest.fn();
@@ -66,4 +67,13 @@ it("a page's chat is not the chat with the person who runs it", () => {
   const row = (id: string, over: object = {}) => ({ id, peerUserId: 'u1', ...over }) as any;
   expect(ordinaryChatWith([row('131814', { peerPageId: '12550' }), row('5')], 'u1')?.id).toBe('5');
   expect(ordinaryChatWith([row('131814', { peerPageId: '12550' })], 'u1')).toBeUndefined();
+});
+
+it('remembers who the chat is with and which system it is in, but not for a page', async () => {
+  fetchMock.mockResolvedValueOnce(reply(200, { responseObject: { id: 70, conversationKey: 'user:a|user:b' } }));
+  await openablePeerChatId(person);
+  expect(openedPeer('70')).toEqual({ userId: 'u1', name: 'Kawsar', isV1Chat: true });
+  fetchMock.mockResolvedValueOnce(reply(200, { responseObject: { id: 71, conversationKey: 'k' } }));
+  await openablePeerChatId({ ...person, targetPageId: '9' });
+  expect(openedPeer('71')).toBeUndefined();
 });

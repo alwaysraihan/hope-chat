@@ -82,7 +82,13 @@ const StoryViewerScreen: React.FC<Props> = ({ navigation, route }) => {
       const conversationId = await openablePeerChatId({ userId: targetId, name: displayName, token });
       if (!conversationId) return;
       // replace, not navigate/push: pushing left the story mounted (and playing) underneath the chat.
-      navigation.replace('Inbox', { conversationId, displayName, avatarUrl });
+      navigation.replace('Inbox', {
+        conversationId, displayName, avatarUrl,
+        seedConversation: {
+          id: conversationId, name: displayName, avatarUrl, peerUserId: targetId, isGroup: false,
+          needsAcceptance: false, preview: '', time: '', unreadCount: 0, messages: [],
+        },
+      });
     },
     [navigation, token],
   );

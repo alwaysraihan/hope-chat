@@ -5,7 +5,7 @@ import { Users, Video } from 'lucide-react-native';
 import { useColors } from '../context/ThemeContext';
 import { Avatar, ErrorState, Group, NavHeader, Row, SearchField, SectionLabel } from '../ui';
 import { useAppSelector } from '../hooks/redux';
-import { selectHopenityProfile } from '../redux/features/auth/authSlice';
+import { selectActivePage, selectHopenityProfile } from '../redux/features/auth/authSlice';
 import { useChats } from '../context/ChatsContext';
 import { API_BASE_URL } from '../config/env';
 import { normalizeChatUserId } from '../utils/chatUserId';
@@ -38,6 +38,7 @@ export default function NewChatScreen() {
   const c = useColors();
   const nav = useNavigation<any>();
   const token = useAppSelector(s => s.auth.token);
+  const activePage = useAppSelector(selectActivePage);
   const profile = useAppSelector(selectHopenityProfile);
   const giftedChatUser = useAppSelector(s => s.auth.giftedChatUser);
   const { conversations } = useChats();
@@ -88,7 +89,7 @@ export default function NewChatScreen() {
       let conversationId: string;
       if (existing) conversationId = String(existing.id);
       else {
-        const realId = await openablePeerChatId({ userId: p.userId, name: p.name, token });
+        const realId = await openablePeerChatId({ userId: p.userId, name: p.name, token, senderPageId: activePage?.id });
         if (!realId) return;
         conversationId = realId;
       }
@@ -111,7 +112,7 @@ export default function NewChatScreen() {
         },
       });
     },
-    [conversations, token, nav, localUserId],
+    [conversations, token, nav, localUserId, activePage?.id],
   );
 
   const searching = query.trim().length > 0;

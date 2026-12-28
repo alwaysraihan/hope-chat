@@ -48,6 +48,13 @@ class AppDelegate: UIResponder, UIApplicationDelegate, PKPushRegistryDelegate {
       FirebaseApp.configure()
     }
     LivekitReactNative.setup()
+    // Your camera stays on for the other person while the call is in the small window (where the iPhone allows it).
+    // By name, because the WebRTC pod's header is not visible to Swift.
+    let shared = NSSelectorFromString("sharedInstance")
+    if let options = NSClassFromString("LKRNWebRTCModuleOptions") as? NSObject.Type, options.responds(to: shared),
+       let instance = options.perform(shared)?.takeUnretainedValue() as? NSObject {
+      instance.setValue(true, forKey: "enableMultitaskingCameraAccess")
+    }
     // Reply / Mark as read on message notifications: must be the first
     // notification delegate, installed before this method returns
     // (see HopeChatReplyRelay.swift).

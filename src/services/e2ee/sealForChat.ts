@@ -76,7 +76,7 @@ export async function chatSupportsEncryptedMedia(
 /** For the line in chat info: messages and files are separate, because an older phone can read one and not the other. */
 export async function chatEncryption(
   a: Pick<SealChatArgs, 'token' | 'chatId' | 'isGroup' | 'localUserId' | 'peerUserId'>,
-): Promise<'all' | 'messages' | 'none' | null> {
+): Promise<'all' | 'messages' | 'mixed' | 'none' | null> {
   if (!shouldEncryptOutgoingMessages() || !a.token || !a.localUserId) return null;
   const members = a.isGroup ? readCachedGroupMembers(a.chatId) ?? [] : [];
   if (a.isGroup ? members.length === 0 : !a.peerUserId) return null;

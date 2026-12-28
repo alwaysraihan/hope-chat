@@ -343,6 +343,8 @@ function convAppearanceKey(conversationId: string): string {
 export type ConvAppearance = {
   /** The shared look last taken from or sent to the server (see chatLook.ts). */
   sharedLook?: string;
+  /** The quick reactions both people share, as last taken from or sent to the server. */
+  sharedQuick?: string;
   themePresetId?: number;
   wallpaperUri?: string | null;
   reactionEmojiPalette?: string[];
