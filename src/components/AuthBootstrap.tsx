@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { AppState, Platform } from 'react-native';
 import { useAppDispatch, useAppSelector } from '../hooks/redux';
+import { usePageAccessGuard } from '../hooks/usePageAccessGuard';
 import {
   clearAuth,
   selectHopeChatLoggedIn,
@@ -68,6 +69,7 @@ const GONE_MS = 2000;
  *             deep-link auth writes in the same process.
  */
 const AuthBootstrap = () => {
+  usePageAccessGuard();
   const dispatch = useAppDispatch();
   const loggedIn = useAppSelector(selectHopeChatLoggedIn);
   const profile = useAppSelector(selectHopenityProfile);

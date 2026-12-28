@@ -33,6 +33,20 @@ export async function fetchMyPages(token: string): Promise<OwnedPage[]> {
   }
 }
 
+/** Is this page one the signed-in account runs (owner or accepted team member)? Null when the server can't say. */
+export async function runsPage(token: string, pageId: string): Promise<boolean | null> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/v1/pages/my-pages`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const list = res.ok ? (await res.json())?.responseObject : null;
+    if (!Array.isArray(list)) return null;
+    return list.some(p => String(p?.id) === String(pageId) || String(p?.page_id) === String(pageId));
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Whether visitors may place a HopeChat call to this page.
  *
